@@ -23,10 +23,10 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-// Public values — fill after creating the Supabase project (or set them in
-// api_keys.json / env). Empty = auth disabled with a clear error.
-const SUPABASE_URL_FALLBACK: &str = "";
-const SUPABASE_ANON_FALLBACK: &str = "";
+// Public values — safe to ship (the anon key is RLS-protected by design).
+// Overridable via env (SUPABASE_URL / SUPABASE_ANON_KEY) or api_keys.json.
+const SUPABASE_URL_FALLBACK: &str = "https://ktufvjkvejjshtndmjze.supabase.co";
+const SUPABASE_ANON_FALLBACK: &str = "***REDACTED***";
 
 /// Resolve the public Supabase URL + anon key. Returns trimmed `(url, anon)`.
 pub fn supabase_config(config_dir: &Path) -> (String, String) {
