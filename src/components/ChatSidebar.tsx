@@ -2,10 +2,21 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { listen } from '@tauri-apps/api/event';
 import { useStore } from '../store';
 import { speak, stop, isSpeaking, initTTS, getProvider, type VoicePreset } from '../voice';
-import { airiVoiceActivation } from '../airi/voice-activation';
-import { airiVRMAvatar } from '../airi/vrm-avatar';
+import { voiceActivation } from '../audio/voice-activation';
 
-interface AiriPanelProps {
+// VRM 3D avatar removed. No-op shim keeps the panel's lifecycle calls working;
+// `initialize` rejects so the panel falls back to the lightweight orb.
+const airiVRMAvatar = {
+    initialize: (_el?: unknown, _url?: unknown) => Promise.reject(new Error('VRM avatar removed')),
+    dispose: () => {},
+    onResize: () => {},
+    setSpeaking: (_v?: unknown) => {},
+    setThinking: (_v?: unknown) => {},
+    setListening: (_v?: unknown) => {},
+    setEmotion: (_v?: unknown) => {},
+};
+
+interface ChatSidebarProps {
     className?: string;
     style?: React.CSSProperties;
     scale?: number;
@@ -18,11 +29,13 @@ interface AiriPanelProps {
 
 let _isInitialized = false;
 
+function ttsOptedIn(): boolean {
+    try { return localStorage.getItem('tts.enabled') === '1'; } catch { return false; }
+}
+
 async function ensureTtsInit() {
-    if (!_isInitialized) {
-        await initTTS();
-        _isInitialized = true;
-    }
+    if (_isInitialized || !ttsOptedIn()) return;
+    _isInitialized = await initTTS();
 }
 
 // Split text into natural sentences for smooth streaming speech
@@ -54,7 +67,7 @@ async function ttsSpeak(text: string) {
 
     ensureTtsInit().then(() => {
         speak(clean, 'airi');
-    }).catch(err => console.error('[AiriPanel] TTS speak failed:', err));
+    }).catch(err => console.error('[ChatSidebar] TTS speak failed:', err));
 }
 
 function ttsStop() {
@@ -124,7 +137,7 @@ function useTypewriter(text: string, speed = 18): string {
     return displayed;
 }
 
-export const AiriPanel: React.FC<AiriPanelProps> = ({ className, style, scale, yOffset, transparent, character = 'airi' }) => {
+export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scale, yOffset, transparent, character = 'airi' }) => {
     const vrmContainerRef = useRef<HTMLDivElement>(null);
     const avatar3dConfig = useStore(state => state.avatar3dConfig);
     const showVrmAvatar = useStore(state => state.showVrmAvatar);
@@ -132,7 +145,15 @@ export const AiriPanel: React.FC<AiriPanelProps> = ({ className, style, scale, y
     const [vrmFailed, setVrmFailed] = useState(false);
     const [isHibernating, setIsHibernating] = useState(false);
     const [lastActivityTime, setLastActivityTime] = useState(Date.now());
-    const [isTtsEnabled, setTtsEnabled] = useState(true); // ENABLED by default - AIRI should speak!
+    // TTS is opt-in — silent unless the user turns it on. Persisted, and shared
+    // with voice.ts's speak()/initTTS() gate via the 'tts.enabled' key.
+    const [isTtsEnabled, setTtsEnabledState] = useState(() => {
+        try { return localStorage.getItem('tts.enabled') === '1'; } catch { return false; }
+    });
+    const setTtsEnabled = useCallback((v: boolean) => {
+        try { localStorage.setItem('tts.enabled', v ? '1' : '0'); } catch { /* quota */ }
+        setTtsEnabledState(v);
+    }, []);
     const [isListening, setIsListening] = useState(false);
 
     const IDLE_TIMEOUT = 60000; // 1 minute
@@ -239,7 +260,7 @@ export const AiriPanel: React.FC<AiriPanelProps> = ({ className, style, scale, y
                 airiVRMAvatar.initialize(vrmContainerRef.current, e.detail.modelUrl)
                     .then(() => setAiriLoading(false))
                     .catch(err => {
-                        console.error('[AiriPanel] Model change failed:', err);
+                        console.error('[ChatSidebar] Model change failed:', err);
                         setAiriLoading(false);
                     });
             }
@@ -652,9 +673,9 @@ export const AiriPanel: React.FC<AiriPanelProps> = ({ className, style, scale, y
 
                             // Use voice activation system
                             if (newState) {
-                                await airiVoiceActivation.startConversation();
+                                await voiceActivation.startConversation();
                             } else {
-                                airiVoiceActivation.stopListening();
+                                voiceActivation.stopListening();
                             }
 
                             airiVRMAvatar.setListening(newState);
@@ -709,4 +730,4 @@ export const AiriPanel: React.FC<AiriPanelProps> = ({ className, style, scale, y
     );
 };
 
-export default AiriPanel;
+export default ChatSidebar;
