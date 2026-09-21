@@ -256,8 +256,42 @@ impl MemoryStore {
                     }
                 }
             }
+            // Switching to a DIFFERENT project: flush any un-persisted knowledge
+            // to the OLD project's .aim, then drop all in-memory state so the
+            // previous folder's slots, symbols and messages don't bleed into the
+            // newly opened one. Each project's knowledge lives in its own .aim —
+            // it persists on disk, so no re-index is needed; we just swap which
+            // one is live.
+            {
+                let lock = self.aim_path.read().await;
+                if let Some(ref existing) = *lock {
+                    if *existing != path {
+                        println!("[Kortex-AIM] Switching project: {} → {}", existing.display(), path.display());
+                        self.persist().await;
+                        self.reset_in_memory().await;
+                    }
+                }
+            }
             self.load_from_path(path).await;
         }
+    }
+
+    /// Drop every in-memory Kortex container (slots, entities, messages, symbol
+    /// graph, project tree/metadata, binary cache) WITHOUT touching disk. Called
+    /// on project switch so a freshly opened folder never inherits the previous
+    /// folder's knowledge. The disk `.aim` for each project is untouched and is
+    /// reloaded by the subsequent `load_from_path`.
+    pub async fn reset_in_memory(&self) {
+        *self.slots.write().await = Vec::new();
+        *self.entities.write().await = HashMap::new();
+        *self.messages.write().await = Vec::new();
+        *self.symbol_graph.write().await = SymbolGraph::default();
+        *self.project_tree.write().await = Vec::new();
+        *self.project_metadata.write().await = HashMap::new();
+        self.binary_body.write().await.clear();
+        *self.binary_header_raw.write().await = json!({});
+        self.vfs_cache.write().await.clear();
+        self.is_dirty.store(false, Ordering::SeqCst);
     }
 
     pub async fn load_from_path(&self, path: PathBuf) {
@@ -1448,6 +1482,73 @@ impl MemoryStore {
         Ok(crate::visual_lab::generate_neural_omni_graph(slots.clone()))
     }
 
+}
+
+#[cfg(test)]
+mod mount_isolation_tests {
+    use super::*;
+
+    /// Build a minimal `.aim` file with one slot so `load_from_path` can restore it.
+    async fn write_aim(root: &std::path::Path, tag: &str) {
+        let path = root.join(".aim").join("memory.aim");
+        tokio::fs::create_dir_all(path.parent().unwrap()).await.unwrap();
+        let snapshot = KortexSnapshot {
+            slots: vec![SemanticSlot {
+                id: format!("slot-{tag}"),
+                category: "code".to_string(),
+                content: format!("{} knowledge", tag),
+                tags: vec![tag.to_string()],
+                metadata: None,
+                timestamp: 0,
+            }],
+            entities: HashMap::new(),
+            session_messages: Vec::new(),
+            symbol_graph: SymbolGraph::default(),
+            project_tree: vec![format!("{}.rs", tag)],
+            project_metadata: HashMap::new(),
+        };
+        let header = json!({ "kortex": snapshot });
+        let bytes = serde_json::to_vec(&header).unwrap();
+        tokio::fs::write(&path, bytes).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn switching_projects_never_leaks_previous_slots() {
+        let tmp = std::env::temp_dir().join(format!("aim-mount-test-{}", uuid::Uuid::new_v4()));
+        let p1 = tmp.join("project-1");
+        let p2 = tmp.join("project-2");
+        let p3 = tmp.join("project-fresh"); // no .aim at all
+        write_aim(&p1, "one").await;
+        write_aim(&p2, "two").await;
+
+        let store = MemoryStore::new();
+
+        // Mount project 1 → only its slot is live.
+        store.mount_project(Some(p1.clone())).await;
+        let slots = store.slots.read().await;
+        assert_eq!(slots.len(), 1);
+        assert!(slots[0].content.contains("one"), "project-1 slot missing");
+        drop(slots);
+
+        // Switch to project 2 → project-1 knowledge must NOT bleed through.
+        store.mount_project(Some(p2.clone())).await;
+        let slots = store.slots.read().await;
+        assert_eq!(slots.len(), 1);
+        assert!(slots[0].content.contains("two"), "expected project-2 slot, got {:?}", slots);
+        let tree = store.project_tree.read().await;
+        assert!(tree.iter().any(|p| p.contains("two")), "project-2 tree missing");
+        assert!(tree.iter().all(|p| p.contains("two")), "stale project-1 tree leaked");
+        drop(slots);
+        drop(tree);
+
+        // Switch to a folder with NO .aim → must be a clean empty slate, NOT project-2's.
+        store.mount_project(Some(p3.clone())).await;
+        assert_eq!(store.slots.read().await.len(), 0, "fresh folder inherited stale slots");
+        assert_eq!(store.messages.read().await.len(), 0);
+        assert_eq!(store.project_tree.read().await.len(), 0);
+
+        let _ = tokio::fs::remove_dir_all(&tmp).await;
+    }
 }
 
 

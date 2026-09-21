@@ -522,6 +522,45 @@ pub fn render_agent_chat_body(
                                                     theme.text_subtle,
                                                 )),
                                         )
+                                        // Vision for Chat (On-Demand Visual Context)
+                                        .child(
+                                            div()
+                                                .cursor_pointer()
+                                                .p_0p5()
+                                                .rounded(px(3.0))
+                                                .bg(if state.vision_chat_enabled {
+                                                    theme.bg_hover
+                                                } else {
+                                                    theme.bg_composer
+                                                })
+                                                .hover(|s| s.text_color(theme.text_primary))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|this, _event, window, cx| {
+                                                        this.state.toggle_vision_chat();
+                                                        if this.state.vision_chat_enabled {
+                                                            this.state.composer_input.push_str("@Vision ");
+                                                            this.state.last_vision_capture = Some("Active Viewport Grounding Attached".to_string());
+                                                            this.state.toast_manager.push_success("Vision enabled for chat: Screen context attached");
+                                                        } else {
+                                                            this.state.last_vision_capture = None;
+                                                            this.state.toast_manager.push_info("Vision disabled for chat (0% background CPU / VRAM)");
+                                                        }
+                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        window.focus(&this.focus_handle, cx);
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child(ui_icon(
+                                                    IconName::Eye,
+                                                    12.0,
+                                                    if state.vision_chat_enabled {
+                                                        theme.accent
+                                                    } else {
+                                                        theme.text_subtle
+                                                    },
+                                                )),
+                                        )
                                         // Mode Pill: Ask ▾
                                         .child(
                                             div()
@@ -1105,6 +1144,14 @@ fn render_model_picker(
 
     let local_models = [
         (
+            "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf",
+            "Ternary Bonsai 27B Abliterated",
+            "Q2_0 Hybrid Pack · Prism llama.cpp · Low Degradation Abliterated",
+            "Kortex / Prism",
+            rgb(0xec4899),
+            true,
+        ),
+        (
             "Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8.gguf",
             "Qwen 3.8 27B Cyber Agentic",
             "Uncensored Agentic Local LLM · imatrix IQ4_XS · Active in VRAM",
@@ -1148,6 +1195,30 @@ fn render_model_picker(
 
     let modelscope_models = [
         (
+            "Qwen 3.8 (ModelScope)",
+            "Qwen 3.8 27B",
+            "Alibaba ModelScope · Flagship 27B Agentic Coding",
+            "ModelScope API",
+            rgb(0xf97316),
+            !state.modelscope_api_key.is_empty(),
+        ),
+        (
+            "Qwen 3.5 35b (ModelScope)",
+            "Qwen 3.5 35B-A3B",
+            "Alibaba ModelScope · 35B MoE High-Efficiency Reasoning",
+            "ModelScope API",
+            rgb(0xf97316),
+            !state.modelscope_api_key.is_empty(),
+        ),
+        (
+            "DeepSeek V4 Pro (ModelScope)",
+            "DeepSeek V4 Pro",
+            "Alibaba ModelScope · DeepSeek Next-Gen Reasoning",
+            "ModelScope API",
+            rgb(0xf97316),
+            !state.modelscope_api_key.is_empty(),
+        ),
+        (
             "Qwen 2.5 Coder (ModelScope)",
             "Qwen 2.5 Coder 32B",
             "Alibaba ModelScope · 32B Specialist Coding Agent",
@@ -1158,24 +1229,16 @@ fn render_model_picker(
         (
             "Qwen Max (ModelScope)",
             "Qwen Max",
-            "Alibaba ModelScope · Flagship Deep Reasoning",
-            "ModelScope API",
+            "Alibaba DashScope / ModelScope · Deep Reasoning",
+            "Alibaba API",
             rgb(0xf97316),
             !state.modelscope_api_key.is_empty(),
         ),
         (
             "Qwen Plus (ModelScope)",
             "Qwen Plus",
-            "Alibaba ModelScope · Balanced Fast Coding",
-            "ModelScope API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-        (
-            "DeepSeek V3 (ModelScope)",
-            "DeepSeek V3 (ModelScope)",
-            "Alibaba ModelScope · High Speed V3 Gateway",
-            "ModelScope API",
+            "Alibaba DashScope / ModelScope · Balanced Fast Coding",
+            "Alibaba API",
             rgb(0xf97316),
             !state.modelscope_api_key.is_empty(),
         ),

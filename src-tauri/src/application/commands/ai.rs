@@ -2624,13 +2624,18 @@ mod lemonade_tuning_tests {
         assert!(!args.contains("-ncmoe"), "expert offload is meaningless for a dense small model");
     }
 
-    /// The agent role must never silently become the completion model. The 35B
-    /// is the user's choice for security and long agentic work; a reorder here
-    /// would change which model does that job without anyone noticing.
+    /// The agent role must never silently become the completion model. The 27B is
+    /// the user's primary agent model and must lead the candidate list; the 35B
+    /// MoE stays in the agent path with its measured large-model tuning.
     #[test]
-    fn agent_role_leads_with_the_35b_moe() {
-        assert_eq!(lemonade_role_candidates(ModelRole::Agent)[0], QWEN_35B);
-        // And the agent role keeps the measured large-model tuning.
+    fn agent_role_leads_with_the_27b_and_keeps_the_35b_moe() {
+        assert_eq!(lemonade_role_candidates(ModelRole::Agent)[0], "Qwen3.8-27B-GGUF-IQ3_XXS");
+        // A Qwen3.6-35B-A3B (MoE) candidate must remain reachable for agent work.
+        assert!(
+            lemonade_role_candidates(ModelRole::Agent).iter().any(|m| m.to_lowercase().contains("qwen3.6-35b-a3b")),
+            "agent role lost its 35B MoE candidate"
+        );
+        // And the agent role keeps the measured large-model tuning for that MoE.
         let (ctx, args, _) = lemonade_role_tuning(ModelRole::Agent, QWEN_35B);
         assert_eq!(ctx, 98304);
         assert!(args.contains("-ncmoe 12"));

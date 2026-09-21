@@ -169,6 +169,75 @@ pub async fn replay_flow(id: u64) -> Result<serde_json::Value, String> {
     }))
 }
 
+/// Replay a captured flow with edits applied in the editor buffer. A non-empty
+/// `method`/`url`/`body` overrides the captured value; header overrides are
+/// applied by name on top of the captured request headers.
+pub async fn replay_flow_edited(
+    id: u64,
+    method: String,
+    url: String,
+    header_edits: Vec<(String, String)>,
+    body: String,
+) -> Result<serde_json::Value, String> {
+    let flow = {
+        let q = state().flows.lock().map_err(|_| "lock")?;
+        q.iter().find(|f| f.id == id).cloned()
+    }
+    .ok_or_else(|| format!("flow {id} not found"))?;
+
+    if !flow.intercepted {
+        return Err("HTTPS payload was encrypted".into());
+    }
+
+    let client = upstream_client();
+    let method = if method.is_empty() {
+        reqwest::Method::from_bytes(flow.method.as_bytes())
+            .map_err(|e| e.to_string())?
+    } else {
+        reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?
+    };
+    let url = if url.is_empty() { flow.url } else { url };
+    let mut req = client.request(method, &url);
+    for (k, v) in &flow.req_headers {
+        if is_hop_by_hop(k) {
+            continue;
+        }
+        req = req.header(k, v);
+    }
+    for (k, v) in &header_edits {
+        if is_hop_by_hop(k) {
+            continue;
+        }
+        req = req.header(k, v);
+    }
+    let final_body = if body.is_empty() {
+        flow.req_body_preview.clone()
+    } else {
+        body
+    };
+    if !final_body.is_empty() {
+        req = req.body(final_body);
+    }
+
+    let started = std::time::Instant::now();
+    let resp = req.send().await.map_err(|e| e.to_string())?;
+    let status = resp.status().as_u16();
+    let headers: Vec<(String, String)> = resp
+        .headers()
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+        .collect();
+    let body = resp.text().await.unwrap_or_default();
+    let preview: String = body.chars().take(BODY_PREVIEW_CAP).collect();
+
+    Ok(serde_json::json!({
+        "status": status,
+        "headers": headers,
+        "body_preview": preview,
+        "duration_ms": started.elapsed().as_millis() as u64,
+    }))
+}
+
 fn is_hop_by_hop(name: &str) -> bool {
     let n = name.to_lowercase();
     matches!(

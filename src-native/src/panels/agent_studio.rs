@@ -252,13 +252,19 @@ pub fn render_right_sidebar_panel(
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        // AIRI eye toggle
-                        .child(
+                        // Visual Grounding (On-Demand Vision) toggle
+                        .child({
+                            let vision_active = state.vision_chat_enabled;
+                            let eye_color = if vision_active { theme.accent } else { theme.text_subtle };
                             div()
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary))
-                                .child(ui_icon(IconName::Eye, 12.0, theme.text_subtle))
-                        )
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                                    this.state.toggle_vision_chat();
+                                    cx.notify();
+                                }))
+                                .child(ui_icon(IconName::Eye, 12.0, eye_color))
+                        })
                         // Agent MCP Menu
                         .child(
                             div()

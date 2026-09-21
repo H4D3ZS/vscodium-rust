@@ -97,6 +97,62 @@ pub fn render_extensions_panel(
             "vscodium-rust",
             true,
         ),
+        (
+            "ios-runtime-attack",
+            "Offensive iOS runtime instrumentation, Frida hooks & method tampering",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "frida-playbook",
+            "Ready-to-fire Frida scripts for SSL unpinning, biometrics & keychain dump",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "ios-binary-analysis",
+            "Mach-O reverse engineering, class-dump, PIE/ARC mitigation checks",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "api-security-attack",
+            "Mobile REST & GraphQL offensive auditing, BOLA/IDOR exploitation",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "ios-webview-attack",
+            "WKWebView JavaScript bridge abuse, XSS, and file:// escapes",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "ios-deeplink-attack",
+            "Custom URL scheme hijacking, Universal Links, parameter injection",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "ios-data-exfil",
+            "Sandbox storage, Keychain dump, NSUserDefaults & pasteboard leaks",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
+        (
+            "masvs-security-audit",
+            "OWASP MASVS v2 full-spectrum mobile compliance & vulnerability scan",
+            "v2.0.0",
+            "mobile-security",
+            true,
+        ),
     ];
 
     let marketplace_count = state.vsx.marketplace_results.len();

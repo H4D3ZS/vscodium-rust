@@ -69,6 +69,8 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
             ("bundles/hermes-skills/skills", "bundled"),
             ("bundles/hermes-skills/optional-skills", "bundled-optional"),
             ("resources/bundles/hermes-skills/skills", "bundled"),
+            ("mobile-security-skills/skills", "mobile-security"),
+            ("mobile-security-skills", "mobile-security"),
         ] {
             let p = root.join(rel);
             let key = p.to_string_lossy().to_string();

@@ -259,10 +259,19 @@ function registerCoreCommands() {
             id: 'explorer.openFolder',
             label: 'File: Open Folder...',
             run: async () => {
+                const prevRoot = store.activeRoot;
                 const result = await invoke<string | null>('open_folder');
                 if (result) {
                     store.setActiveRoot(result);
                     await store.addWorkspaceFolder(result);
+                    // Opening a different folder switches the workspace. The
+                    // backend remounts that project's .aim knowledge, so drop the
+                    // previous project's chat panel history — otherwise the old
+                    // conversation bleeds into the new project's context.
+                    if (prevRoot && prevRoot !== result) {
+                        store.clearAgentMessages?.();
+                        import('./tauri_bridge').then(({ invoke }) => invoke('clear_ai_memory').catch(() => {}));
+                    }
                 }
             },
         },
@@ -290,11 +299,19 @@ function registerCoreCommands() {
             label: 'File: New File...',
             run: async () => {
                 const path = getStore().activeRoot;
-                if (!path) return;
+                if (!path) {
+                    window.alert('Open a folder first (File → Open Folder).');
+                    return;
+                }
                 const name = window.prompt('Enter file name', 'untitled.txt');
                 if (!name) return;
-                await invoke('create_file', { path: `${path}/${name}` });
-                await store.refreshFileTree();
+                try {
+                    const sep = path.includes('/') ? '/' : '\\';
+                    await invoke('create_file', { path: `${path}${sep}${name}` });
+                    await store.refreshFileTree();
+                } catch (e) {
+                    window.alert(`Failed to create file: ${e}`);
+                }
             },
         },
         {
@@ -302,11 +319,19 @@ function registerCoreCommands() {
             label: 'File: New Folder...',
             run: async () => {
                 const path = getStore().activeRoot;
-                if (!path) return;
+                if (!path) {
+                    window.alert('Open a folder first (File → Open Folder).');
+                    return;
+                }
                 const name = window.prompt('Enter folder name', 'new_folder');
                 if (!name) return;
-                await invoke('create_directory', { path: `${path}/${name}` });
-                await store.refreshFileTree();
+                try {
+                    const sep = path.includes('/') ? '/' : '\\';
+                    await invoke('create_directory', { path: `${path}${sep}${name}` });
+                    await store.refreshFileTree();
+                } catch (e) {
+                    window.alert(`Failed to create folder: ${e}`);
+                }
             },
         },
         {
@@ -415,7 +440,14 @@ function registerCoreCommands() {
 
                 try {
                     await invoke('git_clone', { url, path: result });
+                    const prevRoot = store.activeRoot;
                     store.setActiveRoot(result);
+                    // Cloning into a folder switches the workspace — drop the
+                    // previous project's chat panel history.
+                    if (prevRoot && prevRoot !== result) {
+                        store.clearAgentMessages?.();
+                        import('./tauri_bridge').then(({ invoke }) => invoke('clear_ai_memory').catch(() => {}));
+                    }
                 } catch (e) {
                     alert(`Clone failed: ${e}`);
                 }

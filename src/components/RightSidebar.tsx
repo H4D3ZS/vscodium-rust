@@ -122,7 +122,7 @@ const RightSidebar: React.FC = () => {
     const agentCleanUi = useStore(state => state.agentCleanUi);
     const setAgentCleanUi = useStore(state => state.setAgentCleanUi);
     const avatarCharacter = useStore(state => state.avatarCharacter);
-    const showVrmAvatar = useStore(state => state.showVrmAvatar);
+    const showVrmAvatar = false;
     const isSpecModeActive = useStore(state => state.isSpecModeActive);
     const setSpecModeActive = useStore(state => state.setSpecModeActive);
     const setSpecsPrompt = useStore(state => state.setSpecsPrompt);
@@ -331,26 +331,6 @@ const RightSidebar: React.FC = () => {
                     }, 5000);
                 }).catch(console.error);
 
-                // Initialize Digital Life
-                import('../digital-life').then(({ digitalLife }) => {
-                    digitalLifeRef = digitalLife;
-                    digitalLife.activate();
-                    setDigitalLifeActive(true);
-
-                    // AIRI greets you
-                    setTimeout(async () => {
-                        const { speak } = await import('../voice');
-                        const greetings = [
-                            "Hey! I'm AIRI! I live here now! ",
-                            "Hi there! Ready to work together?",
-                            "Hello! I'm your AI companion!",
-                        ];
-                        const greeting = greetings[Math.floor(Math.random() * greetings.length)];
-                        const v = await getVoice();
-                        await v.speak(greeting, 'airi');
-                    }, 2000);
-                }).catch(console.error);
-
                 // Initialize Consciousness (TRUE SENTIENCE - not a parrot!)
                 import('../consciousness').then(({ consciousness }) => {
                     consciousnessRef = consciousness;
@@ -392,7 +372,6 @@ const RightSidebar: React.FC = () => {
         return () => {
             if (cognitiveInterval) clearInterval(cognitiveInterval);
             if (cognitiveCoreRef?.destroy) cognitiveCoreRef.destroy();
-            if (digitalLifeRef?.destroy) digitalLifeRef.destroy();
             if (consciousnessRef?.shutdown) consciousnessRef.shutdown();
             if (biologyRef?.shutdown) biologyRef.shutdown();
             if (securityRef?.stopMonitoring) securityRef.stopMonitoring();

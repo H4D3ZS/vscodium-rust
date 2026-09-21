@@ -822,7 +822,8 @@ impl Sentient {
                 .find(|m| m.role == "user")
                 .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_lowercase()))
                 .unwrap_or_default();
-            let is_sec_turn = mode_l.contains("bugbounty") || mode_l.contains("bug bounty")
+            let is_sec_turn = mode_l.contains("security")
+                || mode_l.contains("bugbounty") || mode_l.contains("bug bounty")
                 || mode_l.contains("redteam") || mode_l.contains("red team")
                 || mode_l.contains("blueteam") || mode_l.contains("blue team")
                 || task_l.contains("[intent:")
@@ -831,6 +832,9 @@ impl Sentient {
                 || task_l.contains("exploit") || task_l.contains("bug bounty")
                 || task_l.contains("recon") || task_l.contains("red team")
                 || task_l.contains("attack surface") || task_l.contains("weaponize")
+                || task_l.contains("mobile") || task_l.contains("ios")
+                || task_l.contains("android") || task_l.contains("wda")
+                || task_l.contains("frida") || task_l.contains("cairn")
                 || (task_l.contains("audit") && task_l.contains("http"));
             if is_sec_turn {
                 const SEC_TOOLS: &[&str] = &[
@@ -973,9 +977,12 @@ impl Sentient {
                   G2. SIGNAL — list concrete behaviors with raw evidence before claiming a vuln. One finding = one issue. Discard scanner noise (missing CSP alone, wrong API column names, empty RLS responses). \
                   G3. VALIDATE — minimal reproducible PoC; re-run to confirm; no speculation. \
                   G4. WRITEUP — master report reports/<slug>/PENTEST-REPORT-<date>.md + per-finding FIND-NNN files; sections: Executive Summary, Scope, Methodology, Kill Chain, Evidence, Remediation, Detection. \
-                  G5. DISCLOSURE — coordinated disclosure draft; redact secrets in written deliverables. \
-                  MOBILE (if APK/IPA in scope): static (jadx) + proxied traffic + MASVS-aligned checks with on-device PoC. \
-                \n\nSECURE DEV playbook (passive — activates whenever you touch security-adjacent code): \
+                  MOBILE (Android & iOS Real Physical Devices + Emulators): \
+                    Live Hardware Automation: You HAVE live access to attached physical devices and emulators. Use `ios.exe` (pymobiledevice3 tunnel) on Windows/Linux or `adb` on Android. \
+                    iOS Touch & Automation: WebDriverAgent (WDA) runs on `http://127.0.0.1:8100` via USB tunnel (`/status`, `/session`, `/wda/touch/perform`, `/wda/screenshot`, `/wda/homescreen`). \
+                    Dynamic Instrumentation: Call `frida.exe` via `run_command` to attach to live processes, hook native Swift/ObjC/Java methods, bypass SSL pinning, and dump memory. \
+                    Static & Binary Audit: Inspect IPA/Mach-O binaries with `binary_mach_o_scanner`, `extract_strings`, `hex_dump`, and OWASP MASVS compliance checks. \
+                    In-IDE Pentest Suites: Cairn Mobile Security + Apex Security suites are wired directly into this workspace. \
                   D1. INPUT — validate at trust boundaries; treat all user input as hostile until normalized. \
                   D2. SECRETS — never embed in source; load from env / secret manager. \
                   D3. AUTHZ — least privilege; deny-by-default; explicit role checks. \
@@ -1638,6 +1645,12 @@ impl Sentient {
 
             let openai_compat = if active_provider.to_lowercase() == "lemonade" {
                 true // Lemonade is OpenAI-compatible only (/api/v1/chat/completions)
+            } else if active_provider.to_lowercase() == "kortex"
+                || active_provider.to_lowercase() == "llama-server"
+                || active_provider.to_lowercase() == "llamaserver"
+                || active_provider.to_lowercase() == "prism"
+            {
+                true // Kortex / Prism llama-server uses OpenAI-compatible API (/v1/chat/completions)
             } else if active_provider.to_lowercase() == "openmodel" {
                 false // OpenModel uses Anthropic-compatible format for DeepSeek
             } else if active_provider.to_lowercase() == "huggingface" {
@@ -2211,9 +2224,13 @@ impl Sentient {
                 } else {
                     base["temperature"] = json!(local_temp);
                 }
-                if is_local_inference && active_provider.to_lowercase() != "lemonade" {
+                if is_local_inference && active_provider.to_lowercase() != "lemonade"
+                    && active_provider.to_lowercase() != "kortex"
+                    && active_provider.to_lowercase() != "llama-server"
+                    && active_provider.to_lowercase() != "prism"
+                {
                     // num_ctx/num_predict must live under `options` for the native /api path.
-                    // Lemonade is strict OpenAI-compat and rejects native-/api-only fields.
+                    // Lemonade and Kortex are strict OpenAI-compat and reject native-/api-only fields.
                     base["options"] = Self::local_inference_options(&active_model, local_temp, local_predict);
                     base["keep_alive"] = json!(crate::gpu_offload::keep_alive());
                 }
@@ -2224,22 +2241,31 @@ impl Sentient {
                 if is_local_inference && !is_chat_mode {
                     base["frequency_penalty"] = json!(0.3);
                     base["presence_penalty"] = json!(0.2);
-                    // OpenAI-style penalties alone don't break a hard verbatim
-                    // loop on an aggressively-quantised local model (a ~2.5-bit
-                    // 35B repeating a whole sentence in its reasoning). Add
-                    // llama.cpp's DRY sampler + a real repeat penalty; the
-                    // ROCmFPX server reads these straight off the request body
-                    // (server-task.cpp) and the Kortex proxy forwards them
-                    // unchanged. DRY targets exact repetition without the
-                    // "pushes toward '/'" damage a high repeat_penalty does on
-                    // its own, so it stays safe on prose. Servers that don't
-                    // know these fields ignore them.
-                    base["repeat_penalty"] = json!(1.15);
-                    base["repeat_last_n"] = json!(320);
-                    base["dry_multiplier"] = json!(0.8);
-                    base["dry_base"] = json!(1.75);
-                    base["dry_allowed_length"] = json!(2);
-                    base["dry_penalty_last_n"] = json!(-1); // whole context window
+                    // Gates: OpenAI-compat server layers that wrap llama-server
+                    // (Lemonade, Kortex, llama-server, Prism) validate native
+                    // llama.cpp sampler fields strictly. dry_penalty_last_n=-1
+                    // ("whole context window") was rejected with HTTP 400 on
+                    // those endpoints, killing EVERY non-chat mode call.
+                    // The DRY + repeat stack also distorts strict tool-call JSON
+                    // (it penalises the repeated structure any JSON shares), the
+                    // exact "broken tool JSON" seen on agentic turns. Only keep
+                    // the native sampler stack on the true native pathway; the
+                    // OpenAI-compat path gets OpenAI-standard penalties only.
+                    if !openai_compat {
+                        // llama.cpp's DRY sampler + a real repeat penalty; the
+                        // ROCmFPX server reads these straight off the request
+                        // body (server-task.cpp) and native /api forwards them
+                        // unchanged. DRY targets exact repetition without the
+                        // "pushes toward '/'" damage a high repeat_penalty does
+                        // on its own. Servers that don't know these fields
+                        // ignore them.
+                        base["repeat_penalty"] = json!(1.15);
+                        base["repeat_last_n"] = json!(320);
+                        base["dry_multiplier"] = json!(0.8);
+                        base["dry_base"] = json!(1.75);
+                        base["dry_allowed_length"] = json!(2);
+                        base["dry_penalty_last_n"] = json!(-1); // whole context window
+                    }
                     // top_p 1.0 (no nucleus truncation) + a low temperature is a
                     // known loop recipe on low-bit quants — clamp the tail.
                     base["top_p"] = json!(0.95);
@@ -2466,7 +2492,7 @@ impl Sentient {
             // Now create the request (must not hold non-Send state across await if any)
             let _request = self.client.post(endpoint.clone());
 
-            let keyless_providers = ["antigravity", "vllm", "lmstudio", "lm-studio", "lm_studio", "litellm", "lite-llm", "lite_llm", "openwebui", "webchat", "lemonade"];
+            let keyless_providers = ["antigravity", "vllm", "lmstudio", "lm-studio", "lm_studio", "litellm", "lite-llm", "lite_llm", "openwebui", "webchat", "lemonade", "kortex", "llama-server", "prism"];
             let is_keyless = keyless_providers.iter().any(|p| active_provider.to_lowercase().starts_with(p));
             if provider_key.is_empty() && !is_keyless {
                 return Err(anyhow!("No API key found for provider: {}. Please run 'Hunt for Working AI Keys' from the model menu, or set it in Settings.", active_provider));
@@ -2478,7 +2504,7 @@ impl Sentient {
             let active_provider_lc = active_provider.to_lowercase();
             let timeout_secs = if was_advisor_iteration {
                 45 // Planner must not block the agent loop for minutes (Composer-style responsiveness)
-            } else if active_provider_lc == "antigravity" || active_provider_lc == "lemonade" {
+            } else if active_provider_lc == "antigravity" || active_provider_lc == "lemonade" || active_provider_lc == "kortex" || active_provider_lc == "llama-server" || active_provider_lc == "prism" {
                 // Local / proxy — 24/7 long generations + cold model loads. The per-chunk
                 // inter-token timeout below is the real hang guard, not this cap.
                 3600

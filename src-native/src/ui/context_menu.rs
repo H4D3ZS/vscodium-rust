@@ -157,6 +157,7 @@ pub fn tab_context_menu_for(is_pinned: bool) -> Vec<ContextMenuItem> {
     ]
 }
 
+#[allow(dead_code)]
 pub fn terminal_context_menu() -> Vec<ContextMenuItem> {
     vec![
         ContextMenuItem::action("Copy").with_shortcut("Ctrl+C"),

@@ -23,28 +23,33 @@ pub fn go_ios_path() -> Option<PathBuf> {
         }
     }
     let mut roots = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        let mut curr = exe.parent();
+        for _ in 0..5 {
+            if let Some(dir) = curr {
+                roots.push(dir.join("binaries").join("ios-tools"));
+                roots.push(dir.join("release-bundle").join("binaries").join("ios-tools"));
+                roots.push(dir.join("release-bundle"));
+                roots.push(dir.join("binaries"));
+                roots.push(dir.join("ios-tools"));
+                roots.push(dir.to_path_buf());
+                curr = dir.parent();
+            } else {
+                break;
+            }
+        }
+    }
     if let Ok(cwd) = std::env::current_dir() {
-        roots.push(cwd.join("binaries/ios-tools"));
+        roots.push(cwd.join("binaries").join("ios-tools"));
+        roots.push(cwd.join("release-bundle").join("binaries").join("ios-tools"));
+        roots.push(cwd.join("release-bundle"));
         roots.push(cwd.join("binaries"));
         roots.push(cwd.join("ios-tools"));
-        roots.push(cwd);
-    }
-    if let Some(parent) = std::env::current_dir().ok().and_then(|c| c.parent().map(|p| p.to_path_buf())) {
-        roots.push(parent.join("binaries/ios-tools"));
-        roots.push(parent.join("ios-tools"));
-        roots.push(parent);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            roots.push(dir.join("binaries/ios-tools"));
-            roots.push(dir.join("binaries"));
-            roots.push(dir.join("ios-tools"));
-            roots.push(dir.to_path_buf());
-            if let Some(parent) = dir.parent() {
-                roots.push(parent.join("binaries/ios-tools"));
-                roots.push(parent.join("ios-tools"));
-                roots.push(parent.to_path_buf());
-            }
+        roots.push(cwd.clone());
+        if let Some(parent) = cwd.parent() {
+            roots.push(parent.join("binaries").join("ios-tools"));
+            roots.push(parent.join("release-bundle"));
+            roots.push(parent.to_path_buf());
         }
     }
     for root in &roots {
@@ -68,23 +73,33 @@ pub fn frida_bin() -> Option<String> {
         }
     }
     if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            for sub in [
-                dir.join("frida.exe"),
-                dir.join("ios-tools/frida.exe"),
-                dir.join("binaries/ios-tools/frida.exe"),
-            ] {
-                if sub.is_file() {
-                    return Some(sub.to_string_lossy().to_string());
+        let mut curr = exe.parent();
+        for _ in 0..5 {
+            if let Some(dir) = curr {
+                for sub in [
+                    dir.join("frida.exe"),
+                    dir.join("release-bundle").join("frida.exe"),
+                    dir.join("ios-tools/frida.exe"),
+                    dir.join("binaries/ios-tools/frida.exe"),
+                    dir.join("release-bundle/binaries/ios-tools/frida.exe"),
+                ] {
+                    if sub.is_file() {
+                        return Some(sub.to_string_lossy().to_string());
+                    }
                 }
+                curr = dir.parent();
+            } else {
+                break;
             }
         }
     }
     if let Ok(cwd) = std::env::current_dir() {
         for sub in [
             cwd.join("frida.exe"),
+            cwd.join("release-bundle").join("frida.exe"),
             cwd.join("ios-tools/frida.exe"),
             cwd.join("binaries/ios-tools/frida.exe"),
+            cwd.join("release-bundle/binaries/ios-tools/frida.exe"),
         ] {
             if sub.is_file() {
                 return Some(sub.to_string_lossy().to_string());
@@ -593,9 +608,75 @@ pub fn audit_app_security(app: &Value) -> Vec<Value> {
                     "file": format!("{bundle}/Info.plist"),
                     "line": 1,
                     "snippet": format!("Exposed Provider Key: {k}"),
-                    "impact": "Direct LLM API keys (e.g. OpenAI/Anthropic/Gemini) bundled into client binary. Adversaries can extract keys over USB or via binary decompilation to incur massive API billing and abuse model quotas.",
+                    "impact": "Direct LLM API keys bundled into client binary. Adversaries can extract keys over USB or via binary decompilation to incur massive API billing and abuse model quotas.",
                 }));
             }
+        }
+    }
+
+    // 6. Debuggable Application Binary / get-task-allow (MASVS-RESILIENCE)
+    if let Some(ent) = app.get("entitlements").and_then(|e| e.as_object()) {
+        if ent.get("get-task-allow").and_then(|v| v.as_bool()).unwrap_or(false) {
+            findings.push(json!({
+                "rule": "Debuggable Production Build (get-task-allow Enabled)",
+                "severity": "Critical",
+                "file": format!("{bundle}/Entitlements.plist"),
+                "line": 1,
+                "snippet": "<key>get-task-allow</key><true/>",
+                "impact": "The application has debugging entitlements enabled. Attackers can attach LLDB, Cycript, or Frida without jailbreak to dump memory, bypass authentication, and inspect decrypted heap data.",
+            }));
+        }
+
+        // Keychain Access Groups (MASVS-STORAGE)
+        if let Some(kc) = ent.get("keychain-access-groups").and_then(|k| k.as_array()) {
+            let kc_strings: Vec<&str> = kc.iter().filter_map(|s| s.as_str()).collect();
+            let wildcard = kc_strings.iter().any(|g| g.ends_with(".*") || g.ends_with('*'));
+            if wildcard {
+                findings.push(json!({
+                    "rule": "Wildcard Keychain Access Group Configuration",
+                    "severity": "High",
+                    "file": format!("{bundle}/Entitlements.plist"),
+                    "line": 1,
+                    "snippet": format!("keychain-access-groups: [{}]", kc_strings.join(", ")),
+                    "impact": "Wildcard access group allows any app signed with the same Team ID to read and overwrite credentials in this application's keychain items.",
+                }));
+            }
+        }
+    }
+
+    // 7. Sensitive Permissions & Data Privacy (MASVS-PRIVACY)
+    let privacy_keys = [
+        ("NSFaceIDUsageDescription", "Biometric Authentication Usage", "Medium"),
+        ("NSCameraUsageDescription", "Camera Device Access", "Low"),
+        ("NSMicrophoneUsageDescription", "Audio Microphone Access", "Low"),
+        ("NSLocationAlwaysAndWhenInUseUsageDescription", "Persistent Background Geolocation", "Medium"),
+        ("NSUserTrackingUsageDescription", "App Tracking Transparency (ATT) IDFA Tracking", "Medium"),
+    ];
+    for (key, desc, sev) in privacy_keys {
+        if let Some(val) = app.get(key).and_then(|v| v.as_str()) {
+            findings.push(json!({
+                "rule": format!("Privacy Permission Declared: {desc}"),
+                "severity": sev,
+                "file": format!("{bundle}/Info.plist"),
+                "line": 1,
+                "snippet": format!("<key>{key}</key><string>{val}</string>"),
+                "impact": format!("Application requests {desc}. Verify purpose string transparency and data minimization per MASVS-PRIVACY."),
+            }));
+        }
+    }
+
+    // 8. Background Processing Modes (MASVS-PLATFORM)
+    if let Some(bg_modes) = app.get("UIBackgroundModes").and_then(|b| b.as_array()) {
+        let modes: Vec<&str> = bg_modes.iter().filter_map(|m| m.as_str()).collect();
+        if modes.contains(&"remote-notification") || modes.contains(&"fetch") || modes.contains(&"processing") {
+            findings.push(json!({
+                "rule": "Active Background Processing Modes Configured",
+                "severity": "Low",
+                "file": format!("{bundle}/Info.plist"),
+                "line": 1,
+                "snippet": format!("UIBackgroundModes: [{}]", modes.join(", ")),
+                "impact": "Application executes background tasks and wakes on push notifications. Verify background handlers validate incoming push payload integrity.",
+            }));
         }
     }
 
@@ -635,6 +716,11 @@ pub async fn ensure_tunnel(udid: &str, local_port: u16, device_port: u16) -> Res
 pub async fn ssh_exec(local_port: u16, command: &str, timeout_secs: u64) -> Result<String> {
     let ssh = ssh_bin().ok_or_else(|| anyhow!("ssh not on PATH"))?;
     let mut cmd = tokio::process::Command::new(ssh);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
     cmd.args([
         "-p",
         &local_port.to_string(),
@@ -680,6 +766,12 @@ pub enum LiveScriptKind {
     SslUnpin,
     AiModelInspect,
     AgentIpcMonitor,
+    BiometricBypass,
+    CryptoKeyDump,
+    AntiTamperBypass,
+    PermissionAudit,
+    CodeInjection,
+    WebviewInspect,
 }
 
 impl LiveScriptKind {
@@ -697,6 +789,14 @@ impl LiveScriptKind {
             "agent_ipc_monitor" | "agent_monitor" | "agent_actions" | "tool_call" => {
                 Some(LiveScriptKind::AgentIpcMonitor)
             }
+            "biometric_bypass" | "biometric" | "biometrics" => Some(LiveScriptKind::BiometricBypass),
+            "crypto_key_dump" | "crypto_dump" | "crypto" => Some(LiveScriptKind::CryptoKeyDump),
+            "anti_tamper" | "antitamper_bypass" | "tamper" | "jailbreak_bypass" => {
+                Some(LiveScriptKind::AntiTamperBypass)
+            }
+            "permission_audit" | "permissions" | "privacy" => Some(LiveScriptKind::PermissionAudit),
+            "code_injection" | "injection" => Some(LiveScriptKind::CodeInjection),
+            "webview_inspect" | "webview" | "webview_attack" => Some(LiveScriptKind::WebviewInspect),
             _ => None,
         }
     }
@@ -711,6 +811,12 @@ impl LiveScriptKind {
             LiveScriptKind::SslUnpin => "ssl_unpin",
             LiveScriptKind::AiModelInspect => "ai_model_inspect",
             LiveScriptKind::AgentIpcMonitor => "agent_ipc_monitor",
+            LiveScriptKind::BiometricBypass => "biometric_bypass",
+            LiveScriptKind::CryptoKeyDump => "crypto_dump",
+            LiveScriptKind::AntiTamperBypass => "anti_tamper",
+            LiveScriptKind::PermissionAudit => "permission_audit",
+            LiveScriptKind::CodeInjection => "code_injection",
+            LiveScriptKind::WebviewInspect => "webview_inspect",
         }
     }
 }
@@ -897,6 +1003,167 @@ ObjC.schedule(hookAI);"#.to_string(),
   setTimeout(function () { frida.exit(0); }, 400);
 }
 ObjC.schedule(hookAgent);"#.to_string(),
+        LiveScriptKind::BiometricBypass => r#"function hookBiometrics() {
+  var count = 0;
+  try {
+    var LAContext = ObjC.classes.LAContext;
+    if (LAContext) {
+      if (LAContext["- evaluatePolicy:localizedReason:reply:"]) {
+        Interceptor.attach(LAContext["- evaluatePolicy:localizedReason:reply:"].implementation, {
+          onEnter: function (args) {
+            console.log(JSON.stringify({ type: "biometric_intercept", policy: args[2].toInt32() }));
+            var block = new ObjC.Block(args[4]);
+            var orig = block.implementation;
+            block.implementation = function (success, error) {
+              console.log(JSON.stringify({ type: "biometric_bypass", result: true }));
+              return orig(true, null);
+            };
+          }
+        });
+        count++;
+      }
+      if (LAContext["- canEvaluatePolicy:error:"]) {
+        Interceptor.attach(LAContext["- canEvaluatePolicy:error:"].implementation, {
+          onLeave: function (retval) {
+            retval.replace(ptr(0x1));
+          }
+        });
+        count++;
+      }
+    }
+  } catch (e) {}
+  console.log(JSON.stringify({ type: "summary", hooks: count, surface: "LocalAuthentication" }));
+  setTimeout(function () { frida.exit(0); }, 400);
+}
+ObjC.schedule(hookBiometrics);"#.to_string(),
+        LiveScriptKind::CryptoKeyDump => r#"function hookCrypto() {
+  var count = 0;
+  try {
+    var cccrypt = Module.findExportByName(null, "CCCrypt");
+    if (cccrypt) {
+      Interceptor.attach(cccrypt, {
+        onEnter: function (args) {
+          var op = args[0].toInt32() === 0 ? "Encrypt" : "Decrypt";
+          var alg = args[1].toInt32();
+          var keyLen = args[4].toInt32();
+          console.log(JSON.stringify({ type: "crypto_call", operation: op, algorithm: alg, keyLength: keyLen }));
+        }
+      });
+      count++;
+    }
+    var ccHmac = Module.findExportByName(null, "CCHmac");
+    if (ccHmac) {
+      Interceptor.attach(ccHmac, {
+        onEnter: function (args) {
+          console.log(JSON.stringify({ type: "hmac_call", algorithm: args[0].toInt32(), keyLen: args[2].toInt32() }));
+        }
+      });
+      count++;
+    }
+  } catch (e) {}
+  console.log(JSON.stringify({ type: "summary", hooks: count, surface: "CommonCrypto" }));
+  setTimeout(function () { frida.exit(0); }, 400);
+}
+hookCrypto();"#.to_string(),
+        LiveScriptKind::AntiTamperBypass => r#"function hookTamper() {
+  var count = 0;
+  try {
+    var NSFileManager = ObjC.classes.NSFileManager;
+    if (NSFileManager && NSFileManager["- fileExistsAtPath:"]) {
+      Interceptor.attach(NSFileManager["- fileExistsAtPath:"].implementation, {
+        onEnter: function (args) {
+          this.path = new ObjC.Object(args[2]).toString();
+        },
+        onLeave: function (retval) {
+          if (this.path && (this.path.indexOf("Cydia") !== -1 || this.path.indexOf("bin/bash") !== -1 || this.path.indexOf("sshd") !== -1 || this.path.indexOf("Substrate") !== -1)) {
+            console.log(JSON.stringify({ type: "jailbreak_probe_bypassed", target: this.path }));
+            retval.replace(ptr(0x0));
+          }
+        }
+      });
+      count++;
+    }
+  } catch (e) {}
+  console.log(JSON.stringify({ type: "summary", hooks: count, surface: "Jailbreak & Anti-Debug Detection" }));
+  setTimeout(function () { frida.exit(0); }, 400);
+}
+ObjC.schedule(hookTamper);"#.to_string(),
+        LiveScriptKind::PermissionAudit => r#"function hookPermissions() {
+  var count = 0;
+  try {
+    var loc = ObjC.classes.CLLocationManager;
+    if (loc && loc["+ authorizationStatus"]) {
+      Interceptor.attach(loc["+ authorizationStatus"].implementation, {
+        onEnter: function () {
+          console.log(JSON.stringify({ type: "permission_query", framework: "CoreLocation" }));
+        }
+      });
+      count++;
+    }
+    var av = ObjC.classes.AVCaptureDevice;
+    if (av && av["+ authorizationStatusForMediaType:"]) {
+      Interceptor.attach(av["+ authorizationStatusForMediaType:"].implementation, {
+        onEnter: function (args) {
+          var media = new ObjC.Object(args[2]).toString();
+          console.log(JSON.stringify({ type: "permission_query", framework: "AVFoundation", mediaType: media }));
+        }
+      });
+      count++;
+    }
+  } catch (e) {}
+  console.log(JSON.stringify({ type: "summary", hooks: count, surface: "Privacy & Permissions" }));
+  setTimeout(function () { frida.exit(0); }, 400);
+}
+ObjC.schedule(hookPermissions);"#.to_string(),
+        LiveScriptKind::CodeInjection => r#"function hookInjection() {
+  var count = 0;
+  try {
+    var sql = Module.findExportByName(null, "sqlite3_prepare_v2");
+    if (sql) {
+      Interceptor.attach(sql, {
+        onEnter: function (args) {
+          var query = args[1].readUtf8String();
+          if (query && (query.indexOf("--") !== -1 || query.indexOf("' OR '") !== -1 || query.indexOf("UNION") !== -1)) {
+            console.log(JSON.stringify({ type: "sql_anomaly", query: query.slice(0, 160) }));
+          }
+        }
+      });
+      count++;
+    }
+  } catch (e) {}
+  console.log(JSON.stringify({ type: "summary", hooks: count, surface: "Dynamic Execution & SQL" }));
+  setTimeout(function () { frida.exit(0); }, 400);
+}
+hookInjection();"#.to_string(),
+        LiveScriptKind::WebviewInspect => r#"function hookWebview() {
+  var count = 0;
+  try {
+    var wk = ObjC.classes.WKWebView;
+    if (wk && wk["- loadRequest:"]) {
+      Interceptor.attach(wk["- loadRequest:"].implementation, {
+        onEnter: function (args) {
+          var req = new ObjC.Object(args[2]);
+          var u = req.URL() ? req.URL().toString() : "";
+          console.log(JSON.stringify({ type: "webview_navigation", url: u }));
+        }
+      });
+      count++;
+    }
+    var cc = ObjC.classes.WKUserContentController;
+    if (cc && cc["- addScriptMessageHandler:name:"]) {
+      Interceptor.attach(cc["- addScriptMessageHandler:name:"].implementation, {
+        onEnter: function (args) {
+          var name = new ObjC.Object(args[3]).toString();
+          console.log(JSON.stringify({ type: "js_bridge_handler", name: name }));
+        }
+      });
+      count++;
+    }
+  } catch (e) {}
+  console.log(JSON.stringify({ type: "summary", hooks: count, surface: "WKWebView Bridge" }));
+  setTimeout(function () { frida.exit(0); }, 400);
+}
+ObjC.schedule(hookWebview);"#.to_string(),
     };
     let filter_json = serde_json::to_string(&filter).unwrap_or_else(|_| "\".*\"".into());
     format!(
@@ -919,6 +1186,13 @@ pub async fn frida_run(target: &str, kind: LiveScriptKind, filter: &str) -> Resu
     let _ = std::fs::remove_file(&out_file);
 
     let mut cmd = tokio::process::Command::new(frida);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
     cmd.args(["-U", "-f"]);
     cmd.arg(target);
     cmd.args([
@@ -937,20 +1211,44 @@ pub async fn frida_run(target: &str, kind: LiveScriptKind, filter: &str) -> Resu
             return Err(anyhow!("spawn frida: {e}"));
         }
     };
-    // One-shot scans complete in ~1s; free the process anyway after a cap.
-    tokio::select! {
-        _ = tokio::time::sleep(Duration::from_secs(12)) => {
+    let stderr_pipe = child.stderr.take();
+    let stdout_pipe = child.stdout.take();
+
+    let exit_status = tokio::select! {
+        _ = tokio::time::sleep(Duration::from_secs(4)) => {
             let _ = child.kill().await;
-            let _ = child.wait().await;
+            child.wait().await.ok()
         }
-        _ = child.wait() => {}
+        res = child.wait() => res.ok(),
+    };
+
+    let mut stderr = String::new();
+    if let Some(mut err_pipe) = stderr_pipe {
+        use tokio::io::AsyncReadExt;
+        let _ = err_pipe.read_to_string(&mut stderr).await;
     }
+    let mut stdout = String::new();
+    if let Some(mut out_pipe) = stdout_pipe {
+        use tokio::io::AsyncReadExt;
+        let _ = out_pipe.read_to_string(&mut stdout).await;
+    }
+
     let mut text = String::new();
     if let Ok(bytes) = std::fs::read(&out_file) {
         text = String::from_utf8_lossy(&bytes).to_string();
     }
     let _ = std::fs::remove_file(&tmp);
     let _ = std::fs::remove_file(&out_file);
+
+    if let Some(status) = exit_status {
+        if !status.success() && !stderr.trim().is_empty() {
+            return Err(anyhow!("{stderr}"));
+        }
+    }
+
+    if text.is_empty() && !stdout.is_empty() {
+        text = stdout;
+    }
 
     let events: Vec<Value> = text
         .lines()
@@ -1107,6 +1405,11 @@ pub async fn decrypt_and_dump_app(
 async fn run_scp(local_port: u16, remote_dir: &str, dest: &Path) -> Result<String> {
     use tokio::process::Command;
     let mut cmd = Command::new("scp");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
     cmd.args([
         "-P",
         &local_port.to_string(),
@@ -1180,6 +1483,12 @@ mod tests {
             LiveScriptKind::SslUnpin,
             LiveScriptKind::AiModelInspect,
             LiveScriptKind::AgentIpcMonitor,
+            LiveScriptKind::BiometricBypass,
+            LiveScriptKind::CryptoKeyDump,
+            LiveScriptKind::AntiTamperBypass,
+            LiveScriptKind::PermissionAudit,
+            LiveScriptKind::CodeInjection,
+            LiveScriptKind::WebviewInspect,
         ] {
             let s = live_script(kind, "com.example");
             assert!(s.contains("frida"));
@@ -1208,6 +1517,30 @@ mod tests {
         assert_eq!(
             LiveScriptKind::from_label("agent_ipc_monitor"),
             Some(LiveScriptKind::AgentIpcMonitor)
+        );
+        assert_eq!(
+            LiveScriptKind::from_label("biometric_bypass"),
+            Some(LiveScriptKind::BiometricBypass)
+        );
+        assert_eq!(
+            LiveScriptKind::from_label("crypto_dump"),
+            Some(LiveScriptKind::CryptoKeyDump)
+        );
+        assert_eq!(
+            LiveScriptKind::from_label("anti_tamper"),
+            Some(LiveScriptKind::AntiTamperBypass)
+        );
+        assert_eq!(
+            LiveScriptKind::from_label("permission_audit"),
+            Some(LiveScriptKind::PermissionAudit)
+        );
+        assert_eq!(
+            LiveScriptKind::from_label("code_injection"),
+            Some(LiveScriptKind::CodeInjection)
+        );
+        assert_eq!(
+            LiveScriptKind::from_label("webview_inspect"),
+            Some(LiveScriptKind::WebviewInspect)
         );
         assert_eq!(LiveScriptKind::from_label("nope"), None);
     }

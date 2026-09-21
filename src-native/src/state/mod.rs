@@ -142,6 +142,8 @@ pub struct WorkspaceSession {
     pub iphone_preview_open: bool,
     #[serde(default)]
     pub bottom_panel_open: bool,
+    #[serde(default)]
+    pub vision_chat_enabled: bool,
     #[serde(default = "default_sidebar_width")]
     pub sidebar_width: f32,
     #[serde(default = "default_right_sidebar_width")]
@@ -232,6 +234,17 @@ pub struct HadesNativeState {
     pub kortex_indexing_status: String,
     pub kortex_kv_running: bool,
 
+    // Inference Backend & Engine Runtime
+    pub ai_inference_backend: String,
+    pub kortex_server_running: bool,
+    pub kortex_server_pid: Option<u32>,
+    pub kortex_selected_model: String,
+    pub claude_code_cli_enabled: bool,
+    pub route_messages_via: String,
+    pub openai_custom_url: String,
+    pub inference_model_picker_open: bool,
+    pub route_dropdown_open: bool,
+
     // AI Agent (Cursor-like) state
     pub agent_mode: String,
     pub agent_model: String,
@@ -293,13 +306,18 @@ pub struct HadesNativeState {
     pub workspace_trust_dismissed: bool,
     pub pending_tool_permission: Option<ToolPermissionRequest>,
 
-    // Terminal
+    // Terminal & Warp Blocks
     pub terminal_lines: Vec<String>,
     pub terminal_input: String,
     pub terminal_active_prompt: String,
     pub pty: Option<Arc<crate::terminal_pty::NativePtySession>>,
     pub terminal_sessions: Vec<Arc<crate::terminal_pty::NativePtySession>>,
     pub active_terminal_idx: usize,
+    pub terminal_blocks: Vec<crate::domain::terminal::TerminalBlock>,
+    pub terminal_history: Vec<String>,
+    pub terminal_history_idx: Option<usize>,
+    pub terminal_warp_mode: bool,
+    pub terminal_preferred_shell: String,
     pub status_message: String,
 
     // Context Menu, Toast Notifications & Inline Edit
@@ -333,6 +351,10 @@ pub struct HadesNativeState {
     pub is_resizing_iphone_preview: bool,
     pub is_resizing_bottom_panel: bool,
     pub minimap_hover: Option<(usize, f32)>,
+
+    // On-Demand Vision for Chat
+    pub vision_chat_enabled: bool,
+    pub last_vision_capture: Option<String>,
 
     // Hover Tooltip State
     pub hover_info: Option<crate::editor::engine::vsx::languages::HoverInfo>,
@@ -496,6 +518,69 @@ pub fn seed_canvases() -> Vec<CanvasSpec> {
 }
 
 impl HadesNativeState {
+    pub fn scan_dir_for_gguf(dir: &Path, models: &mut Vec<String>, depth: usize, max_depth: usize) {
+        if depth > max_depth || !dir.is_dir() {
+            return;
+        }
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    Self::scan_dir_for_gguf(&path, models, depth + 1, max_depth);
+                } else if let Some(ext) = path.extension() {
+                    if ext.to_string_lossy().eq_ignore_ascii_case("gguf") {
+                        if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
+                            if !models.contains(&file_name.to_string()) {
+                                models.push(file_name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn scan_local_gguf_models(workspace_root: &Path) -> Vec<String> {
+        let mut models = vec![
+            "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string(),
+            "Qwen3.8-27B-AD-IQ3_XXS.gguf".to_string(),
+            "Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8.gguf".to_string(),
+            "Qwen3.8-27B-ABLITERATED-Q4_K_M.gguf".to_string(),
+            "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string(),
+            "Qwen3.8-35B-A3B-Q4_K_M.gguf".to_string(),
+            "Qwen3.5-4B-Q5_K_M.gguf".to_string(),
+            "Qwen3-Embedding-0.6B-Q8_0.gguf".to_string(),
+        ];
+
+        if let Ok(user_profile) = std::env::var("USERPROFILE") {
+            let hf_hub = PathBuf::from(user_profile)
+                .join(".cache")
+                .join("huggingface")
+                .join("hub");
+            if hf_hub.exists() {
+                Self::scan_dir_for_gguf(&hf_hub, &mut models, 0, 4);
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(parent) = exe.parent() {
+                Self::scan_dir_for_gguf(&parent.join("kortex"), &mut models, 0, 2);
+                Self::scan_dir_for_gguf(&parent.join("models"), &mut models, 0, 2);
+            }
+        }
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            let app_kortex = PathBuf::from(local_app).join("VSCodium Rust").join("kortex");
+            Self::scan_dir_for_gguf(&app_kortex, &mut models, 0, 2);
+        }
+        Self::scan_dir_for_gguf(&PathBuf::from(r"C:\Users\hades\Desktop\vscodium-rust\kortex"), &mut models, 0, 2);
+        if workspace_root.is_dir() {
+            Self::scan_dir_for_gguf(&workspace_root.join("kortex"), &mut models, 0, 2);
+            Self::scan_dir_for_gguf(&workspace_root.join("models"), &mut models, 0, 2);
+        }
+
+        models.dedup();
+        models
+    }
+
     pub fn load_persisted_kortex_messages(workspace_root: &Path) -> Vec<ChatMessage> {
         let aim_path = workspace_root.join(".aim").join("memory.aim");
         if !aim_path.exists() {
@@ -698,27 +783,33 @@ impl HadesNativeState {
             kortex_indexing_status: "Active · 1,420 chunks indexed (Qwen3-0.6B)".to_string(),
             kortex_kv_running: true,
 
-            agent_mode: "Ask".to_string(),
-            agent_model: "Qwen3.8-27B-Uncensored-Cyber-agentic-imatrix-GGUF-Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8".to_string(),
-            available_ai_models: vec![
-                // Local Models (Primary · GPU Accelerated via Lemonade)
-                "Qwen3.8-27B-Uncensored-Cyber-agentic-imatrix-GGUF-Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8".to_string(),
-                "Qwen3.8-35B-A3B-Q4_K_M.gguf".to_string(),
-                "Qwen3.8-27B-GGUF-IQ3_XXS".to_string(),
-                "Qwen3.5-4B-GGUF-Q5_K_M".to_string(),
-                "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string(),
-                "Qwen3-Embedding-0.6B-GGUF".to_string(),
-                // ModelScope (Alibaba Qwen Ambassador)
-                "Qwen 2.5 Coder (ModelScope)".to_string(),
-                "Qwen Max (ModelScope)".to_string(),
-                "Qwen Plus (ModelScope)".to_string(),
-                "DeepSeek V3 (ModelScope)".to_string(),
-                // Cloud BYOK (Bring Your Own Key)
-                "Claude 3.5 Sonnet".to_string(),
-                "Gemini 1.5 Pro".to_string(),
-                "GPT-4o".to_string(),
-                "DeepSeek V3".to_string(),
-            ],
+            // Inference Backend & Engine Runtime
+            ai_inference_backend: "kortex".to_string(),
+            kortex_server_running: false,
+            kortex_server_pid: None,
+            kortex_selected_model: "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string(),
+            claude_code_cli_enabled: true,
+            route_messages_via: "Auto (Kortex proxy if running)".to_string(),
+            openai_custom_url: "http://127.0.0.1:8000/v1".to_string(),
+            inference_model_picker_open: false,
+            route_dropdown_open: false,
+
+            agent_mode: "Agent".to_string(),
+            agent_model: "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string(),
+            available_ai_models: {
+                let mut m = Self::scan_local_gguf_models(&root);
+                m.extend(vec![
+                    "Qwen 2.5 Coder (ModelScope)".to_string(),
+                    "Qwen Max (ModelScope)".to_string(),
+                    "Qwen Plus (ModelScope)".to_string(),
+                    "DeepSeek V3 (ModelScope)".to_string(),
+                    "Claude 3.5 Sonnet".to_string(),
+                    "Gemini 1.5 Pro".to_string(),
+                    "GPT-4o".to_string(),
+                    "DeepSeek V3".to_string(),
+                ]);
+                m
+            },
             anthropic_api_key: Self::read_initial_api_key("anthropic", "ANTHROPIC_API_KEY"),
             openai_api_key: Self::read_initial_api_key("openai", "OPENAI_API_KEY"),
             gemini_api_key: Self::read_initial_api_key("google", "GEMINI_API_KEY"),
@@ -773,6 +864,28 @@ impl HadesNativeState {
             pty,
             terminal_sessions,
             active_terminal_idx: 0,
+            terminal_blocks: vec![
+                crate::domain::terminal::TerminalBlock {
+                    id: "init-welcome".to_string(),
+                    command: "welcome --warp".to_string(),
+                    cwd: root.clone(),
+                    branch: Some("main".to_string()),
+                    timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
+                    duration_ms: Some(12),
+                    exit_code: Some(0),
+                    is_running: false,
+                    lines: vec![
+                        "HADES Warp Terminal [Portable Shell Engine]".to_string(),
+                        "Warp Block Execution · Zero Lag · Portable Git Bash & PowerShell".to_string(),
+                        "Press Up/Down for command history. Click AI to explain or fix failures.".to_string(),
+                    ],
+                    collapsed: false,
+                }
+            ],
+            terminal_history: Vec::new(),
+            terminal_history_idx: None,
+            terminal_warp_mode: true,
+            terminal_preferred_shell: "bash".to_string(),
             status_message: "Ready (GPUI Native 120 FPS)".to_string(),
 
             context_menu: ContextMenuState::default(),
@@ -803,6 +916,9 @@ impl HadesNativeState {
             is_resizing_iphone_preview: false,
             is_resizing_bottom_panel: false,
             minimap_hover: None,
+
+            vision_chat_enabled: false,
+            last_vision_capture: None,
 
             hover_info: None,
             hover_row: 0,
@@ -909,19 +1025,41 @@ impl HadesNativeState {
             self.refresh_file_tree();
             self.tabs.clear();
             self.active_tab_idx = None;
+            // Point the shared AI engine at this folder: its file root, the
+            // per-project .aim knowledge, and the agent conversation all switch
+            // to the newly opened workspace.
+            self.sync_engine_root(path.clone());
             self.toast_manager.push_info(&format!("Opened folder: {}", self.workspace_root.display()));
             self.save_session();
         }
     }
 
-    pub fn create_new_file(&mut self, relative_name: &str) {
-        let full_path = if self.has_workspace && self.workspace_root.is_dir() {
-            self.workspace_root.join(relative_name)
-        } else if let Some(home) = dirs::home_dir() {
-            home.join(relative_name)
+    /// Point the shared Sentient engine at `root` (folder open / session restore).
+    /// Mirrors the webview `set_root_path` wiring so the native shell gets the
+    /// same per-project root + `.aim` remount + conversation reset semantics.
+    /// No-op when the backend hasn't been created yet — `ensure_services` syncs
+    /// it on first creation.
+    pub fn sync_engine_root(&mut self, root: PathBuf) {
+        if let Some(svc) = self.services.as_ref() {
+            let engine = svc.state.ai.engine.clone();
+            engine.set_root_path(root);
+        }
+    }
+
+    /// Base directory for creating new files/folders: the open workspace when
+    /// present, otherwise the user's home dir. Never the CWD — creating into
+    /// `PathBuf::default()` silently lands files in the app's launch directory
+    /// where the explorer can't show them.
+    pub fn workspace_or_home(&self) -> PathBuf {
+        if self.has_workspace && self.workspace_root.is_dir() {
+            self.workspace_root.clone()
         } else {
-            PathBuf::from(relative_name)
-        };
+            dirs::home_dir().unwrap_or_else(PathBuf::default)
+        }
+    }
+
+    pub fn create_new_file(&mut self, relative_name: &str) {
+        let full_path = self.workspace_or_home().join(relative_name);
         if !full_path.exists() {
             let _ = std::fs::write(&full_path, "");
         }
@@ -974,6 +1112,13 @@ impl HadesNativeState {
                 .unwrap_or_else(|| PathBuf::from("."))
                 .join("vscodium-rust");
             self.services = Some(AppServices::init(config_dir));
+            // Point the freshly-created engine at the currently open workspace so
+            // the AI root + per-project .aim memory match the folder on screen
+            // from the very first prompt (lazy init — no heavy work at startup).
+            if self.has_workspace && self.workspace_root.is_dir() {
+                let engine = self.services.as_ref().unwrap().state.ai.engine.clone();
+                engine.set_root_path(self.workspace_root.clone());
+            }
         }
         self.services.as_ref().unwrap()
     }
@@ -981,25 +1126,35 @@ impl HadesNativeState {
     pub fn spawn_terminal(&mut self, shell: Option<&str>) {
         let root = self.workspace_root.clone();
         let idx = self.terminal_sessions.len() + 1;
-        let shell_cmd = shell.unwrap_or_else(|| {
-            if cfg!(windows) {
-                "powershell.exe"
-            } else {
-                "bash"
+        let portable_bash = vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe();
+        let (shell_cmd, title_shell) = match shell {
+            Some("bash") | Some("sh") => {
+                if let Some(ref p) = portable_bash {
+                    (p.to_string_lossy().to_string(), "bash (portable)")
+                } else {
+                    ("bash".to_string(), "bash")
+                }
             }
-        });
-        let title = format!(
-            "{idx}: {}",
-            if shell_cmd.contains("powershell") || shell_cmd.contains("pwsh") {
-                "pwsh"
-            } else if shell_cmd.contains("cmd") {
-                "cmd"
-            } else {
-                "bash"
+            Some("cmd") | Some("cmd.exe") => ("cmd.exe".to_string(), "cmd"),
+            Some("pwsh") | Some("powershell") | Some("powershell.exe") => {
+                ("powershell.exe".to_string(), "pwsh")
             }
-        );
+            Some(custom) => (custom.to_string(), "custom"),
+            None => {
+                if cfg!(windows) {
+                    if let Some(ref p) = portable_bash {
+                        (p.to_string_lossy().to_string(), "bash (portable)")
+                    } else {
+                        ("powershell.exe".to_string(), "pwsh")
+                    }
+                } else {
+                    ("bash".to_string(), "bash")
+                }
+            }
+        };
+        let title = format!("{idx}: {title_shell}");
         if let Ok(sess) =
-            crate::terminal_pty::NativePtySession::spawn_with_shell(&root, shell_cmd, &title)
+            crate::terminal_pty::NativePtySession::spawn_with_shell(&root, &shell_cmd, &title)
         {
             let arc = Arc::new(sess);
             self.terminal_sessions.push(arc);
@@ -1069,6 +1224,24 @@ impl HadesNativeState {
     }
 
     pub fn sync_terminal_lines(&mut self) {
+        // 1. Drain Warp block updates from background command execution
+        let updates = {
+            if let Ok(mut q) = crate::domain::terminal::WARP_EVENT_QUEUE.lock() {
+                std::mem::take(&mut *q)
+            } else {
+                Vec::new()
+            }
+        };
+        for update in updates {
+            if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == update.id) {
+                block.duration_ms = Some(update.duration_ms);
+                block.exit_code = Some(update.exit_code);
+                block.lines = update.lines;
+                block.is_running = false;
+            }
+        }
+
+        // 2. Drain classic PTY lines
         if let Some(pty) = self.active_pty() {
             if let Ok(mut pty_lines) = pty.lines.lock() {
                 if !pty_lines.is_empty() {
@@ -1083,6 +1256,46 @@ impl HadesNativeState {
                 self.terminal_active_prompt = prompt.clone();
             }
         }
+    }
+
+    pub fn terminal_history_prev(&mut self) {
+        if self.terminal_history.is_empty() {
+            return;
+        }
+        let next_idx = match self.terminal_history_idx {
+            None => self.terminal_history.len().saturating_sub(1),
+            Some(0) => 0,
+            Some(i) => i.saturating_sub(1),
+        };
+        self.terminal_history_idx = Some(next_idx);
+        if let Some(cmd) = self.terminal_history.get(next_idx) {
+            self.terminal_input = cmd.clone();
+        }
+    }
+
+    pub fn terminal_history_next(&mut self) {
+        if let Some(idx) = self.terminal_history_idx {
+            if idx + 1 < self.terminal_history.len() {
+                let next_idx = idx + 1;
+                self.terminal_history_idx = Some(next_idx);
+                if let Some(cmd) = self.terminal_history.get(next_idx) {
+                    self.terminal_input = cmd.clone();
+                }
+            } else {
+                self.terminal_history_idx = None;
+                self.terminal_input.clear();
+            }
+        }
+    }
+
+    pub fn toggle_terminal_block_collapse(&mut self, block_id: &str) {
+        if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == block_id) {
+            block.collapsed = !block.collapsed;
+        }
+    }
+
+    pub fn remove_terminal_block(&mut self, block_id: &str) {
+        self.terminal_blocks.retain(|b| b.id != block_id);
     }
 
     pub fn current_streaming_text(&self) -> String {
@@ -1179,6 +1392,360 @@ impl HadesNativeState {
         }
     }
 
+    pub fn set_ai_inference_backend(&mut self, backend: &str) {
+        self.ai_inference_backend = backend.to_string();
+        let name = match backend {
+            "kortex" => "Kortex ROCmFPX / Vulkan Ternary (127.0.0.1:8001)",
+            "lemonade" => "Lemonade Local Daemon (127.0.0.1:13305)",
+            "openai" => "OpenAI-compatible API",
+            _ => backend,
+        };
+        self.toast_manager.push_info(&format!("Inference backend: {name}"));
+    }
+
+    pub fn is_ternary_bonsai(name: &str) -> bool {
+        let lower = name.to_lowercase();
+        lower.contains("bonsai")
+            || lower.contains("ternary")
+            || lower.contains("hikari07jp")
+    }
+
+    pub fn set_kortex_model(&mut self, model: &str) {
+        self.kortex_selected_model = model.to_string();
+        self.agent_model = model.to_string();
+        self.ai_inference_backend = "kortex".to_string();
+        if Self::is_ternary_bonsai(model) {
+            self.ensure_kortex_server_running();
+        }
+        self.inference_model_picker_open = false;
+        self.toast_manager.push_info(&format!("Model selected: {model}"));
+    }
+
+    pub fn ensure_kortex_server_running(&mut self) -> bool {
+        if self.kortex_server_running {
+            return true;
+        }
+        // Check if Kortex / llama-server is already alive on port 8001
+        let is_up = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_millis(350))
+            .build()
+            .ok()
+            .and_then(|c| c.get("http://127.0.0.1:8001/health").send().ok())
+            .map(|r| r.status().is_success())
+            .unwrap_or(false);
+
+        if is_up {
+            self.kortex_server_running = true;
+            self.ai_inference_backend = "kortex".to_string();
+            self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
+            return true;
+        }
+
+        self.toggle_kortex_server();
+        self.kortex_server_running
+    }
+
+    pub fn toggle_inference_model_picker(&mut self) {
+        self.inference_model_picker_open = !self.inference_model_picker_open;
+    }
+
+    pub fn toggle_claude_code_cli(&mut self) {
+        self.claude_code_cli_enabled = !self.claude_code_cli_enabled;
+        let status = if self.claude_code_cli_enabled { "enabled" } else { "disabled" };
+        self.toast_manager.push_info(&format!("Claude Code CLI: {status}"));
+    }
+
+    pub fn toggle_route_dropdown(&mut self) {
+        self.route_dropdown_open = !self.route_dropdown_open;
+    }
+
+    pub fn set_route_messages_via(&mut self, route: &str) {
+        self.route_messages_via = route.to_string();
+        self.route_dropdown_open = false;
+        self.toast_manager.push_info(&format!("Route: {route}"));
+    }
+
+    pub fn toggle_kortex_server(&mut self) {
+        if self.kortex_server_running {
+            if let Some(pid) = self.kortex_server_pid.take() {
+                #[cfg(windows)]
+                {
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/F", "/PID", &pid.to_string()])
+                        .output();
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = std::process::Command::new("kill")
+                        .args(["-9", &pid.to_string()])
+                        .output();
+                }
+            } else {
+                #[cfg(windows)]
+                {
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/F", "/IM", "llama-server.exe"])
+                        .output();
+                }
+            }
+            self.kortex_server_running = false;
+            self.toast_manager.push_info("Kortex engine stopped.");
+        } else {
+            let mut search_roots = Vec::new();
+
+            // 1. Current executable directory and parent hierarchy (critical for installed app)
+            if let Ok(exe) = std::env::current_exe() {
+                let mut curr = exe.parent();
+                for _ in 0..5 {
+                    if let Some(dir) = curr {
+                        search_roots.push(dir.to_path_buf());
+                        curr = dir.parent();
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            // 2. Workspace root (if open)
+            if self.has_workspace && self.workspace_root.is_dir() {
+                search_roots.push(self.workspace_root.clone());
+            }
+
+            // 3. Current working directory
+            if let Ok(cwd) = std::env::current_dir() {
+                search_roots.push(cwd);
+            }
+
+            // 4. Known development repository and local installation paths
+            search_roots.push(PathBuf::from(r"C:\Users\hades\Desktop\vscodium-rust"));
+            if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+                search_roots.push(PathBuf::from(local_app).join("VSCodium Rust"));
+            }
+
+            let raw_model = if !self.kortex_selected_model.is_empty() {
+                self.kortex_selected_model.clone()
+            } else if !self.agent_model.is_empty() {
+                self.agent_model.clone()
+            } else {
+                "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string()
+            };
+            let model_name = Self::resolve_ai_model_id(&raw_model);
+            let is_bonsai = Self::is_ternary_bonsai(&raw_model) || Self::is_ternary_bonsai(&model_name);
+
+            // ── Resolve model file ──────────────────────────────────────────
+            let mut resolved_model_path = None;
+
+            // Direct check for verified snapshot
+            let direct_snapshot = PathBuf::from(r"C:\Users\hades\.cache\huggingface\hub\models--Hikari07jp--Ternary-Bonsai-27B-Abliterated-LowDeg-GGUF\snapshots\60b1880c4c2e30711e1c90867a057f71ab45d587\Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf");
+            if is_bonsai && direct_snapshot.is_file() {
+                resolved_model_path = Some(direct_snapshot);
+            }
+
+            if resolved_model_path.is_none() {
+                let mut hub_dirs = Vec::new();
+                if let Ok(user_profile) = std::env::var("USERPROFILE") {
+                    hub_dirs.push(PathBuf::from(&user_profile).join(".cache").join("huggingface").join("hub"));
+                }
+                if let Ok(home) = std::env::var("HOME") {
+                    hub_dirs.push(PathBuf::from(&home).join(".cache").join("huggingface").join("hub"));
+                }
+                if let Some(h) = dirs::home_dir() {
+                    let p = h.join(".cache").join("huggingface").join("hub");
+                    if !hub_dirs.contains(&p) {
+                        hub_dirs.push(p);
+                    }
+                }
+
+                for hf_hub in &hub_dirs {
+                    if !hf_hub.is_dir() { continue; }
+
+                    // Check Hikari07jp Ternary Bonsai snapshots specifically
+                    if is_bonsai {
+                        let bonsai_repo = hf_hub.join("models--Hikari07jp--Ternary-Bonsai-27B-Abliterated-LowDeg-GGUF");
+                        if bonsai_repo.is_dir() {
+                            // Check .lemonade_registry.json for snapshot_id
+                            let reg_path = bonsai_repo.join(".lemonade_registry.json");
+                            if let Ok(contents) = std::fs::read_to_string(&reg_path) {
+                                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&contents) {
+                                    if let Some(snap_id) = parsed.get("snapshot_id").and_then(|v| v.as_str()) {
+                                        let cand = bonsai_repo.join("snapshots").join(snap_id).join("Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf");
+                                        if cand.is_file() {
+                                            resolved_model_path = Some(cand);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Check all snapshot dirs in this repo
+                            let snaps_dir = bonsai_repo.join("snapshots");
+                            if snaps_dir.is_dir() {
+                                if let Ok(snaps) = std::fs::read_dir(&snaps_dir) {
+                                    for snap in snaps.flatten() {
+                                        if snap.path().is_dir() {
+                                            let cand = snap.path().join("Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf");
+                                            if cand.is_file() {
+                                                resolved_model_path = Some(cand);
+                                                break;
+                                            }
+                                            if let Ok(entries) = std::fs::read_dir(snap.path()) {
+                                                for file in entries.flatten() {
+                                                    let p = file.path();
+                                                    if p.extension().map_or(false, |ext| ext.eq_ignore_ascii_case("gguf")) {
+                                                        resolved_model_path = Some(p);
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            if resolved_model_path.is_some() { break; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if resolved_model_path.is_some() { break; }
+
+                    // General hub scan
+                    if let Ok(repos) = std::fs::read_dir(hf_hub) {
+                        for repo in repos.flatten() {
+                            let repo_name = repo.file_name().to_string_lossy().to_lowercase();
+                            let repo_is_bonsai = is_bonsai && (repo_name.contains("bonsai") || repo_name.contains("hikari"));
+                            let snap_dir = repo.path().join("snapshots");
+                            if snap_dir.is_dir() {
+                                if let Ok(snaps) = std::fs::read_dir(&snap_dir) {
+                                    for snap in snaps.flatten() {
+                                        if repo_is_bonsai {
+                                            let cand = snap.path().join("Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf");
+                                            if cand.is_file() {
+                                                resolved_model_path = Some(cand);
+                                                break;
+                                            }
+                                        }
+                                        let cand = snap.path().join(&model_name);
+                                        if cand.is_file() {
+                                            resolved_model_path = Some(cand);
+                                            break;
+                                        }
+                                        if let Ok(files) = std::fs::read_dir(snap.path()) {
+                                            for f in files.flatten() {
+                                                let fn_str = f.file_name().to_string_lossy().to_string();
+                                                if fn_str.eq_ignore_ascii_case(&model_name)
+                                                    || (is_bonsai && fn_str.to_lowercase().contains("bonsai") && fn_str.to_lowercase().ends_with(".gguf"))
+                                                {
+                                                    resolved_model_path = Some(f.path());
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        if resolved_model_path.is_some() { break; }
+                                    }
+                                }
+                            }
+                            if resolved_model_path.is_some() { break; }
+                        }
+                    }
+                    if resolved_model_path.is_some() { break; }
+                }
+            }
+
+            // Also check search roots for local models
+            if resolved_model_path.is_none() {
+                for root in &search_roots {
+                    let mut cands = vec![
+                        root.join("kortex").join(&model_name),
+                        root.join("models").join(&model_name),
+                        root.join(&model_name),
+                    ];
+                    if is_bonsai {
+                        cands.push(root.join("models").join("Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf"));
+                        cands.push(root.join("kortex").join("Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf"));
+                        cands.push(root.join("Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf"));
+                    }
+                    for c in &cands {
+                        if c.is_file() {
+                            resolved_model_path = Some(c.clone());
+                            break;
+                        }
+                    }
+                    if resolved_model_path.is_some() { break; }
+                }
+            }
+
+            // ── Resolve Kortex / Prism llama-server binary ──────────────────
+            let mut resolved_bin = None;
+            for root in &search_roots {
+                let candidates = [
+                    root.join("kortex").join("prism-b9596").join("llama-server.exe"),
+                    root.join("kortex").join("prism-vulkan-win").join("llama-server.exe"),
+                    root.join("kortex").join("ROCmFPX").join("build-gfx1200-win").join("bin").join("llama-server.exe"),
+                    root.join("binaries").join("rocmfpx").join("llama-server.exe"),
+                    root.join("release-bundle").join("kortex").join("prism-b9596").join("llama-server.exe"),
+                    root.join("release-bundle").join("binaries").join("rocmfpx").join("llama-server.exe"),
+                    root.join("binaries").join("kortex").join("llama-server.exe"),
+                    root.join("llama-server.exe"),
+                ];
+                for bin in &candidates {
+                    if bin.is_file() {
+                        resolved_bin = Some(bin.clone());
+                        break;
+                    }
+                }
+                if resolved_bin.is_some() { break; }
+            }
+
+            // ── Validate and Launch ─────────────────────────────────────────
+            let Some(bin) = resolved_bin else {
+                self.toast_manager.push_error("Cannot locate Kortex llama-server.exe in installation or workspace.");
+                return;
+            };
+
+            let Some(model_file) = resolved_model_path else {
+                self.toast_manager.push_error(&format!("Cannot locate model file for '{model_name}'."));
+                return;
+            };
+
+            let mut cmd = std::process::Command::new(&bin);
+            if let Some(parent) = bin.parent() {
+                cmd.current_dir(parent);
+            }
+            cmd.args([
+                "-m",
+                model_file.to_string_lossy().as_ref(),
+                "-ngl",
+                "99",
+                "--port",
+                "8001",
+                "--host",
+                "127.0.0.1",
+                "-c",
+                "4096",
+                "-fit",
+                "off",
+            ]);
+            cmd.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000);
+            }
+            match cmd.spawn() {
+                Ok(child) => {
+                    self.kortex_server_pid = Some(child.id());
+                    self.kortex_server_running = true;
+                    self.ai_inference_backend = "kortex".to_string();
+                    self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
+                    self.toast_manager.push_info(&format!("Kortex active on :8001 (AMD GPU) · {}", model_name));
+                }
+                Err(e) => {
+                    self.toast_manager.push_error(&format!("Failed to start Kortex: {e}"));
+                }
+            }
+        }
+    }
+
     pub fn poll_ai_turn(&mut self) {
         if let Ok(t) = self.ai_turn.try_lock() {
             self.is_agent_thinking = t.is_running;
@@ -1213,6 +1780,11 @@ impl HadesNativeState {
 
     pub fn set_agent_model(&mut self, model: &str) {
         self.agent_model = model.to_string();
+        if Self::is_ternary_bonsai(model) {
+            self.kortex_selected_model = "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string();
+            self.ai_inference_backend = "kortex".to_string();
+            self.ensure_kortex_server_running();
+        }
         self.inference_health.select_model(model);
         self.model_picker_open = false;
         self.toast_manager.push_info(&format!("Model switched: {model}"));
@@ -1275,6 +1847,10 @@ impl HadesNativeState {
 
     pub fn toggle_iphone_preview(&mut self) {
         self.iphone_preview_open = !self.iphone_preview_open;
+        if self.iphone_preview_open {
+            let udid = std::env::var("IPHONE_UDID").unwrap_or_else(|_| "auto".to_string());
+            crate::panels::daemon_supervisor::start_auto_daemon_supervisor(udid);
+        }
         self.save_session();
     }
 
@@ -1286,7 +1862,14 @@ impl HadesNativeState {
         } else {
             self.right_sidebar_open = true;
             self.iphone_preview_open = true;
+            let udid = std::env::var("IPHONE_UDID").unwrap_or_else(|_| "auto".to_string());
+            crate::panels::daemon_supervisor::start_auto_daemon_supervisor(udid);
         }
+        self.save_session();
+    }
+
+    pub fn toggle_vision_chat(&mut self) {
+        self.vision_chat_enabled = !self.vision_chat_enabled;
         self.save_session();
     }
 
@@ -1931,6 +2514,7 @@ impl HadesNativeState {
             right_sidebar_width: self.right_sidebar_width,
             iphone_preview_width: self.iphone_preview_width,
             bottom_panel_height: self.bottom_panel_height,
+            vision_chat_enabled: self.vision_chat_enabled,
             active_activity: self.active_activity,
             active_right_tab: self.active_right_tab,
             active_bottom_tab: self.active_bottom_tab,
@@ -1956,6 +2540,7 @@ impl HadesNativeState {
                         self.workspace_root = ws.clone();
                         self.has_workspace = true;
                         self.refresh_file_tree();
+                        self.sync_engine_root(ws.clone());
                     }
                 }
                 let mut restored_tabs = Vec::new();
@@ -2059,6 +2644,7 @@ impl HadesNativeState {
                 self.sidebar_width = session.sidebar_width;
                 self.right_sidebar_width = session.right_sidebar_width.max(360.0);
                 self.iphone_preview_width = session.iphone_preview_width.max(320.0);
+                self.vision_chat_enabled = session.vision_chat_enabled;
                 self.active_activity = if session.active_activity == ActivityTab::Settings {
                     ActivityTab::Explorer
                 } else {
@@ -2170,17 +2756,119 @@ impl HadesNativeState {
             return;
         }
 
+        if self.terminal_history.last().map(|s| s.as_str()) != Some(trimmed) {
+            self.terminal_history.push(trimmed.to_string());
+        }
+        self.terminal_history_idx = None;
+
         if trimmed == "clear" || trimmed == "cls" {
             self.clear_terminal();
+            self.terminal_blocks.clear();
+            self.terminal_input.clear();
             return;
         }
 
-        if self.active_pty().is_none() {
-            self.ensure_pty();
-        }
+        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        let block_id = format!("block-{}", chrono::Local::now().timestamp_nanos_opt().unwrap_or(0));
+        let current_branch = if self.scm.branch.is_empty() {
+            None
+        } else {
+            Some(self.scm.branch.clone())
+        };
 
-        if let Some(pty) = self.active_pty() {
-            let _ = pty.send_line(trimmed);
+        if self.terminal_warp_mode {
+            let new_block = crate::domain::terminal::TerminalBlock {
+                id: block_id.clone(),
+                command: trimmed.to_string(),
+                cwd: self.workspace_root.clone(),
+                branch: current_branch,
+                timestamp: now,
+                duration_ms: None,
+                exit_code: None,
+                is_running: true,
+                lines: Vec::new(),
+                collapsed: false,
+            };
+            self.terminal_blocks.push(new_block);
+
+            let root = self.workspace_root.clone();
+            let command_str = trimmed.to_string();
+            let block_id_clone = block_id.clone();
+            let preferred_shell = self.terminal_preferred_shell.clone();
+
+            let (exec_path, exec_args) = vscode_rust_app::domain::tools::shell::ShellTranslator::translate_command(
+                &command_str,
+                &preferred_shell,
+            );
+
+            let t0 = std::time::Instant::now();
+
+            std::thread::spawn(move || {
+                let mut cmd = std::process::Command::new(&exec_path);
+                cmd.args(&exec_args)
+                    .current_dir(&root)
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped());
+
+                if let Some(path) = vscode_rust_app::domain::workspace::ide_shell::augmented_path_for_git_bash() {
+                    cmd.env("PATH", path);
+                }
+
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x08000000;
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
+
+                let mut out_lines = Vec::new();
+                let exit_code = match cmd.spawn() {
+                    Ok(mut child) => {
+                        let stdout = child.stdout.take();
+                        let stderr = child.stderr.take();
+
+                        if let Some(out) = stdout {
+                            use std::io::BufRead;
+                            let reader = std::io::BufReader::new(out);
+                            for line in reader.lines().flatten() {
+                                out_lines.push(line);
+                            }
+                        }
+                        if let Some(err) = stderr {
+                            use std::io::BufRead;
+                            let reader = std::io::BufReader::new(err);
+                            for line in reader.lines().flatten() {
+                                out_lines.push(format!("\x1b[31m{}\x1b[0m", line));
+                            }
+                        }
+
+                        let status = child.wait();
+                        status.ok().and_then(|s| s.code()).unwrap_or(0)
+                    }
+                    Err(e) => {
+                        out_lines.push(format!("\x1b[31mFailed to launch process: {}\x1b[0m", e));
+                        1
+                    }
+                };
+
+                let duration_ms = t0.elapsed().as_millis() as u64;
+
+                crate::domain::terminal::WARP_EVENT_QUEUE.lock().unwrap().push(
+                    crate::domain::terminal::WarpBlockUpdate {
+                        id: block_id_clone,
+                        duration_ms,
+                        exit_code,
+                        lines: out_lines,
+                    },
+                );
+            });
+        } else {
+            if self.active_pty().is_none() {
+                self.ensure_pty();
+            }
+            if let Some(pty) = self.active_pty() {
+                let _ = pty.send_line(trimmed);
+            }
         }
 
         self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
@@ -2243,10 +2931,40 @@ impl HadesNativeState {
             }
         }
 
+        if self.vision_chat_enabled {
+            if let Some(tab) = self.active_tab() {
+                let path = tab.path.clone();
+                let snippet = tab.content();
+                let head = if snippet.len() > 2000 { &snippet[..2000] } else { &snippet };
+                context_preamble.push_str(&format!(
+                    "\n\n[Vision Grounding: Focused Editor File: {}]\n```\n{}\n```\n",
+                    path, head
+                ));
+            }
+        }
+
         // 3. Prepare conversation history for backend Sentient engine
+        // Sliding-window context bounding for 24/7 continuous operation:
+        // Keep at most the last 20 messages to ensure local models (8K-32K) stay within context limits.
+        let msg_slice: Vec<ChatMessage> = if self.chat_messages.len() > 20 {
+            let mut slice: Vec<ChatMessage> = self.chat_messages[self.chat_messages.len() - 20..].to_vec();
+            // Strict local tool templates (Qwen3.5/Qwen3.8) reject a message list
+            // with no plain user turn. A tool-heavy run can leave the last-20
+            // window as pure assistant/tool messages, so re-anchor the original
+            // user query when the tail lost it — otherwise the whole turn 400s.
+            if !slice.iter().any(|m| m.is_user) {
+                if let Some(first_user) = self.chat_messages.iter().find(|m| m.is_user) {
+                    slice.insert(0, first_user.clone());
+                }
+            }
+            slice
+        } else {
+            self.chat_messages[..].to_vec()
+        };
+
         let mut engine_messages: Vec<vscode_rust_app::domain::ai::engine::types::ChatMessage> =
             Vec::new();
-        for msg in &self.chat_messages {
+        for msg in msg_slice {
             let role = if msg.is_user {
                 "user".to_string()
             } else {
@@ -2278,10 +2996,14 @@ impl HadesNativeState {
         let engine = self.ensure_services().state.ai.engine.clone();
         let display_model = self.agent_model.clone();
         let model = Self::resolve_ai_model_id(&display_model);
+        if Self::is_ternary_bonsai(&model) || Self::is_ternary_bonsai(&display_model) {
+            self.ai_inference_backend = "kortex".to_string();
+            self.ensure_kortex_server_running();
+        }
         let mode = self.agent_mode.clone();
         let reasoning_enabled = self.reasoning_active;
 
-        let (provider, inference_url) = Self::resolve_ai_provider_and_url(&display_model);
+        let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
         let is_chat = mode == "Chat" || mode == "Ask";
 
         let req = vscode_rust_app::domain::ai::engine::types::AiRequest {
@@ -2788,6 +3510,23 @@ impl HadesNativeState {
         {
             return "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string();
         }
+        if Self::is_ternary_bonsai(m) {
+            return "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string();
+        }
+        if m.eq_ignore_ascii_case("qwen 3.8 27b (modelscope)")
+            || m.eq_ignore_ascii_case("qwen 3.8 (modelscope)")
+        {
+            return "Qwen/Qwen3.8-27B".to_string();
+        }
+        if m.eq_ignore_ascii_case("qwen 3.5 35b (modelscope)") {
+            return "Qwen/Qwen3.5-35B-A3B".to_string();
+        }
+        if m.eq_ignore_ascii_case("deepseek v4 pro (modelscope)") {
+            return "deepseek-ai/DeepSeek-V4-Pro".to_string();
+        }
+        if m.eq_ignore_ascii_case("deepseek v4.1 flash (modelscope)") {
+            return "deepseek-ai/DeepSeek-V4.1-Flash".to_string();
+        }
         if m.eq_ignore_ascii_case("deepseek v3 (modelscope)") {
             return "deepseek-ai/DeepSeek-V3".to_string();
         }
@@ -2797,11 +3536,18 @@ impl HadesNativeState {
         m.to_string()
     }
 
-    pub fn resolve_ai_provider_and_url(model: &str) -> (String, Option<String>) {
+    pub fn resolve_ai_provider_and_url(&self, model: &str) -> (String, Option<String>) {
         let m = model.to_lowercase();
-        if m.contains("gguf") || m.contains("qwen3.") || m.contains("escha") || m.contains("cyber") || m.contains("uncensored") || m.contains("lemonade") {
-            return ("lemonade".to_string(), Some("http://127.0.0.1:13305".to_string()));
+        // Ternary Bonsai requires the custom Kortex / ROCmFPX / Prism llama fork (port 8001).
+        // It must NEVER fall through to stock Lemonade (:13305), which cannot run 1.58-bit ternary models.
+        if Self::is_ternary_bonsai(model)
+            || Self::is_ternary_bonsai(&self.agent_model)
+            || Self::is_ternary_bonsai(&self.kortex_selected_model)
+        {
+            return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
         }
+
+        // 1. Explicit cloud providers
         if m.contains("modelscope")
             || m == "qwen-max"
             || m == "qwen-plus"
@@ -2819,8 +3565,21 @@ impl HadesNativeState {
         if m.contains("gpt-") || m.contains("o1-") || m.contains("o3-") {
             return ("openai".to_string(), None);
         }
-        if m.contains("deepseek") && !m.contains("local") {
+        if m.contains("deepseek") && !m.contains("local") && !m.contains("gguf") {
             return ("deepseek".to_string(), None);
+        }
+
+        // 2. Local / GGUF backend routing based on user setting & server state
+        if self.ai_inference_backend == "kortex" || self.kortex_server_running {
+            return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
+        }
+        if self.ai_inference_backend == "openai" {
+            let url = if !self.openai_custom_url.trim().is_empty() {
+                self.openai_custom_url.clone()
+            } else {
+                "http://127.0.0.1:8000/v1".to_string()
+            };
+            return ("openai".to_string(), Some(url));
         }
 
         if let Ok(u) = std::env::var("LEMONADE_URL") {
@@ -3554,6 +4313,7 @@ mod tests {
             right_sidebar_width: 350.0,
             iphone_preview_width: 380.0,
             bottom_panel_height: 250.0,
+            vision_chat_enabled: false,
             active_activity: ActivityTab::Search,
             active_right_tab: RightSidebarTab::AgentStudio,
             active_bottom_tab: BottomPanelTab::Problems,
@@ -3641,5 +4401,32 @@ mod tests {
         state.unpin_tab(0);
         assert!(!state.tabs[0].is_pinned);
         assert!(state.tabs[1].is_pinned);
+    }
+
+    #[test]
+    fn test_ternary_bonsai_resolution_and_routing() {
+        // Test all name variants recognize as ternary bonsai
+        let variants = [
+            "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf",
+            "Ternary Bonsai 27B Abliterated",
+            "user.Ternary-Bonsai-27B-Abliterated-LowDeg-GGUF-Q2_0",
+            "Hikari07jp/Ternary-Bonsai-27B-Abliterated-LowDeg-GGUF",
+            "ternary bonsai",
+            "bonsai",
+        ];
+
+        for v in &variants {
+            assert!(HadesNativeState::is_ternary_bonsai(v), "variant '{v}' should be recognized as ternary bonsai");
+            let resolved = HadesNativeState::resolve_ai_model_id(v);
+            assert_eq!(resolved, "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf", "variant '{v}' should resolve to canonical GGUF name");
+        }
+
+        // Test that resolve_ai_provider_and_url always routes Ternary Bonsai to Kortex on 8001
+        let state = HadesNativeState::new();
+        for v in &variants {
+            let (provider, url) = state.resolve_ai_provider_and_url(v);
+            assert_eq!(provider, "kortex", "provider for '{v}' must be kortex");
+            assert_eq!(url, Some("http://127.0.0.1:8001".to_string()), "inference url for '{v}' must be http://127.0.0.1:8001");
+        }
     }
 }

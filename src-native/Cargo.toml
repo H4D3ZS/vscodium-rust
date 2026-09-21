@@ -11,7 +11,7 @@ path = "src/main.rs"
 vscode-rust-app = { package = "vscode-rust-app", path = "../src-tauri", default-features = false }
 gpui-kit = "0.6.1"
 gpui-kit-assets = "0.6.1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 anyhow = "1"
 dirs = "5"
 walkdir = "2"
@@ -64,3 +64,17 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# Release build optimization:
+# - opt-level 3: Maximum speed optimizations
+# - lto = "thin": Cross-crate ThinLTO for inlining and whole-program dead code elimination
+# - codegen-units = 1: Single compilation unit enables maximum cross-function optimizations
+# - panic = "unwind": Allows GPUI event loop catch_unwind to handle errors safely
+# - strip = "debuginfo": Strips debuginfo bloat while preserving symbols for crash backtraces
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+strip = "debuginfo"
+

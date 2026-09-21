@@ -350,7 +350,7 @@ impl Sentient {
     /// For text-only or non-vision local models: serialises messages normally.
     pub(crate) fn build_local_messages(messages: &[ChatMessage], vision: bool, openai_compat: bool) -> Value {
         const TOOL_CONTENT_MAX: usize = 48_000;
-        let msg_array: Vec<Value> = messages
+        let mut msg_array: Vec<Value> = messages
             .iter()
             .map(|m| {
             let role = &m.role;
@@ -427,6 +427,16 @@ impl Sentient {
                 }
             }
         }).collect();
+
+        // Strict local chat templates (Qwen3.5/Qwen3.8-family tool templates)
+        // hard-fail the ENTIRE request with a Jinja exception when the message
+        // list contains no plain `user` turn — e.g. a context-trimmed window of
+        // pure assistant(tool_call)/tool messages ("No user query found in
+        // messages." → HTTP 400/500). Anchor the tool loop with a continuation
+        // user turn so the template's multi-step-tool scan always finds a query.
+        if !msg_array.iter().any(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")) {
+            msg_array.push(json!({ "role": "user", "content": "Continue." }));
+        }
 
         json!(msg_array)
     }
@@ -1398,5 +1408,44 @@ mod model_classification_tests {
         ] {
             assert!(!Sentient::is_small_model_name(m), "{m} should NOT be small");
         }
+    }
+
+    #[test]
+    fn build_local_messages_always_keeps_a_user_turn() {
+        use super::super::types::{ChatMessage, MessageContent};
+
+        let chat = |role: &str, body: &str| ChatMessage {
+            role: role.to_string(),
+            content: Some(MessageContent::Text(body.to_string())),
+            tool_calls: None,
+            tool_call_id: None,
+            metadata: None,
+        };
+
+        // Tool-only window: system + assistant tool_call + tool result.
+        let msgs = vec![
+            chat("system", "you are an agent"),
+            chat("assistant", ""),
+            chat("tool", "[]"),
+        ];
+        let out = Sentient::build_local_messages(&msgs, false, true);
+        let arr = out.as_array().unwrap();
+        assert!(
+            arr.iter().any(|m| m["role"] == "user"),
+            "tool-only history must be anchored with a user turn"
+        );
+        assert_eq!(arr.last().unwrap()["role"], "user");
+        assert!(!arr.last().unwrap()["content"].as_str().unwrap().is_empty());
+
+        // Normal history with a user turn must be unchanged.
+        let msgs = vec![
+            chat("system", "you are an agent"),
+            chat("user", "list files"),
+        ];
+        let out = Sentient::build_local_messages(&msgs, false, true);
+        let arr = out.as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert!(arr.iter().all(|m| m["role"] != "user"
+            || m["content"].as_str().map_or(false, |c| c != "Continue.")));
     }
 }

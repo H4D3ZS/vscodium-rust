@@ -86,6 +86,10 @@ impl Sentient {
         // explicit `lemonade` key first, then fall back to the `cyberifrit` cloud
         // JWT (where `subscription_login` stores the session). Return empty (not the
         // generic api_key fallback) when nothing is set, so local stays keyless.
+        // Lemonade / Kortex: local inference is keyless
+        if provider_base == "kortex" || provider_base == "llama-server" || provider_base == "llamaserver" || provider_base == "prism" {
+            return String::new();
+        }
         if provider_base == "lemonade" {
             for env in ["LEMONADE_API_KEY", "CYBERIFRIT_API_KEY"] {
                 if let Ok(val) = std::env::var(env) {
@@ -422,6 +426,16 @@ impl Sentient {
                 else if base.ends_with("/v1") { format!("{}/chat/completions", base) }
                 else { format!("{}/v1/chat/completions", base) }
             }
+            // Kortex ROCmFPX / Prism llama-server — OpenAI-compatible local GPU server on port 8001
+            "kortex" | "llama-server" | "llamaserver" | "prism" => {
+                let base = req.inference_url.clone()
+                    .filter(|u| !u.trim().is_empty())
+                    .unwrap_or_else(|| "http://127.0.0.1:8001".to_string());
+                let base = base.trim().trim_end_matches('/').to_string();
+                if base.ends_with("/chat/completions") { base }
+                else if base.ends_with("/v1") { format!("{}/chat/completions", base) }
+                else { format!("{}/v1/chat/completions", base) }
+            }
             // ModelScope (Qwen Ambassador) — OpenAI-compatible cloud inference.
             "modelscope" | "qwen-ambassador" => {
                 let configured = std::env::var("MODELSCOPE_BASE_URL").ok()
@@ -443,7 +457,14 @@ impl Sentient {
                             .and_then(|k| k["modelscope_base_url"].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())
                     })
-                    .unwrap_or_else(|| "https://api-inference.modelscope.cn/v1".to_string());
+                    .unwrap_or_else(|| {
+                        let key = self.get_key_for_provider("modelscope");
+                        if key.trim().starts_with("sk-") {
+                            "https://dashscope.aliyuncs.com/compatible-mode/v1".to_string()
+                        } else {
+                            "https://api-inference.modelscope.cn/v1".to_string()
+                        }
+                    });
                 let base = configured.trim().trim_end_matches('/').to_string();
                 if base.ends_with("/chat/completions") { base }
                 else if base.ends_with("/v1") { format!("{}/chat/completions", base) }

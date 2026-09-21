@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
-import { resolve } from 'node:path';
 
 
 export default defineConfig(() => {
@@ -15,13 +14,6 @@ export default defineConfig(() => {
         include: ['path', 'buffer', 'stream', 'util'],
       }),
     ],
-    resolve: {
-      alias: {
-        'fs/promises': resolve(import.meta.dirname, 'src/airi/fs-stub.ts'),
-        fs: resolve(import.meta.dirname, 'src/airi/fs-stub.ts'),
-        child_process: resolve(import.meta.dirname, 'src/airi/fs-stub.ts'),
-      },
-    },
     // Pre-bundle everything the (heavily React.lazy'd) app pulls in, so the dev
     // server doesn't discover a new dep per panel, re-optimize, and force a full
     // page reload each time — which cascades into a white-screen reload loop.

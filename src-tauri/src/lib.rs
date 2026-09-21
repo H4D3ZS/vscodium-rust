@@ -1,6 +1,10 @@
+#![allow(unused_imports, dead_code, unused_variables)]
+
+#[cfg(feature = "tauri")]
 use std::fs;
 #[cfg(feature = "tauri")]
 use tauri::Manager;
+#[cfg(feature = "tauri")]
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 mod state;

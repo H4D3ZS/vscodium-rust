@@ -3,7 +3,7 @@
 // 100% Parity with TypeScript SettingsPage.tsx & registry.ts:
 // - 8 Canonical Sections:
 //   1. Editor (Editor, Workspace)
-//   2. Appearance (Theme, AI Avatar)
+//   2. Appearance (Theme)
 //   3. AI Models (Models & API Keys, Model Selection, Lemonade, Free Claude Code, Inference Backend)
 //   4. Agent (Chat & Agent, Permissions, Skill Store, Specs & Workflow)
 //   5. Additional Modules (Module Installer, Platform Status)
@@ -35,7 +35,7 @@ pub const SETTINGS_SECTIONS: &[SettingsSectionDef] = &[
         id: "appearance",
         label: "Appearance",
         icon: IconName::Palette,
-        items: &["Theme", "AI Avatar"],
+        items: &["Theme"],
     },
     SettingsSectionDef {
         id: "ai-models",
@@ -706,77 +706,15 @@ fn render_editor_section(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. APPEARANCE SECTION (Theme, AI Avatar)
+// 2. APPEARANCE SECTION (Theme)
 // ─────────────────────────────────────────────────────────────────────────────
 fn render_appearance_section(
     state: &HadesNativeState,
-    item_idx: usize,
+    _item_idx: usize,
     _query: &str,
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let theme = &state.theme;
-
-    if item_idx == 1 {
-        // AI Avatar
-        return div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(section_header("AIRI 3D COMPANION & AVATAR", theme))
-            .child(render_setting_card(
-                "Avatar Presence",
-                "Display the 3D VRM companion avatar in the side panel with real-time lip sync",
-                "Avatar",
-                div().flex().flex_row().gap_1p5().children(
-                    ["Visible", "Minimized", "Hidden"].into_iter().map(|m| {
-                        pill_button(
-                            m,
-                            m == "Visible",
-                            theme,
-                            move |this, _w, cx| {
-                                this.state
-                                    .toast_manager
-                                    .push_info(&format!("AIRI Avatar: {m}"));
-                                cx.notify();
-                            },
-                            cx,
-                        )
-                    }),
-                ),
-                theme,
-            ))
-            .child(render_setting_card(
-                "Active VRM Model",
-                "Selected 3D avatar rigging mesh loaded into the WebGL / Direct3D scene",
-                "Avatar",
-                div()
-                    .px_2p5()
-                    .py_1()
-                    .rounded(px(4.0))
-                    .bg(theme.bg_raised)
-                    .border_1()
-                    .border_color(theme.border_subtle)
-                    .text_xs()
-                    .text_color(theme.text_primary)
-                    .child("Airi-V2-Optimized.vrm"),
-                theme,
-            ))
-            .child(render_toggle_card(
-                "Vocal Audio Reactivity",
-                "Animate mouth blendshapes in real-time driven by TTS audio frequencies",
-                "Avatar",
-                true,
-                |this, _w, cx| {
-                    this.state
-                        .toast_manager
-                        .push_info("Vocal reactivity toggled.");
-                    cx.notify();
-                },
-                theme,
-                cx,
-            ))
-            .into_any_element();
-    }
 
     // Theme
     div()
@@ -1006,11 +944,48 @@ fn render_ai_models_section(
                 .into_any_element()
         }
         4 => {
-            // Inference Backend
+            // ── Inference Backend (fully interactive) ──────────────────────────────
+            let backend = state.ai_inference_backend.clone();
+            let is_kortex = backend == "kortex";
+            let is_lemonade = backend == "lemonade";
+            let is_openai = backend == "openai";
+            let server_running = state.kortex_server_running;
+            let model_picker_open = state.inference_model_picker_open;
+            let route_open = state.route_dropdown_open;
+            let route_label = state.route_messages_via.clone();
+            let claude_enabled = state.claude_code_cli_enabled;
+            let selected_model = state.kortex_selected_model.clone();
+            let models_list = state.available_ai_models.clone();
+
+            // Helper closures — Div doesn't implement Clone so we construct fresh each call
+            let mk_radio_active = |accent: gpui_kit::gpui::Rgba| -> gpui_kit::gpui::AnyElement {
+                div()
+                    .w(px(14.0))
+                    .h(px(14.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(accent)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(accent))
+                    .into_any_element()
+            };
+            let mk_radio_inactive = || -> gpui_kit::gpui::AnyElement {
+                div()
+                    .w(px(14.0))
+                    .h(px(14.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(0xffffff33))
+                    .into_any_element()
+            };
+
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
+                // ── Header ──
                 .child(
                     div()
                         .child(
@@ -1018,17 +993,17 @@ fn render_ai_models_section(
                                 .text_base()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_primary)
-                                .child("AI Model")
+                                .child("AI Model"),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_muted)
                                 .mt_0p5()
-                                .child("One button to run a model on your AMD GPU, or pick another backend.")
-                        )
+                                .child("Choose your inference backend. Kortex runs Ternary-Bonsai-27B and ROCm models natively on your AMD GPU."),
+                        ),
                 )
-                // Kortex ROCmFPX Radio item with Start button and Gear
+                // ── Kortex ROCmFPX Radio ──────────────────────────────────────────
                 .child(
                     div()
                         .flex()
@@ -1036,165 +1011,390 @@ fn render_ai_models_section(
                         .items_center()
                         .justify_between()
                         .py_2()
+                        .px_2()
+                        .rounded(px(6.0))
+                        .bg(if is_kortex { rgba(0x4f8ef712) } else { rgba(0x00000000) })
+                        .border_1()
+                        .border_color(if is_kortex { rgba(0x4f8ef740) } else { rgba(0x00000000) })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgba(0xffffff08)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _e, _w, cx| {
+                                this.state.set_ai_inference_backend("kortex");
+                                cx.notify();
+                            }),
+                        )
                         .child(
                             div()
                                 .flex()
                                 .flex_row()
                                 .items_center()
                                 .gap_2p5()
-                                .child(
-                                    div()
-                                        .w(px(14.0))
-                                        .h(px(14.0))
-                                        .rounded_full()
-                                        .border_1()
-                                        .border_color(theme.accent)
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(theme.accent))
-                                )
+                                .child(if is_kortex { mk_radio_active(theme.accent) } else { mk_radio_inactive() })
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.text_primary)
-                                        .child("Kortex ROCmFPX")
+                                        .child("Kortex ROCmFPX"),
+                                )
+                                // model dropdown button
+                                .child(
+                                    div()
+                                        .h(px(20.0))
+                                        .px_2()
+                                        .rounded(px(3.0))
+                                        .bg(rgba(0xffffff10))
+                                        .border_1()
+                                        .border_color(rgba(0xffffff1a))
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_1()
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(rgba(0xffffff1a)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _e, _w, cx| {
+                                                this.state.toggle_inference_model_picker();
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(if is_kortex {
+                                                    theme.text_primary
+                                                } else {
+                                                    theme.text_muted
+                                                })
+                                                .child({
+                                                    // truncate long model names to 28 chars
+                                                    let m = selected_model.as_str();
+                                                    if m.len() > 28 { format!("{}…", &m[..27]) } else { m.to_string() }
+                                                }),
+                                        )
+                                        .child(ui_icon(IconName::ChevronDown, 9.0, theme.text_subtle)),
+                                ),
+                        )
+                        // Start / Stop button + status
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .children(if server_running {
+                                    // running: green pulse badge + Stop button
+                                    vec![
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_1()
+                                            .child(
+                                                div()
+                                                    .w(px(6.0))
+                                                    .h(px(6.0))
+                                                    .rounded_full()
+                                                    .bg(theme.status_green),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(theme.status_green)
+                                                    .child(":8001 (AMD GPU)"),
+                                            )
+                                            .into_any_element(),
+                                        div()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(px(4.0))
+                                            .bg(rgba(0xff444420))
+                                            .border_1()
+                                            .border_color(rgba(0xff444440))
+                                            .text_xs()
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgba(0xff7777ff))
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(rgba(0xff444440)))
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(|this, _e, _w, cx| {
+                                                    this.state.toggle_kortex_server();
+                                                    cx.notify();
+                                                }),
+                                            )
+                                            .child("Stop")
+                                            .into_any_element(),
+                                    ]
+                                } else {
+                                    vec![
+                                        div()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(px(4.0))
+                                            .bg(rgb(0x007acc))
+                                            .text_xs()
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgb(0xffffff))
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(rgb(0x0090e0)))
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(|this, _e, _w, cx| {
+                                                    this.state.toggle_kortex_server();
+                                                    cx.notify();
+                                                }),
+                                            )
+                                            .child("Start")
+                                            .into_any_element(),
+                                        ui_icon(IconName::Settings, 14.0, theme.text_muted)
+                                            .into_any_element(),
+                                    ]
+                                }),
+                        ),
+                )
+                // ── Model picker dropdown ──────────────────────────────────────────
+                .children(model_picker_open.then(|| {
+                    div()
+                        .mx_2()
+                        .mt_neg_1()
+                        .rounded(px(6.0))
+                        .bg(theme.bg_raised)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .shadow_lg()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .px_3()
+                                .py_1p5()
+                                .border_b_1()
+                                .border_color(rgba(0xffffff10))
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_subtle)
+                                .child("LOCAL GGUF MODELS"),
+                        )
+                        .children(
+                            models_list
+                                .iter()
+                                .filter(|m| m.contains(".gguf") || m.contains("GGUF"))
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .into_iter()
+                                .map(|model_id| {
+                                    let is_active = model_id == selected_model;
+                                    let mid = model_id.clone();
+                                    div()
+                                        .px_3()
+                                        .py_1p5()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2()
+                                        .cursor_pointer()
+                                        .bg(if is_active { rgba(0x4f8ef718) } else { rgba(0x00000000) })
+                                        .hover(|s| s.bg(rgba(0xffffff0d)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.set_kortex_model(&mid);
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .children(is_active.then(|| {
+                                            ui_icon(IconName::Check, 10.0, theme.accent)
+                                        }))
+                                        .children((!is_active).then(|| {
+                                            div().w(px(10.0)).h(px(10.0)).into_any_element()
+                                        }))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(if is_active {
+                                                    theme.text_primary
+                                                } else {
+                                                    theme.text_muted
+                                                })
+                                                .child(model_id),
+                                        )
+                                }),
+                        )
+                }))
+                // ── Lemonade Radio ────────────────────────────────────────────────
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2p5()
+                        .py_1p5()
+                        .px_2()
+                        .rounded(px(6.0))
+                        .bg(if is_lemonade { rgba(0x4f8ef712) } else { rgba(0x00000000) })
+                        .border_1()
+                        .border_color(if is_lemonade { rgba(0x4f8ef740) } else { rgba(0x00000000) })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgba(0xffffff08)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _e, _w, cx| {
+                                this.state.set_ai_inference_backend("lemonade");
+                                cx.notify();
+                            }),
+                        )
+                        .child(if is_lemonade { mk_radio_active(theme.accent) } else { mk_radio_inactive() })
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Lemonade"),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child("running on :13305 · standard GGUF quants"),
+                        ),
+                )
+                // ── OpenAI-compatible Radio ────────────────────────────────────────
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2p5()
+                                .py_1p5()
+                                .px_2()
+                                .rounded(px(6.0))
+                                .bg(if is_openai { rgba(0x4f8ef712) } else { rgba(0x00000000) })
+                                .border_1()
+                                .border_color(if is_openai { rgba(0x4f8ef740) } else { rgba(0x00000000) })
+                                .cursor_pointer()
+                                .hover(|s| s.bg(rgba(0xffffff08)))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _e, _w, cx| {
+                                        this.state.set_ai_inference_backend("openai");
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(if is_openai { mk_radio_active(theme.accent) } else { mk_radio_inactive() })
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child("OpenAI-compatible API"),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_muted)
-                                        .child("ready · Qwen3.8-27B-AD-IQ3_XXS")
-                                )
+                                        .child("cloud / LiteLLM / Ollama"),
+                                ),
                         )
-                        .child(
+                        .children(is_openai.then(|| {
                             div()
+                                .mx_2()
+                                .px_3()
+                                .py_1p5()
+                                .rounded(px(4.0))
+                                .bg(rgba(0xffffff0a))
+                                .border_1()
+                                .border_color(rgba(0xffffff1a))
                                 .flex()
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
                                 .child(
                                     div()
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(px(4.0))
-                                        .bg(rgb(0x007acc))
                                         .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0xffffff))
-                                        .cursor_pointer()
-                                        .child("Start")
-                                )
-                                .child(ui_icon(IconName::Settings, 14.0, theme.text_muted))
-                        )
-                )
-                // Lemonade Radio item
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2p5()
-                        .py_1p5()
-                        .child(
-                            div()
-                                .w(px(14.0))
-                                .h(px(14.0))
-                                .rounded_full()
-                                .border_1()
-                                .border_color(rgba(0xffffff33))
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child("Lemonade")
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .child("running · standard GGUF quants only")
-                        )
-                )
-                // OpenAI-compatible API Radio item
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2p5()
-                        .py_1p5()
-                        .child(
-                            div()
-                                .w(px(14.0))
-                                .h(px(14.0))
-                                .rounded_full()
-                                .border_1()
-                                .border_color(rgba(0xffffff33))
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child("OpenAI-compatible API")
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .child("cloud / LiteLLM")
-                        )
-                )
-                // Claude Code CLI Checkbox
-                .child(
-                    div()
-                        .pt_3()
-                        .mt_1()
-                        .border_t_1()
-                        .border_color(rgba(0xffffff0f))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .w(px(14.0))
-                                        .h(px(14.0))
-                                        .rounded(px(2.0))
-                                        .border_1()
-                                        .border_color(rgba(0xffffff33))
-                                        .bg(theme.accent)
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(ui_icon(IconName::Check, 10.0, rgb(0xffffff)))
+                                        .text_color(theme.text_muted)
+                                        .child("Endpoint:"),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_primary)
-                                        .child("Run chat through the Claude Code CLI")
+                                        .flex_1()
+                                        .child(state.openai_custom_url.clone()),
                                 )
+                        })),
+                )
+                // ── Divider ────────────────────────────────────────────────────────
+                .child(
+                    div()
+                        .pt_1()
+                        .border_t_1()
+                        .border_color(rgba(0xffffff0f)),
+                )
+                // ── Claude Code CLI Checkbox ───────────────────────────────────────
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_start()
+                        .gap_2p5()
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.8))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _e, _w, cx| {
+                                this.state.toggle_claude_code_cli();
+                                cx.notify();
+                            }),
                         )
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .ml_5()
-                                .mt_0p5()
-                                .child("Same model, but Claude Code's tools, hooks and skills.")
+                                .mt(px(1.0))
+                                .w(px(14.0))
+                                .h(px(14.0))
+                                .rounded(px(2.0))
+                                .border_1()
+                                .border_color(if claude_enabled { theme.accent } else { rgba(0xffffff33) })
+                                .bg(if claude_enabled { theme.accent } else { rgba(0x00000000) })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .children(claude_enabled.then(|| {
+                                    ui_icon(IconName::Check, 10.0, rgb(0xffffff))
+                                })),
                         )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_primary)
+                                        .child("Run chat through the Claude Code CLI"),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child("Same model, but Claude Code's tools, hooks and skills."),
+                                ),
+                        ),
                 )
-                // Route /v1/messages via
+                // ── Route /v1/messages via ────────────────────────────────────────
                 .child(
                     div()
-                        .mt_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
                         .child(
                             div()
                                 .flex()
@@ -1205,7 +1405,7 @@ fn render_ai_models_section(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_primary)
-                                        .child("Route /v1/messages via")
+                                        .child("Route /v1/messages via"),
                                 )
                                 .child(
                                     div()
@@ -1219,22 +1419,82 @@ fn render_ai_models_section(
                                         .flex_row()
                                         .items_center()
                                         .gap_2()
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(rgba(0xffffff18)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _e, _w, cx| {
+                                                this.state.toggle_route_dropdown();
+                                                cx.notify();
+                                            }),
+                                        )
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .text_color(theme.text_primary)
-                                                .child("Auto (Kortex proxy if running)")
+                                                .child(route_label.clone()),
                                         )
-                                        .child(ui_icon(IconName::ChevronDown, 10.0, theme.text_subtle))
-                                )
+                                        .child(ui_icon(IconName::ChevronDown, 10.0, theme.text_subtle)),
+                                ),
                         )
+                        // Route dropdown menu
+                        .children(route_open.then(|| {
+                            let routes = [
+                                "Auto (Kortex proxy if running)",
+                                "Lemonade direct (:13305)",
+                                "Kortex llama-server direct (:8001)",
+                                "Cloud Provider direct",
+                            ];
+                            div()
+                                .mt(px(2.0))
+                                .ml(px(120.0))
+                                .rounded(px(6.0))
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .shadow_lg()
+                                .overflow_hidden()
+                                .children(routes.into_iter().map(|r| {
+                                    let is_active = route_label == r;
+                                    let r_owned = r.to_string();
+                                    div()
+                                        .px_3()
+                                        .py_1p5()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2()
+                                        .cursor_pointer()
+                                        .bg(if is_active { rgba(0x4f8ef718) } else { rgba(0x00000000) })
+                                        .hover(|s| s.bg(rgba(0xffffff0d)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.set_route_messages_via(&r_owned);
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .children(is_active.then(|| {
+                                            ui_icon(IconName::Check, 10.0, theme.accent)
+                                        }))
+                                        .children((!is_active).then(|| {
+                                            div().w(px(10.0)).h(px(10.0)).into_any_element()
+                                        }))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(if is_active { theme.text_primary } else { theme.text_muted })
+                                                .child(r),
+                                        )
+                                }))
+                        }))
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_muted)
-                                .mt_1()
-                                .child("Kortex adds prefix-cache reuse + harness compression on the Claude Code path. Lemonade direct is the plain Anthropic adapter. Applies to the Claude terminal too.")
-                        )
+                                .mt_0p5()
+                                .child("Kortex adds prefix-cache reuse + harness compression on the Claude Code path. Lemonade direct is the plain Anthropic adapter. Applies to the Claude terminal too."),
+                        ),
                 )
                 .into_any_element()
         }
@@ -1945,10 +2205,10 @@ fn render_advanced_section(
                     "Vocal timbre and persona for agent audio responses",
                     "Voice",
                     div().flex().flex_row().gap_1p5().children(
-                        ["Airi", "Sage", "Nova", "Yamato"].into_iter().map(|v| {
+                        ["Sentient", "Sage", "Nova", "Yamato"].into_iter().map(|v| {
                             pill_button(
                                 v,
-                                v == "Airi",
+                                v == "Sentient",
                                 theme,
                                 move |this, _w, cx| {
                                     this.state

@@ -18,6 +18,7 @@ use crate::context_key::ContextKeyRegistry;
 #[cfg(feature = "tauri")]
 use crate::debug_adapter::DebugManager;
 use crate::domain::Settings;
+use crate::keybindings::KeybindingRegistry;
 #[cfg(feature = "tauri")]
 use crate::extension_host::ExtensionHostManager;
 use crate::ghost_runtime;
@@ -28,7 +29,6 @@ use crate::hades_vision;
 #[cfg(feature = "tauri")]
 use crate::iphone_emulator::IPhoneEmulatorManager;
 use crate::kairos;
-use crate::keybindings::KeybindingRegistry;
 use crate::knowledge_distiller::KnowledgeDistiller;
 use crate::lsp;
 use crate::mcp_registry::McpRegistry;
@@ -679,8 +679,15 @@ impl EditorState {
         let bloat_enforcer = Arc::new(tokio::sync::Mutex::new(CodeBloatEnforcer::new()));
         let blueprints = Arc::new(StructuralBlueprints::new(root.clone()));
         let git_checkpoints = Arc::new(GitCheckpoint::new(root.clone()));
+        let _ = std::fs::create_dir_all(&config_dir);
         let specs_db = Arc::new(
-            specs_db::SpecDb::new(config_dir.join("specs.db")).expect("Failed to init specs DB"),
+            specs_db::SpecDb::new(config_dir.join("specs.db"))
+                .or_else(|_| specs_db::SpecDb::in_memory())
+                .unwrap_or_else(|e| {
+                    eprintln!("[State] Warning: Failed to init specs DB: {e}");
+                    // In-memory fallback is infallible
+                    specs_db::SpecDb::in_memory().expect("In-memory SQLite failed")
+                }),
         );
         let worker_manager = Arc::new(workers::WorkerManager::new(
             specs_db.clone(),

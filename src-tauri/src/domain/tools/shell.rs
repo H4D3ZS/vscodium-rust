@@ -32,37 +32,37 @@ impl ShellTranslator {
         
         if cfg!(target_os = "windows") {
             match shell_hint {
-                "bash" | "sh" => {
-                    final_command = Self::normalize_windows_paths_for_bash(&final_command);
-                    final_command = Self::translate_unix_commands_for_bash(&final_command);
-                    // Only use SH if it actually exists, otherwise fallback to native
-                    if let Some(sh_path) = Self::find_sh_path() {
-                        return (sh_path, vec!["-c".to_string(), final_command]);
-                    }
-                    ("powershell".to_string(), vec!["-Command".to_string(), final_command])
-                }
                 "cmd" => {
                     ("cmd".to_string(), vec!["/c".to_string(), final_command])
                 }
-                _ => {
-                    // NATIVE WINDOWS DEFAULT: Use PowerShell and map common unix-isms to windows
-                    if final_command.starts_with("ls ") || final_command == "ls" {
-                         final_command = final_command.replace("ls ", "dir /b ").replace("ls", "dir /b");
-                    } else if final_command.starts_with("cat ") {
-                         final_command = final_command.replace("cat ", "type ");
-                    } else if final_command.starts_with("pwd") {
-                         final_command = final_command.replace("pwd", "echo %cd%");
-                    } else if final_command.starts_with("rm -rf ") {
-                         final_command = final_command.replace("rm -rf ", "rmdir /s /q ");
+                "powershell" | "pwsh" => {
+                    if final_command.starts_with("rm -rf ") {
+                        let target = final_command.trim_start_matches("rm -rf ").trim();
+                        final_command = format!("Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {target}");
                     } else if final_command.starts_with("rm ") {
-                         final_command = final_command.replace("rm ", "del /f /q ");
-                    } else if final_command.starts_with("cp ") {
-                         final_command = final_command.replace("cp ", "copy ");
-                    } else if final_command.starts_with("mv ") {
-                         final_command = final_command.replace("mv ", "move ");
+                        let target = final_command.trim_start_matches("rm ").trim();
+                        final_command = format!("Remove-Item -Force -ErrorAction SilentlyContinue {target}");
                     }
-                    
-                    ("powershell".to_string(), vec!["-Command".to_string(), final_command])
+                    ("powershell".to_string(), vec!["-NoProfile".to_string(), "-Command".to_string(), final_command])
+                }
+                _ => {
+                    // Default on Windows: Prefer bundled Portable Git Bash if available!
+                    // This gives the AI agent 100% native Unix shell compatibility (ls, grep, cat, pipes, git, curl).
+                    if let Some(sh_path) = Self::find_sh_path() {
+                        final_command = Self::normalize_windows_paths_for_bash(&final_command);
+                        final_command = Self::translate_unix_commands_for_bash(&final_command);
+                        return (sh_path, vec!["-c".to_string(), final_command]);
+                    }
+
+                    // Fallback to PowerShell if Git Bash is not installed
+                    if final_command.starts_with("rm -rf ") {
+                        let target = final_command.trim_start_matches("rm -rf ").trim();
+                        final_command = format!("Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {target}");
+                    } else if final_command.starts_with("rm ") {
+                        let target = final_command.trim_start_matches("rm ").trim();
+                        final_command = format!("Remove-Item -Force -ErrorAction SilentlyContinue {target}");
+                    }
+                    ("powershell".to_string(), vec!["-NoProfile".to_string(), "-Command".to_string(), final_command])
                 }
             }
         } else {

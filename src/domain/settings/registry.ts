@@ -50,7 +50,6 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
 
     // ── Appearance ──────────────────────────────────────────────────────
     { id: 'theme', label: 'Theme', section: 'appearance', icon: 'symbol-color', panel: 'theme', keywords: ['color', 'dark', 'light', 'high contrast'] },
-    { id: 'avatar', label: 'AI Avatar', section: 'appearance', icon: 'person', panel: 'agent-view:avatar', keywords: ['airi', 'vrm', '3d', 'companion', 'visibility'] },
 
     // ── AI Models ───────────────────────────────────────────────────────
     { id: 'models', label: 'Models & API Keys', section: 'ai-models', icon: 'circuit-board', panel: 'models', keywords: ['provider', 'anthropic', 'openai', 'gemini', 'groq', 'openrouter', 'deepseek', 'mistral', 'api key', 'base url'] },
@@ -99,7 +98,7 @@ export const LEGACY_CATEGORY_MAP: Record<string, string> = {
     pytorch: 'pytorch', steering: 'steering', hooks: 'hooks',
     'ag-hooks': 'ag-hooks', workflow: 'workflow', mcps: 'mcps',
     apex: 'apex', ane: 'ane', 'model-selection': 'model-selection', hades: 'kortex',
-    memory: 'memory', voice: 'voice', avatar: 'avatar', privacy: 'privacy',
+    memory: 'memory', voice: 'voice', privacy: 'privacy',
     account: 'account', enterprise: 'enterprise', editor: 'editor', theme: 'theme',
     keybindings: 'keybindings',
 };

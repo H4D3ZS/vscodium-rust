@@ -19,7 +19,7 @@ const __dirname = dirname(__filename);
 const rootDir = join(__dirname, '..');
 
 console.log('╔══════════════════════════════════════════════════════════╗');
-console.log('║      Starting AIRI Development Environment               ║');
+console.log('║      Starting HADES Development Environment              ║');
 console.log('╚══════════════════════════════════════════════════════════╝');
 console.log('');
 
@@ -41,29 +41,18 @@ function spawnChild(label: string, cmd: string, args: string[], opts: SpawnOptio
 
 const qwenScript = join(rootDir, 'qwen-tts-server.py');
 if (existsSync(qwenScript)) {
-  console.log('[1/3] Starting Qwen3-TTS Server on port 8081...');
+  console.log('[1/2] Starting Qwen3-TTS Server on port 8081...');
   spawnChild('Qwen3-TTS', 'python', ['qwen-tts-server.py'], { cwd: rootDir });
 } else {
-  console.log('[1/3] Skipping Qwen3-TTS (qwen-tts-server.py not found).');
-}
-
-const airiDir = join(rootDir, 'airi/apps/stage-web');
-const airiInstalled = existsSync(join(airiDir, 'node_modules'));
-if (airiInstalled) {
-  console.log('[2/3] Starting AIRI 3D App on port 5174...');
-  spawnChild('AIRI 3D', 'npm', ['run', 'dev'], { cwd: airiDir });
-} else {
-  console.log('[2/3] Skipping AIRI 3D — `airi/` workspace has no node_modules.');
-  console.log('       Run `cd airi && pnpm install` once to enable the avatar iframe.');
+  console.log('[1/2] Skipping Qwen3-TTS (qwen-tts-server.py not found).');
 }
 
 setTimeout(() => {
-  console.log('[3/3] Starting Vite Dev Server on port 5173...');
+  console.log('[2/2] Starting Vite Dev Server on port 5173...');
   console.log('');
   console.log(' Services starting...');
   console.log('');
   console.log(' Main IDE: http://localhost:5173');
-  if (airiInstalled) console.log(' AIRI 3D: http://localhost:5174');
   if (existsSync(qwenScript)) console.log(' Qwen3-TTS: http://localhost:8081');
   console.log('');
 

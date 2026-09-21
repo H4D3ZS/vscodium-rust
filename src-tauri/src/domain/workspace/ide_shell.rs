@@ -42,9 +42,17 @@ fn portable_git_root() -> PathBuf {
 pub fn installer_git_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            roots.push(dir.join("bundles").join("portable-git"));
-            roots.push(dir.join("resources").join("bundles").join("portable-git"));
+        let mut curr = exe.parent();
+        for _ in 0..5 {
+            if let Some(dir) = curr {
+                roots.push(dir.join("bundles").join("portable-git"));
+                roots.push(dir.join("resources").join("bundles").join("portable-git"));
+                roots.push(dir.join("release-bundle").join("bundles").join("portable-git"));
+                roots.push(dir.to_path_buf());
+                curr = dir.parent();
+            } else {
+                break;
+            }
         }
     }
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
@@ -148,9 +156,19 @@ fn portable_ripgrep_root() -> PathBuf {
 pub fn installer_ripgrep_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            roots.push(dir.join("bundles").join("ripgrep"));
-            roots.push(dir.join("resources").join("bundles").join("ripgrep"));
+        let mut curr = exe.parent();
+        for _ in 0..5 {
+            if let Some(dir) = curr {
+                roots.push(dir.join("bundles").join("ripgrep"));
+                roots.push(dir.join("resources").join("bundles").join("ripgrep"));
+                roots.push(dir.join("release-bundle").join("bundles").join("ripgrep"));
+                roots.push(dir.join("binaries"));
+                roots.push(dir.join("release-bundle").join("binaries"));
+                roots.push(dir.to_path_buf());
+                curr = dir.parent();
+            } else {
+                break;
+            }
         }
     }
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
@@ -233,6 +251,27 @@ pub fn resolve_rg_exe() -> Option<PathBuf> {
         let bundled = dir.join(rg_exe_name());
         if file_exists(&bundled) {
             return Some(bundled);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let mut curr = exe.parent();
+        for _ in 0..5 {
+            if let Some(dir) = curr {
+                let cands = [
+                    dir.join(rg_exe_name()),
+                    dir.join("binaries").join(rg_exe_name()),
+                    dir.join("release-bundle").join(rg_exe_name()),
+                    dir.join("release-bundle").join("binaries").join(rg_exe_name()),
+                ];
+                for cand in cands {
+                    if file_exists(&cand) {
+                        return Some(cand);
+                    }
+                }
+                curr = dir.parent();
+            } else {
+                break;
+            }
         }
     }
     which::which("rg").ok().or_else(|| which::which("rg.exe").ok())
@@ -608,4 +647,14 @@ mod tgrep_bundle_tests {
             assert_eq!(result, Ok(false), "no bundle present — install must be a clean no-op");
         }
     }
+
+    #[test]
+    fn resolve_git_bash_and_rg_finds_binaries() {
+        let _g = env_lock();
+        let bash = resolve_git_bash_exe();
+        assert!(bash.is_some(), "resolve_git_bash_exe should find bash (bundled or system)");
+        let rg = resolve_rg_exe();
+        assert!(rg.is_some(), "resolve_rg_exe should find ripgrep (bundled or system)");
+    }
 }
+

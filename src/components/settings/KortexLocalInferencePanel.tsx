@@ -71,7 +71,9 @@ async function autodetectModel(): Promise<string | null> {
         const { homeDir, join } = await import('@tauri-apps/api/path');
         const hub = await join(await homeDir(), '.cache', 'huggingface', 'hub');
         const repos = dirEntries(await invoke<any[]>('list_directory', { path: hub }).catch(() => []));
-        const repo = repos.find(e => /escha/i.test(e.name) && /rocmfp/i.test(e.name))
+        // Ternary Bonsai (Hikari07jp) takes top priority — it requires the custom Kortex fork
+        const repo = repos.find(e => /bonsai/i.test(e.name) || /ternary/i.test(e.name) || /hikari07jp/i.test(e.name))
+            ?? repos.find(e => /escha/i.test(e.name) && /rocmfp/i.test(e.name))
             ?? repos.find(e => /^models--/i.test(e.name) && /gguf/i.test(e.name) && !/embedding/i.test(e.name));
         if (!repo) return null;
         const snaps = dirEntries(await invoke<any[]>('list_directory', { path: await join(repo.path, 'snapshots') }).catch(() => []));
@@ -85,13 +87,30 @@ async function autodetectModel(): Promise<string | null> {
 }
 async function autodetectBinary(repoRoot: string | null): Promise<string | null> {
     const cands: string[] = [];
-    if (repoRoot) cands.push(`${repoRoot.replace(/[\\/]$/, '')}/${BINARY_REL}`);
-    cands.push(`../../${BINARY_REL.replace(/^src-tauri\//, '')}`, `../../${BINARY_REL}`);
+    // kortex/prism-b9596 is the primary candidate — it carries ternary weight + Vulkan Q2_0 support
+    if (repoRoot) {
+        const root = repoRoot.replace(/[\\/]$/, '');
+        cands.push(
+            `${root}/kortex/prism-b9596/llama-server.exe`,
+            `${root}/binaries/rocmfpx/llama-server.exe`,
+            `${root}/${BINARY_REL}`,
+        );
+    }
+    cands.push(
+        `../../kortex/prism-b9596/llama-server.exe`,
+        `../../${BINARY_REL.replace(/^src-tauri\//, '')}`,
+        `../../${BINARY_REL}`,
+    );
     for (const c of cands) if (await pathExists(c)) return c;
     try {
         const { resourceDir, join } = await import('@tauri-apps/api/path');
-        const p = await join(await resourceDir(), 'binaries', 'rocmfpx', 'llama-server.exe');
-        if (await pathExists(p)) return p;
+        for (const rel of [
+            ['binaries', 'kortex', 'prism-b9596', 'llama-server.exe'],
+            ['binaries', 'rocmfpx', 'llama-server.exe'],
+        ]) {
+            const p = await join(await resourceDir(), ...rel);
+            if (await pathExists(p)) return p;
+        }
     } catch { /* ignore */ }
     return null;
 }
@@ -114,11 +133,12 @@ export function KortexLocalInferencePanel() {
     const refreshAvailableModels = useStore(s => (s as any).refreshAvailableModels);
     const activeRoot = useStore(s => (s as any).activeRoot as string | undefined);
 
-    // Turn a GGUF file path into the chat-toolbar model tag. Prefer an existing
-    // Lemonade entry (fuzzy match on quant + a name fragment) so the toolbar
-    // shows it selected; else fall back to a bare `lemonade|<basename>`.
+    // Turn a GGUF file path into the chat-toolbar model tag. Ternary Bonsai always gets
+    // kortex| prefix — stock Lemonade cannot run 1.58-bit ternary weights.
     const tagForGguf = useCallback((path: string): string => {
         const base = (path.split(/[\\/]/).pop() || '').replace(/\.gguf$/i, '');
+        const isBonsai = /bonsai|ternary|hikari07jp/i.test(base) || /bonsai|ternary|hikari07jp/i.test(path);
+        if (isBonsai) return `kortex|${base}`;
         const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
         const nb = norm(base);
         const quant = (base.match(/i?q\d(_[a-z0-9]+)*|bf16|f16/i) || [''])[0].toLowerCase();

@@ -32,3 +32,14 @@ pub fn proxy_clear() {
 pub async fn proxy_replay(id: u64) -> Result<serde_json::Value, String> {
     intercept_proxy::replay_flow(id).await
 }
+
+#[tauri::command]
+pub async fn proxy_replay_edited(
+    id: u64,
+    method: String,
+    url: String,
+    header_edits: Vec<(String, String)>,
+    body: String,
+) -> Result<serde_json::Value, String> {
+    intercept_proxy::replay_flow_edited(id, method, url, header_edits, body).await
+}

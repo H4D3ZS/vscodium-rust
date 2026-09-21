@@ -4,17 +4,7 @@ import { useStore } from '../store';
 import { speak, stop, isSpeaking, initTTS, getProvider, type VoicePreset } from '../voice';
 import { voiceActivation } from '../audio/voice-activation';
 
-// VRM 3D avatar removed. No-op shim keeps the panel's lifecycle calls working;
-// `initialize` rejects so the panel falls back to the lightweight orb.
-const airiVRMAvatar = {
-    initialize: (_el?: unknown, _url?: unknown) => Promise.reject(new Error('VRM avatar removed')),
-    dispose: () => {},
-    onResize: () => {},
-    setSpeaking: (_v?: unknown) => {},
-    setThinking: (_v?: unknown) => {},
-    setListening: (_v?: unknown) => {},
-    setEmotion: (_v?: unknown) => {},
-};
+// Lightweight agent visualizer (VRM 3D avatar removed for lean performance)
 
 interface ChatSidebarProps {
     className?: string;
@@ -138,11 +128,6 @@ function useTypewriter(text: string, speed = 18): string {
 }
 
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scale, yOffset, transparent, character = 'airi' }) => {
-    const vrmContainerRef = useRef<HTMLDivElement>(null);
-    const avatar3dConfig = useStore(state => state.avatar3dConfig);
-    const showVrmAvatar = useStore(state => state.showVrmAvatar);
-    const [isAiriLoading, setAiriLoading] = useState(true);
-    const [vrmFailed, setVrmFailed] = useState(false);
     const [isHibernating, setIsHibernating] = useState(false);
     const [lastActivityTime, setLastActivityTime] = useState(Date.now());
     // TTS is opt-in — silent unless the user turns it on. Persisted, and shared
@@ -158,16 +143,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
 
     const IDLE_TIMEOUT = 60000; // 1 minute
 
-    // Use 3D model from config if available
-    const selectedCharacter = avatar3dConfig?.modelId || character;
-    const selectedModelUrl = avatar3dConfig?.modelUrl;
+    // Selected avatar character
+    const selectedCharacter = character;
 
-    // Wake up AIRI from hibernation
+    // Wake up agent from hibernation
     const wakeUp = useCallback(() => {
         setLastActivityTime(Date.now());
         if (isHibernating) {
             setIsHibernating(false);
-            setAiriLoading(true);
         }
     }, [isHibernating]);
 
@@ -196,86 +179,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
 
     const uiStatus = useStore(s => s.aiStatus);
 
-    // ── Initialize Native VRM Avatar ─────────────────────────────────────────
-    useEffect(() => {
-        if (isHibernating) return;
 
-        if (!showVrmAvatar) {
-            setAiriLoading(false);
-            setVrmFailed(true);
-            return;
-        }
-
-        let active = true;
-        if (vrmContainerRef.current) {
-            setAiriLoading(true);
-            setVrmFailed(false);
-            const modelUrl = selectedModelUrl || '/models/airi.vrm';
-            airiVRMAvatar.initialize(vrmContainerRef.current, modelUrl)
-                .then((success) => {
-                    if (active) {
-                        setAiriLoading(false);
-                        if (!success) setVrmFailed(true);
-                    }
-                })
-                .catch(_err => {
-                    if (active) {
-                        setAiriLoading(false);
-                        setVrmFailed(true);
-                    }
-                });
-        }
-
-        // Setup ResizeObserver to adapt to side-panel sizing
-        let resizeObserver: ResizeObserver | null = null;
-        if (vrmContainerRef.current) {
-            resizeObserver = new ResizeObserver(() => {
-                airiVRMAvatar.onResize();
-            });
-            resizeObserver.observe(vrmContainerRef.current);
-        }
-
-        return () => {
-            active = false;
-            if (resizeObserver) {
-                resizeObserver.disconnect();
-            }
-            airiVRMAvatar.dispose();
-        };
-    }, [selectedModelUrl, isHibernating, showVrmAvatar]);
-
-    // ── Lip Sync Integration ──────────────────────────────────────────────
-    useEffect(() => {
-        const handleLipSyncStart = (e: any) => {
-            airiVRMAvatar.setSpeaking(true);
-        };
-
-        const handleLipSyncStop = () => {
-            airiVRMAvatar.setSpeaking(false);
-        };
-
-        const handleModelChange = (e: any) => {
-            if (vrmContainerRef.current) {
-                setAiriLoading(true);
-                airiVRMAvatar.initialize(vrmContainerRef.current, e.detail.modelUrl)
-                    .then(() => setAiriLoading(false))
-                    .catch(err => {
-                        console.error('[ChatSidebar] Model change failed:', err);
-                        setAiriLoading(false);
-                    });
-            }
-        };
-
-        window.addEventListener('airi-lipsync-start', handleLipSyncStart as any);
-        window.addEventListener('airi-lipsync-stop', handleLipSyncStop);
-        window.addEventListener('airi-vrm-model-change', handleModelChange);
-
-        return () => {
-            window.removeEventListener('airi-lipsync-start', handleLipSyncStart as any);
-            window.removeEventListener('airi-lipsync-stop', handleLipSyncStop);
-            window.removeEventListener('airi-vrm-model-change', handleModelChange);
-        };
-    }, []);
 
     // ── Live tool-call tracking ──────────────────────────────────────────────
     const [currentTool, setCurrentTool] = useState<string | null>(null);
@@ -290,8 +194,6 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
 
     // ── Derive activity from agent state ─────────────────────────────────────
     useEffect(() => {
-        airiVRMAvatar.setThinking(isAgentThinking);
-
         if (isAgentThinking !== prevThinkingRef.current) {
             if (isAgentThinking) {
                 lastSpokenIndexRef.current = 0;
@@ -374,9 +276,6 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
                 if (file) setThoughtText(`${label}: ${file.split(/[\\/]/).slice(-1)[0]}`);
                 else if (cmd) setThoughtText(`${label}: ${cmd.slice(0, 60)}`);
                 else setThoughtText(`${label}...`);
-
-                // Set avatar emotion directly
-                airiVRMAvatar.setEmotion(act === 'coding'? 'focused': 'thinking');
             });
             subs.push(u1);
 
@@ -404,7 +303,6 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
             }
             if (e.data?.type === 'airi-hearing-state') {
                 setIsListening(!!e.data.payload?.enabled);
-                airiVRMAvatar.setListening(!!e.data.payload?.enabled);
             }
         };
         window.addEventListener('message', handleMessage);
@@ -438,7 +336,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
             className={`airi-panel ${className || ''}`}
             style={{ width: '100%', height: '100%', position: 'relative', background: 'transparent', border: 'none', ...style }}
         >
-            {/* ── VRM Manifold Canvas ────────────────────────────────────── */}
+            {/* ── Agent Presence Orb ────────────────────────────────────── */}
             {isHibernating? (
                 <div
                     onClick={wakeUp}
@@ -449,16 +347,15 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
                         borderRadius: '12px', border: '1px dashed rgba(255,255,255,0.1)'
                     }}
                 >
-                    <div style={{ fontSize: '32px', marginBottom: '8px', opacity: 0.6 }}></div>
+                    <div style={{ fontSize: '32px', marginBottom: '8px', opacity: 0.6 }}>💤</div>
                     <div style={{ color: meta.color, fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px' }}>
                         Eco Mode Active
                     </div>
                     <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '9px', marginTop: '4px' }}>
-                        Click to wake AIRI
+                        Click to wake
                     </div>
                 </div>
-            ): vrmFailed? (
-                /* ── Glowing orb fallback when VRM model isn't available ────── */
+            ): (
                 <div style={{
                     position: 'absolute', inset: 0,
                     display: 'flex', flexDirection: 'column',
@@ -495,36 +392,13 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
                             filter: 'blur(3px)',
                         }} />
                     </div>
-                    {/* AIRI label under orb */}
+                    {/* Agent label under orb */}
                     <div style={{
                         marginTop: '10px', fontSize: '9px', fontWeight: 700,
                         letterSpacing: '2px', textTransform: 'uppercase',
                         color: meta.color, opacity: 0.7,
-                    }}>AIRI</div>
+                    }}>AGENT</div>
                 </div>
-            ): (
-                <>
-                    {isAiriLoading && (
-                        <div style={{
-                            position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            color: meta.color, fontSize: '9px', textTransform: 'uppercase', letterSpacing: '1px', opacity: 0.5
-                        }}>
-                            {isSmall? '...': 'Syncing Manifold...'}
-                        </div>
-                    )}
-                    <div
-                        ref={vrmContainerRef}
-                        style={{
-                            width: '100%',
-                            height: '100%',
-                            opacity: isAiriLoading? 0: 1,
-                            background: 'transparent',
-                            transition: 'opacity 0.3s ease',
-                            transform: `scale(${scale ?? 1}) translateY(${yOffset ?? '0px'})`,
-                            transformOrigin: 'top center'
-                        }}
-                    />
-                </>
             )}
 
             {/* ── Activity Glow Ring (behind avatar) ─────────────────────── */}
@@ -677,8 +551,6 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ className, style, scal
                             } else {
                                 voiceActivation.stopListening();
                             }
-
-                            airiVRMAvatar.setListening(newState);
                         }}
                         style={{
                             marginLeft: '8px', cursor: 'pointer', fontSize: '10px',

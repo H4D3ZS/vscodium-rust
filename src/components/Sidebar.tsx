@@ -439,20 +439,27 @@ const Sidebar: React.FC = () => {
     // Drives re-binding of the context-menu item handlers (the menu DOM only
     // exists while open — see the effect below).
     const isContextMenuOpen = useStore(state => state.isContextMenuOpen);
-    const { activeRoot, activeRootName, workspaceFolders, fileTree, fileTreeLoading, fileTreeError, refreshFileTree, setActiveRoot, addWorkspaceFolder, removeWorkspaceFolder, closeFolder, iconThemeMapping, tabs, activeTabId, setActiveTab, closeTab } = useStore(useShallow(s => ({
+    const { activeRoot, activeRootName, workspaceFolders, fileTree, fileTreeLoading, fileTreeError, refreshFileTree, setActiveRoot, addWorkspaceFolder, removeWorkspaceFolder, closeFolder, iconThemeMapping, tabs, activeTabId, setActiveTab, closeTab, clearAgentMessages } = useStore(useShallow(s => ({
         activeRoot: s.activeRoot, activeRootName: s.activeRootName, workspaceFolders: s.workspaceFolders, fileTree: s.fileTree,
         fileTreeLoading: s.fileTreeLoading, fileTreeError: s.fileTreeError,
         refreshFileTree: s.refreshFileTree, setActiveRoot: s.setActiveRoot, addWorkspaceFolder: s.addWorkspaceFolder, removeWorkspaceFolder: s.removeWorkspaceFolder, closeFolder: s.closeFolder,
         iconThemeMapping: s.iconThemeMapping, tabs: s.tabs, activeTabId: s.activeTabId,
-        setActiveTab: s.setActiveTab, closeTab: s.closeTab,
+        setActiveTab: s.setActiveTab, closeTab: s.closeTab, clearAgentMessages: s.clearAgentMessages,
     })));
 
     const handleOpenFolder = async () => {
         try {
+            const prevRoot = activeRoot;
             const folder = await invoke<string | null>('open_folder');
             if (folder) {
                 setActiveRoot(folder);
                 await addWorkspaceFolder(folder);
+                // Folder switch: backend remounts the new project's .aim, so the
+                // previous project's chat history must not leak into it.
+                if (prevRoot && prevRoot !== folder) {
+                    clearAgentMessages?.();
+                    import('../tauri_bridge').then(({ invoke }) => invoke('clear_ai_memory').catch(() => {}));
+                }
             }
         } catch (error) {
             console.error('Open Folder Error:', error);
@@ -512,11 +519,12 @@ const Sidebar: React.FC = () => {
                 id: 'cm-new-file', fn: async () => {
                     const ctx = (window as any).__explorerContext;
                     if (!ctx) return;
-                    const baseDir = ctx.isDir ? ctx.path : ctx.path.substring(0, ctx.path.lastIndexOf('/'));
+                    const sep = ctx.path.includes('/') ? '/' : '\\';
+                    const baseDir = ctx.isDir ? ctx.path : ctx.path.substring(0, ctx.path.lastIndexOf(sep));
                     const name = window.prompt('New file name:');
                     if (!name) return;
                     try {
-                        await invoke('create_file', { path: `${baseDir}/${name}` });
+                        await invoke('create_file', { path: `${baseDir}${sep}${name}` });
                         await refreshFileTree();
                     } catch (e) { console.error(e); }
                     hideMenu();
@@ -526,11 +534,12 @@ const Sidebar: React.FC = () => {
                 id: 'cm-new-folder', fn: async () => {
                     const ctx = (window as any).__explorerContext;
                     if (!ctx) return;
-                    const baseDir = ctx.isDir ? ctx.path : ctx.path.substring(0, ctx.path.lastIndexOf('/'));
+                    const sep = ctx.path.includes('/') ? '/' : '\\';
+                    const baseDir = ctx.isDir ? ctx.path : ctx.path.substring(0, ctx.path.lastIndexOf(sep));
                     const name = window.prompt('New folder name:');
                     if (!name) return;
                     try {
-                        await invoke('create_directory', { path: `${baseDir}/${name}` });
+                        await invoke('create_directory', { path: `${baseDir}${sep}${name}` });
                         await refreshFileTree();
                     } catch (e) { console.error(e); }
                     hideMenu();
@@ -540,10 +549,11 @@ const Sidebar: React.FC = () => {
                 id: 'cm-rename', fn: async () => {
                     const ctx = (window as any).__explorerContext;
                     if (!ctx) return;
-                    const parent = ctx.path.includes('/') ? ctx.path.substring(0, ctx.path.lastIndexOf('/')) : '';
+                    const sep = ctx.path.includes('/') ? '/' : '\\';
+                    const parent = ctx.path.includes(sep) ? ctx.path.substring(0, ctx.path.lastIndexOf(sep)) : '';
                     const name = window.prompt('Rename to:', ctx.name);
                     if (!name || name === ctx.name) return;
-                    const newPath = parent ? `${parent}/${name}` : name;
+                    const newPath = parent ? `${parent}${sep}${name}` : name;
                     try {
                         await invoke('rename_path', { oldPath: ctx.path, newPath });
                         await refreshFileTree();

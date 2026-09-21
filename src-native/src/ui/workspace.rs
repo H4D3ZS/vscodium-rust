@@ -1540,10 +1540,12 @@ fn render_iphone_preview_sidebar(
         )
         .child(
             div()
+                .id("iphone_preview_sidebar_scroll")
                 .flex()
                 .flex_col()
                 .flex_1()
-                .overflow_hidden()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
                 .child(crate::panels::mobile::render_physical_device_mirror(state, cx))
         )
 }

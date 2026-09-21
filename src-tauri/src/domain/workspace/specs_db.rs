@@ -60,7 +60,17 @@ pub struct SpecDb {
 
 impl SpecDb {
     pub fn new(path: PathBuf) -> Result<Self> {
-        let conn = Connection::open(path).map_err(|e| anyhow!(e))?;
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let conn = Connection::open(&path).or_else(|_| Connection::open_in_memory()).map_err(|e| anyhow!(e))?;
+        let db = Self { conn: Mutex::new(conn) };
+        db.init_schema()?;
+        Ok(db)
+    }
+
+    pub fn in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory().map_err(|e| anyhow!(e))?;
         let db = Self { conn: Mutex::new(conn) };
         db.init_schema()?;
         Ok(db)

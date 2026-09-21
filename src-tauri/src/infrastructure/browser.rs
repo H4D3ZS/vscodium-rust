@@ -109,16 +109,34 @@ fn python_exe() -> String {
 /// drives the browser WITHOUT the user installing Python. Searched next to the
 /// IDE exe and in `resources/` / `binaries/` siblings. None in dev.
 fn bundled_sidecar() -> Option<std::path::PathBuf> {
-    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let exe = std::env::current_exe().ok()?;
     let names = ["browser-agent.exe", "browser-agent", "browser_agent.exe", "browser_agent"];
-    let mut roots = vec![dir.clone()];
-    for sub in ["resources", "binaries"] {
-        roots.push(dir.join(sub));
+    let mut roots = Vec::new();
+    let mut curr = exe.parent();
+    for _ in 0..5 {
+        if let Some(dir) = curr {
+            roots.push(dir.to_path_buf());
+            roots.push(dir.join("resources"));
+            roots.push(dir.join("binaries"));
+            roots.push(dir.join("release-bundle"));
+            roots.push(dir.join("release-bundle").join("binaries"));
+            roots.push(dir.join("src-tauri").join("binaries"));
+            curr = dir.parent();
+        } else {
+            break;
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd.clone());
+        roots.push(cwd.join("binaries"));
+        roots.push(cwd.join("release-bundle"));
+        roots.push(cwd.join("release-bundle").join("binaries"));
+        roots.push(cwd.join("src-tauri").join("binaries"));
     }
     for root in roots {
         for n in names {
             let p = root.join(n);
-            if p.exists() {
+            if p.is_file() {
                 return Some(p);
             }
         }

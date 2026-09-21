@@ -34,6 +34,7 @@
 
     <Feature Id="ProductFeature" Title="VSCodium Rust" Level="1">
       <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="BundleComponents" />
       <ComponentRef Id="ApplicationShortcuts" />
       <ComponentRef Id="DesktopShortcut" />
       <ComponentRef Id="PathEntry" />

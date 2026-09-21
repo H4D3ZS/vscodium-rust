@@ -9,6 +9,8 @@ static TOUCH_START_POS: std::sync::OnceLock<std::sync::RwLock<Option<(f64, f64, 
     std::sync::OnceLock::new();
 static MOBILE_SCREEN_BOUNDS: std::sync::OnceLock<std::sync::RwLock<Option<(f32, f32, f32, f32)>>> =
     std::sync::OnceLock::new();
+static MOBILE_TOUCH_RIPPLE: std::sync::OnceLock<std::sync::RwLock<Option<(f32, f32, std::time::Instant)>>> =
+    std::sync::OnceLock::new();
 
 pub struct MobilePanel;
 
@@ -58,10 +60,10 @@ pub fn render_mobile_panel(
                 .border_color(rgb(0x23293a))
                 .children(
                     [
-                        (EmulatorSubTab::Android, "Android", IconName::Smartphone),
-                        (EmulatorSubTab::IPhone, "iPhone", IconName::Smartphone),
-                        (EmulatorSubTab::Device, "Device", IconName::Zap),
+                        (EmulatorSubTab::Device, "iPhone (USB)", IconName::Smartphone),
+                        (EmulatorSubTab::Security, "Security", IconName::Shield),
                         (EmulatorSubTab::Toolchain, "Toolchain", IconName::Terminal),
+                        (EmulatorSubTab::Android, "Android", IconName::Smartphone),
                         (EmulatorSubTab::Gradle, "Gradle", IconName::Settings),
                     ]
                     .into_iter()
@@ -123,8 +125,8 @@ pub fn render_mobile_panel(
                 .overflow_y_scroll()
                 .child(match active_subtab {
                     EmulatorSubTab::Android => render_android_emulator(state, cx).into_any_element(),
-                    EmulatorSubTab::IPhone => render_iphone_simulator(state, cx).into_any_element(),
-                    EmulatorSubTab::Device => render_physical_device_mirror(state, cx).into_any_element(),
+                    EmulatorSubTab::IPhone | EmulatorSubTab::Device => render_physical_device_mirror(state, cx).into_any_element(),
+                    EmulatorSubTab::Security => render_security_suite(state, cx).into_any_element(),
                     EmulatorSubTab::Toolchain => render_mobile_toolchain(state, cx).into_any_element(),
                     EmulatorSubTab::Gradle => render_gradle_tools(state, cx).into_any_element(),
                 })
@@ -157,6 +159,7 @@ fn render_physical_iphone_xr_chassis(
     let udid_voldown = dev_udid.to_string();
     let udid_inspect = dev_udid.to_string();
     let _current_app = fg_app.unwrap_or_default();
+    let is_device_mirror_focused = state.focused_panel == crate::domain::layout::FocusedPanel::DeviceMirror;
 
     div()
         .flex()
@@ -377,13 +380,20 @@ fn render_physical_iphone_xr_chassis(
                         .rounded(px(26.0))
                         .bg(rgb(0x000000))
                         .border_2()
-                        .border_color(rgb(0x272b3c))
+                        .border_color(if state.focused_panel == crate::domain::layout::FocusedPanel::DeviceMirror {
+                            rgb(0x007acc)
+                        } else {
+                            rgb(0x272b3c)
+                        })
                         .shadow_xl()
                         .overflow_hidden()
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, cx.listener({
-                            move |_this, event: &MouseDownEvent, _window, _cx| {
+                            move |this, event: &MouseDownEvent, window, cx| {
+                                this.state.focused_panel = crate::domain::layout::FocusedPanel::DeviceMirror;
+                                window.focus(&this.focus_handle, cx);
                                 if !has_device || !mirror_active {
+                                    cx.notify();
                                     return;
                                 }
                                 let (ox, oy, w, h) = MOBILE_SCREEN_BOUNDS
@@ -401,6 +411,35 @@ fn render_physical_iphone_xr_chassis(
 
                                 if let Ok(mut lock) = TOUCH_START_POS.get_or_init(|| std::sync::RwLock::new(None)).write() {
                                     *lock = Some((local_x as f64, local_y as f64, std::time::Instant::now()));
+                                }
+                                if let Ok(mut r) = MOBILE_TOUCH_RIPPLE.get_or_init(|| std::sync::RwLock::new(None)).write() {
+                                    *r = Some((local_x, local_y, std::time::Instant::now()));
+                                }
+                                cx.notify();
+                            }
+                        }))
+                        .on_mouse_move(cx.listener({
+                            move |_this, event: &MouseMoveEvent, _window, cx| {
+                                if !has_device || !mirror_active {
+                                    return;
+                                }
+                                if let Ok(lock) = TOUCH_START_POS.get_or_init(|| std::sync::RwLock::new(None)).read() {
+                                    if lock.is_some() {
+                                        let (ox, oy, w, h) = MOBILE_SCREEN_BOUNDS
+                                            .get_or_init(|| std::sync::RwLock::new(None))
+                                            .read()
+                                            .ok()
+                                            .and_then(|g| *g)
+                                            .unwrap_or((0.0, 0.0, 232.0, 470.0));
+                                        let mx: f32 = event.position.x.into();
+                                        let my: f32 = event.position.y.into();
+                                        let lx = (mx - ox).clamp(0.0, w);
+                                        let ly = (my - oy).clamp(0.0, h);
+                                        if let Ok(mut r) = MOBILE_TOUCH_RIPPLE.get_or_init(|| std::sync::RwLock::new(None)).write() {
+                                            *r = Some((lx, ly, std::time::Instant::now()));
+                                        }
+                                        cx.notify();
+                                    }
                                 }
                             }
                         }))
@@ -427,6 +466,10 @@ fn render_physical_iphone_xr_chassis(
 
                                 let local_end_x = (click_x - ox).clamp(0.0, w);
                                 let local_end_y = (click_y - oy).clamp(0.0, h);
+
+                                if let Ok(mut r) = MOBILE_TOUCH_RIPPLE.get_or_init(|| std::sync::RwLock::new(None)).write() {
+                                    *r = Some((local_end_x, local_end_y, std::time::Instant::now()));
+                                }
 
                                 let start_info = TOUCH_START_POS
                                     .get_or_init(|| std::sync::RwLock::new(None))
@@ -519,6 +562,84 @@ fn render_physical_iphone_xr_chassis(
                                                 .size_full()
                                                 .object_fit(ObjectFit::Contain)
                                         )
+                                        // Dynamic Island Notch at top
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .top_2()
+                                                .left_0()
+                                                .right_0()
+                                                .flex()
+                                                .justify_center()
+                                                .child(
+                                                    div()
+                                                        .w(px(72.0))
+                                                        .h(px(18.0))
+                                                        .rounded(px(9.0))
+                                                        .bg(rgb(0x000000))
+                                                        .border_1()
+                                                        .border_color(rgb(0x1a1d28))
+                                                        .shadow_md()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_between()
+                                                        .px_2()
+                                                        .child(
+                                                            div()
+                                                                .w(px(6.0))
+                                                                .h(px(6.0))
+                                                                .rounded_full()
+                                                                .bg(rgb(0x0a101f))
+                                                                .border_1()
+                                                                .border_color(rgb(0x1c2b45)),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .w(px(28.0))
+                                                                .h(px(2.5))
+                                                                .rounded_full()
+                                                                .bg(rgb(0x1a1d28)),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .w(px(5.0))
+                                                                .h(px(5.0))
+                                                                .rounded_full()
+                                                                .bg(rgb(0x0c1322)),
+                                                        ),
+                                                ),
+                                        )
+                                        // Touch Ripple Feedback
+                                        .children({
+                                            let rip = MOBILE_TOUCH_RIPPLE
+                                                .get_or_init(|| std::sync::RwLock::new(None))
+                                                .read()
+                                                .ok()
+                                                .and_then(|g| *g);
+                                            if let Some((tx, ty, instant)) = rip {
+                                                let elapsed_ms = instant.elapsed().as_millis();
+                                                if elapsed_ms < 350 {
+                                                    let radius = (12.0f32 + (elapsed_ms as f32 * 0.03f32)).min(22.0f32);
+                                                    Some(
+                                                        div()
+                                                            .absolute()
+                                                            .left(px(tx - radius))
+                                                            .top(px(ty - radius))
+                                                            .w(px(radius * 2.0))
+                                                            .h(px(radius * 2.0))
+                                                            .rounded_full()
+                                                            .border_2()
+                                                            .border_color(rgba(0x38bdf8dd))
+                                                            .bg(rgba(0x38bdf833))
+                                                            .shadow_lg(),
+                                                    )
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        })
                                         // Interactive Bottom Home Bar Indicator (iPhone Mirroring UX)
                                         .child(
                                             div()
@@ -537,7 +658,7 @@ fn render_physical_iphone_xr_chassis(
                                                         .hover(|s| s.bg(rgb(0xffffff)))
                                                         .cursor_pointer()
                                                         .on_mouse_down(MouseButton::Left, cx.listener({
-                                                            let u = udid_home.clone();
+                                                             let u = udid_home.clone();
                                                             move |this, _e, _w, cx| {
                                                                 crate::panels::apex::send_device_hardware_button_background(u.clone(), "home");
                                                                 this.state.toast_manager.push_info("Home Screen Gesture Sent");
@@ -896,6 +1017,113 @@ fn render_physical_iphone_xr_chassis(
                             }
                         }))
                 )
+                .child(
+                    div()
+                        .flex_1()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(rgb(0x164e63))
+                        .hover(|s| s.bg(rgb(0x0e7490)))
+                        .cursor_pointer()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(0x67e8f9))
+                        .child("Install")
+                        .on_mouse_down(MouseButton::Left, cx.listener({
+                            let u = udid_inspect.clone();
+                            move |this, _e, _w, cx| {
+                                if !has_device {
+                                    this.state.toast_manager.push_info("Connect an iPhone via USB to install WDA");
+                                    return;
+                                }
+                                crate::panels::apex::install_wda_to_device_background(u.clone());
+                                this.state.toast_manager.push_info("Deploying WebDriverAgent to iOS device...");
+                                cx.notify();
+                            }
+                        }))
+                )
+        )
+        // Emulator Direct Keystroke & Clipboard Injection Bar
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .w(px(232.0))
+                .px_2()
+                .py_1()
+                .rounded(px(5.0))
+                .bg(rgb(0x101420))
+                .border_1()
+                .border_color(if is_device_mirror_focused {
+                    rgb(0x007acc)
+                } else {
+                    rgb(0x232738)
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .w(px(6.0))
+                                .h(px(6.0))
+                                .rounded_full()
+                                .bg(if is_device_mirror_focused {
+                                    rgb(0x22c55e)
+                                } else {
+                                    rgb(0x64748b)
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(if is_device_mirror_focused {
+                                    rgb(0x38bdf8)
+                                } else {
+                                    rgb(0x94a3b8)
+                                })
+                                .child(if is_device_mirror_focused {
+                                    "⌨ Live Keyboard Active"
+                                } else {
+                                    "Click screen to type"
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(rgb(0x1e293b))
+                        .hover(|s| s.bg(rgb(0x334155)))
+                        .cursor_pointer()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(0x38bdf8))
+                        .child("📋 Paste")
+                        .on_mouse_down(MouseButton::Left, cx.listener({
+                            let u = dev_udid.to_string();
+                            move |this, _e, _w, cx| {
+                                if !has_device {
+                                    this.state.toast_manager.push_info("Connect an iPhone via USB");
+                                    return;
+                                }
+                                if let Some(item) = cx.read_from_clipboard() {
+                                    if let Some(text) = item.text() {
+                                        crate::panels::apex::paste_clipboard_to_device_background(u.clone(), text.clone());
+                                        crate::panels::apex::send_device_text_background(u.clone(), text);
+                                        this.state.toast_manager.push_success("Clipboard pasted to iOS device");
+                                    }
+                                }
+                                cx.notify();
+                            }
+                        })),
+                ),
         )
         // Bottom Telemetry Bar
         .child(
@@ -1008,22 +1236,81 @@ pub fn render_physical_device_mirror(
                 )
                 .child(
                     div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(4.0))
-                        .bg(rgb(0x1a2030))
-                        .border_1()
-                        .border_color(rgb(0x2a334c))
-                        .hover(|s| s.bg(rgb(0x252e46)))
-                        .cursor_pointer()
-                        .text_xs()
-                        .text_color(rgb(0x94a3b8))
-                        .child(if is_scanning { "Scanning..." } else { "Refresh" })
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                            crate::panels::apex::trigger_device_refresh();
-                            this.state.toast_manager.push_info("Scanning USB for connected iOS devices...");
-                            cx.notify();
-                        })),
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(rgb(0x1a2030))
+                                .border_1()
+                                .border_color(rgb(0x2a334c))
+                                .hover(|s| s.bg(rgb(0x252e46)))
+                                .cursor_pointer()
+                                .text_xs()
+                                .text_color(rgb(0x94a3b8))
+                                .child(if is_scanning { "Scanning..." } else { "↻ Refresh" })
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
+                                    crate::panels::apex::trigger_device_refresh();
+                                    this.state.toast_manager.push_info("Scanning USB for connected iOS devices...");
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(if has_device { rgb(0x1e293b) } else { rgb(0x131722) })
+                                .border_1()
+                                .border_color(if has_device { rgb(0x334155) } else { rgb(0x1e2436) })
+                                .hover(|s| s.bg(rgb(0x273449)))
+                                .cursor_pointer()
+                                .text_xs()
+                                .text_color(if has_device { rgb(0x38bdf8) } else { rgb(0x64748b) })
+                                .child("Pair/Trust")
+                                .on_mouse_down(MouseButton::Left, cx.listener({
+                                    let u = dev_udid.clone();
+                                    move |this, _e, _w, cx| {
+                                        if !has_device {
+                                            this.state.toast_manager.push_info("Connect iPhone via USB first");
+                                            return;
+                                        }
+                                        crate::panels::apex::pair_and_mount_device_background(u.clone());
+                                        this.state.toast_manager.push_info("Verifying pairing certificate & trust with iPhone...");
+                                        cx.notify();
+                                    }
+                                })),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(if has_device { rgb(0x164e63) } else { rgb(0x131722) })
+                                .border_1()
+                                .border_color(if has_device { rgb(0x0e7490) } else { rgb(0x1e2436) })
+                                .hover(|s| s.bg(rgb(0x155e75)))
+                                .cursor_pointer()
+                                .text_xs()
+                                .text_color(if has_device { rgb(0x67e8f9) } else { rgb(0x64748b) })
+                                .child("Tunnel")
+                                .on_mouse_down(MouseButton::Left, cx.listener({
+                                    let u = dev_udid.clone();
+                                    move |this, _e, _w, cx| {
+                                        if !has_device {
+                                            this.state.toast_manager.push_info("Connect iPhone via USB first");
+                                            return;
+                                        }
+                                        crate::panels::apex::restart_device_tunnel_background(u.clone());
+                                        this.state.toast_manager.push_info("Resetting & starting userspace USB tunnel (port 60105)...");
+                                        cx.notify();
+                                    }
+                                })),
+                        ),
                 ),
         )
         // Center Physical iPhone Chassis with Mirror & Pop-out
@@ -1300,233 +1587,7 @@ fn render_android_emulator(
         )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. GENUINE iPHONE SIMULATOR (IPhoneAcheronPanel.tsx Parity)
-// ─────────────────────────────────────────────────────────────────────────────
-pub fn render_iphone_simulator(
-    state: &HadesNativeState,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let theme = &state.theme;
 
-    div()
-        .flex()
-        .flex_col()
-        .flex_1()
-        .gap_2p5()
-        // Top Toolbar: Device Selector | ▶ Start Simulator | ■ Stop | Firmware | Logs
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_1p5()
-                // Device Dropdown
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .child("iPhone 16 Pro (iOS 18.0)")
-                        .child(icon_12(IconName::ChevronDown, theme.text_subtle)),
-                )
-                // Start Button
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .px_2p5()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .bg(rgb(0x007acc))
-                        .hover(|s| s.bg(rgb(0x0066aa)))
-                        .cursor_pointer()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0xffffff))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _e, _w, cx| {
-                                this.state.toast_manager.push_info(
-                                    "Starting CoreSimulator Acheron session (1290x2796)...",
-                                );
-                                cx.notify();
-                            }),
-                        )
-                        .child(icon_12(IconName::Play, rgb(0xffffff)))
-                        .child("Start Simulator"),
-                )
-                .child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .cursor_pointer()
-                        .text_xs()
-                        .text_color(theme.text_muted)
-                        .child("IPSW Firmware"),
-                )
-                .child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .cursor_pointer()
-                        .text_xs()
-                        .text_color(theme.text_muted)
-                        .child("Console Logs"),
-                )
-                // Status indicator
-                .child(
-                    div()
-                        .px_2()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .bg(rgba(0x38bdf818))
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(0x38bdf8))
-                        .child("CoreSimulator 18.0"),
-                ),
-        )
-        // Center: Genuine iPhone 16 Pro Chassis with Dynamic Island
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .flex_1()
-                .p_2()
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .justify_between()
-                        .w(px(250.0))
-                        .h(px(470.0))
-                        .rounded(px(32.0))
-                        .bg(rgb(0x0a0a0f))
-                        .border_2()
-                        .border_color(rgb(0x27272a))
-                        .shadow_lg()
-                        .p_2p5()
-                        // Dynamic Island & Status Bar
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .px_2()
-                                .h(px(24.0))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0xffffff))
-                                        .child("9:41"),
-                                )
-                                // Dynamic Island Pill
-                                .child(
-                                    div()
-                                        .w(px(72.0))
-                                        .h(px(16.0))
-                                        .rounded_full()
-                                        .bg(rgb(0x000000))
-                                        .border_1()
-                                        .border_color(rgb(0x18181b)),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1()
-                                        .child(icon_12(IconName::Wifi, rgb(0xffffff)))
-                                        .child(
-                                            div()
-                                                .w(px(14.0))
-                                                .h(px(8.0))
-                                                .rounded(px(2.0))
-                                                .border_1()
-                                                .border_color(rgb(0xffffff)),
-                                        ),
-                                ),
-                        )
-                        // Live Display Surface
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .justify_center()
-                                .flex_1()
-                                .rounded(px(20.0))
-                                .bg(rgb(0x11131a))
-                                .border_1()
-                                .border_color(rgb(0x202433))
-                                .p_3()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .w(px(46.0))
-                                        .h(px(46.0))
-                                        .rounded(px(12.0))
-                                        .bg(rgb(0x007acc))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(icon_14(IconName::Smartphone, rgb(0xffffff))),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0xffffff))
-                                        .child("iOS 18.0 Simulator"),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .text_center()
-                                        .child("1290 x 2796 • Direct3D 12"),
-                                ),
-                        )
-                        // iOS Home Indicator
-                        .child(
-                            div().flex().justify_center().w_full().py_1().child(
-                                div()
-                                    .w(px(90.0))
-                                    .h(px(3.5))
-                                    .rounded_full()
-                                    .bg(rgb(0x666666)),
-                            ),
-                        ),
-                ),
-        )
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. MOBILE TOOLCHAIN (MobileToolchainPanel.tsx Parity)
@@ -1618,21 +1679,85 @@ fn render_mobile_toolchain(
                         .text_color(theme.text_primary)
                         .child("HOST TOOLCHAIN PATHS & PREREQUISITES"),
                 )
-                .children(
+                .children({
+                    // Real binary detection: probe PATH via `where` (Windows) or `which` (Linux/macOS)
+                    fn tool_on_path(name: &str) -> bool {
+                        #[cfg(windows)]
+                        {
+                            use std::os::windows::process::CommandExt;
+                            std::process::Command::new("where")
+                                .arg(name)
+                                .creation_flags(0x08000000)
+                                .output()
+                                .map(|o| o.status.success())
+                                .unwrap_or(false)
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            std::process::Command::new("which")
+                                .arg(name)
+                                .output()
+                                .map(|o| o.status.success())
+                                .unwrap_or(false)
+                        }
+                    }
+
+                    let android_ok = std::env::var("ANDROID_HOME").is_ok() || std::env::var("ANDROID_SDK_ROOT").is_ok();
+                    let java_ok = tool_on_path("java");
+                    let go_ios_ok = vscode_rust_app::domain::sentinel::jbops::go_ios_path().is_some();
+                    let zsign_ok = tool_on_path("zsign") || tool_on_path("ldid");
+                    let cairn_ok = std::path::Path::new("Cairn").exists()
+                        || std::path::Path::new("cairn").exists();
+                    let wda_ok = std::path::Path::new("WebDriverAgentRunner.ipa").exists()
+                        || std::path::Path::new("binaries/WebDriverAgentRunner.ipa").exists();
+                    let usbmuxd_ok = {
+                        #[cfg(windows)]
+                        {
+                            // iTunes or Apple Mobile Device Service provides usbmuxd on Windows
+                            std::path::Path::new(r"C:\Program Files\Common Files\Apple\Mobile Device Support").exists()
+                                || tool_on_path("idevice_id")
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            tool_on_path("usbmuxd") || tool_on_path("idevice_id")
+                        }
+                    };
+                    let pymobile_ok = tool_on_path("pymobiledevice3") || tool_on_path("python3");
+
                     [
-                        ("Android SDK", "Found: ANDROID_HOME resolved", true),
-                        ("Java JDK 17", "Found: OpenJDK 17.0.9", true),
+                        ("Android SDK", if android_ok { "ANDROID_HOME resolved" } else { "ANDROID_HOME not set" }, android_ok),
+                        ("Java JDK", if java_ok { "java found on PATH" } else { "java not found" }, java_ok),
                         (
-                            "go-ios Daemon",
-                            "Install from github.com/danielpaulus/go-ios",
-                            false,
+                            "go-ios",
+                            if go_ios_ok { "USB multiplexer binary located" } else { "ios binary not found (set GO_IOS_PATH or add to PATH)" },
+                            go_ios_ok,
                         ),
                         (
                             "zsign / ldid",
-                            "Ready for Windows Mach-O code-signing",
-                            true,
+                            if zsign_ok { "Mach-O code-signing available" } else { "Neither zsign nor ldid found on PATH" },
+                            zsign_ok,
                         ),
-                    ]
+                        (
+                            "Cairn Pentest Engine",
+                            if cairn_ok { "Cairn directory detected" } else { "Cairn/ directory not found in workspace" },
+                            cairn_ok,
+                        ),
+                        (
+                            "WebDriverAgent (WDA)",
+                            if wda_ok { "WebDriverAgentRunner.ipa located" } else { "WDA .ipa not found in workspace root or binaries/" },
+                            wda_ok,
+                        ),
+                        (
+                            "usbmuxd (USB Mux)",
+                            if usbmuxd_ok { "USB multiplexer service detected" } else { "Apple Mobile Device / usbmuxd not found" },
+                            usbmuxd_ok,
+                        ),
+                        (
+                            "pymobiledevice3",
+                            if pymobile_ok { "CoreDevice protocol engine available" } else { "pymobiledevice3 not found (pip install pymobiledevice3)" },
+                            pymobile_ok,
+                        ),
+                    ]}
                     .into_iter()
                     .map(|(name, status_text, ok)| {
                         div()
@@ -1782,5 +1907,716 @@ fn render_gradle_tools(
                         )
                 }),
             ),
+        )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MOBILE SECURITY & BUG BOUNTY WORKBENCH (IDE Docked Sidebar)
+// ─────────────────────────────────────────────────────────────────────────────
+fn render_security_suite(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    use crate::panels::apex::{
+        get_apex_state, audit_target_app_background, execute_exploit_module_background,
+        clear_jb_console, trigger_device_refresh,
+    };
+
+    let theme = &state.theme;
+    let apex = get_apex_state().lock().unwrap();
+
+    let connected = !apex.connected_devices.is_empty();
+    let device_name = apex.connected_devices.first().map(|d| d.name.as_str()).unwrap_or("No device").to_string();
+    let device_ios = apex.connected_devices.first().map(|d| d.ios_version.as_str()).unwrap_or("").to_string();
+    let udid = apex.selected_udid.clone().unwrap_or_default();
+    let target_app = apex.target_app.clone().unwrap_or_else(|| "—".to_string());
+    let audit_running = apex.bounty_audit_running;
+    let status_line = apex.bounty_status_line.clone();
+    let console: Vec<String> = apex.jb_console.iter().cloned().collect::<Vec<_>>();
+    let findings: Vec<crate::panels::apex::SecretFinding> = apex.findings.clone();
+    let frida_ok = apex.frida_available;
+    let go_ios_ok = apex.go_ios_available;
+    let cairn_server_ok = apex.cairn_server_running;
+    let cairn_audit_running = apex.cairn_audit_running;
+    let cairn_project_id = apex.cairn_project_id.clone();
+    let cairn_findings_count = apex.cairn_findings.len();
+    let total_findings = findings.len();
+    let critical = findings.iter().filter(|f| f.severity == "Critical").count();
+    let high = findings.iter().filter(|f| f.severity == "High").count();
+    drop(apex);
+
+    let udid_audit = udid.clone();
+    let target_audit = target_app.clone();
+
+    // colour-coded severity badge helper
+    let sev_color = |sev: &str| match sev {
+        "Critical" => rgb(0xef4444u32),
+        "High"     => rgb(0xf97316u32),
+        "Medium"   => rgb(0xeab308u32),
+        _          => rgb(0x22c55eu32),
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_2p5()
+        .p_2p5()
+        // ── Device status banner ──
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .w(px(8.0))
+                                .h(px(8.0))
+                                .rounded_full()
+                                .bg(if connected { rgb(0x22c55eu32) } else { rgb(0xef4444u32) }),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child(device_name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child(if connected {
+                                            format!("iOS {} · {}", device_ios, if frida_ok { "Frida ✓" } else { "Jailed mode" })
+                                        } else {
+                                            "Connect a device via USB".to_string()
+                                        }),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            // go-ios badge
+                            div()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .text_xs()
+                                .text_color(if go_ios_ok { rgb(0x22c55eu32) } else { theme.text_muted })
+                                .bg(theme.bg_sidebar)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .child(if go_ios_ok { "go-ios ✓" } else { "go-ios ✗" }),
+                        )
+                        .child(
+                            // Refresh button
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(theme.bg_hover)
+                                .hover(|s| s.bg(theme.border_subtle))
+                                .cursor_pointer()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child("↻")
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |_this, _e, _w, cx| {
+                                        trigger_device_refresh();
+                                        cx.notify();
+                                    }),
+                                ),
+                        ),
+                ),
+        )
+        // ── Vulnerability score matrix ──
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_1p5()
+                .children([
+                    ("Total", total_findings, theme.text_primary),
+                    ("Critical", critical, rgb(0xef4444u32)),
+                    ("High", high, rgb(0xf97316u32)),
+                    ("Medium", findings.iter().filter(|f| f.severity == "Medium").count(), rgb(0xeab308u32)),
+                ].into_iter().map(|(label, count, color)| {
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .p_1p5()
+                        .rounded(px(5.0))
+                        .bg(theme.bg_card)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(color)
+                                .child(count.to_string()),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(label),
+                        )
+                })),
+        )
+        // ── Target app + quick actions ──
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(icon_14(IconName::Zap, theme.accent))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Target App"),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(target_app.clone()),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_1p5()
+                        .children([
+                            ("Run MASVS Audit", true, true),
+                            ("Dump IPA",         false, connected),
+                            ("Screenshot",       false, connected),
+                        ].into_iter().map(|(label, is_primary, enabled)| {
+                            let lbl = label.to_string();
+                            let target_c = target_audit.clone();
+                            let udid_c = udid_audit.clone();
+                            div()
+                                .flex_1()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .px_1p5()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(if is_primary { theme.accent } else { theme.bg_hover })
+                                .hover(|s| s.bg(if is_primary { theme.accent_hover } else { theme.border_subtle }))
+                                .cursor_pointer()
+                                .text_xs()
+                                .text_color(if enabled { rgb(0xffffffu32) } else { theme.text_muted })
+                                .child(lbl.clone())
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |_this, _e, _w, cx| {
+                                        if !enabled { return; }
+                                        if lbl.contains("Audit") {
+                                            audit_target_app_background(target_c.clone());
+                                        } else if lbl.contains("Dump") {
+                                            crate::panels::apex::dump_ipa_background(
+                                                udid_c.clone(), target_c.clone(), 2222,
+                                            );
+                                        } else if lbl.contains("Screenshot") {
+                                            crate::panels::apex::capture_device_screenshot_background(udid_c.clone());
+                                        }
+                                        cx.notify();
+                                    }),
+                                )
+                        })),
+                ),
+        )
+        // ── Cairn AI Blackboard Pentest Engine ──
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(if cairn_server_ok { rgb(0x22c55e44) } else { theme.border_subtle })
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1p5()
+                                .child(icon_14(IconName::Brain, rgb(0xa855f7)))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child("Cairn AI Pentest Engine"),
+                                )
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(3.0))
+                                        .text_xs()
+                                        .bg(if cairn_server_ok { rgb(0x22c55e22) } else { rgb(0xef444422) })
+                                        .text_color(if cairn_server_ok { rgb(0x22c55e) } else { rgb(0xef4444) })
+                                        .child(if cairn_server_ok { "Ready (:8000)" } else { "Server Offline" }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded(px(3.0))
+                                        .bg(theme.bg_sidebar)
+                                        .border_1()
+                                        .border_color(theme.border_subtle)
+                                        .hover(|s| s.bg(theme.bg_hover))
+                                        .cursor_pointer()
+                                        .text_xs()
+                                        .text_color(theme.text_primary)
+                                        .child("Start Server")
+                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
+                                            crate::panels::apex::launch_cairn_server_background();
+                                            this.state.toast_manager.push_info("Launching Cairn server on port 8000...");
+                                            cx.notify();
+                                        })),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(if let Some(ref pid) = cairn_project_id {
+                                    format!("Active Project: {} ({} facts)", pid, cairn_findings_count)
+                                } else {
+                                    "Multi-agent OODA state-space search for iOS vulnerabilities".to_string()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .px_2p5()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(rgb(0x9333ea))
+                                .hover(|s| s.bg(rgb(0x7e22ce)))
+                                .cursor_pointer()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(0xffffff))
+                                .child(if cairn_audit_running { "Auditing..." } else { "Run AI Pentest" })
+                                .on_mouse_down(MouseButton::Left, cx.listener({
+                                    let tgt = target_audit.clone();
+                                    move |this, _e, _w, cx| {
+                                        crate::panels::apex::start_cairn_pentest_background(
+                                            format!("iOS App: {}", tgt),
+                                            "Bypass authentication, extract sensitive keychain keys, find unsafe deep-link handlers".to_string(),
+                                        );
+                                        this.state.toast_manager.push_info("Dispatched Cairn AI Pentest Job to blackboard");
+                                        cx.notify();
+                                    }
+                                })),
+                        ),
+                ),
+        )
+        // ── MASVS Exploit Module grid ──
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(icon_14(IconName::Shield, theme.accent))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("MASVS Exploit Modules"),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .justify_end()
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(3.0))
+                                        .text_xs()
+                                        .text_color(if frida_ok { rgb(0x22c55eu32) } else { rgb(0xf97316u32) })
+                                        .bg(theme.bg_sidebar)
+                                        .child(if frida_ok { "Frida live" } else { "Static / go-ios" }),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children([
+                            ("SSL Pinning Bypass",    "MASVS-NETWORK",    "Bypass cert pinning and proxy HTTPS traffic"),
+                            ("Keychain Extraction",   "MASVS-STORAGE",    "Dump Keychain items and access groups"),
+                            ("Biometric Bypass",      "MASVS-AUTH",       "Patch LocalAuthentication to skip biometrics"),
+                            ("Deep Link Attack",      "MASVS-PLATFORM",   "Fuzz custom URL schemes and deep links"),
+                            ("Crypto Key Dump",       "MASVS-CRYPTO",     "Extract hardcoded keys and weak cipher usage"),
+                            ("Anti-Tamper Bypass",    "MASVS-RESILIENCE", "Disable jailbreak detection and anti-debug"),
+                            ("Permission Audit",      "MASVS-PRIVACY",    "Enumerate runtime permissions and IDFA usage"),
+                            ("Code Injection",        "MASVS-CODE",       "Probe for SQLi, injection, and unsafe deserialization"),
+                            ("WebView Attack",        "MASVS-PLATFORM",   "Audit WKWebView JS bridge and file:// access"),
+                        ].into_iter().map(|(module, category, desc)| {
+                            let module_s = module.to_string();
+                            let module_fire = module_s.clone();
+                            let tgt = target_app.clone();
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1p5()
+                                .px_2()
+                                .py_1p5()
+                                .rounded(px(5.0))
+                                .bg(theme.bg_sidebar)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .hover(|s| s.bg(theme.bg_hover).border_color(theme.accent))
+                                .cursor_pointer()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .flex_1()
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_weight(FontWeight::BOLD)
+                                                        .text_color(theme.text_primary)
+                                                        .child(module_s.clone()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .px_1()
+                                                        .rounded(px(2.0))
+                                                        .text_xs()
+                                                        .text_color(theme.accent)
+                                                        .bg(theme.bg_card)
+                                                        .child(category),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(theme.text_muted)
+                                                .child(desc),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded(px(4.0))
+                                        .bg(theme.accent)
+                                        .hover(|s| s.bg(theme.accent_hover))
+                                        .text_xs()
+                                        .text_color(rgb(0xffffffu32))
+                                        .child("Run")
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |_this, _e, _w, cx| {
+                                                execute_exploit_module_background(
+                                                    module_fire.clone(),
+                                                    tgt.clone(),
+                                                );
+                                                cx.notify();
+                                            }),
+                                        ),
+                                )
+                        })),
+                ),
+        )
+        // ── Status line ──
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .px_2()
+                .py_1()
+                .rounded(px(4.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .child(
+                    div()
+                        .w(px(6.0))
+                        .h(px(6.0))
+                        .rounded_full()
+                        .bg(if audit_running { rgb(0xf97316u32) } else { theme.border_subtle }),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .flex_1()
+                        .child(status_line),
+                )
+                .child(
+                    div()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .bg(theme.bg_sidebar)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .child("Clear")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |_this, _e, _w, cx| {
+                                clear_jb_console();
+                                cx.notify();
+                            }),
+                        ),
+                ),
+        )
+        // ── Ops Console (scrollable) ──
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .gap_1p5()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(icon_12(IconName::Terminal, theme.accent))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Security Ops Console"),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("security_ops_console_scroll")
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .p_1p5()
+                        .max_h(px(220.0))
+                        .overflow_y_scroll()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_sidebar)
+                        .children(console.into_iter().map(|line| {
+                            let clr = if line.contains("vuln") || line.contains("risk") || line.contains("FAIL") {
+                                theme.status_yellow
+                            } else if line.contains("✓") || line.contains("PASS") {
+                                theme.status_green
+                            } else if line.starts_with("[scan]") || line.starts_with("[sentinel]") {
+                                theme.text_subtle
+                            } else {
+                                theme.text_muted
+                            };
+                            div()
+                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_xs()
+                                .text_color(clr)
+                                .child(line)
+                        })),
+                ),
+        )
+        // ── Findings list ──
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .gap_1p5()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(icon_12(IconName::Shield, rgb(0xf97316u32)))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Findings"),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .justify_end()
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded_full()
+                                        .text_xs()
+                                        .bg(if total_findings > 0 { rgb(0xef4444u32) } else { theme.bg_sidebar })
+                                        .text_color(rgb(0xffffffu32))
+                                        .child(total_findings.to_string()),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("security_findings_scroll")
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .max_h(px(200.0))
+                        .overflow_y_scroll()
+                        .children(if findings.is_empty() {
+                            vec![
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_muted)
+                                    .child("No findings yet — run an audit or exploit module to populate.")
+                                    .into_any_element()
+                            ]
+                        } else {
+                            findings.into_iter().map(|f| {
+                                let sev_clr = sev_color(&f.severity);
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .px_2()
+                                    .py_1p5()
+                                    .rounded(px(4.0))
+                                    .bg(theme.bg_sidebar)
+                                    .border_1()
+                                    .border_color(theme.border_subtle)
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_1p5()
+                                            .child(
+                                                div()
+                                                    .px_1()
+                                                    .rounded(px(2.0))
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .text_color(sev_clr)
+                                                    .bg(theme.bg_card)
+                                                    .child(f.severity.to_string()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(theme.text_primary)
+                                                    .child(f.rule.clone()),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.text_muted)
+                                            .child(format!("{}:{} — {}", f.file, f.line, f.snippet)),
+                                    )
+                                    .into_any_element()
+                            }).collect()
+                        })
+                ),
         )
 }

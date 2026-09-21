@@ -33,7 +33,7 @@ if (-not (Test-Path $licenseRtf)) {
 Write-Host "[3/4] Building MSI..." -ForegroundColor Cyan
 Push-Location $root
 try {
-    wix build installer.wxs `
+    wix build installer.wxs bundle_components.wxs `
         -ext WixToolset.UI.wixext/4.0.5 `
         -o "VSCodium-Rust-v1.0.0-x64.msi" `
         -arch x64

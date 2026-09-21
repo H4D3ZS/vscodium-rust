@@ -15,7 +15,6 @@
     "dev:full": "npx tauri dev",
     "dev:tauri": "npx tauri dev",
     "dev:agent": "npx tauri dev --no-watch",
-    "dev:airi": "cd airi && pnpm dev --host",
     "typecheck": "node --stack-size=10000 node_modules/typescript/bin/tsc && tsc -p tsconfig.node.json",
     "build": "cross-env NODE_OPTIONS=--max-old-space-size=4096 vite build --configLoader native",
     "prebuild:sidecar": "node scripts/prebuild-release.ts",

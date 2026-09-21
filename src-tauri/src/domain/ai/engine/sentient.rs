@@ -85,7 +85,7 @@ pub struct Sentient {
     pub rules_engine: Arc<RulesEngine>,
     pub workflow_engine: Arc<WorkflowEngine>,
     pub(crate) tool_invoker: Arc<ToolInvoker>,
-    pub(crate) conversation_state: AsyncMutex<Vec<ChatMessage>>,
+    pub(crate) conversation_state: Arc<AsyncMutex<Vec<ChatMessage>>>,
     pub(crate) editor_state: std::sync::RwLock<std::sync::Weak<crate::EditorState>>,
     /// Lemonade server base URL. Set from the frontend (`set_lemonade_url`)
     /// whenever the user picks the Lemonade inference backend or changes its
@@ -255,7 +255,7 @@ impl Sentient {
             rules_engine,
             workflow_engine,
             tool_invoker,
-            conversation_state: AsyncMutex::new(Vec::new()),
+            conversation_state: Arc::new(AsyncMutex::new(Vec::new())),
             editor_state: std::sync::RwLock::new(std::sync::Weak::new()),
             // Seed from the env var (if present) so a non-default port works on
             // the very first request, before the frontend calls set_lemonade_url.
@@ -497,6 +497,14 @@ impl Sentient {
     }
 
     pub fn set_root_path(&self, root_path: PathBuf) {
+        // Detect an actual project switch (different folder) so we don't clear
+        // conversation/memory when the same folder is re-opened. This keeps the
+        // agent from continuing the PREVIOUS project's chat history in the new one.
+        let switched = {
+            let cur = self.ai_tools.get_root_path();
+            cur != root_path && !cur.as_os_str().is_empty()
+        };
+
         let tools = self.ai_tools.clone();
         let rules = self.rules_engine.clone();
         let mcp = self.mcp_registry.clone();
@@ -513,6 +521,15 @@ impl Sentient {
         crate::event_sink::spawn_detached(async move {
             ms.mount(Some(rp_mount)).await;
         });
+
+        if switched {
+            // New folder → start a fresh agent working set; the per-project
+            // .aim knowledge is remounted above, the chat history is not shared.
+            let conv = self.conversation_state.clone();
+            crate::event_sink::spawn_detached(async move {
+                conv.lock().await.clear();
+            });
+        }
 
         crate::event_sink::spawn_detached(async move {
             if let Err(e) = mcp.merge_workspace_config(&rp_mcp).await {

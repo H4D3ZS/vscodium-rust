@@ -2,12 +2,13 @@ use crate::panels::apex::{
     analyze_app_in_apex, audit_target_app_background, capture_device_screenshot_background,
     clear_jb_console, dump_ipa_background, execute_exploit_module_background, get_apex_state,
     get_live_screen_frame, inspect_wda_ui_hierarchy_background, launch_app_on_device_background,
-    pair_and_mount_device_background, repair_device_pairing_background,
+    pair_and_mount_device_background, paste_clipboard_to_device_background, repair_device_pairing_background,
     restart_device_tunnel_background, run_frida_scan_background,
-    send_device_hardware_button_background, send_device_scroll_background,
-    send_device_swipe_background, send_device_tap_background, set_live_screen_frame,
-    start_screen_mirror_background, start_wda_forward_background, stop_screen_mirror_background,
-    tail_device_syslog_background, trigger_device_refresh, type_text_device_background,
+    send_device_hardware_button_background, send_device_key_background, send_device_scroll_background,
+    send_device_swipe_background, send_device_tap_background, send_device_text_background,
+    set_live_screen_frame, start_screen_mirror_background, start_wda_forward_background,
+    stop_screen_mirror_background, tail_device_syslog_background, trigger_device_refresh,
+    type_text_device_background,
 };
 use crate::theme::Theme;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
@@ -30,6 +31,9 @@ pub struct DeviceWindowView {
     pub active_tab: BountyWorkbenchTab,
     pub touch_start: Option<(f64, f64, Instant)>,
     pub theme: Theme,
+    pub focus_handle: FocusHandle,
+    pub touch_indicator: Option<(f32, f32, Instant)>,
+    pub live_text_buffer: String,
 }
 
 static DETACHED_STREAM_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -37,7 +41,7 @@ static DETACHED_SCREEN_BOUNDS: std::sync::OnceLock<std::sync::RwLock<Option<(f32
     std::sync::OnceLock::new();
 
 impl DeviceWindowView {
-    pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
+    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
         // Automatically trigger scan for USB connected devices on launch
         trigger_device_refresh();
 
@@ -56,6 +60,9 @@ impl DeviceWindowView {
             active_tab: BountyWorkbenchTab::Targets,
             touch_start: None,
             theme: Theme::cursor_dark(),
+            focus_handle: cx.focus_handle(),
+            touch_indicator: None,
+            live_text_buffer: String::new(),
         }
     }
 }
@@ -64,7 +71,7 @@ fn start_detached_stream_reader(udid: String) {
     let u_cap = udid.clone();
     std::thread::spawn(move || {
         let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(400))
+            .timeout(std::time::Duration::from_millis(2000))
             .build();
         let Ok(client) = client else { return };
 
@@ -72,8 +79,8 @@ fn start_detached_stream_reader(udid: String) {
             let mut got_frame = false;
             if let Ok(mut resp) = client.get("http://127.0.0.1:3333/").send() {
                 use std::io::Read;
-                let mut buf = Vec::with_capacity(524288);
-                let mut chunk = [0u8; 8192];
+                let mut buf = Vec::with_capacity(1_048_576);
+                let mut chunk = [0u8; 65536];
 
                 while let Ok(n) = resp.read(&mut chunk) {
                     if n == 0 {
@@ -81,41 +88,37 @@ fn start_detached_stream_reader(udid: String) {
                     }
                     buf.extend_from_slice(&chunk[..n]);
 
-                    if let Some(pos) = buf
-                        .windows(15)
-                        .position(|w| w.eq_ignore_ascii_case(b"content-length:"))
-                    {
-                        let after = &buf[pos + 15..];
-                        if let Some(eol) = after.windows(4).position(|w| w == b"\r\n\r\n") {
-                            let len_str =
-                                String::from_utf8_lossy(&after[..eol]).trim().to_string();
-                            if let Ok(length) = len_str.parse::<usize>() {
-                                let body_start = pos + 15 + eol + 4;
-                                if buf.len() >= body_start + length {
-                                    let frame_slice = &buf[body_start..body_start + length];
-                                    if let Ok(dyn_img) = image::load_from_memory(frame_slice) {
-                                        let mut rgba = dyn_img.into_rgba8();
-                                        for pixel in rgba.chunks_exact_mut(4) {
-                                            pixel.swap(0, 2);
-                                        }
-                                        let render_img = Arc::new(RenderImage::new(
-                                            smallvec::SmallVec::from_elem(
-                                                image::Frame::new(rgba),
-                                                1,
-                                            ),
-                                        ));
-                                        set_live_screen_frame(render_img);
-                                        got_frame = true;
-                                    }
-                                    buf.drain(..body_start + length);
-                                    std::thread::sleep(std::time::Duration::from_millis(16));
-                                    continue;
-                                }
-                            }
+                    // Find latest complete frame to eliminate backlog and input latency
+                    let mut last_complete_frame: Option<(usize, usize)> = None;
+                    let mut search_idx = 0;
+                    while let Some(start) = buf[search_idx..].windows(2).position(|w| w == b"\xff\xd8") {
+                        let abs_start = search_idx + start;
+                        if let Some(end_offset) = buf[abs_start + 2..].windows(2).position(|w| w == b"\xff\xd9") {
+                            let abs_end = abs_start + 2 + end_offset + 2;
+                            last_complete_frame = Some((abs_start, abs_end));
+                            search_idx = abs_end;
+                        } else {
+                            break;
                         }
                     }
 
-                    if buf.len() > 1_000_000 {
+                    if let Some((f_start, f_end)) = last_complete_frame {
+                        let frame_slice = &buf[f_start..f_end];
+                        if let Ok(dyn_img) = image::load_from_memory(frame_slice) {
+                            let rgba = dyn_img.into_rgba8();
+                            let render_img = Arc::new(RenderImage::new(
+                                smallvec::SmallVec::from_elem(
+                                    image::Frame::new(rgba),
+                                    1,
+                                ),
+                            ));
+                            set_live_screen_frame(render_img);
+                            got_frame = true;
+                        }
+                        buf.drain(..f_end);
+                    }
+
+                    if buf.len() > 2_000_000 {
                         buf.clear();
                     }
                 }
@@ -125,7 +128,7 @@ fn start_detached_stream_reader(udid: String) {
                 capture_device_screenshot_background(u_cap.clone());
                 std::thread::sleep(std::time::Duration::from_millis(150));
             } else {
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::thread::sleep(std::time::Duration::from_millis(10));
             }
         }
     });
@@ -588,6 +591,10 @@ impl Render for DeviceWindowView {
                                     // Main Phone Screen Canvas
                                     .child(
                                         div()
+                                            .id("physical_device_screen")
+                                            .track_focus(&self.focus_handle)
+                                            .focusable()
+                                            .key_context("DeviceMirror")
                                             .flex()
                                             .flex_col()
                                             .w(px(base_w))
@@ -601,7 +608,8 @@ impl Render for DeviceWindowView {
                                             // Mouse down
                                             .on_mouse_down(
                                                 MouseButton::Left,
-                                                cx.listener(move |this, event: &MouseDownEvent, _window, _cx| {
+                                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                                    window.focus(&this.focus_handle, cx);
                                                     let (ox, oy, w, h) = DETACHED_SCREEN_BOUNDS
                                                         .get_or_init(|| std::sync::RwLock::new(None))
                                                         .read()
@@ -615,13 +623,35 @@ impl Render for DeviceWindowView {
                                                     let local_x = (click_x - ox).clamp(0.0, w);
                                                     let local_y = (click_y - oy).clamp(0.0, h);
 
+                                                    this.touch_indicator = Some((local_x, local_y, Instant::now()));
                                                     this.touch_start = Some((
                                                         local_x as f64,
                                                         local_y as f64,
                                                         Instant::now(),
                                                     ));
+                                                    cx.notify();
                                                 }),
                                             )
+                                            // Mouse move to track active finger drag
+                                            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _window, cx| {
+                                                if this.touch_start.is_some() {
+                                                    let (ox, oy, w, h) = DETACHED_SCREEN_BOUNDS
+                                                        .get_or_init(|| std::sync::RwLock::new(None))
+                                                        .read()
+                                                        .ok()
+                                                        .and_then(|g| *g)
+                                                        .unwrap_or((0.0, 0.0, base_w, base_h));
+
+                                                    let click_x: f32 = event.position.x.into();
+                                                    let click_y: f32 = event.position.y.into();
+
+                                                    let local_x = (click_x - ox).clamp(0.0, w);
+                                                    let local_y = (click_y - oy).clamp(0.0, h);
+
+                                                    this.touch_indicator = Some((local_x, local_y, Instant::now()));
+                                                    cx.notify();
+                                                }
+                                            }))
                                             // Mouse up (Tap vs Swipe)
                                             .on_mouse_up(
                                                 MouseButton::Left,
@@ -682,6 +712,66 @@ impl Render for DeviceWindowView {
                                                     }
                                                 }),
                                             )
+                                            // Real-time Keystrokes into iPhone
+                                            .on_key_down(cx.listener({
+                                                let u = dev_udid.clone();
+                                                move |this, event: &KeyDownEvent, _window, cx| {
+                                                    let key = event.keystroke.key.as_str();
+                                                    let ctrl = event.keystroke.modifiers.control;
+                                                    let alt = event.keystroke.modifiers.alt;
+
+                                                    if ctrl && (key == "v" || key == "V") {
+                                                        if let Some(item) = cx.read_from_clipboard() {
+                                                            if let Some(text) = item.text() {
+                                                                this.live_text_buffer.push_str(&text);
+                                                                paste_clipboard_to_device_background(u.clone(), text.clone());
+                                                                send_device_text_background(u.clone(), text);
+                                                            }
+                                                        }
+                                                        cx.notify();
+                                                        return;
+                                                    }
+
+                                                    match key {
+                                                        "backspace" | "Backspace" => {
+                                                            this.live_text_buffer.pop();
+                                                            send_device_key_background(u.clone(), "Backspace".to_string());
+                                                        }
+                                                        "enter" | "Enter" | "return" => {
+                                                            this.live_text_buffer.clear();
+                                                            send_device_key_background(u.clone(), "Enter".to_string());
+                                                        }
+                                                        "escape" | "Escape" => {
+                                                            send_device_hardware_button_background(u.clone(), "home");
+                                                        }
+                                                        "tab" | "Tab" => {
+                                                            send_device_key_background(u.clone(), "Tab".to_string());
+                                                        }
+                                                        "space" | "Space" => {
+                                                            this.live_text_buffer.push(' ');
+                                                            send_device_text_background(u.clone(), " ".to_string());
+                                                        }
+                                                        "left" | "ArrowLeft" => {
+                                                            send_device_key_background(u.clone(), "ArrowLeft".to_string());
+                                                        }
+                                                        "right" | "ArrowRight" => {
+                                                            send_device_key_background(u.clone(), "ArrowRight".to_string());
+                                                        }
+                                                        "up" | "ArrowUp" => {
+                                                            send_device_key_background(u.clone(), "ArrowUp".to_string());
+                                                        }
+                                                        "down" | "ArrowDown" => {
+                                                            send_device_key_background(u.clone(), "ArrowDown".to_string());
+                                                        }
+                                                        c if c.chars().count() == 1 && !ctrl && !alt => {
+                                                            this.live_text_buffer.push_str(c);
+                                                            send_device_text_background(u.clone(), c.to_string());
+                                                        }
+                                                        _ => {}
+                                                    }
+                                                    cx.notify();
+                                                }
+                                            }))
                                             // Mouse wheel scrolling
                                             .on_scroll_wheel(cx.listener({
                                                 let u = dev_udid.clone();
@@ -689,8 +779,8 @@ impl Render for DeviceWindowView {
                                                     let dy: f32 = match event.delta {
                                                         ScrollDelta::Lines(d) => -d.y * 30.0,
                                                         ScrollDelta::Pixels(d) => {
-                                                            let p: f32 = d.y.into();
-                                                            -p
+                                                             let p: f32 = d.y.into();
+                                                             -p
                                                         }
                                                     };
                                                     send_device_scroll_background(u.clone(), dy);
@@ -730,6 +820,79 @@ impl Render for DeviceWindowView {
                                                                     .size_full()
                                                                     .object_fit(ObjectFit::Cover),
                                                             )
+                                                            // Dynamic Island Notch at top
+                                                            .child(
+                                                                div()
+                                                                    .absolute()
+                                                                    .top_2()
+                                                                    .left_0()
+                                                                    .right_0()
+                                                                    .flex()
+                                                                    .justify_center()
+                                                                    .child(
+                                                                        div()
+                                                                            .w(px(90.0 * zoom))
+                                                                            .h(px(22.0 * zoom))
+                                                                            .rounded(px(11.0 * zoom))
+                                                                            .bg(rgb(0x000000))
+                                                                            .border_1()
+                                                                            .border_color(rgb(0x1a1d28))
+                                                                            .shadow_md()
+                                                                            .flex()
+                                                                            .items_center()
+                                                                            .justify_between()
+                                                                            .px_2()
+                                                                            .child(
+                                                                                div()
+                                                                                    .w(px(8.0 * zoom))
+                                                                                    .h(px(8.0 * zoom))
+                                                                                    .rounded_full()
+                                                                                    .bg(rgb(0x0a101f))
+                                                                                    .border_1()
+                                                                                    .border_color(rgb(0x1c2b45)),
+                                                                            )
+                                                                            .child(
+                                                                                div()
+                                                                                    .w(px(36.0 * zoom))
+                                                                                    .h(px(3.0 * zoom))
+                                                                                    .rounded_full()
+                                                                                    .bg(rgb(0x1a1d28)),
+                                                                            )
+                                                                            .child(
+                                                                                div()
+                                                                                    .w(px(6.0 * zoom))
+                                                                                    .h(px(6.0 * zoom))
+                                                                                    .rounded_full()
+                                                                                    .bg(rgb(0x0c1322)),
+                                                                            ),
+                                                                    ),
+                                                            )
+                                                            // Touch Ripple Feedback
+                                                            .children({
+                                                                if let Some((tx, ty, instant)) = self.touch_indicator {
+                                                                    let elapsed_ms = instant.elapsed().as_millis();
+                                                                    if elapsed_ms < 350 {
+                                                                        let radius = (16.0f32 + (elapsed_ms as f32 * 0.04f32)).min(28.0f32);
+                                                                        Some(
+                                                                            div()
+                                                                                .absolute()
+                                                                                .left(px(tx - radius))
+                                                                                .top(px(ty - radius))
+                                                                                .w(px(radius * 2.0))
+                                                                                .h(px(radius * 2.0))
+                                                                                .rounded_full()
+                                                                                .border_2()
+                                                                                .border_color(rgba(0x38bdf8dd))
+                                                                                .bg(rgba(0x38bdf833))
+                                                                                .shadow_lg(),
+                                                                        )
+                                                                    } else {
+                                                                        None
+                                                                    }
+                                                                } else {
+                                                                    None
+                                                                }
+                                                            })
                                                             // Bottom Home Bar Pill
                                                             .child(
                                                                 div()
@@ -986,48 +1149,129 @@ impl Render for DeviceWindowView {
                             .child(
                                 div()
                                     .flex()
-                                    .flex_row()
+                                    .flex_col()
                                     .items_center()
-                                    .justify_center()
-                                    .gap_2()
+                                    .gap_2p5()
                                     .mt_4()
-                                    .child(action_button(
-                                        "Home",
-                                        cx.listener({
-                                            let u = dev_udid.clone();
-                                            move |_this, _e, _w, cx| {
-                                                send_device_hardware_button_background(u.clone(), "home");
-                                                cx.notify();
-                                            }
-                                        }),
-                                    ))
-                                    .child(action_button(
-                                        "App Switcher",
-                                        cx.listener({
-                                            let u = dev_udid.clone();
-                                            move |_this, _e, _w, cx| {
-                                                send_device_swipe_background(
-                                                    u.clone(),
-                                                    414.0,
-                                                    1750.0,
-                                                    414.0,
-                                                    1050.0,
-                                                    0.45,
-                                                );
-                                                cx.notify();
-                                            }
-                                        }),
-                                    ))
-                                    .child(action_button(
-                                        "Lock Screen",
-                                        cx.listener({
-                                            let u = dev_udid.clone();
-                                            move |_this, _e, _w, cx| {
-                                                send_device_hardware_button_background(u.clone(), "lock");
-                                                cx.notify();
-                                            }
-                                        }),
-                                    )),
+                                    .w(px(base_w))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .justify_center()
+                                            .gap_1p5()
+                                            .w_full()
+                                            .child(action_button(
+                                                "Home",
+                                                cx.listener({
+                                                    let u = dev_udid.clone();
+                                                    move |_this, _e, _w, cx| {
+                                                        send_device_hardware_button_background(u.clone(), "home");
+                                                        cx.notify();
+                                                    }
+                                                }),
+                                            ))
+                                            .child(action_button(
+                                                "App Switcher",
+                                                cx.listener({
+                                                    let u = dev_udid.clone();
+                                                    move |_this, _e, _w, cx| {
+                                                        send_device_swipe_background(
+                                                            u.clone(),
+                                                            414.0,
+                                                            1750.0,
+                                                            414.0,
+                                                            1050.0,
+                                                            0.45,
+                                                        );
+                                                        cx.notify();
+                                                    }
+                                                }),
+                                            ))
+                                            .child(action_button(
+                                                "Lock Screen",
+                                                cx.listener({
+                                                    let u = dev_udid.clone();
+                                                    move |_this, _e, _w, cx| {
+                                                        send_device_hardware_button_background(u.clone(), "lock");
+                                                        cx.notify();
+                                                    }
+                                                }),
+                                            ))
+                                            .child(action_button(
+                                                "Paste Clipboard",
+                                                cx.listener({
+                                                    let u = dev_udid.clone();
+                                                    move |_this, _e, _w, cx| {
+                                                        if let Some(item) = cx.read_from_clipboard() {
+                                                            if let Some(text) = item.text() {
+                                                                paste_clipboard_to_device_background(u.clone(), text.clone());
+                                                                send_device_text_background(u.clone(), text);
+                                                            }
+                                                        }
+                                                        cx.notify();
+                                                    }
+                                                }),
+                                            )),
+                                    )
+                                    // Emulator Live Text Input & Direct Injection Bar
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .w_full()
+                                            .px_2()
+                                            .py_1p5()
+                                            .rounded(px(6.0))
+                                            .bg(rgb(0x131722))
+                                            .border_1()
+                                            .border_color(rgb(0x232738))
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .text_xs()
+                                                    .text_color(if self.live_text_buffer.is_empty() {
+                                                        rgb(0x64748b)
+                                                    } else {
+                                                        rgb(0xf1f5f9)
+                                                    })
+                                                    .child(if self.live_text_buffer.is_empty() {
+                                                        "Type directly into mirrored screen or send clipboard text...".to_string()
+                                                    } else {
+                                                        self.live_text_buffer.clone()
+                                                    }),
+                                            )
+                                            .child(
+                                                div()
+                                                    .px_2()
+                                                    .py_0p5()
+                                                    .rounded(px(4.0))
+                                                    .bg(rgb(0x007acc))
+                                                    .hover(|s| s.bg(rgb(0x0066aa)))
+                                                    .cursor_pointer()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .text_color(rgb(0xffffff))
+                                                    .child("Send")
+                                                    .on_mouse_down(
+                                                        MouseButton::Left,
+                                                        cx.listener({
+                                                            let u = dev_udid.clone();
+                                                            move |this, _e, _w, cx| {
+                                                                if !this.live_text_buffer.is_empty() {
+                                                                    let txt = std::mem::take(&mut this.live_text_buffer);
+                                                                    paste_clipboard_to_device_background(u.clone(), txt.clone());
+                                                                    send_device_text_background(u.clone(), txt);
+                                                                }
+                                                                cx.notify();
+                                                            }
+                                                        }),
+                                                    ),
+                                            ),
+                                    ),
                             ),
                     )
                     // ── RIGHT: Bug Bounty & Security Operations Suite ──
@@ -1352,6 +1596,31 @@ fn render_targets_tab(
                                             }),
                                         ),
                                 )
+                                // Full Hunt (one-click end-to-end)
+                                .child({
+                                    let hunt_bid = bid3.clone();
+                                    div()
+                                        .px_2p5()
+                                        .py_1()
+                                        .rounded(px(4.0))
+                                        .bg(rgb(0x052e16))
+                                        .border_1()
+                                        .border_color(rgb(0x15803d))
+                                        .hover(|s| s.bg(rgb(0x14532d)))
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(0x4ade80))
+                                        .cursor_pointer()
+                                        .child("Full Hunt")
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                crate::panels::apex::full_hunt_background(hunt_bid.clone());
+                                                this.active_tab = BountyWorkbenchTab::Console;
+                                                cx.notify();
+                                            }),
+                                        )
+                                })
                                 // Trace
                                 .child(
                                     div()
@@ -1609,8 +1878,9 @@ fn render_exploits_tab(
                                 .cursor_pointer()
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(move |_this, _event, _window, cx| {
+                                    cx.listener(move |this, _event, _window, cx| {
                                         execute_exploit_module_background(mod_str.clone(), tgt_run.clone());
+                                        this.active_tab = BountyWorkbenchTab::Console;
                                         cx.notify();
                                     }),
                                 )
@@ -1694,8 +1964,9 @@ fn render_exploits_tab(
                                 .child(label)
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(move |_this, _event, _window, cx| {
+                                    cx.listener(move |this, _event, _window, cx| {
                                         run_frida_scan_background(t.clone(), script_kind);
+                                        this.active_tab = BountyWorkbenchTab::Console;
                                         cx.notify();
                                     }),
                                 )

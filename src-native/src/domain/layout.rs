@@ -71,6 +71,7 @@ pub enum EmulatorSubTab {
     Android,
     IPhone,
     Device,
+    Security,
     Toolchain,
     Gradle,
 }
@@ -127,6 +128,7 @@ pub enum FocusedPanel {
     Composer,
     Terminal,
     Explorer,
+    DeviceMirror,
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +141,7 @@ pub struct LayoutStore {
     pub iphone_preview_width: f32,
     pub bottom_panel_open: bool,
     pub bottom_panel_height: f32,
+    pub vision_chat_enabled: bool,
     pub active_activity_tab: ActivityTab,
     pub active_right_tab: RightSidebarTab,
     pub active_bottom_tab: BottomPanelTab,
@@ -156,6 +159,7 @@ impl Default for LayoutStore {
             iphone_preview_width: 390.0,
             bottom_panel_open: false,
             bottom_panel_height: 220.0,
+            vision_chat_enabled: false,
             active_activity_tab: ActivityTab::Explorer,
             active_right_tab: RightSidebarTab::AgentChat,
             active_bottom_tab: BottomPanelTab::Terminal,

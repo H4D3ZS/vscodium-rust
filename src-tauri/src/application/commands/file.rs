@@ -23,13 +23,16 @@ pub struct LargeFileMarker {
 
 /// Validate that a path is within the project root and not a blocked directory.
 fn validate_path_against_root(path: &str, root: &Path) -> Result<PathBuf, String> {
+    use std::path::Component;
     let p = PathBuf::from(path);
     let full = if p.is_absolute() { p } else { root.join(&p) };
-    // Normalize separators for comparison
-    let full_str = full.to_string_lossy().replace('\\', "/");
-    let root_str = root.to_string_lossy().replace('\\', "/");
-    // Check if the file is within the project root (allow root itself)
-    if !full_str.starts_with(&root_str) && !root_str.starts_with(&full_str.trim_end_matches('/')) {
+    // Reject parent-directory traversal (`..`) outright.
+    if full.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(format!("Path escapes project root: {}", path));
+    }
+    // Component-wise containment (not a string prefix): `C:/proj` must not
+    // admit the sibling `C:/proj.txt`, and separators normalize correctly.
+    if !full.starts_with(root) {
         return Err(format!("Path escapes project root: {}", path));
     }
     Ok(full)
@@ -69,6 +72,11 @@ pub async fn create_file(state: State<'_, std::sync::Arc<crate::EditorState>>, p
         .clone()
         .ok_or_else(|| "No project root set".to_string())?;
     let full = validate_path_against_root(&path, &root)?;
+    // Create missing parent directories so nested names like `src/components/x.ts`
+    // work even when the intermediate dirs don't exist yet.
+    if let Some(parent) = full.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent directory: {}", e))?;
+    }
     fs::File::create(&full).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -522,4 +530,51 @@ pub async fn get_directory_tree(root: String, max_depth: Option<usize>) -> Resul
     let mut output = String::new();
     walk(root_path, 0, depth, &mut output, 0);
     Ok(output)
+}
+
+#[cfg(test)]
+mod file_command_tests {
+    use super::*;
+
+    fn tmp_root(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("file-cmd-test-{}-{}", tag, uuid::Uuid::new_v4()))
+    }
+
+    #[test]
+    fn validate_accepts_children_and_rejects_siblings_and_traversal() {
+        let root = tmp_root("validate");
+        fs::create_dir_all(&root).unwrap();
+        let root_str = root.to_string_lossy().to_string();
+
+        // Child file and nested child are fine.
+        assert!(validate_path_against_root(&format!("{}\\new.rs", root_str), &root).is_ok());
+        assert!(validate_path_against_root(&format!("{}/src/x.rs", root_str), &root).is_ok());
+        // Relative path joins under root.
+        assert!(validate_path_against_root("src/x.rs", &root).is_ok());
+        // Sibling sharing the root name prefix must be rejected (string-prefix bug).
+        assert!(validate_path_against_root(&format!("{}x.txt", root_str), &root).is_err());
+        // Parent traversal must be rejected.
+        assert!(validate_path_against_root(&format!("{}/../escape.txt", root_str), &root).is_err());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn create_file_makes_missing_parent_directories() {
+        let root = tmp_root("create");
+        fs::create_dir_all(&root).unwrap();
+        let nested = root.join("a").join("b").join("new.rs");
+        assert!(!nested.exists());
+
+        // Mimic the command body: validate then create.
+        let full = validate_path_against_root(&nested.to_string_lossy(), &root).unwrap();
+        if let Some(parent) = full.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::File::create(&full).unwrap();
+        assert!(nested.exists());
+        assert!(root.join("a").join("b").is_dir());
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

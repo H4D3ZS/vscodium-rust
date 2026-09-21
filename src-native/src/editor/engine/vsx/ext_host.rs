@@ -129,7 +129,12 @@ impl ExtHostBridge {
         // 3. Spawn the process
         let mut cmd = Command::new("node");
         cmd.arg(&script_path);
-        cmd.current_dir(workspace_root);
+        let safe_cwd = if !workspace_root.as_os_str().is_empty() && workspace_root.is_dir() {
+            workspace_root.to_path_buf()
+        } else {
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+        };
+        cmd.current_dir(safe_cwd);
         cmd.stdin(Stdio::piped());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());

@@ -439,6 +439,39 @@ pub fn resolve_server_binary(explicit: Option<&Path>) -> Result<PathBuf> {
         }
         return Err(anyhow!("server binary not found at {}", p.display()));
     }
+    // Search common workspace and bundled candidate locations first
+    let mut search_roots = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        search_roots.push(cwd.clone());
+        if let Some(p) = cwd.parent() {
+            search_roots.push(p.to_path_buf());
+        }
+    }
+    search_roots.push(PathBuf::from(r"C:\Users\hades\Desktop\vscodium-rust"));
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(p) = exe.parent() {
+            search_roots.push(p.to_path_buf());
+            if let Some(p2) = p.parent() {
+                search_roots.push(p2.to_path_buf());
+            }
+        }
+    }
+
+    for root in &search_roots {
+        let candidates = [
+            root.join("kortex").join("prism-b9596").join("llama-server.exe"),
+            root.join("binaries").join("rocmfpx").join("llama-server.exe"),
+            root.join("resources").join("binaries").join("rocmfpx").join("llama-server.exe"),
+            root.join("release-bundle").join("kortex").join("prism-b9596").join("llama-server.exe"),
+            root.join("binaries").join("kortex").join("llama-server.exe"),
+        ];
+        for cand in &candidates {
+            if cand.is_file() {
+                return Ok(cand.clone());
+            }
+        }
+    }
+
     if let Ok(p) = which::which("llama-server") {
         return Ok(p);
     }
@@ -446,7 +479,7 @@ pub fn resolve_server_binary(explicit: Option<&Path>) -> Result<PathBuf> {
         return Ok(p);
     }
     Err(anyhow!(
-        "could not find llama-server on PATH; pass an explicit path"
+        "could not find llama-server on PATH or in kortex/prism-b9596 or binaries/rocmfpx; pass an explicit path"
     ))
 }
 

@@ -112,16 +112,22 @@ impl InferenceHealthState {
     pub fn select_model(&mut self, model_id: &str) {
         let mut matched = false;
         let mid_lower = model_id.to_lowercase();
+        let is_mid_bonsai = mid_lower.contains("bonsai") || mid_lower.contains("ternary") || mid_lower.contains("hikari");
         for m in &mut self.models {
             let id_lower = m.id.to_lowercase();
+            let is_id_bonsai = id_lower.contains("bonsai") || id_lower.contains("ternary") || id_lower.contains("hikari");
             m.is_active = m.id == model_id
                 || id_lower == mid_lower
+                || (is_mid_bonsai && is_id_bonsai)
                 || (mid_lower.contains("qwen3.8") && id_lower.contains("qwen3.8"))
                 || (mid_lower.contains("qwen3.5") && id_lower.contains("qwen3.5"))
                 || (mid_lower.contains("escha") && id_lower.contains("escha"))
                 || (mid_lower.contains("embed") && id_lower.contains("embed"));
             if m.is_active {
                 matched = true;
+                if is_id_bonsai {
+                    m.provider = "kortex".to_string();
+                }
             }
         }
         if !matched {
@@ -132,14 +138,16 @@ impl InferenceHealthState {
                 "modelscope".to_string()
             } else if model_id.contains("Claude") || model_id.contains("Gemini") || model_id.contains("GPT") {
                 "cloud-byok".to_string()
+            } else if is_mid_bonsai {
+                "kortex".to_string()
             } else {
                 "lemonade".to_string()
             };
             self.models.push(InferenceModelInfo {
                 id: model_id.to_string(),
                 provider,
-                size_gb: 0.0,
-                quant: "Active".to_string(),
+                size_gb: if is_mid_bonsai { 7.16 } else { 0.0 },
+                quant: if is_mid_bonsai { "Q2_0 (1.58-bit)".to_string() } else { "Active".to_string() },
                 context_length: 32768,
                 is_active: true,
             });

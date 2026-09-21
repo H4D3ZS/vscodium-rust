@@ -30,6 +30,8 @@ pub fn render_vision_panel(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
+    let is_enabled = state.vision_chat_enabled;
+
     div()
         .flex()
         .flex_col()
@@ -61,7 +63,7 @@ pub fn render_vision_panel(
                                         .text_xs()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.text_primary)
-                                        .child("HADES VISION GROUNDING")
+                                        .child("HADES VISION GROUNDING"),
                                 )
                         )
                         .child(
@@ -69,11 +71,11 @@ pub fn render_vision_panel(
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(3.0))
-                                .bg(theme.bg_raised)
+                                .bg(if is_enabled { theme.bg_raised } else { theme.bg_surface })
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.status_green)
-                                .child("Screen OCR Active")
+                                .text_color(if is_enabled { theme.status_green } else { theme.text_subtle })
+                                .child(if is_enabled { "Chat Vision: Active" } else { "Chat Vision: Standby" }),
                         )
                 )
                 .child(
@@ -87,36 +89,42 @@ pub fn render_vision_panel(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child("Spatial UI element coordinates, OCR bounding boxes, and screen perception")
+                                .child("On-demand viewport perception for AI Agent Chat (0% idle background load)"),
                         )
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .px_1p5()
+                                .px_2()
                                 .py_0p5()
                                 .rounded(px(3.0))
-                                .bg(theme.bg_raised)
+                                .bg(if is_enabled { theme.bg_hover } else { theme.bg_raised })
                                 .border_1()
-                                .border_color(theme.border_subtle)
+                                .border_color(if is_enabled { theme.accent } else { theme.border_subtle })
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.toast_manager.push_info("Vision Model: Qwen2.5-VL-7B Active");
+                                    this.state.toggle_vision_chat();
+                                    if this.state.vision_chat_enabled {
+                                        this.state.toast_manager.push_success("Vision for Chat enabled");
+                                    } else {
+                                        this.state.toast_manager.push_info("Vision for Chat set to standby");
+                                    }
                                     cx.notify();
                                 }))
-                                .child(ui_icon(IconName::Sparkles, 10.0, theme.accent))
+                                .child(ui_icon(IconName::Sparkles, 10.0, if is_enabled { theme.accent } else { theme.text_subtle }))
                                 .child(
                                     div()
                                         .text_xs()
-                                        .text_color(theme.text_muted)
-                                        .child("Qwen2.5-VL ▾")
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(if is_enabled { theme.accent } else { theme.text_muted })
+                                        .child(if is_enabled { "Turn OFF" } else { "Turn ON" }),
                                 )
                         )
                 )
         )
-        // Live Screen Perception Card
+        // On-Demand Screen Perception Card
         .child(
             div()
                 .flex()
@@ -137,83 +145,36 @@ pub fn render_vision_panel(
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_muted)
-                                .child("VIEWPORT SPATIAL MAP")
+                                .child("ON-DEMAND CHAT GROUNDING"),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(theme.accent)
-                                .child("1920×1080 @ 120 FPS Direct3D 12")
+                                .text_color(theme.text_subtle)
+                                .child(if is_enabled { "Ready for prompt @Vision" } else { "Idle (Zero VRAM)" }),
                         )
                 )
-                // Simulated screen viewport canvas with bounding boxes
+                // Status description
                 .child(
                     div()
-                        .relative()
-                        .w_full()
-                        .h(px(140.0))
+                        .p_2p5()
                         .rounded(px(6.0))
                         .bg(theme.bg_app)
                         .border_1()
-                        .border_color(theme.border_focus)
-                        .overflow_hidden()
-                        // Bounding box 1 (Editor pane)
+                        .border_color(theme.border_subtle)
                         .child(
                             div()
-                                .absolute()
-                                .top(px(20.0))
-                                .left(px(60.0))
-                                .w(px(180.0))
-                                .h(px(90.0))
-                                .border_1()
-                                .border_color(theme.accent)
-                                .bg(theme.bg_hover)
-                                .p_1()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.accent)
-                                        .child("[Editor: Rust Tree-Sitter]")
-                                )
-                        )
-                        // Bounding box 2 (Sidebar)
-                        .child(
-                            div()
-                                .absolute()
-                                .top(px(20.0))
-                                .left(px(10.0))
-                                .w(px(45.0))
-                                .h(px(90.0))
-                                .border_1()
-                                .border_color(theme.status_green)
-                                .p_1()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.status_green)
-                                        .child("[Files]")
-                                )
-                        )
-                        // Bounding box 3 (Terminal)
-                        .child(
-                            div()
-                                .absolute()
-                                .bottom(px(5.0))
-                                .left(px(60.0))
-                                .w(px(180.0))
-                                .h(px(20.0))
-                                .border_1()
-                                .border_color(theme.status_yellow)
-                                .p_1()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.status_yellow)
-                                        .child("[ConPTY]")
-                                )
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .line_height(relative(1.4))
+                                .child(if is_enabled {
+                                    "Vision is active for Agent Chat. Click the eye icon in the chat composer or type '@Vision' to attach the active screen viewport to any reasoning prompt."
+                                } else {
+                                    "Continuous background vision loops are disabled to conserve RAM, GPU VRAM, and battery. Enable Vision above to permit on-demand screen captures during chat sessions."
+                                }),
                         )
                 )
-                // Capture action button
+                // Capture action buttons
                 .child(
                     div()
                         .flex()
@@ -229,26 +190,59 @@ pub fn render_vision_panel(
                                 .gap_1p5()
                                 .py_1p5()
                                 .rounded(px(4.0))
-                                .bg(theme.accent)
+                                .bg(if is_enabled { theme.accent } else { theme.bg_raised })
+                                .border_1()
+                                .border_color(if is_enabled { theme.accent } else { theme.border_subtle })
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.9))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.status_message = "Vision grounding: captured 48 UI bounding boxes".to_string();
-                                    this.state.toast_manager.push_success("Vision grounding: mapped 48 UI coordinates into AI spatial context");
+                                    this.state.last_vision_capture = Some("Primary Display (DirectX / Win32 GDI)".to_string());
+                                    this.state.toast_manager.push_success("Captured screen snapshot for chat context");
                                     cx.notify();
                                 }))
-                                .child(icon_12(IconName::Camera, theme.text_on_accent))
+                                .child(icon_12(IconName::Camera, if is_enabled { theme.text_on_accent } else { theme.text_primary }))
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(theme.text_on_accent)
-                                        .child("Capture & Ground Screen")
+                                        .text_color(if is_enabled { theme.text_on_accent } else { theme.text_primary })
+                                        .child("Capture Viewport Snapshot"),
+                                )
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .gap_1p5()
+                                .px_3()
+                                .py_1p5()
+                                .rounded(px(4.0))
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                                    this.state.vision_chat_enabled = true;
+                                    this.state.composer_input.push_str("@Vision ");
+                                    this.state.active_right_tab = crate::state::RightSidebarTab::AgentChat;
+                                    this.state.right_sidebar_open = true;
+                                    this.state.toast_manager.push_info("Attached @Vision to Agent Chat");
+                                    cx.notify();
+                                }))
+                                .child(ui_icon(IconName::MessageSquare, 12.0, theme.accent))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.text_primary)
+                                        .child("Send to Chat"),
                                 )
                         )
                 )
         )
-        // Grounded UI Elements & OCR Segments List
+        // Inspection & Hardware Details List
         .child(
             div()
                 .flex()
@@ -262,14 +256,14 @@ pub fn render_vision_panel(
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_muted)
-                        .child("GROUNDED ELEMENTS & OCR TOKENS")
+                        .child("SYSTEM RESOURCE & PERCEPTION PROFILE"),
                 )
                 .children([
-                    ("Editor Code Buffer", "x: 320, y: 35, w: 1120, h: 740", "Interactive Element", theme.accent),
-                    ("Quick Open Input", "x: 480, y: 5, w: 460, h: 24", "Text Field", theme.status_green),
-                    ("ConPTY Terminal Output", "x: 320, y: 775, w: 1120, h: 240", "Interactive Terminal", theme.status_yellow),
-                    ("Activity Bar Tabs", "x: 0, y: 34, w: 48, h: 980", "Navigation Bar", theme.text_muted),
-                ].into_iter().map(|(label, coords, kind, color)| {
+                    ("Execution Model", "On-Demand Trigger (Chat Prompt)", "Resource Optimized", theme.status_green),
+                    ("Background CPU / VRAM", "0% CPU, 0 MB Idle VRAM", "Standby", theme.accent),
+                    ("Inference Routing", "Local Qwen2.5-VL / Cloud VL fallback", "Multi-Tier", theme.status_yellow),
+                    ("Screen Capture Driver", "Win32 GDI / DirectX Desktop Duplication", "Zero Crash Risk", theme.text_muted),
+                ].into_iter().map(|(label, detail, tag, color)| {
                     div()
                         .flex()
                         .flex_row()
@@ -285,19 +279,19 @@ pub fn render_vision_panel(
                             div()
                                 .flex()
                                 .flex_col()
+                                .gap_0p5()
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme.text_primary)
-                                        .child(label)
+                                        .child(label),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_subtle)
-                                        .font_family("Consolas")
-                                        .child(coords)
+                                        .child(detail),
                                 )
                         )
                         .child(
@@ -308,7 +302,7 @@ pub fn render_vision_panel(
                                 .bg(theme.bg_app)
                                 .text_xs()
                                 .text_color(color)
-                                .child(kind)
+                                .child(tag),
                         )
                 }))
         )

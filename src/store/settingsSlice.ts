@@ -1,4 +1,4 @@
-﻿import type { StateCreator } from 'zustand';
+import type { StateCreator } from 'zustand';
 import type { AppState } from './index';
 import {
     type ProviderName, type FeatureName, type ModelSelection, type ModelSelectionOptions,
@@ -39,8 +39,6 @@ export interface SettingsSlice {
     kortexTelemetry: any;
     avatarCharacter: string;
     avatarCustomConfig?: { stickerUrl?: string; wallpaperUrl?: string; enabled?: boolean };
-    avatar3dConfig?: { modelUrl?: string; modelId?: string; customModels?: Array<{ id: string; name: string; url: string }> };
-    showVrmAvatar: boolean;
     iconThemeMapping: any;
     extensionContributions: any;
     activeDevice: string | null;
@@ -86,8 +84,6 @@ export interface SettingsSlice {
     refreshCcetEfficiency: () => void;
     setAvatarCharacter: (v: string) => void;
     setAvatarCustomConfig: (config: { stickerUrl?: string; wallpaperUrl?: string; enabled?: boolean }) => void;
-    setAvatar3dConfig: (config: { modelUrl?: string; modelId?: string; customModels?: Array<{ id: string; name: string; url: string }> }) => void;
-    setShowVrmAvatar: (show: boolean) => void;
     setIconThemeMapping: (mapping: any) => void;
     setExtensionContributions: (contributions: any) => void;
     setActiveDevice: (id: string | null) => void;
@@ -144,8 +140,6 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     kortexTelemetry: null,
     avatarCharacter: localStorage.getItem('avatarCharacter') || 'airi',
     avatarCustomConfig: JSON.parse(localStorage.getItem('avatarCustomConfig') || '{}'),
-    avatar3dConfig: JSON.parse(localStorage.getItem('avatar3dConfig') || '{}'),
-    showVrmAvatar: (() => { try { return localStorage.getItem('showVrmAvatar') === 'true'; } catch { return false; } })(),
     iconThemeMapping: null,
     extensionContributions: { viewsContainers: { activitybar: [] }, views: {} },
     activeDevice: null,
@@ -200,13 +194,6 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
         localStorage.setItem('avatarCustomConfig', JSON.stringify(updated));
         set({ avatarCustomConfig: updated });
     },
-    setAvatar3dConfig: (config) => {
-        const existing = JSON.parse(localStorage.getItem('avatar3dConfig') || '{}');
-        const updated = { ...existing, ...config };
-        localStorage.setItem('avatar3dConfig', JSON.stringify(updated));
-        set({ avatar3dConfig: updated });
-    },
-    setShowVrmAvatar: (show) => { try { localStorage.setItem('showVrmAvatar', show ? 'true' : 'false'); } catch { } set({ showVrmAvatar: show }); },
     setIconThemeMapping: (iconThemeMapping) => set({ iconThemeMapping }),
     setExtensionContributions: (extensionContributions) => set({ extensionContributions }),
     setActiveDevice: (activeDevice) => set({ activeDevice }),

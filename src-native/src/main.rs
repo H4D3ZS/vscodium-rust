@@ -90,10 +90,19 @@ impl HadesAppView {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
 
-        // UI redraw at ~60fps for snappy cursor blink, streaming, and hover states.
+        // Adaptive tick loop: 60fps (16ms) during active agent reasoning or streaming;
+        // drops to low-power cadence (250ms) when idle to eliminate GPU/CPU battery drain.
         let _tick_task = cx.spawn_in(window, async move |this, cx| {
             loop {
-                cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
+                let is_active = this.update_in(cx, |app, _window, _cx| {
+                    app.state.is_agent_thinking
+                        || app.state.reasoning_active
+                        || app.state.inference_health.probing
+                }).unwrap_or(false);
+
+                let delay_ms = if is_active { 16 } else { 250 };
+                cx.background_executor().timer(std::time::Duration::from_millis(delay_ms)).await;
+
                 if this.update_in(cx, |_this, _window, cx| {
                     cx.notify();
                 }).is_err() {
@@ -102,14 +111,18 @@ impl HadesAppView {
             }
         });
 
-        // Background Lemonade model poll: fires 2s after launch, then every 30s.
-        // Keeps the model picker live without blocking startup.
+        // Background Lemonade model poll: fires 2s after launch, with dynamic backoff
+        // (30s when connected, 60s when disconnected) to prevent idle network churn.
         let _model_poll_task = cx.spawn_in(window, async move |this, cx| {
             // Short delay so the window is fully up before the first HTTP hit.
             cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
             loop {
                 let endpoint = this.update_in(cx, |app, _w, _cx| {
-                    app.state.inference_health.endpoint.clone()
+                    if app.state.kortex_server_running || app.state.ai_inference_backend == "kortex" {
+                        "http://127.0.0.1:8001".to_string()
+                    } else {
+                        app.state.inference_health.endpoint.clone()
+                    }
                 }).unwrap_or_else(|_| "http://127.0.0.1:13305".to_string());
 
                 // Mark as probing so the UI shows a spinner.
@@ -118,23 +131,26 @@ impl HadesAppView {
                     cx.notify();
                 });
 
-                let result = cx
-                    .background_executor()
-                    .spawn(async move {
-                        crate::ui::InferenceHealthState::fetch_models_blocking(&endpoint)
+                let endpoint_clone = endpoint.clone();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    let res = std::panic::catch_unwind(|| {
+                        crate::ui::InferenceHealthState::fetch_models_blocking(&endpoint_clone)
                     })
-                    .await;
+                    .unwrap_or_else(|_| Err("Panic caught during inference probe".to_string()));
+                    let _ = tx.send(res);
+                });
 
-                let _ = this.update_in(cx, |app, _w, cx| {
-                    match result {
+                let result = rx.await.unwrap_or_else(|_| Err("Probe thread dropped".to_string()));
+
+                let is_connected = this.update_in(cx, |app, _w, cx| {
+                    let connected = match result {
                         Ok((latency_ms, models)) if !models.is_empty() => {
                             app.state.inference_health.apply_fetched_models(latency_ms, models);
-                            // Also refresh the model picker list from live Lemonade data.
                             let ids: Vec<String> = app.state.inference_health.models
                                 .iter()
                                 .map(|m| m.id.clone())
                                 .collect();
-                            // Prepend live local models, keep cloud models at the bottom.
                             let cloud_models: Vec<String> = app.state.available_ai_models
                                 .iter()
                                 .filter(|m| {
@@ -144,29 +160,46 @@ impl HadesAppView {
                                 })
                                 .cloned()
                                 .collect();
-                            let mut merged = ids;
-                            merged.extend(cloud_models);
-                            merged.dedup();
+                            let local_ggufs: Vec<String> = app.state.available_ai_models
+                                .iter()
+                                .filter(|m| m.contains(".gguf") || m.contains("GGUF") || m.contains("Bonsai"))
+                                .cloned()
+                                .collect();
+                            let mut merged = local_ggufs;
+                            for id in ids {
+                                if !merged.contains(&id) {
+                                    merged.push(id);
+                                }
+                            }
+                            for cm in cloud_models {
+                                if !merged.contains(&cm) {
+                                    merged.push(cm);
+                                }
+                            }
                             app.state.available_ai_models = merged;
+                            true
                         }
                         Ok((latency_ms, _empty)) => {
-                            // Connected but no models yet — update latency only.
                             app.state.inference_health.latency_ms = Some(latency_ms);
                             app.state.inference_health.probing = false;
                             app.state.inference_health.status =
                                 crate::ui::InferenceStatus::Connected;
+                            true
                         }
                         Err(_) => {
                             app.state.inference_health.status =
                                 crate::ui::InferenceStatus::Disconnected;
                             app.state.inference_health.probing = false;
+                            false
                         }
-                    }
+                    };
                     cx.notify();
-                });
+                    connected
+                }).unwrap_or(false);
 
-                // Wait 30s before the next poll.
-                cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
+                // Back off when disconnected (60s) vs active (30s)
+                let poll_interval = if is_connected { 30 } else { 60 };
+                cx.background_executor().timer(std::time::Duration::from_secs(poll_interval)).await;
             }
         });
 
@@ -363,7 +396,7 @@ impl HadesAppView {
                     .input_box
                     .target_dir
                     .clone()
-                    .unwrap_or_else(|| self.state.workspace_root.clone());
+                    .unwrap_or_else(|| self.state.workspace_or_home());
                 let resolved = base.join(&trimmed);
 
                 if resolved.exists() {
@@ -394,7 +427,7 @@ impl HadesAppView {
                     .input_box
                     .target_dir
                     .clone()
-                    .unwrap_or_else(|| self.state.workspace_root.clone());
+                    .unwrap_or_else(|| self.state.workspace_or_home());
                 let resolved = base.join(&trimmed);
 
                 if resolved.exists() {
@@ -929,7 +962,7 @@ impl HadesAppView {
                         let base = create
                             .parent_dir
                             .clone()
-                            .unwrap_or_else(|| self.state.workspace_root.clone());
+                            .unwrap_or_else(|| self.state.workspace_or_home());
                         let target = base.join(&trimmed);
                         if create.is_dir {
                             if let Err(e) = std::fs::create_dir_all(&target) {
@@ -1994,10 +2027,20 @@ impl HadesAppView {
                     self.state.execute_terminal_command(&cmd);
                     cx.notify();
                 }
+                "up" => {
+                    self.state.terminal_history_prev();
+                    cx.notify();
+                }
+                "down" => {
+                    self.state.terminal_history_next();
+                    cx.notify();
+                }
                 "backspace" => {
                     self.state.terminal_input.pop();
-                    if let Some(pty) = self.state.active_pty() {
-                        let _ = pty.write_input("\x08 \x08");
+                    if !self.state.terminal_warp_mode {
+                        if let Some(pty) = self.state.active_pty() {
+                            let _ = pty.write_input("\x08 \x08");
+                        }
                     }
                     cx.notify();
                 }
@@ -2008,12 +2051,19 @@ impl HadesAppView {
                     self.state.terminal_input.clear();
                     cx.notify();
                 }
+                "l" if ctrl => {
+                    self.state.clear_terminal();
+                    self.state.terminal_blocks.clear();
+                    cx.notify();
+                }
                 "v" if ctrl => {
                     if let Some(item) = cx.read_from_clipboard() {
                         if let Some(text) = item.text() {
                             self.state.terminal_input.push_str(&text);
-                            if let Some(pty) = self.state.active_pty() {
-                                let _ = pty.write_input(&text);
+                            if !self.state.terminal_warp_mode {
+                                if let Some(pty) = self.state.active_pty() {
+                                    let _ = pty.write_input(&text);
+                                }
                             }
                             cx.notify();
                         }
@@ -2021,8 +2071,10 @@ impl HadesAppView {
                 }
                 c if c.chars().count() == 1 && !ctrl => {
                     self.state.terminal_input.push_str(c);
-                    if let Some(pty) = self.state.active_pty() {
-                        let _ = pty.write_input(c);
+                    if !self.state.terminal_warp_mode {
+                        if let Some(pty) = self.state.active_pty() {
+                            let _ = pty.write_input(c);
+                        }
                     }
                     cx.notify();
                 }
@@ -2147,6 +2199,59 @@ impl HadesAppView {
                     }
                 }
             }
+            app_state::FocusedPanel::DeviceMirror => {
+                let dev_udid = crate::panels::apex::get_apex_state()
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.connected_devices.first().map(|d| d.udid.clone()));
+                if let Some(u) = dev_udid {
+                    if ctrl && (key == "v" || key == "V") {
+                        if let Some(item) = cx.read_from_clipboard() {
+                            if let Some(text) = item.text() {
+                                crate::panels::apex::paste_clipboard_to_device_background(u.clone(), text.clone());
+                                crate::panels::apex::send_device_text_background(u, text);
+                            }
+                        }
+                        cx.notify();
+                        return;
+                    }
+
+                    match key {
+                        "backspace" | "Backspace" => {
+                            crate::panels::apex::send_device_key_background(u, "Backspace".to_string());
+                        }
+                        "enter" | "Enter" | "return" => {
+                            crate::panels::apex::send_device_key_background(u, "Enter".to_string());
+                        }
+                        "escape" | "Escape" => {
+                            crate::panels::apex::send_device_hardware_button_background(u, "home");
+                        }
+                        "tab" | "Tab" => {
+                            crate::panels::apex::send_device_key_background(u, "Tab".to_string());
+                        }
+                        "space" | "Space" => {
+                            crate::panels::apex::send_device_text_background(u, " ".to_string());
+                        }
+                        "left" | "ArrowLeft" => {
+                            crate::panels::apex::send_device_key_background(u, "ArrowLeft".to_string());
+                        }
+                        "right" | "ArrowRight" => {
+                            crate::panels::apex::send_device_key_background(u, "ArrowRight".to_string());
+                        }
+                        "up" | "ArrowUp" => {
+                            crate::panels::apex::send_device_key_background(u, "ArrowUp".to_string());
+                        }
+                        "down" | "ArrowDown" => {
+                            crate::panels::apex::send_device_key_background(u, "ArrowDown".to_string());
+                        }
+                        c if c.chars().count() == 1 && !ctrl && !alt => {
+                            crate::panels::apex::send_device_text_background(u, c.to_string());
+                        }
+                        _ => {}
+                    }
+                    cx.notify();
+                }
+            }
             _ => {}
         }
     }
@@ -2198,11 +2303,9 @@ fn main() {
     let exe_path = std::env::current_exe().unwrap_or_default();
     let exe_name = exe_path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
 
-    // Automatically ensure background daemons for physical iPhone are running (touch HID :8105, tunnel :60105, TSS :816)
-    let udid = std::env::var("IPHONE_UDID").unwrap_or_else(|_| "auto".to_string());
-    panels::daemon_supervisor::start_auto_daemon_supervisor(udid);
-
     if exe_name.contains("vscodium-ip-panel") || exe_name.contains("ip-panel") || args.iter().any(|a| a == "--device-window" || a == "--zoom" || a == "--bounty-window") {
+        let udid = std::env::var("IPHONE_UDID").unwrap_or_else(|_| "auto".to_string());
+        panels::daemon_supervisor::start_auto_daemon_supervisor(udid);
         panels::device_window::run_device_mirror_app();
         return;
     }
