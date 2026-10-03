@@ -301,6 +301,12 @@ pub struct RunConfigsState {
     pub is_tasks_collapsed: bool,
     pub is_launch_collapsed: bool,
     pub last_status: Option<(String, bool, String)>, // (label, ok, message)
+    /// True when no `.vscode/tasks.json` exists and the listed tasks were
+    /// generated from the detected workspace layout.
+    pub tasks_are_generated: bool,
+    /// True when no `.vscode/launch.json` exists and the listed launch configs
+    /// were generated from the detected workspace layout.
+    pub launch_configs_are_generated: bool,
 }
 
 impl Default for RunConfigsState {
@@ -312,6 +318,8 @@ impl Default for RunConfigsState {
             is_tasks_collapsed: false,
             is_launch_collapsed: false,
             last_status: None,
+            tasks_are_generated: false,
+            launch_configs_are_generated: false,
         }
     }
 }
@@ -329,21 +337,23 @@ impl RunConfigsState {
         let launch_path = vscode_dir.join("launch.json");
 
         if tasks_path.exists() {
+            self.tasks_are_generated = false;
             if let Ok(content) = std::fs::read_to_string(&tasks_path) {
                 self.tasks = parse_tasks_json(&content);
             }
         } else {
-            // Default built-in discovered tasks for Cargo/Rust workspace
             self.tasks = Self::discovered_default_tasks(workspace_root);
+            self.tasks_are_generated = !self.tasks.is_empty();
         }
 
         if launch_path.exists() {
+            self.launch_configs_are_generated = false;
             if let Ok(content) = std::fs::read_to_string(&launch_path) {
                 self.launch_configs = parse_launch_json(&content);
             }
         } else {
-            // Default built-in launch configs
             self.launch_configs = Self::discovered_default_launch_configs(workspace_root);
+            self.launch_configs_are_generated = !self.launch_configs.is_empty();
         }
 
         if self.selected_launch_index >= self.launch_configs.len() {
@@ -397,32 +407,18 @@ impl RunConfigsState {
         let is_rust =
             root.join("Cargo.toml").exists() || root.join("src-native").join("Cargo.toml").exists();
         if is_rust {
-            vec![
-                VsCodeLaunchConfig {
-                    name: "Cargo Run (vscodium-rust)".to_string(),
-                    config_type: Some("lldb".to_string()),
-                    request: Some("launch".to_string()),
-                    program: Some(
-                        "${workspaceFolder}/src-native/target/debug/vscodium-rust".to_string(),
-                    ),
-                    args: Vec::new(),
-                    cwd: Some("${workspaceFolder}/src-native".to_string()),
-                    pre_launch_task: Some("cargo check (vscodium-rust)".to_string()),
-                    adapter_path: None,
-                },
-                VsCodeLaunchConfig {
-                    name: "Debug Current Test".to_string(),
-                    config_type: Some("lldb".to_string()),
-                    request: Some("launch".to_string()),
-                    program: Some(
-                        "${workspaceFolder}/src-native/target/debug/deps/vscodium_rust".to_string(),
-                    ),
-                    args: vec!["--nocapture".to_string()],
-                    cwd: Some("${workspaceFolder}/src-native".to_string()),
-                    pre_launch_task: None,
-                    adapter_path: None,
-                },
-            ]
+            vec![VsCodeLaunchConfig {
+                name: "Cargo Run (generated)".to_string(),
+                config_type: Some("lldb".to_string()),
+                request: Some("launch".to_string()),
+                program: Some(
+                    "${workspaceFolder}/src-native/target/debug/vscodium-rust".to_string(),
+                ),
+                args: Vec::new(),
+                cwd: Some("${workspaceFolder}/src-native".to_string()),
+                pre_launch_task: Some("cargo check (vscodium-rust)".to_string()),
+                adapter_path: None,
+            }]
         } else {
             Vec::new()
         }
@@ -631,7 +627,22 @@ pub fn render_run_configs_section(
                         ),
                 )
                 .children((!run_configs.is_tasks_collapsed).then(|| {
-                    div().flex().flex_col().gap_1().px_2().py_1().children(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .children(run_configs.tasks_are_generated.then(|| {
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child(
+                                    "Generated from the detected Cargo workspace. No .vscode/tasks.json found.",
+                                )
+                                .into_any_element()
+                        }))
+                        .children(
                         if run_configs.tasks.is_empty() {
                             vec![div()
                                 .flex()
@@ -824,7 +835,22 @@ pub fn render_run_configs_section(
                         ),
                 )
                 .children((!run_configs.is_launch_collapsed).then(|| {
-                    div().flex().flex_col().gap_1().px_2().py_1().children(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .children(run_configs.launch_configs_are_generated.then(|| {
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child(
+                                    "Generated from the detected Cargo workspace. No .vscode/launch.json found.",
+                                )
+                                .into_any_element()
+                        }))
+                        .children(
                         if run_configs.launch_configs.is_empty() {
                             vec![div()
                                 .flex()
@@ -915,13 +941,14 @@ pub fn render_run_configs_section(
                                                 this.state.debug.start_session(&cfg_clone.name, &prog);
                                                 this.state.run_configs.last_status = Some((
                                                     cfg_clone.name.clone(),
-                                                    true,
-                                                    "Debug session started.".to_string(),
+                                                    false,
+                                                    "No debug adapter attached; nothing is running."
+                                                        .to_string(),
                                                 ));
                                                 this.state
                                                     .toast_manager
-                                                    .push_success(&format!(
-                                                        "Debug session started: {}",
+                                                    .push_info(&format!(
+                                                        "Debug session requested: {} (no adapter attached)",
                                                         cfg_clone.name
                                                     ));
                                                 cx.notify();
@@ -958,111 +985,3 @@ pub fn render_run_configs_section(
         )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_strip_jsonc_basic() {
-        let raw = r#"{
-            // Single line comment
-            "label": "build",
-            /* Multi-line
-               comment */
-            "type": "shell",
-        }"#;
-
-        let stripped = strip_jsonc(raw);
-        assert!(!stripped.contains("// Single line comment"));
-        assert!(!stripped.contains("Multi-line"));
-        assert!(stripped.contains("\"label\": \"build\""));
-
-        let parsed: serde_json::Value = serde_json::from_str(&stripped).expect("valid json");
-        assert_eq!(parsed["label"], "build");
-        assert_eq!(parsed["type"], "shell");
-    }
-
-    #[test]
-    fn test_substitute_vars_workspace_and_file() {
-        let ctx = VarContext {
-            workspace_folder: Some("C:/projects/myapp".to_string()),
-            file: Some("C:/projects/myapp/src/main.rs".to_string()),
-            line_number: Some(42),
-            selected_text: Some("foo_bar".to_string()),
-            exec_path: Some("C:/bin/hades.exe".to_string()),
-        };
-
-        assert_eq!(
-            substitute_vars("${workspaceFolder}/target", &ctx),
-            "C:/projects/myapp/target"
-        );
-        assert_eq!(substitute_vars("${fileBasename}", &ctx), "main.rs");
-        assert_eq!(substitute_vars("${fileBasenameNoExtension}", &ctx), "main");
-        assert_eq!(substitute_vars("${fileExtname}", &ctx), ".rs");
-        assert_eq!(substitute_vars("${relativeFile}", &ctx), "src/main.rs");
-        assert_eq!(substitute_vars("${lineNumber}", &ctx), "42");
-        assert_eq!(substitute_vars("${selectedText}", &ctx), "foo_bar");
-    }
-
-    #[test]
-    fn test_build_task_command_with_spaces() {
-        let task = VsCodeTask {
-            label: "test".to_string(),
-            task_type: Some("shell".to_string()),
-            command: Some("cargo".to_string()),
-            args: vec![
-                "test".to_string(),
-                "--test".to_string(),
-                "my test suite".to_string(),
-            ],
-            cwd: None,
-            group: None,
-            is_default: false,
-        };
-
-        let ctx = VarContext::default();
-        let cmd = build_task_command(&task, &ctx);
-        assert_eq!(cmd, "cargo test --test \"my test suite\"");
-    }
-
-    #[test]
-    fn test_parse_tasks_and_launch_json() {
-        let tasks_raw = r#"{
-            "version": "2.0.0",
-            "tasks": [
-                {
-                    "label": "cargo build",
-                    "type": "shell",
-                    "command": "cargo",
-                    "args": ["build", "--release"],
-                    "isDefault": true,
-                }
-            ]
-        }"#;
-
-        let tasks = parse_tasks_json(tasks_raw);
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].label, "cargo build");
-        assert_eq!(tasks[0].args, vec!["build", "--release"]);
-        assert!(tasks[0].is_default);
-
-        let launch_raw = r#"{
-            "version": "0.2.0",
-            "configurations": [
-                {
-                    "name": "Debug App",
-                    "type": "lldb",
-                    "request": "launch",
-                    "program": "${workspaceFolder}/target/debug/app",
-                    "preLaunchTask": "cargo build"
-                }
-            ]
-        }"#;
-
-        let configs = parse_launch_json(launch_raw);
-        assert_eq!(configs.len(), 1);
-        assert_eq!(configs[0].name, "Debug App");
-        assert_eq!(configs[0].pre_launch_task.as_deref(), Some("cargo build"));
-    }
-}

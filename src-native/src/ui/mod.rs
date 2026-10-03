@@ -16,6 +16,7 @@ pub mod toast;
 pub mod welcome;
 pub mod workspace;
 
+pub use components::empty_state;
 pub use context_menu::{ContextMenuItem, ContextMenuState};
 pub use inference_health::{
     render_inference_health_dashboard, InferenceHealthState, InferenceModelInfo, InferenceStatus,

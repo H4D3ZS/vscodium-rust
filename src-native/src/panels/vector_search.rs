@@ -486,6 +486,8 @@ pub fn render_vector_search_panel(
                     results
                         .iter()
                         .map(|r| {
+                            let open_path = r.file_path.clone();
+                            let jump_line = r.start_line.saturating_sub(1);
                             div()
                                 .flex()
                                 .flex_col()
@@ -496,6 +498,18 @@ pub fn render_vector_search_panel(
                                 .border_color(theme.border_subtle)
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, window, cx| {
+                                    this.open_file(&open_path, window, cx);
+                                    if let Some(tab) = this.state.active_tab_mut() {
+                                        tab.cursor_row = jump_line;
+                                        tab.scroll_to(jump_line.saturating_sub(5));
+                                        tab.model.set_cursor(jump_line, 0);
+                                    }
+                                    this.state.focused_panel = crate::app_state::FocusedPanel::Editor;
+                                    this.state.status_message =
+                                        format!("Vector search: {open_path}:{}", jump_line + 1);
+                                    cx.notify();
+                                }))
                                 .child(
                                     div()
                                         .flex()
@@ -552,10 +566,7 @@ pub fn render_vector_search_panel(
                                         .text_xs()
                                         .opacity(0.6)
                                         .text_color(theme.text_muted)
-                                        .child(format!(
-                                            "Relevance: {:.1}%",
-                                            r.relevance_score.min(10.0) * 10.0
-                                        ))
+                                        .child(format!("Score: {:.2}", r.relevance_score))
                                 }))
                                 .into_any_element()
                         })

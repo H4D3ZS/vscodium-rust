@@ -61,7 +61,7 @@ fn studio_sub_tab() -> StudioSubTab {
     *STUDIO_SUB_TAB
         .get_or_init(|| Mutex::new(StudioSubTab::Dashboard))
         .lock()
-        .unwrap()
+        .unwrap_or_else(|p| p.into_inner())
 }
 
 fn set_studio_sub_tab(tab: StudioSubTab) {
@@ -133,14 +133,7 @@ pub fn render_right_sidebar_panel(
                                         .rounded(px(2.0))
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                            if this.state.agent_threads.len() > 1 {
-                                                this.state.agent_threads.remove(idx);
-                                                if this.state.active_thread_idx >= this.state.agent_threads.len() {
-                                                    this.state.active_thread_idx = this.state.agent_threads.len() - 1;
-                                                }
-                                            } else {
-                                                this.state.clear_chat();
-                                            }
+                                            this.state.close_agent_thread(idx);
                                             cx.notify();
                                         }))
                                         .child(icon_12(IconName::X, theme.text_subtle))
@@ -265,12 +258,24 @@ pub fn render_right_sidebar_panel(
                                 }))
                                 .child(ui_icon(IconName::Eye, 12.0, eye_color))
                         })
-                        // Agent MCP Menu
+                        // Inference Engine Health Dashboard toggle
                         .child(
                             div()
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary))
-                                .child(ui_icon(IconName::Cpu, 12.0, theme.text_subtle))
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                                    this.state.toggle_inference_health();
+                                    cx.notify();
+                                }))
+                                .child(ui_icon(
+                                    IconName::Cpu,
+                                    12.0,
+                                    match state.inference_health.status {
+                                        crate::ui::InferenceStatus::Connected => theme.status_green,
+                                        crate::ui::InferenceStatus::Checking => theme.status_yellow,
+                                        crate::ui::InferenceStatus::Disconnected => theme.text_subtle,
+                                    },
+                                ))
                         )
                         // Settings Gear
                         .child(
@@ -799,7 +804,7 @@ fn render_studio_agents(
                                 this.state.create_agent_thread();
                                 this.state
                                     .toast_manager
-                                    .push_success("Spawned background agent thread");
+                                    .push_success("Created new conversation thread");
                                 cx.notify();
                             }),
                         )
@@ -893,16 +898,18 @@ fn render_studio_web_agent(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    const PIPELINE: [&str; 8] = [
-        "Search",
-        "Open browser",
-        "Navigate",
-        "Scrape",
-        "Audit",
-        "Terminal",
-        "Summarize",
-        "findings.md",
-    ];
+    let browser_status = state
+        .browser
+        .status
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| "status unavailable".to_string());
+    let browser_status = if browser_status.trim().is_empty() {
+        "Browser not started".to_string()
+    } else {
+        browser_status
+    };
+    let navigating = state.browser.navigating.load(std::sync::atomic::Ordering::SeqCst);
 
     div()
         .flex()
@@ -923,13 +930,13 @@ fn render_studio_web_agent(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.text_primary)
-                        .child("Full Web Mission"),
+                        .child("Web research brief"),
                 )
                 .child(
                     div()
                         .text_xs()
                         .text_color(theme.text_muted)
-                        .child("invisible_playwright stealth Firefox · search · scrape · audit · terminal · findings"),
+                        .child("Sends a prompt to the agent. Page steps only run while the stealth Firefox sidecar is up."),
                 )
                 .child(
                     div()
@@ -943,10 +950,10 @@ fn render_studio_web_agent(
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.text_on_accent)
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.send_ai_prompt("Run full web mission: research the open target and write findings.md");
+                            this.state.send_ai_prompt("Research the open target and report findings.");
                             cx.notify();
                         }))
-                        .child("Run full web mission"),
+                        .child("Send research brief"),
                 )
         )
         .child(
@@ -964,33 +971,23 @@ fn render_studio_web_agent(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.text_primary)
-                        .child("Pipeline"),
+                        .child("Browser"),
                 )
                 .child(
                     div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(PIPELINE.iter().enumerate().map(|(i, step)| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .bg(theme.bg_raised)
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.accent)
-                                        .child(format!("{}", i + 1)),
-                                )
-                                .child(step.to_string())
-                        }))
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(browser_status),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child(if navigating {
+                            "Navigation in progress"
+                        } else {
+                            "Idle — open the Browser panel to start the sidecar"
+                        }),
                 )
         )
 }
@@ -1018,6 +1015,20 @@ fn render_studio_tasks(
                 .text_color(theme.text_primary)
                 .child("EXECUTABLE TASKS"),
         )
+        .children((tasks.is_empty()).then(|| {
+            div()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child("No tasks registered yet. Add specs or tasks to orchestrate parallel agent execution."),
+                )
+        }))
         .children(tasks.iter().map(|(project, task)| {
             let done = task.status == "done";
             div()

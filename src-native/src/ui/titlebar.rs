@@ -8,6 +8,12 @@ pub fn render_titlebar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
+    let workspace_label = state
+        .workspace_root
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "No folder opened".to_string());
 
     div()
         .flex()
@@ -110,6 +116,10 @@ pub fn render_titlebar(
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Close All Tabs",
                                                 ),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Close Folder",
+                                                )
+                                                .with_shortcut("Ctrl+K F"),
                                                 crate::ui::context_menu::ContextMenuItem::separator(),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Exit",
@@ -145,6 +155,33 @@ pub fn render_titlebar(
                                 .rounded(px(4.0))
                                 .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                                 .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, event: &MouseDownEvent, _window, cx| {
+                                        let x: f32 = event.position.x.into();
+                                        let y: f32 = (event.position.y + px(18.0)).into();
+                                        this.state.context_menu.show(
+                                            x,
+                                            y,
+                                            vec![
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Copy",
+                                                )
+                                                .with_shortcut("Ctrl+C"),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Cut",
+                                                )
+                                                .with_shortcut("Ctrl+X"),
+                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Select All",
+                                                )
+                                                .with_shortcut("Ctrl+A"),
+                                            ],
+                                        );
+                                        cx.notify();
+                                    }),
+                                )
                                 .child("Selection"),
                         )
                         .child(
@@ -202,6 +239,13 @@ pub fn render_titlebar(
                                 .rounded(px(4.0))
                                 .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                                 .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.quick_open.open(&this.state, &this.commands);
+                                        cx.notify();
+                                    }),
+                                )
                                 .child("Go"),
                         )
                         .child(
@@ -211,6 +255,35 @@ pub fn render_titlebar(
                                 .rounded(px(4.0))
                                 .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                                 .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, event: &MouseDownEvent, _window, cx| {
+                                        let x: f32 = event.position.x.into();
+                                        let y: f32 = (event.position.y + px(18.0)).into();
+                                        this.state.context_menu.show(
+                                            x,
+                                            y,
+                                            vec![
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Start Debugging",
+                                                )
+                                                .with_shortcut("F5"),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Run Task",
+                                                )
+                                                .with_shortcut("Ctrl+Shift+B"),
+                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Clear Terminal",
+                                                ),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Kill Terminal",
+                                                ),
+                                            ],
+                                        );
+                                        cx.notify();
+                                    }),
+                                )
                                 .child("Run"),
                         )
                         .child(
@@ -222,8 +295,35 @@ pub fn render_titlebar(
                                 .cursor_pointer()
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.toggle_bottom_panel();
+                                    cx.listener(|this, event: &MouseDownEvent, _window, cx| {
+                                        let x: f32 = event.position.x.into();
+                                        let y: f32 = (event.position.y + px(18.0)).into();
+                                        this.state.context_menu.show(
+                                            x,
+                                            y,
+                                            vec![
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "New Terminal",
+                                                )
+                                                .with_shortcut("Ctrl+Shift+`"),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Split Terminal",
+                                                )
+                                                .with_shortcut("Ctrl+Shift+5"),
+                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Toggle Bottom Terminal",
+                                                )
+                                                .with_shortcut("Ctrl+J"),
+                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Clear Terminal",
+                                                ),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Kill Terminal",
+                                                ),
+                                            ],
+                                        );
                                         cx.notify();
                                     }),
                                 )
@@ -236,6 +336,16 @@ pub fn render_titlebar(
                                 .rounded(px(4.0))
                                 .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                                 .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.quick_open.open_commands(
+                                            &this.state,
+                                            &this.commands,
+                                        );
+                                        cx.notify();
+                                    }),
+                                )
                                 .child("Help"),
                         ),
                 ),
@@ -302,13 +412,13 @@ pub fn render_titlebar(
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme.text_primary)
-                                        .child("vscodium-rust"),
+                                        .child(workspace_label),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_subtle)
-                                        .child("— Search files, symbols, commands"),
+                                        .child("Search files, symbols, commands"),
                                 ),
                         )
                         .child(

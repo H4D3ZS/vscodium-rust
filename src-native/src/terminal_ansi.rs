@@ -196,12 +196,22 @@ pub fn parse_ansi_line(line: &str) -> Vec<StyledSegment> {
                     };
 
                     apply_sgr(&mut current_style, &params);
+                } else if final_byte == Some('K') && param_str == "2" {
+                    // Erase whole line
+                    text_buf.clear();
+                    segments.clear();
+                } else if final_byte == Some('J') && param_str == "2" {
+                    // Erase entire screen
+                    text_buf.clear();
+                    segments.clear();
                 }
                 // Other escape sequences (cursor movement, etc.) are silently consumed
             }
         } else if ch == '\r' {
             // Carriage return — skip (terminal renders handle this differently)
             continue;
+        } else if ch == '\x08' {
+            text_buf.pop();
         } else {
             text_buf.push(ch);
         }

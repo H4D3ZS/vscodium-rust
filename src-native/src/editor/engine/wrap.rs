@@ -156,7 +156,7 @@ impl WordWrapEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{WordWrapEngine};
 
     #[test]
     fn test_wrap_disabled() {

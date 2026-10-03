@@ -12,6 +12,7 @@ use crate::ui::status_bar::render_status_bar;
 use crate::ui::titlebar::render_titlebar;
 use crate::ui::toast::render_toast_overlay;
 use crate::ui::welcome::render_branded_welcome_screen;
+use crate::theme::Theme;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
@@ -136,7 +137,7 @@ pub fn render_workspace(
         // Context Menu Overlay
         .children(render_context_menu(&state.context_menu, theme, cx))
         // Toast Notifications Overlay
-        .children(render_toast_overlay(&state.toast_manager, theme))
+        .children(render_toast_overlay(&state.toast_manager, theme, cx))
         // Inline Edit (Ctrl+K) Overlay
         .children(render_inline_edit_overlay(&state.inline_edit, theme, cx))
         // Tool Permission Dialog (Security Overlay)
@@ -154,6 +155,65 @@ pub fn render_workspace(
                 .inference_health
                 .visible
                 .then(|| crate::ui::render_inference_health_dashboard(state, cx)),
+        )
+        // VS Code Workbench Reloading Overlay
+        .children(state.is_reloading.then(|| render_reloading_overlay(state, theme, cx)))
+}
+
+fn render_reloading_overlay(
+    state: &HadesNativeState,
+    theme: &Theme,
+    _cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let msg = state
+        .reloading_message
+        .clone()
+        .unwrap_or_else(|| "Reloading workspace...".to_string());
+
+    div()
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x000000aa))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_3()
+                .px_6()
+                .py_5()
+                .bg(theme.bg_panel)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .rounded(px(8.0))
+                .shadow_lg()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2p5()
+                        .child(icon_14(IconName::RefreshCw, theme.accent))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.text_primary)
+                                .child(msg),
+                        ),
+                )
+                .child(
+                    div()
+                        .w(px(220.0))
+                        .h(px(2.0))
+                        .bg(theme.bg_hover)
+                        .rounded_full()
+                        .overflow_hidden()
+                        .child(div().w_full().h_full().bg(theme.accent)),
+                ),
         )
 }
 
@@ -193,7 +253,7 @@ fn render_center_area(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    if state.tabs.is_empty() && !diff.is_open {
+    if state.tabs.is_empty() && !diff.is_open && state.show_welcome_on_startup {
         return div()
             .flex()
             .flex_col()
@@ -284,6 +344,16 @@ fn render_center_area(
                             }),
                         )
                         .on_mouse_down(
+                            MouseButton::Middle,
+                            cx.listener(move |this, _event, window, cx| {
+                                cx.stop_propagation();
+                                if !is_pinned {
+                                    this.close_tab(idx, window, cx);
+                                    cx.notify();
+                                }
+                            }),
+                        )
+                        .on_mouse_down(
                             MouseButton::Right,
                             cx.listener(move |_this, event: &MouseDownEvent, _window, cx| {
                                 let x: f32 = event.position.x.into();
@@ -325,6 +395,7 @@ fn render_center_area(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, window, cx| {
+                                        cx.stop_propagation();
                                         if is_pinned {
                                             this.state.unpin_tab(idx);
                                             this.state.toast_manager.push_info("Tab unpinned");
@@ -1338,9 +1409,14 @@ fn render_bottom_panel(
                                 MouseButton::Left,
                                 cx.listener(move |this, _event, _window, cx| {
                                     match tab_id {
-                                        "terminal" => this.state.set_bottom_tab(
-                                            crate::domain::layout::BottomPanelTab::Terminal,
-                                        ),
+                                        "terminal" => {
+                                            this.state.set_bottom_tab(
+                                                crate::domain::layout::BottomPanelTab::Terminal,
+                                            );
+                                            this.state.focused_panel =
+                                                crate::domain::layout::FocusedPanel::Terminal;
+                                            this.state.ensure_pty();
+                                        }
                                         "problems" => this.state.set_bottom_tab(
                                             crate::domain::layout::BottomPanelTab::Problems,
                                         ),
@@ -1354,11 +1430,44 @@ fn render_bottom_panel(
                                             this.state.set_bottom_tab(
                                                 crate::domain::layout::BottomPanelTab::Logcat,
                                             );
-                                            this.state.logcat.refresh_devices();
+                                            cx.spawn_in(_window, async move |this, cx| {
+                                                let devs = cx.background_executor().spawn(async move {
+                                                    crate::panels::list_adb_devices()
+                                                }).await;
+                                                let _ = this.update_in(cx, |this, _w, cx| {
+                                                    this.state.logcat.devices = devs;
+                                                    if this.state.logcat.device.is_empty() {
+                                                        if let Some(first) = this.state.logcat.devices.first() {
+                                                            this.state.logcat.device = first.id.clone();
+                                                        }
+                                                    }
+                                                    this.state.logcat.devices_loaded = true;
+                                                    cx.notify();
+                                                });
+                                            }).detach();
                                         }
-                                        "ports" => this.state.set_bottom_tab(
-                                            crate::domain::layout::BottomPanelTab::Ports,
-                                        ),
+                                        "ports" => {
+                                            this.state.set_bottom_tab(
+                                                crate::domain::layout::BottomPanelTab::Ports,
+                                            );
+                                            if this.state.ports.listening_ports.is_empty() && !this.state.ports.is_refreshing {
+                                                this.state.ports.is_refreshing = true;
+                                                cx.spawn_in(_window, async move |this, cx| {
+                                                    let scanned = cx.background_executor().spawn(async move {
+                                                        crate::panels::ports::scan_listening_ports()
+                                                    }).await;
+                                                    let _ = this.update_in(cx, |this, _w, cx| {
+                                                        this.state.ports.is_refreshing = false;
+                                                        this.state.ports.listening_ports = scanned;
+                                                        this.state.ports.last_status = Some(format!(
+                                                            "Discovered {} listening ports",
+                                                            this.state.ports.listening_ports.len()
+                                                        ));
+                                                        cx.notify();
+                                                    });
+                                                }).detach();
+                                            }
+                                        }
                                         "jobs" => this.state.set_bottom_tab(
                                             crate::domain::layout::BottomPanelTab::Jobs,
                                         ),
@@ -1502,7 +1611,7 @@ fn render_iphone_preview_sidebar(
                                 .text_xs()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_primary)
-                                .child("iPhone — USB Mirror"),
+                                .child("iPhone: USB Mirror"),
                         )
                 )
                 .child(
@@ -1519,7 +1628,7 @@ fn render_iphone_preview_sidebar(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
                                     crate::panels::apex::trigger_device_refresh();
-                                    this.state.toast_manager.push_info("Refreshing iPhone device mirror...");
+                                    this.state.toast_manager.push_info("Refreshing connected devices...");
                                     cx.notify();
                                 }))
                                 .child(icon_12(IconName::RefreshCw, theme.text_subtle))
@@ -1545,7 +1654,7 @@ fn render_iphone_preview_sidebar(
                 .flex_col()
                 .flex_1()
                 .min_h(px(0.0))
-                .overflow_y_scroll()
+                .overflow_hidden()
                 .child(crate::panels::mobile::render_physical_device_mirror(state, cx))
         )
 }
@@ -1583,7 +1692,7 @@ fn render_workspace_trust_banner(
                     div()
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child(format!("Restricted Mode — folder \"{}\" is not trusted. Automated scripts, build tasks, and untrusted extension features are restricted.", root_name))
+                        .child(format!("Restricted Mode: folder \"{}\" is not trusted. Automated scripts, build tasks, and untrusted extension features are restricted.", root_name))
                 )
         )
         .child(

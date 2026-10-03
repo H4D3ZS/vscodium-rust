@@ -66,17 +66,35 @@ impl VsxManager {
             }
         }
 
-        let marketplace_results = default_featured_extensions(&installed);
-
         Self {
             extensions_dir,
             installed,
-            marketplace_results,
+            marketplace_results: Vec::new(),
             search_query: String::new(),
             is_searching: false,
             error_message: None,
             language_services: lang_svc,
         }
+    }
+
+    pub fn apply_search_results(&mut self, query: &str, mut results: Vec<MarketplaceEntry>) {
+        self.search_query = query.to_string();
+        self.is_searching = false;
+        self.error_message = None;
+
+        for entry in &mut results {
+            let is_installed = self
+                .installed
+                .iter()
+                .any(|m| m.name == entry.name && m.publisher == entry.namespace);
+            entry.status = if is_installed {
+                ExtensionStatus::Installed
+            } else {
+                ExtensionStatus::NotInstalled
+            };
+        }
+
+        self.marketplace_results = results;
     }
 
     /// Search Open VSX marketplace (blocking - call from background thread or on-demand)
@@ -85,14 +103,14 @@ impl VsxManager {
         self.is_searching = true;
         self.error_message = None;
 
-        let res = self.search_internal(query);
-        self.is_searching = false;
+        let res = fetch_marketplace_raw(query);
         match res {
             Ok(results) => {
-                self.marketplace_results = results;
+                self.apply_search_results(query, results);
                 Ok(())
             }
             Err(e) => {
+                self.is_searching = false;
                 let msg = e.to_string();
                 self.error_message = Some(msg.clone());
                 Err(anyhow!(msg))
@@ -100,141 +118,14 @@ impl VsxManager {
         }
     }
 
-    fn search_internal(&self, query: &str) -> Result<Vec<MarketplaceEntry>> {
-        let url = if query.is_empty() {
-            "https://open-vsx.org/api/-/search?size=20&sortBy=downloadCount".to_string()
-        } else {
-            format!(
-                "https://open-vsx.org/api/-/search?query={}&size=20",
-                urlencoding::encode(query)
-            )
-        };
-
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
-            .build()
-            .map_err(|e| anyhow!("Failed to create HTTP client: {e}"))?;
-
-        let response = client.get(&url).send().map_err(|e| {
-            if e.is_timeout() {
-                anyhow!("Open VSX timed out — check your connection and retry")
-            } else if e.is_connect() {
-                anyhow!("Cannot reach open-vsx.org — check your network")
-            } else {
-                anyhow!("Open VSX request failed: {e}")
-            }
-        })?;
-
-        if !response.status().is_success() {
-            let status = response.status();
-            return Err(anyhow!("Open VSX returned {status}"));
-        }
-
-        let data: serde_json::Value = response
-            .json()
-            .map_err(|e| anyhow!("Open VSX sent malformed JSON: {e}"))?;
-
-        let mut results = Vec::new();
-        if let Some(extensions) = data.get("extensions").and_then(|e| e.as_array()) {
-            for ext in extensions {
-                let namespace = ext
-                    .get("namespace")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let name = ext
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let version = ext
-                    .get("version")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("0.0.0")
-                    .to_string();
-                let display_name = ext
-                    .get("displayName")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(&name)
-                    .to_string();
-                let description = ext
-                    .get("description")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let download_count = ext
-                    .get("downloadCount")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0);
-                let average_rating = ext
-                    .get("averageRating")
-                    .and_then(|v| v.as_f64())
-                    .unwrap_or(0.0);
-
-                let is_installed = self
-                    .installed
-                    .iter()
-                    .any(|m| m.name == name && m.publisher == namespace);
-
-                results.push(MarketplaceEntry {
-                    namespace,
-                    name,
-                    version,
-                    display_name,
-                    description,
-                    download_count,
-                    average_rating,
-                    status: if is_installed {
-                        ExtensionStatus::Installed
-                    } else {
-                        ExtensionStatus::NotInstalled
-                    },
-                });
-            }
-        }
-
-        Ok(results)
-    }
-
-    /// Install an extension from Open VSX (blocking)
-    pub fn install_extension(
+    pub fn finish_extension_install(
         &mut self,
+        target_dir: &Path,
         publisher: &str,
         name: &str,
-        version: &str,
     ) -> Result<String> {
-        let download_url = format!(
-            "https://open-vsx.org/api/{}/{}/{}/file/{}.{}-{}.vsix",
-            publisher, name, version, publisher, name, version
-        );
-
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(60))
-            .build()?;
-
-        let response = client.get(&download_url).send()?;
-        if !response.status().is_success() {
-            return Err(anyhow!(
-                "Failed to download extension: {}",
-                response.status()
-            ));
-        }
-
-        let bytes = response.bytes()?;
-        let reader = std::io::Cursor::new(bytes);
-        let mut archive = ZipArchive::new(reader)?;
-
-        let target_dir = self
-            .extensions_dir
-            .join(format!("{}.{}-{}", publisher, name, version));
-        if !target_dir.exists() {
-            fs::create_dir_all(&target_dir)?;
-        }
-
-        extract_vsix_entries(&mut archive, &target_dir)?;
-
         // Load manifest and register contributions
-        if let Ok(manifest) = load_manifest_from_dir(&target_dir) {
+        if let Ok(manifest) = load_manifest_from_dir(target_dir) {
             self.register_extension_contributions(&manifest);
             self.installed.push(manifest);
         }
@@ -247,6 +138,17 @@ impl VsxManager {
         }
 
         Ok(format!("{}.{}", publisher, name))
+    }
+
+    /// Install an extension from Open VSX (blocking)
+    pub fn install_extension(
+        &mut self,
+        publisher: &str,
+        name: &str,
+        version: &str,
+    ) -> Result<String> {
+        let target_dir = download_and_extract_vsix(publisher, name, version, &self.extensions_dir)?;
+        self.finish_extension_install(&target_dir, publisher, name)
     }
 
     /// Uninstall an extension by ID (publisher.name)
@@ -337,8 +239,133 @@ fn extract_vsix_entries(
     Ok(())
 }
 
+/// Standalone function to fetch marketplace entries from Open VSX (run on background executor)
+pub fn fetch_marketplace_raw(query: &str) -> Result<Vec<MarketplaceEntry>> {
+    let url = if query.is_empty() {
+        "https://open-vsx.org/api/-/search?size=20&sortBy=downloadCount".to_string()
+    } else {
+        format!(
+            "https://open-vsx.org/api/-/search?query={}&size=20",
+            urlencoding::encode(query)
+        )
+    };
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| anyhow!("Failed to create HTTP client: {e}"))?;
+
+    let response = client.get(&url).send().map_err(|e| {
+        if e.is_timeout() {
+            anyhow!("Open VSX timed out — check your connection and retry")
+        } else if e.is_connect() {
+            anyhow!("Cannot reach open-vsx.org — check your network")
+        } else {
+            anyhow!("Open VSX request failed: {e}")
+        }
+    })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        return Err(anyhow!("Open VSX returned {status}"));
+    }
+
+    let data: serde_json::Value = response
+        .json()
+        .map_err(|e| anyhow!("Open VSX sent malformed JSON: {e}"))?;
+
+    let mut results = Vec::new();
+    if let Some(extensions) = data.get("extensions").and_then(|e| e.as_array()) {
+        for ext in extensions {
+            let namespace = ext
+                .get("namespace")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let name = ext
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let version = ext
+                .get("version")
+                .and_then(|v| v.as_str())
+                .unwrap_or("0.0.0")
+                .to_string();
+            let display_name = ext
+                .get("displayName")
+                .and_then(|v| v.as_str())
+                .unwrap_or(&name)
+                .to_string();
+            let description = ext
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let download_count = ext
+                .get("downloadCount")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let average_rating = ext
+                .get("averageRating")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+
+            results.push(MarketplaceEntry {
+                namespace,
+                name,
+                version,
+                display_name,
+                description,
+                download_count,
+                average_rating,
+                status: ExtensionStatus::NotInstalled,
+            });
+        }
+    }
+
+    Ok(results)
+}
+
+/// Standalone function to download and extract a VSIX package (run on background executor)
+pub fn download_and_extract_vsix(
+    publisher: &str,
+    name: &str,
+    version: &str,
+    extensions_dir: &Path,
+) -> Result<PathBuf> {
+    let download_url = format!(
+        "https://open-vsx.org/api/{}/{}/{}/file/{}.{}-{}.vsix",
+        publisher, name, version, publisher, name, version
+    );
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()?;
+
+    let response = client.get(&download_url).send()?;
+    if !response.status().is_success() {
+        return Err(anyhow!(
+            "Failed to download extension: {}",
+            response.status()
+        ));
+    }
+
+    let bytes = response.bytes()?;
+    let reader = std::io::Cursor::new(bytes);
+    let mut archive = ZipArchive::new(reader)?;
+
+    let target_dir = extensions_dir.join(format!("{}.{}-{}", publisher, name, version));
+    if !target_dir.exists() {
+        fs::create_dir_all(&target_dir)?;
+    }
+
+    extract_vsix_entries(&mut archive, &target_dir)?;
+    Ok(target_dir)
+}
+
 // Inline URL encoding to avoid adding another dependency
-mod urlencoding {
+pub mod urlencoding {
     pub fn encode(input: &str) -> String {
         let mut result = String::with_capacity(input.len() * 3);
         for byte in input.bytes() {
@@ -356,87 +383,3 @@ mod urlencoding {
     }
 }
 
-fn default_featured_extensions(installed: &[ExtensionManifest]) -> Vec<MarketplaceEntry> {
-    let list = [
-        ("rust-lang", "rust-analyzer", "0.4.2000", "rust-analyzer", "Rust language support with full completion, go-to-def, and diagnostics", 3_450_000, 4.9),
-        ("ms-python", "python", "2024.12.0", "Python", "Python language support, IntelliSense, linting, formatting, and debugging", 5_200_000, 4.8),
-        ("esbenp", "prettier-vscode", "10.4.0", "Prettier - Code formatter", "Opinionated code formatter for JS, TS, HTML, CSS, Markdown, JSON, YAML", 4_800_000, 4.7),
-        ("enkia", "tokyo-night", "1.0.8", "Tokyo Night", "A clean, dark Visual Studio Code theme celebrating downtown Tokyo neon lights", 1_120_000, 5.0),
-        ("zhuangtongfa", "material-theme", "3.18.5", "One Dark Pro", "Atom's iconic One Dark theme optimized for modern code editors", 2_950_000, 4.9),
-        ("eamodio", "gitlens", "15.0.0", "GitLens — Git supercharged", "Visualize code authorship at a glance via Git blame annotations and seamless repo navigation", 2_400_000, 4.8),
-        ("tamasfe", "even-better-toml", "0.19.2", "Even Better TOML", "Fully-featured TOML support with syntax highlighting, schema validation, and formatting", 920_000, 4.9),
-        ("dbaeumer", "vscode-eslint", "2.4.4", "ESLint", "Integrates ESLint JavaScript into the editor with on-the-fly squiggles and quick fixes", 4_100_000, 4.7),
-    ];
-
-    list.into_iter()
-        .map(|(ns, name, ver, disp, desc, dl, rating)| {
-            let is_inst = installed
-                .iter()
-                .any(|m| m.name == name && m.publisher == ns);
-            MarketplaceEntry {
-                namespace: ns.to_string(),
-                name: name.to_string(),
-                version: ver.to_string(),
-                display_name: disp.to_string(),
-                description: desc.to_string(),
-                download_count: dl,
-                average_rating: rating,
-                status: if is_inst {
-                    ExtensionStatus::Installed
-                } else {
-                    ExtensionStatus::NotInstalled
-                },
-            }
-        })
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_vsx_manager_init_and_featured() {
-        let temp_dir = std::env::temp_dir().join("hades_vsx_test_init");
-        let mgr = VsxManager::new(temp_dir.clone());
-
-        assert!(!mgr.marketplace_results.is_empty());
-        assert_eq!(mgr.search_query, "");
-        assert!(!mgr.is_searching);
-        assert!(mgr.error_message.is_none());
-
-        // Verify featured extensions contain rust-analyzer and python
-        assert!(mgr
-            .marketplace_results
-            .iter()
-            .any(|e| e.name == "rust-analyzer" && e.namespace == "rust-lang"));
-        assert!(mgr
-            .marketplace_results
-            .iter()
-            .any(|e| e.name == "python" && e.namespace == "ms-python"));
-        assert!(mgr
-            .marketplace_results
-            .iter()
-            .any(|e| e.name == "tokyo-night" && e.namespace == "enkia"));
-
-        let _ = fs::remove_dir_all(temp_dir);
-    }
-
-    #[test]
-    fn test_vsx_urlencoding() {
-        assert_eq!(urlencoding::encode("rust analyzer"), "rust%20analyzer");
-        assert_eq!(urlencoding::encode("theme/dark"), "theme%2Fdark");
-        assert_eq!(urlencoding::encode("simple_test-1.0"), "simple_test-1.0");
-    }
-
-    #[test]
-    fn test_vsx_is_installed_query() {
-        let temp_dir = std::env::temp_dir().join("hades_vsx_test_query");
-        let mgr = VsxManager::new(temp_dir.clone());
-
-        assert!(!mgr.is_extension_installed("nonexistent", "extension"));
-        assert_eq!(mgr.installed_count(), 0);
-
-        let _ = fs::remove_dir_all(temp_dir);
-    }
-}

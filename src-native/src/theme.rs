@@ -114,7 +114,7 @@ impl Theme {
 
             text_primary: rgb(0xcccccc),
             text_muted: rgb(0x9d9d9d),
-            text_subtle: rgb(0x757575),
+            text_subtle: rgb(0x8c8c8c),
             text_on_accent: rgb(0xffffff),
 
             accent: rgb(0x007acc),
@@ -182,7 +182,7 @@ impl Theme {
 
             text_primary: rgb(0xc0caf5),
             text_muted: rgb(0xa9b1d6),
-            text_subtle: rgb(0x565f89),
+            text_subtle: rgb(0x828bb8),
             text_on_accent: rgb(0x1a1b26),
 
             accent: rgb(0x7aa2f7),
@@ -250,7 +250,7 @@ impl Theme {
 
             text_primary: rgb(0xf5f5f5),
             text_muted: rgb(0xa3a3a3),
-            text_subtle: rgb(0x737373),
+            text_subtle: rgb(0x858585),
             text_on_accent: rgb(0x000000),
 
             accent: rgb(0x60a5fa),

@@ -10,9 +10,26 @@ use super::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
 /// Depth of nested [`Sentient::autonomous_loop`] calls started by the `task`
 /// tool. Process-global on purpose: the IDE runs one top-level agent at a time,
 /// and this only has to be conservative enough to stop a runaway
-/// `task` → `task` → … recursion. See
+/// `task` → `task` → `task` → … recursion. See
 /// `domain/tools/workflow_tools.rs::handle_subagent_task` (plan §3.2).
 static SUBAGENT_DEPTH: AtomicUsize = AtomicUsize::new(0);
+
+/// Bounds concurrent fire-and-forget auto-learn tasks: an agent writing a
+/// burst of files must not spawn one unbounded task per write.
+static AUTO_LEARN_PERMITS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+/// Truncate `s` to at most `max` bytes without splitting a UTF-8 character.
+/// Plain `&s[..max]` panics when `max` lands inside a multi-byte sequence.
+pub fn truncate_bytes(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut end = max;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
 
 /// Current sub-agent nesting depth (0 at the top level).
 pub fn subagent_depth() -> usize {
@@ -270,11 +287,36 @@ impl Sentient {
         // the tool catalog must be trimmed, prompts kept lean.
         let p = req.provider.to_lowercase();
         let is_local_provider = p == "antigravity"
+            || p == "kortex"
             || p == "deepseek-ane"
             || p == "deepseek_ane"
             || p == "ds2-ane"
             || p == "lemonade"
-            || p == "huggingface";
+            || p == "huggingface"
+            || req.model.to_lowercase().contains("tartarus")
+            || req.model.to_lowercase().contains("bonsai")
+            || req.model.to_lowercase().ends_with(".gguf");
+
+        let is_ultra_small = req.model.to_lowercase().contains("tartarus")
+            || req.model.to_lowercase().contains("0.5b")
+            || req.model.to_lowercase().contains("1.5b")
+            || req.model.to_lowercase().contains("tiny");
+
+        let task_desc = req.messages.iter().rev()
+            .find(|m| m.role == "user")
+            .and_then(|m| m.content.as_ref())
+            .map(|c| c.as_str().to_lowercase())
+            .unwrap_or_default();
+
+        let is_social_turn = {
+            let t = task_desc.trim();
+            t == "hello" || t == "hi" || t == "hey" || t == "yo" || t == "greetings"
+                || t.starts_with("hello ") || t.starts_with("hi ") || t.starts_with("hey ")
+                || t == "who are you" || t == "what are you" || t == "help" || t == "thanks" || t == "thank you"
+                || t.contains("introduce yourself") || t.contains("who are you") || t.contains("what are you")
+                || t.contains("what can you do") || t.contains("tell me about yourself")
+                || t == "ping" || t == "test" || t.contains("are you alive") || t.contains("are you working")
+        };
 
         // Offload preflight: predict CPU-spill BEFORE the run. A dense model that
         // spills to CPU on a small GPU can sit in silent prefill for minutes (the
@@ -355,7 +397,9 @@ impl Sentient {
         };
         let root = self.ai_tools.get_root_path();
 
-        let mut project_memory = {
+        let mut project_memory = if is_social_turn {
+            String::new()
+        } else {
             let mut cache = self.workspace_memory_cache.lock().await;
             if let Some(c) = &*cache {
                 c.clone()
@@ -366,19 +410,18 @@ impl Sentient {
                     let memory_path = root.join(file_name);
                     if memory_path.exists() {
                         if let Ok(content) = std::fs::read_to_string(&memory_path) {
-                            // Cap per memory-file to 3000 chars to keep RSS bounded
-                            let snippet = if content.len() > 3000 {
-                                format!("{}...(truncated)", &content[..3000])
+                            let max_f = if is_ultra_small { 300 } else { 3000 };
+                            let snippet = if content.len() > max_f {
+                                format!("{}...(truncated)", truncate_bytes(&content, max_f))
                             } else { content };
                             mem.push_str(&format!("\n### Workspace Memory: {}\n{}\n", file_name, snippet));
                         }
                     }
                 }
                 
-                // Inject file tree summary — hard cap at 50 entries to limit cache size.
-                // The AIM BRAIN section already contains a richer semantic summary.
+                // Inject file tree summary — skip for ultra-small models to limit prompt tokens
                 let tree = self.memory_store.get_project_tree().await;
-                if !tree.is_empty() {
+                if !tree.is_empty() && !is_ultra_small {
                     let display = tree.iter().take(50).cloned().collect::<Vec<_>>();
                     let tree_summary = format!(
                         "Project ({} files total, top 50 shown):\n{}{}",
@@ -394,15 +437,13 @@ impl Sentient {
             }
         };
 
-        // Load Global Brain Memory (Cached)
-        {
+        // Load Global Brain Memory (Cached) - skip for social turns or ultra small models
+        if !is_social_turn && !is_ultra_small {
             let mut cache = self.global_brain_cache.lock().await;
             if let Some(c) = &*cache {
                 project_memory.push_str(c);
             } else {
                 let mut brain_mem = String::new();
-                // Cap per-file content for local models: raw file dumps are expensive to prefill.
-                // The compact Kortex gist covers the important bits; brain files are supplemental.
                 let brain_file_cap = if is_local_provider { 400 } else { 2_500 };
                 if let Ok(entries) = std::fs::read_dir(&self.brain_dir) {
                     for entry in entries.flatten() {
@@ -411,7 +452,6 @@ impl Sentient {
                             if let Ok(content) = std::fs::read_to_string(&path) {
                                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                                 let snippet = if content.len() > brain_file_cap {
-                                    // Char-boundary-safe: byte slicing panics on unicode.
                                     let t: String = content.chars().take(brain_file_cap).collect();
                                     format!("{}...", t)
                                 } else {
@@ -428,20 +468,20 @@ impl Sentient {
         }
 
         // Load Knowledge Briefs — query-relevant + recency-ranked, capped for
-        // local models. Selecting the briefs that match the current task (instead
-        // of dumping all and truncating in directory order) is what makes memory
-        // compound across sessions rather than degrade as history grows.
-        let kb_query = req
-            .messages
-            .iter()
-            .rev()
-            .find(|m| m.role == "user")
-            .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_string()))
-            .unwrap_or_default();
-        let kb_cap = if is_local_provider { 1000 } else { 5_000 };
-        if let Ok(distilled) = self.knowledge_distiller.load_relevant(&kb_query, kb_cap) {
-            if !distilled.is_empty() {
-                project_memory.push_str(&distilled);
+        // local models. Skip for social turns.
+        if !is_social_turn {
+            let kb_query = req
+                .messages
+                .iter()
+                .rev()
+                .find(|m| m.role == "user")
+                .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_string()))
+                .unwrap_or_default();
+            let kb_cap = if is_ultra_small { 200 } else if is_local_provider { 1000 } else { 5_000 };
+            if let Ok(distilled) = self.knowledge_distiller.load_relevant(&kb_query, kb_cap) {
+                if !distilled.is_empty() {
+                    project_memory.push_str(&distilled);
+                }
             }
         }
 
@@ -502,7 +542,11 @@ impl Sentient {
                 // aim_query_spans / grep / view_file on demand.
                 // When the user pastes a long spec (capstone objectives, etc.), shrink BRAIN
                 // so prompt + tools fit inside num_ctx.
-                let map_chars = if user_prompt_chars > 8_000 {
+                let map_chars = if is_social_turn {
+                    0
+                } else if is_ultra_small {
+                    800
+                } else if user_prompt_chars > 8_000 {
                     2_000
                 } else if user_prompt_chars > 3_000 {
                     4_000
@@ -528,7 +572,7 @@ impl Sentient {
                         ));
                     }
                     project_memory.push('\n');
-                } else {
+                } else if !is_social_turn && !is_ultra_small {
                     project_memory.push_str(
                         "\n### BRAIN (Kortex AIM — workspace not yet indexed)\n\
                          Call `trigger_workspace_index` to build the memory, or use normal file tools.\n",
@@ -575,11 +619,15 @@ impl Sentient {
             }
 
             // Conversation/decision memory (recent slots) — complements the map.
-            if !compact_gist.is_empty() {
+            if !is_social_turn && !compact_gist.is_empty() {
                 project_memory.push_str(&format!("\n### RECENT MEMORY (decisions/state):\n{}\n", compact_gist));
             }
 
-            let hermes_skills_block = crate::hermes_skills::build_skills_catalog_for_prompt(48);
+            let hermes_skills_block = if is_social_turn || is_ultra_small {
+                String::new()
+            } else {
+                crate::hermes_skills::build_skills_catalog_for_prompt(48)
+            };
             if !hermes_skills_block.is_empty() {
                 project_memory.push_str(&hermes_skills_block);
             }
@@ -587,8 +635,10 @@ impl Sentient {
             // Distilled knowledge summary from Kortex AIM memory (decisions, lessons, prior tasks).
             // Budgeted: ~1500 chars for local/small models for fast first token, 4000 for cloud.
             let kortex_summary = self.memory_store.get_knowledge_summary().await;
-            if !kortex_summary.is_empty() {
-                let limit = if is_local_provider || Self::is_small_model_name(&req.model) {
+            if !kortex_summary.is_empty() && !is_social_turn {
+                let limit = if is_ultra_small {
+                    400
+                } else if is_local_provider || Self::is_small_model_name(&req.model) {
                     1500
                 } else {
                     4000
@@ -612,16 +662,18 @@ impl Sentient {
 
         // Retrieve relevant Kortex context based on the user's latest message.
         // This is already compact via retrieve_context (top-5 slots, ~800 chars max each).
-        if let Some(last_msg) = req.messages.last() {
-            if let Some(content) = &last_msg.content {
-                let query = content.as_str();
-                if !query.is_empty() {
-                    let relevant = self.memory_store.retrieve_context(query).await;
-                    if !relevant.is_empty() {
-                        project_memory.push_str(&format!(
-                            "\n### RELEVANT PRIOR KNOWLEDGE:\n{}\n",
-                            relevant
-                        ));
+        if !is_social_turn {
+            if let Some(last_msg) = req.messages.last() {
+                if let Some(content) = &last_msg.content {
+                    let query = content.as_str();
+                    if !query.is_empty() {
+                        let relevant = self.memory_store.retrieve_context(query).await;
+                        if !relevant.is_empty() {
+                            project_memory.push_str(&format!(
+                                "\n### RELEVANT PRIOR KNOWLEDGE:\n{}\n",
+                                relevant
+                            ));
+                        }
                     }
                 }
             }
@@ -641,8 +693,10 @@ impl Sentient {
         // Best-effort — any failure is swallowed and the run proceeds normally.
         {
             let mode_l = req.mode.as_deref().unwrap_or("").to_lowercase();
-            let agentic = matches!(mode_l.as_str(), "agent" | "planning" | "sentient" | "harness")
-                || mode_l.contains("agent");
+            let agentic = matches!(
+                mode_l.as_str(),
+                "agent" | "planning" | "plan" | "sentient" | "autonomous" | "harness" | "security" | "bugbounty" | "verify"
+            ) || mode_l.contains("agent");
             let task = req.messages.iter().rev()
                 .find(|m| m.role == "user")
                 .and_then(|m| m.content.as_ref())
@@ -651,7 +705,7 @@ impl Sentient {
             let words = task.split_whitespace().count();
             let trimmed = task.trim_start();
             let trivial = trimmed.starts_with('[') || trimmed.starts_with('/');
-            if agentic && req.autonomous && !trivial && words >= 6 {
+            if agentic && req.autonomous && !trivial && !is_social_turn && words >= 6 {
                 let call_id = uuid::Uuid::new_v4().to_string();
                 self.emit_event("ai-tool-call", json!({
                     "name": "explore_repository",
@@ -862,22 +916,32 @@ impl Sentient {
 
         // For local backends: trim tools to a focused essential set.
         // Local models have limited context — 60+ tools wastes 8-12k tokens on schemas alone.
-        // We keep only the ~20 tools a coding agent actually needs most.
         let is_small_model = is_local_provider || Self::is_small_model_name(&req.model);
-        if is_local_provider {
+
+        if is_social_turn {
+            // For social greetings: zero tool schemas to prevent context overflow
+            tools.clear();
+        } else if is_ultra_small {
+            // Dedicated minimal toolset for sub-1B models: 8 essential tools max
+            const ULTRA_ESSENTIAL_TOOLS: &[&str] = &[
+                "run_command", "view_file", "write_to_file", "replace_file_content",
+                "search_replace_edit", "apply_shadow_patch", "grep", "list_files",
+            ];
             tools.retain(|t| {
                 let name = t["function"]["name"].as_str()
                     .or_else(|| t["name"].as_str())
                     .unwrap_or("");
-                LOCAL_ESSENTIAL_TOOLS.contains(&name)
+                ULTRA_ESSENTIAL_TOOLS.contains(&name)
             });
+            tools.truncate(8);
+        } else if is_local_provider {
+                tools.retain(|t| {
+                    let name = t["function"]["name"].as_str()
+                        .or_else(|| t["name"].as_str())
+                        .unwrap_or("");
+                    LOCAL_ESSENTIAL_TOOLS.contains(&name)
+                });
 
-            // Task-aware secondary filter: reduce tool set further based on task domain.
-            // Data-driven: keywords → tool allowlists via DOMAIN_TOOL_MAP.
-            let task_desc = messages.iter().rev()
-                .find(|m| m.role == "user")
-                .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_lowercase()))
-                .unwrap_or_default();
             if let Some(domain) = resolve_domain_tools(&task_desc) {
                 tools.retain(|t| {
                     let name = t["function"]["name"].as_str()
@@ -887,7 +951,6 @@ impl Sentient {
                 });
             }
         }
-
 
         // 4. System Prompt Logic
         let has_custom_system = messages.iter().any(|m| m.role == "system");
@@ -1033,8 +1096,13 @@ impl Sentient {
             let base_prompt = if is_chat_req {
                 String::new()
             } else if is_small_model {
+                let mcp_summary = if is_ultra_small {
+                    String::new()
+                } else {
+                    self.summarize_mcp_tools().await
+                };
                 crate::ai_prompts::MASTER_LEAN_PROMPT.to_string()
-                    .replace("{MCP_SUMMARY}", &self.summarize_mcp_tools().await)
+                    .replace("{MCP_SUMMARY}", &mcp_summary)
             } else {
                 crate::ai_prompts::MASTER_SYSTEM_PROMPT.to_string()
                     .replace("{BUILTIN_TOOLS}", &self.summarize_builtin_tools().await)
@@ -1082,8 +1150,13 @@ impl Sentient {
                     You NEVER ask for permission. You NEVER state what you 'could' do. You just DO it until mission completion.".to_string()
             };
             let mode_instruction = match mode {
-                "Planning" => zero_grep_planning.as_str(),
-                "Sentient" => zero_grep_sentient.as_str(),
+                "Planning" | "Plan" => zero_grep_planning.as_str(),
+                "Sentient" | "Autonomous" => zero_grep_sentient.as_str(),
+                "Security" | "BugBounty" | "Bug Bounty" => "CORE OBJECTIVE: You are in OFFENSIVE SECURITY & BUG BOUNTY mode. \
+                    Conduct rigorous vulnerability research, AST/source-sink taint analysis, exploit PoC generation, \
+                    and remediation guidance. Verify with tools proactively.",
+                "Fast" => "CORE OBJECTIVE: Fast single-shot direct answer. Be terse and concise. Use tools only if strictly required.",
+                "Verify" | "Verification" => "CORE OBJECTIVE: Verification and validation mode. Inspect code, run tests, diagnose errors, and verify correctness.",
                 "Harness" => "CORE OBJECTIVE: You are in HARNESS ENGINEERING mode. \
                     You run as an engineering harness, not a chat bot. Each iteration receives a fresh, bounded context rebuilt from Kortex AIM memory, the latest user mission, recent tool results, and current diagnostics. \
                     Strict loop: inspect the exact files needed, patch or run commands, verify, store the lesson, then continue. \
@@ -1139,10 +1212,27 @@ impl Sentient {
                 fs_awareness
             );
 
-            let system_prompt = if is_chat_req {
+            let system_prompt = if is_social_turn {
+                let name = if req.model.to_lowercase().contains("tartarus") {
+                    "Tartarus Reflex"
+                } else {
+                    &req.model
+                };
+                format!(
+                    "You are {name}, a fast and helpful local AI assistant inside the IDE. Respond conversationally, concisely, and naturally in 1-2 friendly sentences."
+                )
+            } else if is_chat_req {
                 format!(
                     "PROJECT ROOT: {}\nOS: {}\n\n{}\n\n{}\n\n{}",
                     project_path, std::env::consts::OS, base_template, dynamic_env_context, cursorrules_text
+                )
+            } else if is_ultra_small {
+                let lean = crate::ai_prompts::MASTER_LEAN_PROMPT
+                    .replace("{MCP_SUMMARY}", "")
+                    .replace("{OS}", std::env::consts::OS);
+                format!(
+                    "PROJECT ROOT: {}\nOS: {}\n\n{}\n",
+                    project_path, std::env::consts::OS, lean
                 )
             } else if is_small_model {
                 // For small models: cap project_memory to prevent context overflow.
@@ -1150,7 +1240,7 @@ impl Sentient {
                 // for conversation. Truncate project_memory to ~3K chars max.
                 let max_memory = 3000;
                 let truncated_memory = if project_memory.len() > max_memory {
-                    format!("{}...(truncated)", &project_memory[..max_memory])
+                    format!("{}...(truncated)", truncate_bytes(&project_memory, max_memory))
                 } else {
                     project_memory.clone()
                 };
@@ -1165,7 +1255,7 @@ impl Sentient {
                 )
             };
 
-            let system_prompt = if is_chat_req {
+            let system_prompt = if is_chat_req || is_social_turn || is_ultra_small {
                 system_prompt
             } else {
                 format!(
@@ -1182,8 +1272,12 @@ impl Sentient {
             // block (~0.1x cost on repeat turns) and locally it becomes a stable
             // KV-cache prefix. Budget scales down for small-context local models.
             // Detail-on-demand is the `get_file_signatures` tool.
-            let map_budget = if is_small_model { 2_000 } else { 8_000 };
-            let repo_map = crate::domain::indexing::codebase_map::generate_repo_map_cached(&root, map_budget);
+            let map_budget = if is_social_turn { 0 } else if is_ultra_small { 300 } else if is_small_model { 2_000 } else { 8_000 };
+            let repo_map = if map_budget > 0 {
+                crate::domain::indexing::codebase_map::generate_repo_map_cached(&root, map_budget)
+            } else {
+                String::new()
+            };
             let system_prompt = if repo_map.trim().is_empty() {
                 system_prompt
             } else {
@@ -1331,6 +1425,7 @@ impl Sentient {
             mode_str,
             "Agent" | "Harness" | "Execution" | "BugBounty" | "Bug Bounty"
                 | "RedTeam" | "Red Team" | "Fast" | "Sentient" | "Autonomous"
+                | "Security" | "Plan" | "Verify" | "Planning"
         );
 
         // Cursor-style autonomy: in persistent action modes, the user already
@@ -1360,10 +1455,12 @@ impl Sentient {
             200
         } else if yolo_start {
             200 // Full autonomy — run until completion keyword
-        } else if mode_str == "Sentient" {
+        } else if mode_str == "Sentient" || mode_str == "Autonomous" {
+            150
+        } else if mode_str == "Security" || mode_str == "BugBounty" || mode_str == "Bug Bounty" {
             150
         } else if is_persistent_mode {
-            // Agent / BugBounty / Fast / Execution / Autonomous — Cursor-style
+            // Agent / Fast / Execution / Plan / Verify — Cursor-style
             150
         } else {
             50
@@ -1459,7 +1556,7 @@ impl Sentient {
                             .and_then(|m| m.content.as_ref().map(|c| {
                                 let t = c.to_text();
                                 let first = t.lines().next().unwrap_or("");
-                                if first.len() > 80 { first[..80].to_string() } else { first.to_string() }
+                                if first.len() > 80 { truncate_bytes(first, 80).to_string() } else { first.to_string() }
                             }))
                             .unwrap_or_else(|| "(no result)".to_string());
                         messages.push(ChatMessage {
@@ -1692,7 +1789,7 @@ impl Sentient {
             }
 
             // 1. PHASE TRACKING & TELEMETRY
-            if req.mode.as_deref() == Some("Sentient") {
+            if req.mode.as_deref() == Some("Sentient") || req.mode.as_deref() == Some("Autonomous") {
                 let architect_recon = if aim_indexed_files > 0 {
                     "Use `get_symbol_graph` and the ### BRAIN map — do NOT list_files/grep to orient."
                 } else {
@@ -2062,9 +2159,10 @@ impl Sentient {
                     if Self::is_gemma4_model(&active_model) && !is_chat_mode && !local_system.starts_with("<|think|>") {
                         local_system = format!("<|think|>\n{local_system}");
                     }
-                    if is_chat_mode {
+                    if is_chat_mode || is_social_turn {
                         // Clean conversational mode: do not inject agent tool contracts
                     } else if !supports_native_tools && !turn_tools.is_empty() {
+                        let tool_take = if is_ultra_small { 6 } else { 30 };
                         local_system.push_str(
                             "\n\n### AUTONOMOUS AGENT MODE\n\
                             You are a local coding agent. Be terse, concrete, tool-first. \
@@ -2079,7 +2177,7 @@ impl Sentient {
                             ```\n\n\
                             ### AVAILABLE TOOLS\n"
                         );
-                        for tool in turn_tools.iter().take(30) {
+                        for tool in turn_tools.iter().take(tool_take) {
                             let (name, desc, params) = if let Some(f) = tool.get("function") {
                                 let p = f.get("parameters")
                                     .and_then(|p| p.get("properties"))
@@ -2189,16 +2287,20 @@ impl Sentient {
 
                 let is_local_inference = matches!(
                     active_provider.to_lowercase().as_str(),
-                    "antigravity" | "vllm" | "lmstudio" | "lm-studio" | "lm_studio" | "openwebui" | "lemonade" | "huggingface"
+                    "antigravity" | "vllm" | "lmstudio" | "lm-studio" | "lm_studio" | "openwebui" | "lemonade" | "huggingface" | "kortex" | "llama-server" | "llamaserver" | "prism"
                 );
 
-                let resolved_local_model = if active_provider.to_lowercase() == "lemonade" {
+                let resolved_local_model = if active_model.trim().is_empty() {
+                    crate::state::DEFAULT_LOCAL_MODEL.to_string()
+                } else if active_model.to_lowercase().ends_with(".gguf") {
+                    active_model.clone()
+                } else if active_provider.to_lowercase() == "lemonade" {
                     let m = active_model.to_lowercase();
-                    if m.contains("3.8") || m.contains("27b") {
+                    if m == "qwen 3.8 27b" || m == "27b" {
                         "Qwen3.8-27B-GGUF-IQ3_XXS".to_string()
-                    } else if m.contains("3.5") || m.contains("4b") {
+                    } else if m == "qwen 3.5 4b" || m == "4b" {
                         "Qwen3.5-4B-GGUF-Q5_K_M".to_string()
-                    } else if m.contains("escha") || m.contains("35b") || m.contains("3.6") {
+                    } else if m == "escha 35b" || m == "35b" {
                         "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string()
                     } else {
                         active_model.clone()
@@ -2318,7 +2420,11 @@ impl Sentient {
 
             // Local backends share payload construction, tool_choice, and auth.
             let is_native_api = active_provider.to_lowercase() == "antigravity"
-                || active_provider.to_lowercase() == "lemonade";
+                || active_provider.to_lowercase() == "lemonade"
+                || active_provider.to_lowercase() == "kortex"
+                || active_provider.to_lowercase() == "llama-server"
+                || active_provider.to_lowercase() == "llamaserver"
+                || active_provider.to_lowercase() == "prism";
             // All non-small local models support native OpenAI-style tool calls.
             // Previously this was gated on a keyword allowlist which caused large capable
             // models (gemma4:27b, phi-4, etc.) to fall back to the slower MD-JSON protocol.
@@ -2333,17 +2439,26 @@ impl Sentient {
                 tools.clear();
             }
 
-            // Local Lemonade models choke on too many tool schemas — the 41KB+
-            // payload overwhelms them and the server streams empty keepalives forever.
-            // Hard-cap at 16 tools for local Lemonade models.
-            if active_provider.to_lowercase() == "lemonade"
-                && (Self::is_small_model_name(&active_model) || tools.len() > 16)
-            {
-                println!(
-                    "[AI] Trimming Lemonade tools from {} to 16 for model {}",
-                    tools.len(), active_model
-                );
-                tools.truncate(16);
+            // Local Lemonade / Kortex models choke on too many tool schemas — the 41KB+
+            // payload overwhelms them and causes context overflow or silent stalls.
+            let is_local_active = active_provider.to_lowercase() == "lemonade"
+                || active_provider.to_lowercase() == "kortex"
+                || active_provider.to_lowercase() == "antigravity"
+                || is_local_provider;
+            let is_ultra_small_active = active_model.to_lowercase().contains("tartarus")
+                || active_model.to_lowercase().contains("0.5b")
+                || active_model.to_lowercase().contains("1.5b")
+                || active_model.to_lowercase().contains("tiny");
+
+            if is_local_active && (Self::is_small_model_name(&active_model) || tools.len() > 16) {
+                let cap = if is_ultra_small_active { 8 } else { 16 };
+                if tools.len() > cap {
+                    println!(
+                        "[AI] Trimming local tools from {} to {} for model {}",
+                        tools.len(), cap, active_model
+                    );
+                    tools.truncate(cap);
+                }
             }
 
             // Always inject tools for local backends — even small models need
@@ -2456,8 +2571,17 @@ impl Sentient {
             if forced_tool_choice {
                 let param_count = Self::parse_model_param_count(&active_model.to_lowercase()).unwrap_or(0);
                 if prompt_demands_action && (param_count >= 14 || active_model.to_lowercase().contains("14b") || active_model.to_lowercase().contains("15b")) {
-                    payload["tool_choice"] = json!("required");
-                    println!("[AI] Forced tool_choice=required for model {} (provider: {}, tools: {}, params: {}B)", active_model, active_provider, tools.len(), param_count);
+                    if active_provider.to_lowercase() == "lemonade"
+                        || active_provider.to_lowercase() == "kortex"
+                        || active_provider.to_lowercase() == "llama-server"
+                        || active_provider.to_lowercase() == "llamaserver"
+                        || active_provider.to_lowercase() == "prism"
+                    {
+                        payload["tool_choice"] = json!("auto");
+                    } else {
+                        payload["tool_choice"] = json!("required");
+                    }
+                    println!("[AI] Set tool_choice for model {} (provider: {}, tools: {}, params: {}B)", active_model, active_provider, tools.len(), param_count);
                 } else {
                     payload["tool_choice"] = json!("auto");
                     println!("[AI] Using tool_choice=auto for model {} (provider: {}, tools: {}, params: {}B)", active_model, active_provider, tools.len(), param_count);
@@ -2518,7 +2642,7 @@ impl Sentient {
             };
             let mut request = self
                 .client
-                .post(request_url)
+                .post(&request_url)
                 .timeout(std::time::Duration::from_secs(timeout_secs));
 
             // Specialized handling for Anthropic headers
@@ -2689,51 +2813,32 @@ impl Sentient {
                 // Lemonade returns HTTP 200 with JSON error for context overflow.
                 // But this block handles non-2xx. For Lemonade, the error comes as
                 // HTTP 200 — we handle that in the peek-first-chunk block below.
-                // For other providers, handle standard error responses.
-                if status.as_u16() == 400 && body.contains("exceed_context_size_error") {
-                    return Err(anyhow!(
-                        "Context overflow: {}. The model's loaded context window is too small. \
-                         Try: (1) reduce system prompt, (2) use fewer tools, (3) increase num_ctx.",
-                        body.chars().take(500).collect::<String>()
-                    ));
-                }
-                
-                // Fallback for local models that don't natively support tools via
-                // API — Lemonade (real llama.cpp) as well as other native /api servers. Guarded by the
-                // error text, so it only fires when the server actually says so.
                 let tool_unsupported_400 = status.as_u16() == 400
                     && (body.contains("does not support tools")
-                        || (body.contains("tool") && body.contains("support")));
-                if tool_unsupported_400
-                    && (active_provider.to_lowercase() == "lemonade")
-                {
-                    println!("[AI] Model {} does not support native tools. Retrying with markdown fallback...", active_model);
-                    if let serde_json::Value::Object(ref mut map) = payload {
-                        map.remove("tools");
-                        map.remove("tool_choice");
-                    }
-                    response = request
-                        .json(&payload)
-                        .send()
-                        .await
-                        .map_err(|e| anyhow!("HTTP fallback request failed: {}", e))?;
-                        
-                    if !response.status().is_success() {
-                        let f_status = response.status();
-                        let f_body = response.text().await.unwrap_or_default();
-                        return Err(anyhow!("AI Provider Error ({}): {}", f_status, f_body));
-                    }
-                } else if status.as_u16() == 400
-                    && active_provider.to_lowercase() == "lemonade"
-                    && body.contains("exceed_context_size_error")
-                {
-                    // Prompt still too large even after options.num_ctx — trim hard and retry once.
+                        || (body.contains("tool") && body.contains("support"))
+                        || body.to_lowercase().contains("tool_choice")
+                        || (body.contains("tool") && body.contains("not"))
+                        || (body.contains("tools") && body.contains("invalid"))
+                        || (body.contains("tools") && body.contains("unsupported"))
+                        || (body.contains("tool") && body.contains("failed")));
+
+                if status.as_u16() == 400 && body.contains("exceed_context_size_error") {
                     println!(
-                        "[AI] Context overflow on {} ({}). Trimming history and retrying.",
+                        "[AI] Context overflow on {} ({}). Trimming context and retrying...",
                         active_model, body.chars().take(200).collect::<String>()
                     );
                     let trim_budget = Self::recommended_num_ctx(&active_model).saturating_mul(2).saturating_mul(4) / 3;
-                    messages = self.trim_context(messages, trim_budget.min(12_000)).await;
+                    messages = self.trim_context(messages, trim_budget.min(8_000)).await;
+                    if let Some(first) = messages.first_mut() {
+                        if first.role == "system" {
+                            let curr_len = first.content.as_ref().map(|c| c.to_text().len()).unwrap_or(0);
+                            if curr_len > 800 {
+                                first.content = Some(MessageContent::Text(
+                                    format!("You are {}, a fast AI coding assistant inside the IDE. Be concise and direct.", active_model)
+                                ));
+                            }
+                        }
+                    }
                     let retry_temp = if is_chat_mode {
                         req.temperature.unwrap_or(0.75)
                     } else {
@@ -2747,12 +2852,16 @@ impl Sentient {
                                 openai_compat,
                             ));
                         }
+                        if Self::is_small_model_name(&active_model) {
+                            map.remove("tools");
+                            map.remove("tool_choice");
+                        }
                         let retry_ctx = Self::recommended_num_ctx(&active_model);
                         map.insert(
                             "options".to_string(),
                             json!({
                                 "num_ctx": retry_ctx,
-                                "num_predict": 4096,
+                                "num_predict": 2048,
                                 "temperature": retry_temp,
                             }),
                         );
@@ -2763,6 +2872,24 @@ impl Sentient {
                         .send()
                         .await
                         .map_err(|e| anyhow!("HTTP context-trim retry failed: {}", e))?;
+                    if !response.status().is_success() {
+                        let f_status = response.status();
+                        let f_body = response.text().await.unwrap_or_default();
+                        return Err(anyhow!("Context overflow: {}. Loaded context window exceeded.", f_body));
+                    }
+                } else if tool_unsupported_400 || (status.as_u16() == 400 && payload.get("tools").is_some() && (active_provider.to_lowercase() == "lemonade" || active_provider.to_lowercase() == "kortex" || active_provider.to_lowercase() == "llama-server" || is_local_provider))
+                {
+                    println!("[AI] Model {} or server failed with tools ({}). Retrying with markdown fallback...", active_model, body.chars().take(200).collect::<String>());
+                    if let serde_json::Value::Object(ref mut map) = payload {
+                        map.remove("tools");
+                        map.remove("tool_choice");
+                    }
+                    response = request
+                        .json(&payload)
+                        .send()
+                        .await
+                        .map_err(|e| anyhow!("HTTP fallback request failed: {}", e))?;
+                        
                     if !response.status().is_success() {
                         let f_status = response.status();
                         let f_body = response.text().await.unwrap_or_default();
@@ -2779,7 +2906,7 @@ impl Sentient {
             // can promote it to the answer if no real content/tool-call ever arrives.
             let mut reasoning_buf = String::new();
             let mut native_tool_calls: Vec<ToolCall> = Vec::new(); // Accumulate native tool calls
-            let mut dbg_raw_lines = 0usize; // DEBUG: sample first raw SSE lines to ai_chat.log
+            let mut sse_lines_seen = 0usize; // SSE lines that actually arrived (stall + empty-stream detection)
             // Anthropic streaming: track in-progress tool_use blocks by index
             let mut anthropic_tool_builders: std::collections::HashMap<usize, (String, String, String)> = std::collections::HashMap::new(); // index -> (id, name, partial_json)
 
@@ -2792,22 +2919,92 @@ impl Sentient {
                 .unwrap_or("");
             if content_type.contains("application/json") {
                 let body = response.text().await.unwrap_or_default();
+                let mut recovered_res: Option<reqwest::Response> = None;
                 if let Ok(val) = serde_json::from_str::<Value>(&body) {
                     if let Some(error) = val.get("error") {
                         let msg = error.get("message").and_then(|m| m.as_str()).unwrap_or("");
                         let err_type = error.get("type").and_then(|t| t.as_str()).unwrap_or("");
                         if err_type.contains("exceed_context_size") || msg.contains("exceeds the available context size") {
-                            return Err(anyhow!(
-                                "Context overflow: {}. The model's loaded context window ({}) is too small for this prompt ({} tokens). \
-                                 Try: (1) reduce system prompt size, (2) use fewer tools, (3) increase num_ctx in Lemonade model config.",
-                                msg,
-                                val.get("n_ctx").and_then(|c| c.as_u64()).unwrap_or(0),
-                                val.get("n_prompt_tokens").and_then(|c| c.as_u64()).unwrap_or(0),
-                            ));
+                            println!("[AI] Context overflow detected in HTTP 200 JSON on {} ({}). Attempting recovery...", active_model, msg);
+
+                            // 1. Direct fallback to Kortex llama-server on :8001 (which runs with 32k context)
+                            if active_provider_lc == "lemonade" {
+                                println!("[AI] Attempting fallback to Kortex llama-server on :8001...");
+                                if let Ok(kortex_res) = self.client.post("http://127.0.0.1:8001/v1/chat/completions")
+                                    .timeout(std::time::Duration::from_secs(timeout_secs))
+                                    .json(&payload)
+                                    .send()
+                                    .await
+                                {
+                                    if kortex_res.status().is_success() {
+                                        let ct = kortex_res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+                                        if !ct.contains("application/json") {
+                                            println!("[AI] Fallback to Kortex :8001 succeeded!");
+                                            recovered_res = Some(kortex_res);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Emergency tool stripping & context trim retry
+                            if recovered_res.is_none() {
+                                println!("[AI] Emergency tool stripping and context trim retry on {}...", active_model);
+                                if let serde_json::Value::Object(ref mut map) = payload {
+                                    map.remove("tools");
+                                    map.remove("tool_choice");
+                                    let trim_budget = 4_000;
+                                    messages = self.trim_context(messages, trim_budget).await;
+                                    if let Some(first) = messages.first_mut() {
+                                        if first.role == "system" {
+                                            let curr_len = first.content.as_ref().map(|c| c.to_text().len()).unwrap_or(0);
+                                            if curr_len > 800 {
+                                                first.content = Some(MessageContent::Text(
+                                                    format!("You are {}, a fast AI coding assistant inside the IDE. Be concise and direct.", active_model)
+                                                ));
+                                            }
+                                        }
+                                    }
+                                    if let Some(msgs) = map.get_mut("messages") {
+                                        *msgs = json!(Self::build_local_messages(
+                                            &messages,
+                                            Self::is_vision_model(&active_model),
+                                            openai_compat,
+                                        ));
+                                    }
+                                }
+                                if let Ok(retry_res) = self.client.post(&request_url)
+                                    .timeout(std::time::Duration::from_secs(timeout_secs))
+                                    .json(&payload)
+                                    .send()
+                                    .await
+                                {
+                                    if retry_res.status().is_success() {
+                                        let ct = retry_res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+                                        if !ct.contains("application/json") {
+                                            println!("[AI] Emergency trimmed retry succeeded!");
+                                            recovered_res = Some(retry_res);
+                                        }
+                                    }
+                                }
+                            }
+
+                            if recovered_res.is_none() {
+                                return Err(anyhow!(
+                                    "Context overflow: {}. The model's loaded context window ({}) is too small for this prompt ({} tokens). \
+                                     Try: (1) reduce system prompt size, (2) use fewer tools, (3) switch to Kortex (32k context).",
+                                    msg,
+                                    val.get("n_ctx").and_then(|c| c.as_u64()).unwrap_or(0),
+                                    val.get("n_prompt_tokens").and_then(|c| c.as_u64()).unwrap_or(0),
+                                ));
+                            }
                         }
                     }
                 }
-                return Err(anyhow!("Server returned JSON instead of SSE stream: {}", body.chars().take(500).collect::<String>()));
+                if let Some(r) = recovered_res {
+                    response = r;
+                } else {
+                    return Err(anyhow!("Server returned JSON instead of SSE stream: {}", body.chars().take(500).collect::<String>()));
+                }
             }
 
             let mut stream = response.bytes_stream();
@@ -2934,11 +3131,11 @@ impl Sentient {
                     // No new tokens within the budget. Only flag a stall (→ salvage +
                     // recovery) if transport data actually arrived; a totally silent
                     // cold start with zero lines is handled by the empty-stream path.
-                    if dbg_raw_lines > 0 {
+                    if sse_lines_seen > 0 {
                         stream_stalled = true;
                         println!(
                             "[{}] STREAM STALL: no new tokens for {}s after {} lines (model: {}, provider: {}) — salvaging partial turn.{}",
-                            request_id, WARM_TOKEN_SECS, dbg_raw_lines, active_model, active_provider,
+                            request_id, WARM_TOKEN_SECS, sse_lines_seen, active_model, active_provider,
                             offload_stall_hint.as_deref()
                                 .map(|h| format!(" Likely cause: {}", h))
                                 .unwrap_or_default()
@@ -2966,12 +3163,7 @@ impl Sentient {
                 let chunk = match chunk_result {
                     Ok(c) => c,
                     Err(e) => {
-                        let err_msg = format!("[{}] STREAM ERROR: {}. Model: {}, Provider: {}", request_id, e, active_model, active_provider);
-                        println!("{}", err_msg);
-                        let _ = std::fs::OpenOptions::new()
-                            .create(true).append(true)
-                            .open("ai_chat.log")
-                            .and_then(|mut f| { use std::io::Write; f.write_all(format!("{}\n", err_msg).as_bytes()) });
+                        println!("[{}] STREAM ERROR: {}. Model: {}, Provider: {}", request_id, e, active_model, active_provider);
                         // Transport died mid-generation: salvage the partial turn and
                         // let the loop recover. Only fail hard when nothing arrived.
                         if !full_content.trim().is_empty()
@@ -2994,18 +3186,7 @@ impl Sentient {
                     }
                     let line = line_buffer[..pos].trim().to_string();
                     line_buffer = line_buffer[pos + 1..].to_string();
-
-                    // DEBUG: capture the first 25 raw SSE lines so we can see the
-                    // exact wire format when a model returns "empty".
-                    if dbg_raw_lines < 25 {
-                        dbg_raw_lines += 1;
-                        let _ = std::fs::OpenOptions::new()
-                            .create(true).append(true)
-                            .open("ai_chat.log")
-                            .and_then(|mut f| { use std::io::Write; f.write_all(
-                                format!("[RAW {} {} #{}] {}\n", active_provider, active_model, dbg_raw_lines,
-                                    line.chars().take(600).collect::<String>()).as_bytes()) });
-                    }
+                    sse_lines_seen += 1;
 
                     if line.is_empty() || line == "data: [DONE]" {
                         continue;
@@ -3436,20 +3617,6 @@ impl Sentient {
                 "AI Stream finished. Total content length: {}",
                 full_content.len()
             );
-            // DEBUG: persist the turn outcome so we can diagnose "empty" replies
-            // without relying on stdout capture.
-            {
-                let _ = std::fs::OpenOptions::new()
-                    .create(true).append(true)
-                    .open("ai_chat.log")
-                    .and_then(|mut f| { use std::io::Write; f.write_all(format!(
-                        "[TURN-END {} {}] raw_lines={} content_len={} reasoning_len={} tool_calls={} content_head={:?} reasoning_head={:?}\n",
-                        active_provider, active_model, dbg_raw_lines,
-                        full_content.len(), reasoning_buf.len(), native_tool_calls.len(),
-                        full_content.chars().take(160).collect::<String>(),
-                        reasoning_buf.chars().take(160).collect::<String>(),
-                    ).as_bytes()) });
-            }
 
             // Empty-stream detection: if the provider returned a 2xx response but
             // ZERO data lines (no content, no reasoning, no tool calls), the model
@@ -3459,7 +3626,7 @@ impl Sentient {
             // than render a blank "(no response)" turn that looks like the agent is
             // broken, fail loudly with an actionable message. This is the single
             // most common "agent isn't working" symptom for local-model setups.
-            if dbg_raw_lines == 0
+            if sse_lines_seen == 0
                 && full_content.trim().is_empty()
                 && reasoning_buf.trim().is_empty()
                 && native_tool_calls.is_empty()
@@ -3678,14 +3845,9 @@ impl Sentient {
                             serde_json::to_string(&tool_call.function.arguments).unwrap_or_else(|_| "\"\"".to_string())));
                     }
 
-                    let tool_log = format!("[AI TOOL EXECUTION] Tool: {}, Args: {}\n", tool_call.function.name, tool_call.function.arguments);
-                    println!("{}", tool_log.trim());
-                    let _ = std::fs::OpenOptions::new()
-                        .create(true).append(true)
-                        .open("ai_chat.log")
-                        .and_then(|mut f| { use std::io::Write; f.write_all(tool_log.as_bytes()) });
+                    println!("[AI TOOL EXECUTION] Tool: {}, Args: {}", tool_call.function.name, tool_call.function.arguments);
 
-                    self.emit_event("ai-tool-call", json!({ 
+                    self.emit_event("ai-tool-call", json!({
                         "name": tool_call.function.name, 
                         "args": tool_call.function.arguments,
                         "call_id": tool_call.id
@@ -4190,12 +4352,16 @@ impl Sentient {
                                     run_files_written.remove(0);
                                 }
                             }
-                            // Immediate auto-learn: record this write in .aim so the AI remembers it
-                            let ms = self.memory_store.clone();
-                            let op = tool_name.clone();
-                            tokio::spawn(async move {
-                                ms.auto_learn_from_write(&path_str, &op).await;
-                            });
+                            // Immediate auto-learn: record this write in .aim so the AI remembers it.
+                            // Best-effort: dropped when the permit pool is exhausted by a burst.
+                            if let Ok(permit) = AUTO_LEARN_PERMITS.try_acquire() {
+                                let ms = self.memory_store.clone();
+                                let op = tool_name.clone();
+                                tokio::spawn(async move {
+                                    let _permit = permit;
+                                    ms.auto_learn_from_write(&path_str, &op).await;
+                                });
+                            }
                         }
                     }
                 }
@@ -4750,7 +4916,7 @@ impl Sentient {
 
                     let mode = req.mode.clone().unwrap_or_else(|| "Agent".to_string());
                     let slot_content = if final_res.len() > 600 {
-                        format!("Task Outcome ({} mode):\n{}...", mode, &final_res[..600])
+                        format!("Task Outcome ({} mode):\n{}...", mode, truncate_bytes(&final_res, 600))
                     } else {
                         format!("Task Outcome ({} mode):\n{}", mode, final_res)
                     };

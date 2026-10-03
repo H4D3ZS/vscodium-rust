@@ -235,7 +235,7 @@ fn count_word_occurrences(line: &str, word: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{compute_code_lenses, compute_inlay_hints};
 
     #[test]
     fn test_inlay_hints_inference() {

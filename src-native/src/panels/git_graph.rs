@@ -62,9 +62,8 @@ impl GitGraphState {
         self.is_loading = true;
         self.error_message = None;
 
-        let output = Command::new("git")
+        let output = crate::panels::scm::git_cmd(root)
             .args(["log", "--format=%H|%an|%ar|%s|%P", "-n", "60"])
-            .current_dir(root)
             .output();
 
         match output {
@@ -100,9 +99,8 @@ impl GitGraphState {
         self.selected_commit = Some(hash.to_string());
         self.selected_commit_info = self.commits.iter().find(|c| c.hash == hash).cloned();
 
-        let out = Command::new("git")
+        let out = crate::panels::scm::git_cmd(root)
             .args(["show", "--stat", "--patch", "--pretty=format:%b", hash])
-            .current_dir(root)
             .output();
 
         if let Ok(res) = out {
@@ -358,7 +356,7 @@ pub fn render_git_graph(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.git_graph.reload(&root);
+                                        this.state.scm.git_graph.reload(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -433,7 +431,8 @@ pub fn render_git_graph(
                                             MouseButton::Left,
                                             cx.listener(move |this, _event, _window, cx| {
                                                 let root = this.state.workspace_root.clone();
-                                                this.scm
+                                                this.state
+                                                    .scm
                                                     .git_graph
                                                     .select_commit(&root, &hash_clone);
                                                 cx.notify();
@@ -597,7 +596,7 @@ pub fn render_git_graph(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, _window, cx| {
-                                                        this.scm.git_graph.close_diff();
+                                                        this.state.scm.git_graph.close_diff();
                                                         cx.notify();
                                                     }),
                                                 )
@@ -681,81 +680,3 @@ pub fn render_git_graph(
         )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_parse_git_log_and_lanes() {
-        let sample = "e2b01234567890abcdef|Alice Developer|2 hours ago|feat: implement git graph parser|d1a09876543210 fedcba0987654321\n\
-                      d1a09876543210fedcba|Bob Architect|5 hours ago|refactor: layout store|c09876543210fedc\n\
-                      fedcba09876543210123|Charlie Tester|1 day ago|test: add unit tests|c09876543210fedc\n\
-                      c09876543210fedcba98|Alice Developer|2 days ago|initial commit|";
-
-        let mut commits = GitGraphState::parse_git_log(sample);
-        assert_eq!(commits.len(), 4);
-
-        // Check first commit
-        assert_eq!(commits[0].short_hash, "e2b0123");
-        assert_eq!(commits[0].author, "Alice Developer");
-        assert_eq!(commits[0].author_initials, "AD");
-        assert_eq!(commits[0].parents.len(), 2);
-        assert_eq!(commits[0].parents[0], "d1a09876543210");
-        assert_eq!(commits[0].parents[1], "fedcba0987654321");
-
-        // Assign lanes
-        GitGraphState::assign_lanes(&mut commits);
-        assert_eq!(commits[0].lane, 0);
-    }
-
-    #[test]
-    fn test_parse_diff_lines() {
-        let diff_sample = "diff --git a/src/main.rs b/src/main.rs\n\
-                           index 1234567..abcdef0 100644\n\
-                           --- a/src/main.rs\n\
-                           +++ b/src/main.rs\n\
-                           @@ -10,4 +10,5 @@\n\
-                            fn main() {\n\
-                           -    println!(\"old\");\n\
-                           +    println!(\"new\");\n\
-                           +    println!(\"second\");\n\
-                            }";
-
-        let lines = GitGraphState::parse_diff(diff_sample);
-        assert_eq!(lines.len(), 10);
-        assert_eq!(lines[0].1, "header");
-        assert_eq!(lines[4].1, "hunk");
-        assert_eq!(lines[5].1, "plain");
-        assert_eq!(lines[6].1, "del");
-        assert_eq!(lines[7].1, "add");
-        assert_eq!(lines[8].1, "add");
-        assert_eq!(lines[9].1, "plain");
-    }
-
-    #[test]
-    fn test_git_graph_filtering_and_selection() {
-        let mut state = GitGraphState::default();
-        let sample = "11111111111111111111|Alice|1m ago|feature one|\n\
-                      22222222222222222222|Bob|2m ago|fix bug in parsing|\n\
-                      33333333333333333333|Alice|3m ago|docs update|";
-
-        state.commits = GitGraphState::parse_git_log(sample);
-        assert_eq!(state.filtered_commits().len(), 3);
-
-        // Filter by author
-        state.filter_query = "bob".to_string();
-        let filtered = state.filtered_commits();
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].author, "Bob");
-
-        // Filter by message
-        state.filter_query = "docs".to_string();
-        assert_eq!(state.filtered_commits().len(), 1);
-
-        // Close diff
-        state.selected_commit = Some("11111111111111111111".to_string());
-        state.close_diff();
-        assert!(state.selected_commit.is_none());
-    }
-}

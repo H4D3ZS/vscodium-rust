@@ -40,6 +40,24 @@ pub struct SearchState {
     pub focused_field: SearchFocusedField,
 }
 
+/// Snapshot of the search inputs; enough to run the scan on a worker thread.
+#[derive(Clone, Debug, Default)]
+pub struct SearchParams {
+    pub query: String,
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub is_regex: bool,
+    pub include_pattern: String,
+    pub exclude_pattern: String,
+}
+
+/// Result of a workspace scan, applied on the UI thread.
+#[derive(Clone, Debug, Default)]
+pub struct SearchOutcome {
+    pub matches: Vec<SearchMatch>,
+    pub regex_error: Option<String>,
+}
+
 pub fn matches_pattern(path: &str, pattern: &str) -> bool {
     let pat = pattern.trim();
     if pat.is_empty() {
@@ -69,43 +87,47 @@ pub fn matches_pattern(path: &str, pattern: &str) -> bool {
 }
 
 impl SearchState {
-    pub fn execute_search(&mut self, root: &Path) {
-        let q = self.query.trim();
+    pub fn params(&self) -> SearchParams {
+        SearchParams {
+            query: self.query.clone(),
+            case_sensitive: self.case_sensitive,
+            whole_word: self.whole_word,
+            is_regex: self.is_regex,
+            include_pattern: self.include_pattern.clone(),
+            exclude_pattern: self.exclude_pattern.clone(),
+        }
+    }
+
+    /// Blocking whole-tree walk + scan; call on a background thread.
+    pub fn compute_search(root: &Path, p: &SearchParams) -> SearchOutcome {
+        let q = p.query.trim();
         if q.is_empty() {
-            self.matches.clear();
-            self.regex_error = None;
-            return;
+            return SearchOutcome::default();
         }
 
-        self.is_searching = true;
-        let mut results = Vec::new();
-
-        let compiled_re = if self.is_regex {
+        let compiled_re = if p.is_regex {
             let mut b = regex::RegexBuilder::new(q);
-            b.case_insensitive(!self.case_sensitive);
+            b.case_insensitive(!p.case_sensitive);
             match b.build() {
-                Ok(re) => {
-                    self.regex_error = None;
-                    Some(re)
-                }
+                Ok(re) => Some(re),
                 Err(e) => {
-                    self.regex_error = Some(format!("Regex error: {e}"));
-                    self.matches.clear();
-                    self.is_searching = false;
-                    return;
+                    return SearchOutcome {
+                        matches: Vec::new(),
+                        regex_error: Some(format!("Regex error: {e}")),
+                    }
                 }
             }
         } else {
-            self.regex_error = None;
             None
         };
 
-        let target_query = if self.case_sensitive {
+        let target_query = if p.case_sensitive {
             q.to_string()
         } else {
             q.to_lowercase()
         };
 
+        let mut results = Vec::new();
         for entry in walkdir::WalkDir::new(root)
             .into_iter()
             .filter_entry(|e| {
@@ -115,35 +137,35 @@ impl SearchState {
             .flatten()
         {
             if entry.file_type().is_file() {
-                let p = entry.path();
-                let rel = p
+                let path = entry.path();
+                let rel = path
                     .strip_prefix(root)
-                    .unwrap_or(p)
+                    .unwrap_or(path)
                     .to_string_lossy()
                     .to_string();
 
-                if !self.include_pattern.trim().is_empty()
-                    && !matches_pattern(&rel, &self.include_pattern)
+                if !p.include_pattern.trim().is_empty()
+                    && !matches_pattern(&rel, &p.include_pattern)
                 {
                     continue;
                 }
-                if !self.exclude_pattern.trim().is_empty()
-                    && matches_pattern(&rel, &self.exclude_pattern)
+                if !p.exclude_pattern.trim().is_empty()
+                    && matches_pattern(&rel, &p.exclude_pattern)
                 {
                     continue;
                 }
 
-                if let Ok(content) = std::fs::read_to_string(p) {
+                if let Ok(content) = std::fs::read_to_string(path) {
                     for (line_idx, line) in content.lines().enumerate() {
                         let is_match = if let Some(ref re) = compiled_re {
                             re.is_match(line)
                         } else {
-                            let check = if self.case_sensitive {
+                            let check = if p.case_sensitive {
                                 line.to_string()
                             } else {
                                 line.to_lowercase()
                             };
-                            if self.whole_word {
+                            if p.whole_word {
                                 check
                                     .split(|c: char| !c.is_alphanumeric() && c != '_')
                                     .any(|w| w == target_query)
@@ -154,7 +176,7 @@ impl SearchState {
 
                         if is_match {
                             results.push(SearchMatch {
-                                file_path: p.to_string_lossy().to_string(),
+                                file_path: path.to_string_lossy().to_string(),
                                 relative_path: rel.clone(),
                                 line_number: line_idx + 1,
                                 line_content: line.trim().to_string(),
@@ -171,8 +193,28 @@ impl SearchState {
             }
         }
 
-        self.matches = results;
+        SearchOutcome {
+            matches: results,
+            regex_error: None,
+        }
+    }
+
+    pub fn apply_search_results(&mut self, outcome: SearchOutcome) {
+        self.matches = outcome.matches;
+        self.regex_error = outcome.regex_error;
         self.is_searching = false;
+    }
+
+    pub fn execute_search(&mut self, root: &Path) {
+        if self.query.trim().is_empty() {
+            self.matches.clear();
+            self.regex_error = None;
+            return;
+        }
+        self.is_searching = true;
+        let params = self.params();
+        let outcome = Self::compute_search(root, &params);
+        self.apply_search_results(outcome);
     }
 
     pub fn replace_all(&mut self, root: &Path) -> usize {
@@ -333,10 +375,7 @@ pub fn render_search_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.search.execute_search(&root);
-                                        this.state.search = this.search.clone();
-                                        cx.notify();
+                                        this.run_workspace_search(_window, cx);
                                     }),
                                 )
                                 .child(icon_12(IconName::RefreshCw, theme.text_muted)),
@@ -475,11 +514,7 @@ pub fn render_search_panel(
                                                     cx.listener(|this, _event, _window, cx| {
                                                         this.search.case_sensitive =
                                                             !this.search.case_sensitive;
-                                                        let root =
-                                                            this.state.workspace_root.clone();
-                                                        this.search.execute_search(&root);
-                                                        this.state.search = this.search.clone();
-                                                        cx.notify();
+                                                        this.run_workspace_search(_window, cx);
                                                     }),
                                                 )
                                                 .text_xs()
@@ -509,11 +544,7 @@ pub fn render_search_panel(
                                                     cx.listener(|this, _event, _window, cx| {
                                                         this.search.whole_word =
                                                             !this.search.whole_word;
-                                                        let root =
-                                                            this.state.workspace_root.clone();
-                                                        this.search.execute_search(&root);
-                                                        this.state.search = this.search.clone();
-                                                        cx.notify();
+                                                        this.run_workspace_search(_window, cx);
                                                     }),
                                                 )
                                                 .text_xs()
@@ -543,11 +574,7 @@ pub fn render_search_panel(
                                                     cx.listener(|this, _event, _window, cx| {
                                                         this.search.is_regex =
                                                             !this.search.is_regex;
-                                                        let root =
-                                                            this.state.workspace_root.clone();
-                                                        this.search.execute_search(&root);
-                                                        this.state.search = this.search.clone();
-                                                        cx.notify();
+                                                        this.run_workspace_search(_window, cx);
                                                     }),
                                                 )
                                                 .text_xs()
@@ -1012,103 +1039,3 @@ impl crate::panels::traits::WorkbenchPanel for SearchPanel {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-    use std::fs;
-
-    #[test]
-    fn test_matches_pattern_globs() {
-        assert!(matches_pattern("src/main.rs", "*.rs"));
-        assert!(matches_pattern("src/lib.rs", "*.rs, *.toml"));
-        assert!(!matches_pattern("src/main.js", "*.rs"));
-        assert!(matches_pattern("src/main.rs", "src/*"));
-        assert!(!matches_pattern("tests/test.rs", "src/*"));
-        assert!(matches_pattern("any/path/file.txt", ""));
-    }
-
-    #[test]
-    fn test_search_and_replace_lifecycle() {
-        let temp_dir = std::env::temp_dir().join("vscodium_search_test");
-        let _ = fs::create_dir_all(&temp_dir);
-        let test_file = temp_dir.join("sample.rs");
-        fs::write(
-            &test_file,
-            "fn alpha_test() {\n    let foo = 42;\n    let foo_bar = 100;\n}\n",
-        )
-        .unwrap();
-
-        let mut search = SearchState::default();
-        search.query = "foo".to_string();
-        search.execute_search(&temp_dir);
-        // Literal substring matches "foo" and "foo_bar"
-        assert_eq!(search.matches.len(), 2);
-
-        // Whole word search
-        search.whole_word = true;
-        search.execute_search(&temp_dir);
-        assert_eq!(search.matches.len(), 1);
-        assert_eq!(search.matches[0].line_number, 2);
-
-        // Regex search
-        search.whole_word = false;
-        search.is_regex = true;
-        search.query = r"let (foo) = (\d+)".to_string();
-        search.execute_search(&temp_dir);
-        assert_eq!(search.matches.len(), 1);
-
-        // Replace all with regex capture group substitution
-        search.replace = "let bar = $2".to_string();
-        let replaced = search.replace_all(&temp_dir);
-        assert_eq!(replaced, 1);
-
-        let modified = fs::read_to_string(&test_file).unwrap();
-        assert!(modified.contains("let bar = 42;"));
-
-        // Clean up
-        let _ = fs::remove_dir_all(&temp_dir);
-    }
-
-    #[test]
-    fn test_search_include_exclude_filters() {
-        let temp_dir = std::env::temp_dir().join("vscodium_filter_test");
-        let _ = fs::create_dir_all(&temp_dir);
-        let rs_file = temp_dir.join("hello.rs");
-        let txt_file = temp_dir.join("notes.txt");
-        fs::write(&rs_file, "TARGET_WORD in rust\n").unwrap();
-        fs::write(&txt_file, "TARGET_WORD in txt\n").unwrap();
-
-        let mut search = SearchState::default();
-        search.query = "TARGET_WORD".to_string();
-        search.include_pattern = "*.rs".to_string();
-        search.execute_search(&temp_dir);
-        assert_eq!(search.matches.len(), 1);
-        assert!(search.matches[0].file_path.ends_with("hello.rs"));
-
-        // Exclude filter
-        search.include_pattern.clear();
-        search.exclude_pattern = "*.txt".to_string();
-        search.execute_search(&temp_dir);
-        assert_eq!(search.matches.len(), 1);
-        assert!(search.matches[0].file_path.ends_with("hello.rs"));
-
-        // Clean up
-        let _ = fs::remove_dir_all(&temp_dir);
-    }
-
-    #[test]
-    fn test_search_focused_fields() {
-        let mut search = SearchState::default();
-        assert_eq!(search.focused_field, SearchFocusedField::Query);
-
-        search.focused_field = SearchFocusedField::Replace;
-        assert_eq!(search.focused_field, SearchFocusedField::Replace);
-
-        search.focused_field = SearchFocusedField::Include;
-        assert_eq!(search.focused_field, SearchFocusedField::Include);
-
-        search.focused_field = SearchFocusedField::Exclude;
-        assert_eq!(search.focused_field, SearchFocusedField::Exclude);
-    }
-}

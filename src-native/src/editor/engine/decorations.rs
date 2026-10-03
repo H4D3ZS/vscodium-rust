@@ -16,6 +16,9 @@ pub struct DiagnosticMarker {
     pub end_col: usize,
     pub severity: DiagnosticSeverity,
     pub message: String,
+    /// Tool that produced this diagnostic (LSP server name, extension id, or
+    /// built-in checker name). Never inferred from the file extension.
+    pub source: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +99,7 @@ impl DecorationEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{DecorationEngine};
 
     #[test]
     fn test_matching_bracket_forward() {

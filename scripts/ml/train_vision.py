@@ -105,7 +105,7 @@ def main():
 
     ckpt_path = run_dir / "checkpoint.pt"
     if resume_from and ckpt_path.exists():
-        ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+        ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["optimizer"])
         history = ckpt.get("history", [])

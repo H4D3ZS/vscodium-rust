@@ -47,8 +47,8 @@ pub struct ScmState {
 impl Default for ScmState {
     fn default() -> Self {
         Self {
-            branch: "main".to_string(),
-            branches: vec!["main".to_string()],
+            branch: String::new(),
+            branches: Vec::new(),
             commit_message: String::new(),
             changes: Vec::new(),
             commits: Vec::new(),
@@ -63,24 +63,46 @@ impl Default for ScmState {
     }
 }
 
+pub fn git_cmd(root: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(root);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd
+}
+
 impl ScmState {
     pub fn refresh(&mut self, root: &Path) {
         self.is_refreshing = true;
 
         // 1. Current branch
-        let branch_out = Command::new("git")
+        let branch_out = git_cmd(root)
             .args(["branch", "--show-current"])
-            .current_dir(root)
             .output();
         if let Ok(out) = branch_out {
             let b = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            self.branch = if b.is_empty() { "main".to_string() } else { b };
+            if !b.is_empty() {
+                self.branch = b;
+            } else {
+                let in_tree = git_cmd(root)
+                    .args(["rev-parse", "--is-inside-work-tree"])
+                    .output()
+                    .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
+                    .unwrap_or(false);
+                self.branch = if in_tree {
+                    "(detached)".to_string()
+                } else {
+                    String::new()
+                };
+            }
         }
 
         // 2. All branches
-        let branches_out = Command::new("git")
+        let branches_out = git_cmd(root)
             .args(["branch", "--format=%(refname:short)"])
-            .current_dir(root)
             .output();
         if let Ok(out) = branches_out {
             let lines: Vec<String> = String::from_utf8_lossy(&out.stdout)
@@ -94,28 +116,16 @@ impl ScmState {
         }
 
         // 3. Status porcelain
-        let status_out = Command::new("git")
+        let status_out = git_cmd(root)
             .args(["status", "--porcelain"])
-            .current_dir(root)
             .output();
 
-        let mut items = Vec::new();
         if let Ok(out) = status_out {
             let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.len() >= 3 {
-                    let code = &line[..2];
-                    let file_path = line[3..].trim().to_string();
-                    let is_staged = !code.starts_with(' ') && !code.starts_with('?');
-                    items.push(GitFileChange {
-                        path: file_path,
-                        status: code.trim().to_string(),
-                        is_staged,
-                    });
-                }
-            }
+            self.changes = parse_porcelain_status(&stdout);
+        } else {
+            self.changes = Vec::new();
         }
-        self.changes = items;
 
         // 4. Git Graph log
         self.refresh_log(root);
@@ -125,7 +135,7 @@ impl ScmState {
     }
 
     pub fn refresh_log(&mut self, root: &Path) {
-        let log_out = Command::new("git")
+        let log_out = git_cmd(root)
             .args([
                 "log",
                 "--graph",
@@ -133,101 +143,54 @@ impl ScmState {
                 "-n",
                 "35",
             ])
-            .current_dir(root)
             .output();
 
-        let mut nodes = Vec::new();
         if let Ok(out) = log_out {
             let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.contains('|') {
-                    let parts: Vec<&str> = line.split('|').collect();
-                    if parts.len() >= 4 {
-                        let graph_and_hash = parts[0].trim();
-                        let (graph_part, hash_part) =
-                            if let Some(last_space) = graph_and_hash.rfind(' ') {
-                                (
-                                    &graph_and_hash[..last_space],
-                                    &graph_and_hash[last_space + 1..],
-                                )
-                            } else {
-                                ("*", graph_and_hash)
-                            };
-
-                        let author = parts[1].trim().to_string();
-                        let time = parts[2].trim().to_string();
-                        let message = parts[3].trim().to_string();
-                        let decoration = if parts.len() >= 5 && !parts[4].trim().is_empty() {
-                            Some(
-                                parts[4]
-                                    .trim()
-                                    .trim_start_matches('(')
-                                    .trim_end_matches(')')
-                                    .to_string(),
-                            )
-                        } else {
-                            None
-                        };
-
-                        nodes.push(GitCommitNode {
-                            graph: graph_part.to_string(),
-                            hash: hash_part.to_string(),
-                            author,
-                            time,
-                            message,
-                            decoration,
-                        });
-                    }
-                }
-            }
+            self.commits = parse_git_log_lines(&stdout);
+        } else {
+            self.commits = Vec::new();
         }
-        self.commits = nodes;
     }
 
     pub fn stage_all(&mut self, root: &Path) {
-        let _ = Command::new("git")
+        let _ = git_cmd(root)
             .args(["add", "-A"])
-            .current_dir(root)
             .output();
         self.refresh(root);
     }
 
     pub fn unstage_all(&mut self, root: &Path) {
-        let _ = Command::new("git")
+        let _ = git_cmd(root)
             .args(["reset"])
-            .current_dir(root)
             .output();
         self.refresh(root);
     }
 
     pub fn stage_file(&mut self, root: &Path, file: &str) {
-        let _ = Command::new("git")
+        let _ = git_cmd(root)
             .args(["add", file])
-            .current_dir(root)
             .output();
         self.refresh(root);
     }
 
     pub fn unstage_file(&mut self, root: &Path, file: &str) {
-        let _ = Command::new("git")
+        let _ = git_cmd(root)
             .args(["reset", "HEAD", file])
-            .current_dir(root)
             .output();
         self.refresh(root);
     }
 
     pub fn discard_file(&mut self, root: &Path, file: &str) {
-        let _ = Command::new("git")
+        let _ = git_cmd(root)
             .args(["checkout", "--", file])
-            .current_dir(root)
             .output();
         self.refresh(root);
     }
 
     pub fn stash(&mut self, root: &Path) {
-        let out = Command::new("git")
+        let out = git_cmd(root)
             .args(["stash"])
-            .current_dir(root)
             .output();
         if let Ok(o) = out {
             self.status_banner = Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
@@ -236,9 +199,8 @@ impl ScmState {
     }
 
     pub fn stash_pop(&mut self, root: &Path) {
-        let out = Command::new("git")
+        let out = git_cmd(root)
             .args(["stash", "pop"])
-            .current_dir(root)
             .output();
         if let Ok(o) = out {
             self.status_banner = Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
@@ -247,9 +209,8 @@ impl ScmState {
     }
 
     pub fn push(&mut self, root: &Path) {
-        let out = Command::new("git")
+        let out = git_cmd(root)
             .args(["push"])
-            .current_dir(root)
             .output();
         if let Ok(o) = out {
             let msg = String::from_utf8_lossy(&o.stdout);
@@ -264,9 +225,8 @@ impl ScmState {
     }
 
     pub fn pull(&mut self, root: &Path) {
-        let out = Command::new("git")
+        let out = git_cmd(root)
             .args(["pull"])
-            .current_dir(root)
             .output();
         if let Ok(o) = out {
             let msg = String::from_utf8_lossy(&o.stdout);
@@ -285,9 +245,8 @@ impl ScmState {
         self.expanded_diff_file = Some(file.to_string());
         self.inline_diff_lines.clear();
 
-        let diff_out = Command::new("git")
+        let diff_out = git_cmd(root)
             .args(["diff", file])
-            .current_dir(root)
             .output();
 
         let mut lines = Vec::new();
@@ -295,9 +254,8 @@ impl ScmState {
             let text = String::from_utf8_lossy(&out.stdout);
             let text = if text.is_empty() {
                 // Try cached diff
-                let cached = Command::new("git")
+                let cached = git_cmd(root)
                     .args(["diff", "--cached", file])
-                    .current_dir(root)
                     .output();
                 cached
                     .map(|c| String::from_utf8_lossy(&c.stdout).to_string())
@@ -400,14 +358,12 @@ impl ScmState {
         }
 
         // Stage all tracked changes if nothing staged
-        let _ = Command::new("git")
+        let _ = git_cmd(root)
             .args(["add", "-u"])
-            .current_dir(root)
             .output();
 
-        let out = Command::new("git")
+        let out = git_cmd(root)
             .args(["commit", "-m", msg])
-            .current_dir(root)
             .output()
             .map_err(|e| e.to_string())?;
 
@@ -476,7 +432,7 @@ pub fn render_scm_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.scm.active_subtab = ScmViewTab::Changes;
+                                        this.state.scm.active_subtab = ScmViewTab::Changes;
                                         cx.notify();
                                     }),
                                 )
@@ -509,9 +465,9 @@ pub fn render_scm_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.scm.active_subtab = ScmViewTab::Graph;
+                                        this.state.scm.active_subtab = ScmViewTab::Graph;
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.git_graph.reload(&root);
+                                        this.state.scm.git_graph.reload(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -529,7 +485,7 @@ pub fn render_scm_panel(
                                 MouseButton::Left,
                                 cx.listener(|this, _event, _window, cx| {
                                     let root = this.state.workspace_root.clone();
-                                    this.scm.refresh(&root);
+                                    this.state.scm.refresh(&root);
                                     cx.notify();
                                 }),
                             )
@@ -579,7 +535,7 @@ pub fn render_scm_panel(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.pull(&root);
+                                        this.state.scm.pull(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -598,7 +554,7 @@ pub fn render_scm_panel(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.push(&root);
+                                        this.state.scm.push(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -617,7 +573,7 @@ pub fn render_scm_panel(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.stash(&root);
+                                        this.state.scm.stash(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -636,7 +592,7 @@ pub fn render_scm_panel(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.stash_pop(&root);
+                                        this.state.scm.stash_pop(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -721,7 +677,7 @@ fn render_changes_tab(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.generate_ai_commit_message(&root);
+                                        this.state.scm.generate_ai_commit_message(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -750,7 +706,7 @@ fn render_changes_tab(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        match this.scm.commit(&root) {
+                                        match this.state.scm.commit(&root) {
                                             Ok(hash) => {
                                                 this.state
                                                     .toast_manager
@@ -788,7 +744,7 @@ fn render_changes_tab(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
-                                        this.scm.stage_all(&root);
+                                        this.state.scm.stage_all(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -891,7 +847,7 @@ fn render_changes_tab(
                                                         move |this, _event, _window, cx| {
                                                             let root =
                                                                 this.state.workspace_root.clone();
-                                                            this.scm
+                                                            this.state.scm
                                                                 .toggle_inline_diff(&root, &p_diff);
                                                             cx.notify();
                                                         },
@@ -915,10 +871,10 @@ fn render_changes_tab(
                                                             let root =
                                                                 this.state.workspace_root.clone();
                                                             if is_staged {
-                                                                this.scm
+                                                                this.state.scm
                                                                     .unstage_file(&root, &p_stage);
                                                             } else {
-                                                                this.scm
+                                                                this.state.scm
                                                                     .stage_file(&root, &p_stage);
                                                             }
                                                             cx.notify();
@@ -946,7 +902,7 @@ fn render_changes_tab(
                                                         move |this, _event, _window, cx| {
                                                             let root =
                                                                 this.state.workspace_root.clone();
-                                                            this.scm
+                                                            this.state.scm
                                                                 .discard_file(&root, &p_discard);
                                                             cx.notify();
                                                         },
@@ -1034,3 +990,67 @@ impl crate::panels::traits::WorkbenchPanel for ScmPanel {
         render_scm_panel(state, &state.scm, cx).into_any_element()
     }
 }
+
+pub fn parse_porcelain_status(stdout: &str) -> Vec<GitFileChange> {
+    let mut items = Vec::new();
+    for line in stdout.lines() {
+        if line.len() >= 3 {
+            let code = &line[..2];
+            let file_path = line[3..].trim().to_string();
+            let is_staged = !code.starts_with(' ') && !code.starts_with('?');
+            items.push(GitFileChange {
+                path: file_path,
+                status: code.trim().to_string(),
+                is_staged,
+            });
+        }
+    }
+    items
+}
+
+pub fn parse_git_log_lines(stdout: &str) -> Vec<GitCommitNode> {
+    let mut nodes = Vec::new();
+    for line in stdout.lines() {
+        if line.contains('|') {
+            let parts: Vec<&str> = line.split('|').collect();
+            if parts.len() >= 4 {
+                let graph_and_hash = parts[0].trim();
+                let (graph_part, hash_part) =
+                    if let Some(last_space) = graph_and_hash.rfind(' ') {
+                        (
+                            &graph_and_hash[..last_space],
+                            &graph_and_hash[last_space + 1..],
+                        )
+                    } else {
+                        ("*", graph_and_hash)
+                    };
+
+                let author = parts[1].trim().to_string();
+                let time = parts[2].trim().to_string();
+                let message = parts[3].trim().to_string();
+                let decoration = if parts.len() >= 5 && !parts[4].trim().is_empty() {
+                    Some(
+                        parts[4]
+                            .trim()
+                            .trim_start_matches('(')
+                            .trim_end_matches(')')
+                            .to_string(),
+                    )
+                } else {
+                    None
+                };
+
+                nodes.push(GitCommitNode {
+                    graph: graph_part.to_string(),
+                    hash: hash_part.to_string(),
+                    author,
+                    time,
+                    message,
+                    decoration,
+                });
+            }
+        }
+    }
+    nodes
+}
+

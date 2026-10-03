@@ -206,7 +206,7 @@ impl FindReplaceEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{FindOptions, FindReplaceEngine};
 
     #[test]
     fn test_find_all_basic_and_case_sensitivity() {

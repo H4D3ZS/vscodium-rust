@@ -1,5 +1,6 @@
 // Editor Tab and Buffer State for Native GPUI powered by Monaco Engine.
 
+use crate::editor::engine::tokenizer::{LexerState, Tokenizer};
 use crate::editor::engine::MonacoModel;
 
 #[derive(Clone, Debug)]
@@ -12,7 +13,11 @@ pub struct OpenTab {
     pub cursor_col: usize, // 0-indexed char column
     pub scroll_row: usize,
     pub lines: Vec<String>,
+    /// Content as last written to disk (baseline for gutter change decorations).
+    pub saved_lines: Vec<String>,
     pub line_tokens: Vec<Vec<crate::editor::engine::tokenizer::TokenSpan>>,
+    /// Lexer state ENTERING each line (parallel to `lines`/`line_tokens`).
+    pub line_states: Vec<LexerState>,
     pub model: MonacoModel,
     pub markdown_reader_mode: bool,
     pub is_settings: bool,
@@ -65,13 +70,19 @@ impl OpenTab {
 
         let mut model = MonacoModel::new(content.clone(), lang.to_string());
         let lines = model.buffer.lines().to_vec();
-        let line_tokens = if is_large_file {
-            Vec::new()
+        let (line_tokens, line_states) = if is_large_file {
+            (Vec::new(), Vec::new())
         } else {
-            lines
-                .iter()
-                .map(|l| crate::editor::engine::tokenizer::Tokenizer::tokenize_line(l, lang))
-                .collect()
+            let mut tokens = Vec::with_capacity(lines.len());
+            let mut states = Vec::with_capacity(lines.len());
+            let mut state = LexerState::Normal;
+            for l in &lines {
+                states.push(state);
+                let (spans, next) = Tokenizer::tokenize_line_with_state(l, lang, state);
+                tokens.push(spans);
+                state = next;
+            }
+            (tokens, states)
         };
 
         Self {
@@ -82,43 +93,106 @@ impl OpenTab {
             cursor_row: 0,
             cursor_col: 0,
             scroll_row: 0,
+            saved_lines: lines.clone(),
             lines,
             line_tokens,
+            line_states,
             model,
             markdown_reader_mode: is_markdown,
             is_settings: false,
         }
     }
 
-    pub fn refresh_line_tokens(&mut self) {
-        self.line_tokens = self
-            .lines
-            .iter()
-            .map(|l| {
-                crate::editor::engine::tokenizer::Tokenizer::tokenize_line(l, &self.model.language)
-            })
-            .collect();
+    pub fn language(&self) -> &str {
+        &self.model.language
     }
 
-    fn sync_from_model(&mut self) {
+    pub fn refresh_line_tokens(&mut self) {
+        let mut tokens = Vec::with_capacity(self.lines.len());
+        let mut states = Vec::with_capacity(self.lines.len());
+        let mut state = LexerState::Normal;
+        for l in &self.lines {
+            states.push(state);
+            let (spans, next) = Tokenizer::tokenize_line_with_state(l, &self.model.language, state);
+            tokens.push(spans);
+            state = next;
+        }
+        self.line_tokens = tokens;
+        self.line_states = states;
+    }
+
+    /// Reload buffer content from a fresh string (e.g. workspace reload / disk change),
+    /// keeping tab path, language, and cursor positions intact.
+    pub fn reload_from_content(&mut self, content: String) {
+        let is_plain_or_huge = self.model.language == "plaintext" || content.len() > 1_000_000;
+        self.model.buffer = crate::editor::PieceTable::new(content);
+        self.lines = self.model.buffer.lines().to_vec();
+        self.saved_lines = self.lines.clone();
+        self.dirty = false;
+        if !is_plain_or_huge {
+            self.model.folding.compute_from_lines(self.model.buffer.lines());
+            self.model.wrap.recompute(self.model.buffer.lines());
+            self.refresh_line_tokens();
+        }
+    }
+
+    /// Re-tokenize from `start_row` forward, stopping at the first row whose
+    /// recomputed entering state matches the cached one (stable point).
+    fn resync_tokens_from(&mut self, start_row: usize) {
+        let lang = self.model.language.clone();
+        let mut state = self
+            .line_states
+            .get(start_row)
+            .copied()
+            .unwrap_or(LexerState::Normal);
+        for r in start_row..self.lines.len() {
+            self.line_states[r] = state;
+            let (spans, next) = Tokenizer::tokenize_line_with_state(&self.lines[r], &lang, state);
+            self.line_tokens[r] = spans;
+            state = next;
+            if let Some(&cached) = self.line_states.get(r + 1) {
+                if cached == state {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Sync cursor/scroll/lines from the model and incrementally refresh
+    /// tokenization around the edit (stateful, multi-line aware).
+    pub fn sync_from_model(&mut self) {
         self.cursor_row = self.model.cursor_row();
         self.cursor_col = self.model.cursor_col();
         self.scroll_row = self.model.scroll_row;
         let new_lines = self.model.buffer.lines().to_vec();
-        if new_lines.len() != self.lines.len() {
+
+        // Large files: tokens/states stay empty; view falls back to per-line.
+        if self.line_tokens.is_empty() && !new_lines.is_empty() {
+            self.lines = new_lines;
+            return;
+        }
+
+        if new_lines.len() != self.lines.len()
+            || self.line_states.len() != self.lines.len()
+            || self.line_tokens.len() != self.lines.len()
+        {
             self.lines = new_lines;
             self.refresh_line_tokens();
-        } else {
-            self.lines = new_lines;
-            if self.line_tokens.len() != self.lines.len() {
-                self.refresh_line_tokens();
-            } else if let Some(line) = self.lines.get(self.cursor_row) {
-                self.line_tokens[self.cursor_row] =
-                    crate::editor::engine::tokenizer::Tokenizer::tokenize_line(
-                        line,
-                        &self.model.language,
-                    );
+            return;
+        }
+
+        // Find the first row whose text changed.
+        let mut start_row = self.lines.len();
+        for (i, (old, new)) in self.lines.iter().zip(new_lines.iter()).enumerate() {
+            if old != new {
+                start_row = i;
+                break;
             }
+        }
+
+        self.lines = new_lines;
+        if start_row < self.lines.len() {
+            self.resync_tokens_from(start_row);
         }
     }
 
@@ -241,6 +315,57 @@ impl OpenTab {
         self.sync_from_model();
     }
 
+    /// Text covered by the current selection(s), or `None` when nothing is selected.
+    pub fn selected_text(&self) -> Option<String> {
+        let mut sels = self.model.cursors.all_selections();
+        sels.sort_by_key(|s| s.start());
+        let mut out = String::new();
+        let mut any = false;
+        for sel in sels {
+            if sel.is_empty() {
+                continue;
+            }
+            any = true;
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            let (start, end) = (sel.start(), sel.end());
+            for row in start.row..=end.row {
+                let Some(line) = self.lines.get(row) else {
+                    break;
+                };
+                let from = if row == start.row { start.col } else { 0 };
+                let to = if row == end.row {
+                    end.col
+                } else {
+                    line.chars().count()
+                };
+                let chars: Vec<char> = line.chars().collect();
+                let from = from.min(chars.len());
+                let to = to.min(chars.len());
+                if to > from {
+                    out.extend(chars[from..to].iter());
+                }
+                if row < end.row {
+                    out.push('\n');
+                }
+            }
+        }
+        if any {
+            Some(out)
+        } else {
+            None
+        }
+    }
+
+    /// Delete the current selection(s). Returns the removed text when a cut happened.
+    pub fn cut_selection(&mut self) -> Option<String> {
+        let removed = self.model.delete_selection()?;
+        self.dirty = true;
+        self.sync_from_model();
+        Some(removed)
+    }
+
     pub fn scroll_by(&mut self, delta: i32) {
         self.model.scroll_by(delta);
         self.scroll_row = self.model.scroll_row;
@@ -260,13 +385,15 @@ impl OpenTab {
         let content = self.model.content();
         std::fs::write(&self.path, &content)?;
         self.dirty = false;
+        self.saved_lines = self.model.buffer.lines().to_vec();
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{LexerState, OpenTab};
+    use crate::editor::engine::tokenizer::TokenType;
 
     #[test]
     fn test_opentab_insert_char_and_backspace() {
@@ -312,6 +439,65 @@ mod tests {
     }
 
     #[test]
+    fn test_opentab_selected_text_none_without_selection() {
+        let mut tab = OpenTab::new("sel.rs".into(), "sel.rs".into(), "hello world".into());
+        tab.model.set_cursor(0, 3);
+        assert!(tab.selected_text().is_none());
+        assert!(tab.cut_selection().is_none());
+    }
+
+    #[test]
+    fn test_opentab_selected_text_single_line() {
+        let mut tab = OpenTab::new("sel.rs".into(), "sel.rs".into(), "hello world".into());
+        tab.model.move_right(true);
+        tab.model.move_right(true);
+        tab.model.move_right(true);
+        tab.model.move_right(true);
+        tab.model.move_right(true);
+        assert_eq!(tab.selected_text().as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn test_opentab_selected_text_multiline() {
+        let mut tab = OpenTab::new("sel.rs".into(), "sel.rs".into(), "abc\ndef".into());
+        tab.model.set_cursor(0, 1);
+        tab.model.move_down(true);
+        tab.model.move_right(true);
+        assert_eq!(tab.selected_text().as_deref(), Some("bc\nde"));
+    }
+
+    #[test]
+    fn test_opentab_select_all_then_cut_removes_everything() {
+        let mut tab = OpenTab::new("sel.rs".into(), "sel.rs".into(), "abc\ndef".into());
+        tab.select_all();
+        assert_eq!(tab.selected_text().as_deref(), Some("abc\ndef"));
+        assert_eq!(tab.cut_selection().as_deref(), Some("abc\ndef"));
+        assert_eq!(tab.content(), "");
+        assert!(tab.dirty);
+        assert!(tab.selected_text().is_none());
+    }
+
+    #[test]
+    fn test_opentab_cut_is_undoable() {
+        let mut tab = OpenTab::new("undo.rs".into(), "undo.rs".into(), "abc\ndef".into());
+        tab.model.set_cursor(0, 1);
+        tab.model.move_right(true);
+        tab.model.move_right(true);
+        assert_eq!(tab.cut_selection().as_deref(), Some("bc"));
+        assert_eq!(tab.content(), "a\ndef");
+        assert!(tab.undo());
+        assert_eq!(tab.content(), "abc\ndef");
+    }
+
+    #[test]
+    fn test_opentab_cut_without_selection_changes_nothing() {
+        let mut tab = OpenTab::new("noop.rs".into(), "noop.rs".into(), "abc".into());
+        assert!(tab.cut_selection().is_none());
+        assert_eq!(tab.content(), "abc");
+        assert!(!tab.dirty);
+    }
+
+    #[test]
     fn test_opentab_scrolling() {
         let text = (0..100)
             .map(|i| format!("line {i}"))
@@ -347,5 +533,105 @@ mod tests {
         assert_eq!(tab.content(), "");
         assert!(tab.redo());
         assert_eq!(tab.content(), "x");
+    }
+
+    #[test]
+    fn test_undo_restores_backspaced_text() {
+        let mut tab = OpenTab::new("test.rs".into(), "test.rs".into(), "".into());
+        tab.insert_char('a');
+        tab.insert_char('b');
+        assert_eq!(tab.content(), "ab");
+
+        // One undo restores both typed chars (typing coalescing).
+        assert!(tab.undo());
+        assert_eq!(tab.content(), "");
+
+        assert!(tab.redo());
+        assert_eq!(tab.content(), "ab");
+
+        // Backspace deletes must be undoable.
+        tab.backspace();
+        assert_eq!(tab.content(), "a");
+        assert!(tab.undo());
+        assert_eq!(tab.content(), "ab");
+    }
+
+    #[test]
+    fn test_delete_key_undoable() {
+        let mut tab = OpenTab::new("test.rs".into(), "test.rs".into(), "ab".into());
+        tab.model.set_cursor(0, 0);
+        tab.delete();
+        assert_eq!(tab.content(), "b");
+        assert!(tab.undo());
+        assert_eq!(tab.content(), "ab");
+    }
+
+    #[test]
+    fn test_saved_baseline_tracks_changes() {
+        let mut tab = OpenTab::new("test.rs".into(), "test.rs".into(), "abc".into());
+        assert_eq!(tab.saved_lines, tab.lines);
+        tab.insert_char('d');
+        assert_ne!(tab.saved_lines, tab.lines);
+        assert_eq!(tab.saved_lines[0], "abc");
+        assert!(tab.undo());
+        assert_eq!(tab.saved_lines, tab.lines);
+    }
+
+    #[test]
+    fn test_multiline_block_comment_state_sync() {
+        let mut tab = OpenTab::new(
+            "test.rs".into(),
+            "test.rs".into(),
+            "/* first\nsecond */\nlet x = 1;".into(),
+        );
+        assert_eq!(tab.line_states.len(), 3);
+        assert_eq!(tab.line_states[0], LexerState::Normal);
+        assert_eq!(tab.line_states[1], LexerState::BlockComment);
+        assert_eq!(tab.line_states[2], LexerState::Normal);
+        assert_eq!(tab.line_tokens[1][0].token_type, TokenType::Comment);
+
+        // Edit inside the comment region; state machine must stay consistent.
+        tab.model.set_cursor(1, 3);
+        tab.insert_char('x');
+        assert_eq!(tab.lines[1], "secxond */");
+        assert_eq!(tab.line_states[0], LexerState::Normal);
+        assert_eq!(tab.line_states[1], LexerState::BlockComment);
+        assert_eq!(tab.line_states[2], LexerState::Normal);
+        assert_eq!(tab.line_tokens[1][0].token_type, TokenType::Comment);
+    }
+
+    #[test]
+    fn test_rust_raw_string_state_sync() {
+        let mut tab = OpenTab::new(
+            "test.rs".into(),
+            "test.rs".into(),
+            "let s = r#\"line1\nline2\"#;\nfn main() {}".into(),
+        );
+        assert_eq!(tab.line_states[0], LexerState::Normal);
+        assert_eq!(tab.line_states[1], LexerState::RawString(1));
+        assert_eq!(tab.line_states[2], LexerState::Normal);
+        assert_eq!(tab.line_tokens[1][0].token_type, TokenType::String);
+
+        tab.model.set_cursor(1, 2);
+        tab.insert_char('Z');
+        assert_eq!(tab.line_states[1], LexerState::RawString(1));
+        assert_eq!(tab.line_states[2], LexerState::Normal);
+    }
+
+    #[test]
+    fn test_resync_stable_point_second_region_untouched() {
+        let content = "/* a\nend */\nlet x = 1;\n/* b\nend */\nlet y = 2;";
+        let mut tab = OpenTab::new("test.rs".into(), "test.rs".into(), content.into());
+        let tokens_before = tab.line_tokens[5].clone();
+        let states_before = tab.line_states.clone();
+
+        tab.model.set_cursor(0, 4);
+        tab.insert_char('Z');
+
+        assert_eq!(tab.line_states[0], LexerState::Normal);
+        assert_eq!(tab.line_states[1], LexerState::BlockComment);
+        assert_eq!(tab.line_states[2], LexerState::Normal);
+        assert_eq!(tab.line_tokens[5], tokens_before);
+        assert_eq!(tab.line_states, states_before);
     }
 }

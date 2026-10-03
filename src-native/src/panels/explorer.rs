@@ -51,7 +51,11 @@ pub fn render_explorer_panel(
                                         this.state.explorer_create = Some(ExplorerCreateState {
                                             is_dir: false,
                                             name: String::new(),
-                                            parent_dir: None,
+                                            parent_dir: if this.state.has_workspace && this.state.workspace_root.is_dir() {
+                                                Some(this.state.workspace_root.clone())
+                                            } else {
+                                                None
+                                            },
                                         });
                                         this.state.focused_panel = FocusedPanel::Explorer;
                                         window.focus(&this.focus_handle, cx);
@@ -73,7 +77,11 @@ pub fn render_explorer_panel(
                                         this.state.explorer_create = Some(ExplorerCreateState {
                                             is_dir: true,
                                             name: String::new(),
-                                            parent_dir: None,
+                                            parent_dir: if this.state.has_workspace && this.state.workspace_root.is_dir() {
+                                                Some(this.state.workspace_root.clone())
+                                            } else {
+                                                None
+                                            },
                                         });
                                         this.state.focused_panel = FocusedPanel::Explorer;
                                         window.focus(&this.focus_handle, cx);
@@ -113,21 +121,43 @@ pub fn render_explorer_panel(
                         .flex()
                         .flex_row()
                         .items_center()
-                        .gap_1p5()
+                        .justify_between()
                         .h(px(24.0))
                         .px_2()
                         .bg(theme.bg_sidebar)
-                        .child(icon_12(IconName::ChevronDown, theme.text_muted))
                         .child(
                             div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(state.workspace_display_name().to_uppercase()),
-                        ),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1p5()
+                                .child(icon_12(IconName::ChevronDown, theme.text_muted))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child(state.workspace_display_name().to_uppercase()),
+                                ),
+                        )
+                        .children(state.has_workspace.then(|| {
+                            div()
+                                .cursor_pointer()
+                                .px_1()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, window, cx| {
+                                        this.close_workspace(window, cx);
+                                    }),
+                                )
+                                .child(icon_12(IconName::X, theme.text_muted))
+                        })),
                 )
-                // File Tree List or No Folder Opened
-                .child(if !state.has_workspace || state.file_tree.is_empty() {
+                // File Tree List or Empty Workspace or No Folder Opened
+                .child(if !state.has_workspace {
                     div()
                         .flex()
                         .flex_col()
@@ -187,6 +217,16 @@ pub fn render_explorer_panel(
                         )
                         .into_any_element()
                 } else {
+                    let is_empty = state.file_tree.is_empty();
+                    let is_creating_at_root = state.explorer_create.as_ref().map(|c| {
+                        match c.parent_dir.as_deref() {
+                            None => true,
+                            Some(p) => crate::state::file_tree::paths_match(p, &state.workspace_root),
+                        }
+                    }).unwrap_or(false);
+
+                    let ws_root_str = state.workspace_root.to_string_lossy().to_string();
+
                     div()
                         .id("explorer_file_tree_scroll")
                         .flex()
@@ -194,8 +234,27 @@ pub fn render_explorer_panel(
                         .flex_1()
                         .overflow_y_scroll()
                         .py_0p5()
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                                let x: f32 = event.position.x.into();
+                                let y: f32 = event.position.y.into();
+                                this.state.context_menu.open(
+                                    x,
+                                    y,
+                                    crate::ui::context_menu::explorer_blank_context_menu(),
+                                    ws_root_str.clone(),
+                                );
+                                cx.notify();
+                            }),
+                        )
                         .children(
-                            state.explorer_create.as_ref().filter(|c| c.parent_dir.is_none()).map(|c| {
+                            state.explorer_create.as_ref().filter(|c| {
+                                match c.parent_dir.as_deref() {
+                                    None => true,
+                                    Some(p) => crate::state::file_tree::paths_match(p, &state.workspace_root),
+                                }
+                            }).map(|c| {
                                 render_inline_create_node(c, theme, 0, cx)
                             })
                         )
@@ -205,6 +264,83 @@ pub fn render_explorer_panel(
                                 .iter()
                                 .map(|node| render_file_node(node, state, 0, cx)),
                         )
+                        .children((is_empty && !is_creating_at_root).then(|| {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .p_4()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child("This folder is empty."),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .px_2p5()
+                                                .py_1()
+                                                .rounded(px(4.0))
+                                                .bg(theme.bg_raised)
+                                                .border_1()
+                                                .border_color(theme.border_subtle)
+                                                .text_xs()
+                                                .text_color(theme.text_primary)
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(theme.bg_hover))
+                                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, window, cx| {
+                                                    this.state.explorer_create = Some(ExplorerCreateState {
+                                                        is_dir: false,
+                                                        name: String::new(),
+                                                        parent_dir: Some(this.state.workspace_root.clone()),
+                                                    });
+                                                    this.state.focused_panel = FocusedPanel::Explorer;
+                                                    window.focus(&this.focus_handle, cx);
+                                                    cx.notify();
+                                                }))
+                                                .child(icon_14(IconName::Plus, theme.accent))
+                                                .child("New File"),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .px_2p5()
+                                                .py_1()
+                                                .rounded(px(4.0))
+                                                .bg(theme.bg_raised)
+                                                .border_1()
+                                                .border_color(theme.border_subtle)
+                                                .text_xs()
+                                                .text_color(theme.text_primary)
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(theme.bg_hover))
+                                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, window, cx| {
+                                                    this.state.explorer_create = Some(ExplorerCreateState {
+                                                        is_dir: true,
+                                                        name: String::new(),
+                                                        parent_dir: Some(this.state.workspace_root.clone()),
+                                                    });
+                                                    this.state.focused_panel = FocusedPanel::Explorer;
+                                                    window.focus(&this.focus_handle, cx);
+                                                    cx.notify();
+                                                }))
+                                                .child(icon_14(IconName::Folder, theme.text_muted))
+                                                .child("New Folder"),
+                                        ),
+                                )
+                        }))
                         .into_any_element()
                 })
                 // Section 2: AI PROJECT SPECS
@@ -383,7 +519,12 @@ fn render_file_node(
             .children((node.is_expanded).then(|| {
                 let node_path = std::path::PathBuf::from(&node.path);
                 div().flex().flex_col().w_full()
-                    .children(state.explorer_create.as_ref().filter(|c| c.parent_dir.as_ref() == Some(&node_path)).map(|c| {
+                    .children(state.explorer_create.as_ref().filter(|c| {
+                        match c.parent_dir.as_deref() {
+                            Some(p) => crate::state::file_tree::paths_match(p, &node_path),
+                            None => false,
+                        }
+                    }).map(|c| {
                         render_inline_create_node(c, theme, depth + 1, cx)
                     }))
                     .children(

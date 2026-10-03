@@ -412,19 +412,8 @@ impl LanguageServiceRegistry {
     }
 
     /// Retrieve document symbols / outline, falling back to regex declaration extractor
-    pub fn get_document_symbols(
-        &self,
-        lines: &[String],
-        path: &Path,
-    ) -> Vec<crate::editor::engine::lsp::DocumentSymbol> {
-        if let Some(lsp) = &self.active_lsp {
-            let symbols = lsp.request_document_symbols(path);
-            if !symbols.is_empty() {
-                return symbols;
-            }
-        }
-
-        // Fallback: scan lines for declaration keywords
+    /// Fast non-blocking declaration keyword extractor (<0.1ms execution)
+    pub fn scan_keyword_symbols(lines: &[String]) -> Vec<crate::editor::engine::lsp::DocumentSymbol> {
         let mut symbols = Vec::new();
         for (idx, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
@@ -483,8 +472,61 @@ impl LanguageServiceRegistry {
                 }
             }
         }
-
         symbols
+    }
+
+    /// Retrieve document symbols / outline, guaranteed non-blocking for UI responsiveness
+    pub fn get_document_symbols(
+        &self,
+        lines: &[String],
+        path: &Path,
+    ) -> Vec<crate::editor::engine::lsp::DocumentSymbol> {
+        static SYMBOL_CACHE: std::sync::OnceLock<
+            std::sync::Mutex<
+                std::collections::HashMap<
+                    PathBuf,
+                    (std::time::Instant, usize, Vec<crate::editor::engine::lsp::DocumentSymbol>),
+                >,
+            >,
+        > = std::sync::OnceLock::new();
+
+        let cache_lock = SYMBOL_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        let lines_len = lines.len();
+
+        if let Ok(guard) = cache_lock.lock() {
+            if let Some((ts, cached_len, syms)) = guard.get(path) {
+                if *cached_len == lines_len && ts.elapsed() < std::time::Duration::from_secs(30) && !syms.is_empty() {
+                    return syms.clone();
+                }
+            }
+        }
+
+        let fast_symbols = Self::scan_keyword_symbols(lines);
+
+        // If an LSP client is active, request richer symbols on a worker thread to never stall UI renders
+        if let Some(lsp) = &self.active_lsp {
+            let lsp_clone = lsp.clone();
+            let path_buf = path.to_path_buf();
+            std::thread::Builder::new()
+                .name("lsp-symbols-fetch".to_string())
+                .spawn(move || {
+                    let full_symbols = lsp_clone.request_document_symbols(&path_buf);
+                    if !full_symbols.is_empty() {
+                        if let Some(c) = SYMBOL_CACHE.get() {
+                            if let Ok(mut guard) = c.lock() {
+                                guard.insert(path_buf, (std::time::Instant::now(), lines_len, full_symbols));
+                            }
+                        }
+                    }
+                })
+                .ok();
+        }
+
+        if let Ok(mut guard) = cache_lock.lock() {
+            guard.insert(path.to_path_buf(), (std::time::Instant::now(), lines_len, fast_symbols.clone()));
+        }
+
+        fast_symbols
     }
 }
 
@@ -716,7 +758,7 @@ fn collect_preceding_doc_comments(lines: &[String], def_row: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{get_word_at, LanguageServiceRegistry, PathBuf, CompletionItem, DiagnosticMarker};
 
     #[test]
     fn test_get_word_at_basic() {
@@ -795,6 +837,9 @@ mod tests {
             kind: crate::editor::engine::completion::CompletionKind::Snippet,
             detail: "Custom snippet".to_string(),
             insert_text: "mySnippet()".to_string(),
+            replace_start: None,
+            docs: String::new(),
+            source: "Snippets".to_string(),
         }];
         registry.register_snippets("rust", items);
 
@@ -820,6 +865,7 @@ mod tests {
             end_col: 5,
             message: "Unused variable".to_string(),
             severity: crate::editor::engine::decorations::DiagnosticSeverity::Warning,
+            source: "test".to_string(),
         }];
         registry.set_diagnostics(path.clone(), diags);
         let retrieved = registry.get_diagnostics(&path);

@@ -148,7 +148,7 @@ impl MinimapModel {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{MinimapMarkerKind, MinimapModel};
 
     #[test]
     fn test_minimap_toggle() {

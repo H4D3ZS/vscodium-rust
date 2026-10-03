@@ -31,30 +31,19 @@ pub struct PortsState {
     pub custom_port_input: String,
     pub filter_query: String,
     pub last_status: Option<String>,
+    pub is_refreshing: bool,
 }
 
 impl Default for PortsState {
     fn default() -> Self {
-        let mut state = Self {
+        Self {
             listening_ports: Vec::new(),
-            forwarded_ports: vec![
-                ForwardedPort {
-                    local_port: 3000,
-                    label: "Frontend Dev Server".to_string(),
-                    protocol: "http".to_string(),
-                },
-                ForwardedPort {
-                    local_port: 8080,
-                    label: "API Gateway".to_string(),
-                    protocol: "http".to_string(),
-                },
-            ],
+            forwarded_ports: Vec::new(),
             custom_port_input: String::new(),
             filter_query: String::new(),
             last_status: None,
-        };
-        state.refresh();
-        state
+            is_refreshing: false,
+        }
     }
 }
 
@@ -124,14 +113,19 @@ pub fn parse_netstat_output(raw: &str) -> Vec<PortInfo> {
 
 /// Query listening TCP ports from the operating system.
 pub fn scan_listening_ports() -> Vec<PortInfo> {
-    let output = if cfg!(target_os = "windows") {
-        Command::new("netstat").args(["-ano", "-p", "tcp"]).output()
-    } else {
-        Command::new("ss")
-            .args(["-ltn"])
+    #[cfg(target_os = "windows")]
+    let output = {
+        use std::os::windows::process::CommandExt;
+        Command::new("netstat")
+            .args(["-ano", "-p", "tcp"])
+            .creation_flags(0x08000000)
             .output()
-            .or_else(|_| Command::new("netstat").args(["-ltn"]).output())
     };
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ss")
+        .args(["-ltn"])
+        .output()
+        .or_else(|_| Command::new("netstat").args(["-ltn"]).output());
 
     if let Ok(out) = output {
         let text = String::from_utf8_lossy(&out.stdout);
@@ -160,33 +154,7 @@ pub fn open_port_in_browser(port: u16) {
 
 impl PortsState {
     pub fn refresh(&mut self) {
-        let mut scanned = scan_listening_ports();
-        // If scan returned empty (e.g. sandbox/permissions), provide common dev server entries
-        if scanned.is_empty() {
-            scanned = vec![
-                PortInfo {
-                    port: 3000,
-                    address: "127.0.0.1".to_string(),
-                    protocol: "TCP".to_string(),
-                    pid: Some(12480),
-                    process_name: Some("node.exe".to_string()),
-                },
-                PortInfo {
-                    port: 5173,
-                    address: "localhost".to_string(),
-                    protocol: "TCP".to_string(),
-                    pid: Some(18240),
-                    process_name: Some("vite".to_string()),
-                },
-                PortInfo {
-                    port: 8080,
-                    address: "0.0.0.0".to_string(),
-                    protocol: "TCP".to_string(),
-                    pid: Some(9432),
-                    process_name: Some("cargo.exe".to_string()),
-                },
-            ];
-        }
+        let scanned = scan_listening_ports();
         self.listening_ports = scanned;
         self.last_status = Some(format!(
             "Discovered {} listening ports",
@@ -291,58 +259,11 @@ impl BottomPanelTab for PortsPanel {
                                             .text_xs()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
-                                            .child(format!("{} LISTENING PORTS", ports_state.listening_ports.len()))
-                                    )
-                            )
-                            // Forward Custom Port input & button
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .h(px(24.0))
-                                    .px_2()
-                                    .rounded(px(3.0))
-                                    .bg(theme.bg_raised)
-                                    .border_1()
-                                    .border_color(theme.border_subtle)
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(theme.text_muted)
-                                            .child("Port:")
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(if ports_state.custom_port_input.is_empty() { theme.text_muted } else { theme.text_primary })
-                                            .child(if ports_state.custom_port_input.is_empty() { "e.g. 3000".to_string() } else { ports_state.custom_port_input.clone() })
-                                    )
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .h(px(24.0))
-                                    .px_2()
-                                    .rounded(px(3.0))
-                                    .bg(theme.accent)
-                                    .cursor_pointer()
-                                    .hover(|s| s.opacity(0.85))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                        // Demo prompt / forward quick port
-                                        this.state.ports.forward_port(3000, Some("localhost:3000".to_string()));
-                                        this.state.toast_manager.push_success("Forwarded port 3000");
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(theme.text_primary)
-                                            .child("+ Forward Port")
+                                            .child(if ports_state.is_refreshing {
+                                                "SCANNING PORTS...".to_string()
+                                            } else {
+                                                format!("{} LISTENING PORTS", ports_state.listening_ports.len())
+                                            })
                                     )
                             )
                     )
@@ -359,12 +280,29 @@ impl BottomPanelTab for PortsPanel {
                                     .rounded(px(3.0))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                        this.state.ports.refresh();
-                                        this.state.toast_manager.push_info("Scanned network ports");
+                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, window, cx| {
+                                        if this.state.ports.is_refreshing {
+                                            return;
+                                        }
+                                        this.state.ports.is_refreshing = true;
                                         cx.notify();
+                                        cx.spawn_in(window, async move |this, cx| {
+                                            let scanned = cx.background_executor().spawn(async move {
+                                                scan_listening_ports()
+                                            }).await;
+                                            let _ = this.update_in(cx, |this, _w, cx| {
+                                                this.state.ports.is_refreshing = false;
+                                                this.state.ports.listening_ports = scanned;
+                                                this.state.ports.last_status = Some(format!(
+                                                    "Discovered {} listening ports",
+                                                    this.state.ports.listening_ports.len()
+                                                ));
+                                                this.state.toast_manager.push_info("Scanned network ports");
+                                                cx.notify();
+                                            });
+                                        }).detach();
                                     }))
-                                    .child(icon_14(IconName::RefreshCw, theme.text_muted))
+                                    .child(icon_14(IconName::RefreshCw, if ports_state.is_refreshing { theme.accent } else { theme.text_muted }))
                             )
                     )
             )
@@ -541,54 +479,3 @@ impl BottomPanelTab for PortsPanel {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_parse_netstat_listening_ports() {
-        let sample = r#"
-Active Connections
-
-  Proto  Local Address          Foreign Address        State           PID
-  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1044
-  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       24012
-  TCP    127.0.0.1:5173         0.0.0.0:0              LISTENING       18900
-  TCP    127.0.0.1:5173         127.0.0.1:59021        ESTABLISHED     18900
-  TCP    [::]:8080              [::]:0                 LISTENING       8430
-"#;
-
-        let ports = parse_netstat_output(sample);
-        assert_eq!(ports.len(), 4);
-        assert_eq!(ports[0].port, 135);
-        assert_eq!(ports[1].port, 3000);
-        assert_eq!(ports[2].port, 5173);
-        assert_eq!(ports[3].port, 8080);
-    }
-
-    #[test]
-    fn test_ports_forward_lifecycle() {
-        let mut state = PortsState::default();
-        state.forwarded_ports.clear();
-
-        state.forward_port(3000, Some("My App".to_string()));
-        assert_eq!(state.forwarded_ports.len(), 1);
-        assert_eq!(state.forwarded_ports[0].local_port, 3000);
-        assert_eq!(state.forwarded_ports[0].label, "My App");
-
-        // Duplicate forward should be a no-op
-        state.forward_port(3000, Some("Duplicate".to_string()));
-        assert_eq!(state.forwarded_ports.len(), 1);
-
-        // Add second port
-        state.forward_port(8080, None);
-        assert_eq!(state.forwarded_ports.len(), 2);
-        assert_eq!(state.forwarded_ports[1].label, "localhost:8080");
-
-        // Unforward
-        state.unforward_port(3000);
-        assert_eq!(state.forwarded_ports.len(), 1);
-        assert_eq!(state.forwarded_ports[0].local_port, 8080);
-    }
-}

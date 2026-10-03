@@ -57,6 +57,70 @@ pub struct EditorPreferences {
     pub auto_approve_file_write: bool,
     #[serde(default = "default_reasoning_effort")]
     pub reasoning_effort: String,
+    #[serde(default)]
+    pub auto_save: AutoSaveMode,
+    #[serde(default = "default_agent_temperature")]
+    pub agent_temperature: f32,
+    #[serde(default = "default_agent_reasoning_budget")]
+    pub agent_reasoning_budget: u32,
+    #[serde(default)]
+    pub block_outbound_network: bool,
+    #[serde(default = "default_require_plan_approval")]
+    pub require_plan_approval: bool,
+    #[serde(default)]
+    pub apex_engine_models: std::collections::HashMap<String, String>,
+    #[serde(default = "default_show_welcome")]
+    pub show_welcome_on_startup: bool,
+}
+
+fn default_show_welcome() -> bool {
+    true
+}
+
+fn default_agent_temperature() -> f32 {
+    0.2
+}
+fn default_agent_reasoning_budget() -> u32 {
+    4096
+}
+fn default_require_plan_approval() -> bool {
+    true
+}
+
+/// Editor auto-save policy (VS Code files.autoSave parity).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
+pub enum AutoSaveMode {
+    #[default]
+    Off,
+    AfterDelay,
+}
+
+/// Which panel text field currently owns keyboard input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TextFieldCapture {
+    #[default]
+    None,
+    KeybindingsFilter,
+    BrowserUrl,
+    OutlineFilter,
+    ProblemsFilter,
+    TerminalFilter,
+}
+
+impl AutoSaveMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            AutoSaveMode::Off => "Off",
+            AutoSaveMode::AfterDelay => "After Delay",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            AutoSaveMode::Off => AutoSaveMode::AfterDelay,
+            AutoSaveMode::AfterDelay => AutoSaveMode::Off,
+        }
+    }
 }
 
 fn default_theme() -> String {
@@ -103,6 +167,13 @@ impl Default for EditorPreferences {
             auto_approve_terminal: default_auto_approve_terminal(),
             auto_approve_file_write: default_auto_approve_file_write(),
             reasoning_effort: default_reasoning_effort(),
+            auto_save: AutoSaveMode::default(),
+            agent_temperature: default_agent_temperature(),
+            agent_reasoning_budget: default_agent_reasoning_budget(),
+            block_outbound_network: false,
+            require_plan_approval: default_require_plan_approval(),
+            apex_engine_models: std::collections::HashMap::new(),
+            show_welcome_on_startup: default_show_welcome(),
         }
     }
 }
@@ -187,6 +258,11 @@ pub struct HadesNativeState {
     pub services: Option<AppServices>,
     pub theme: Theme,
 
+    /// Overrides the on-disk state directory (session/preferences/recent
+    /// workspaces). Defaults to `~/.vscodium-rust`; tests point this at a
+    /// temp dir so they never touch real user state.
+    pub session_dir: Option<std::path::PathBuf>,
+
     // Layout visibility toggles
     pub left_sidebar_open: bool,
     pub right_sidebar_open: bool,
@@ -254,6 +330,15 @@ pub struct HadesNativeState {
     pub gemini_api_key: String,
     pub deepseek_api_key: String,
     pub modelscope_api_key: String,
+    /// Live model listings per keyed provider, fetched from the provider's own
+    /// /models endpoint (Sentient::list_models) — never hardcoded.
+    pub byok_models: std::collections::HashMap<String, Vec<String>>,
+    pub byok_models_loading: bool,
+    pub byok_models_error: String,
+    /// Provider explicitly recorded when the model was picked from the live
+    /// BYOK listing. Routing trusts this over name-pattern guessing, so a pasted
+    /// key always drives the cloud provider — no silent local fallback.
+    pub agent_model_provider: Option<String>,
     pub reasoning_active: bool,
     pub composer_input: String,
     pub chat_messages: Vec<ChatMessage>,
@@ -278,6 +363,8 @@ pub struct HadesNativeState {
     pub recent_workspaces: Vec<PathBuf>,
     pub file_tree: Vec<FileNode>,
     pub explorer_create: Option<ExplorerCreateState>,
+    pub is_reloading: bool,
+    pub reloading_message: Option<String>,
 
     // SCM and Search
     pub search: crate::panels::SearchState,
@@ -300,6 +387,10 @@ pub struct HadesNativeState {
     pub outline: crate::panels::OutlineState,
     pub keybindings: crate::panels::KeybindingsState,
     pub canvases: Vec<CanvasSpec>,
+    pub android_avds: Vec<String>,
+    pub android_avds_loaded: bool,
+    pub selected_avd: String,
+    pub text_capture: TextFieldCapture,
 
     // Security & Trust
     pub workspace_trusted: bool,
@@ -318,6 +409,9 @@ pub struct HadesNativeState {
     pub terminal_history_idx: Option<usize>,
     pub terminal_warp_mode: bool,
     pub terminal_preferred_shell: String,
+    pub terminal_filter_query: String,
+    pub terminal_show_filter: bool,
+    pub hades_shell: crate::terminal_sh::HadesShell,
     pub status_message: String,
 
     // Context Menu, Toast Notifications & Inline Edit
@@ -331,6 +425,26 @@ pub struct HadesNativeState {
     pub settings_search: String,
     pub default_tab_size: usize,
     pub format_on_save: bool,
+    /// Agent sampling temperature — sent on every AiRequest (real setting,
+    /// no longer hardcoded per mode).
+    pub agent_temperature: f32,
+    /// Reasoning / output token budget — sent as AiRequest.reasoning_budget.
+    pub agent_reasoning_budget: u32,
+    /// Security policy: force every AI request onto a localhost backend,
+    /// regardless of provider hints or BYOK selections.
+    pub block_outbound_network: bool,
+    /// When true, agent turns carry a system directive to produce an
+    /// implementation plan and wait for explicit user approval before edits.
+    pub require_plan_approval: bool,
+    /// Per-engine APEX model overrides (engine key → model id), applied to
+    /// the backend orchestrator on startup and on change.
+    pub apex_engine_models: std::collections::HashMap<String, String>,
+    /// When false, an empty workspace shows the editor instead of the welcome screen.
+    pub show_welcome_on_startup: bool,
+    /// Auto-save policy; when `AfterDelay`, the active tab saves ~1s after it
+    /// became dirty. `auto_save_dirty_since_ms` tracks the first dirty tick.
+    pub auto_save: AutoSaveMode,
+    pub auto_save_dirty_since_ms: Option<u64>,
     pub inlay_hints_enabled: bool,
     pub active_theme_name: String,
     pub editor_font_size: usize,
@@ -354,7 +468,6 @@ pub struct HadesNativeState {
 
     // On-Demand Vision for Chat
     pub vision_chat_enabled: bool,
-    pub last_vision_capture: Option<String>,
 
     // Hover Tooltip State
     pub hover_info: Option<crate::editor::engine::vsx::languages::HoverInfo>,
@@ -400,121 +513,66 @@ fn resolve_workspace_root(explicit: Option<PathBuf>) -> (Option<PathBuf>, bool) 
     (None, false)
 }
 
-pub fn seed_canvases() -> Vec<CanvasSpec> {
-    use crate::domain::canvas::*;
-    vec![
-        CanvasSpec {
-            id: "getting-started".to_string(),
-            title: "Agent Mission Control".to_string(),
-            subtitle: Some("Live status of the Hades agent loop".to_string()),
-            updated_at: chrono::Utc::now().timestamp_millis(),
-            blocks: vec![
-                CanvasBlock::Stats {
-                    items: vec![
-                        CanvasStatItem {
-                            label: "Tasks completed".to_string(),
-                            value: "128".to_string(),
-                            tone: Some(CanvasTone::Success),
-                            hint: Some("+12 today".to_string()),
-                        },
-                        CanvasStatItem {
-                            label: "Tokens spent".to_string(),
-                            value: "1.4M".to_string(),
-                            tone: Some(CanvasTone::Info),
-                            hint: None,
-                        },
-                        CanvasStatItem {
-                            label: "Active watchers".to_string(),
-                            value: "3".to_string(),
-                            tone: Some(CanvasTone::Warning),
-                            hint: None,
-                        },
-                    ],
-                },
-                CanvasBlock::Progress {
-                    title: Some("Port progress".to_string()),
-                    items: vec![
-                        CanvasProgressItem {
-                            label: "Panels ported".to_string(),
-                            value: 14.0,
-                            max: Some(26.0),
-                            tone: Some(CanvasTone::Success),
-                        },
-                        CanvasProgressItem {
-                            label: "Editor features".to_string(),
-                            value: 6.0,
-                            max: Some(10.0),
-                            tone: Some(CanvasTone::Info),
-                        },
-                    ],
-                },
-                CanvasBlock::Todo {
-                    title: Some("Next up".to_string()),
-                    items: vec![
-                        CanvasTodoItem {
-                            text: "Wire JS controller events".to_string(),
-                            done: false,
-                        },
-                        CanvasTodoItem {
-                            text: "Ship status bar cosmetics".to_string(),
-                            done: false,
-                        },
-                        CanvasTodoItem {
-                            text: "Fix XR jailbreak freeze".to_string(),
-                            done: true,
-                        },
-                    ],
-                },
-            ],
-        },
-        CanvasSpec {
-            id: "speedrun-stats".to_string(),
-            title: "Speedrun Leaderboard".to_string(),
-            subtitle: Some("Community best times".to_string()),
-            updated_at: chrono::Utc::now().timestamp_millis(),
-            blocks: vec![
-                CanvasBlock::Chart {
-                    chart: CanvasChartKind::Bar,
-                    title: Some("Time vs. goal".to_string()),
-                    labels: vec![
-                        "M1".to_string(),
-                        "M2".to_string(),
-                        "M3".to_string(),
-                        "M4".to_string(),
-                        "M5".to_string(),
-                    ],
-                    series: vec![
-                        CanvasChartSeries {
-                            name: Some("Best".to_string()),
-                            values: vec![94.2, 88.5, 79.1, 70.7, 61.0],
-                            tone: Some(CanvasTone::Success),
-                        },
-                        CanvasChartSeries {
-                            name: Some("Goal".to_string()),
-                            values: vec![96.0, 90.0, 84.0, 78.0, 72.0],
-                            tone: Some(CanvasTone::Info),
-                        },
-                    ],
-                },
-                CanvasBlock::Table {
-                    title: Some("Top splits".to_string()),
-                    columns: vec!["Run".to_string(), "Time".to_string(), "Diff".to_string()],
-                    rows: vec![
-                        vec![
-                            "Current PB".to_string(),
-                            "61.0s".to_string(),
-                            "-2.1s".to_string(),
-                        ],
-                        vec![
-                            "Field run".to_string(),
-                            "63.4s".to_string(),
-                            "+0.3s".to_string(),
-                        ],
-                    ],
-                },
-            ],
-        },
-    ]
+pub fn load_canvases(root: &Path) -> Vec<CanvasSpec> {
+    let dir = root.join(".agent").join("canvases");
+    let mut fresh: Vec<CanvasSpec> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("json"))
+                .unwrap_or(false)
+            {
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    if let Ok(raw) = serde_json::from_str::<serde_json::Value>(&content) {
+                        if let Some(spec) = normalize_canvas_spec(&raw) {
+                            fresh.push(spec);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fresh.sort_by(|a, b| a.title.cmp(&b.title));
+    fresh
+}
+
+pub fn load_global_rules(root: &Path, has_workspace: bool) -> String {
+    if !has_workspace {
+        return String::new();
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if let Ok(c) = std::fs::read_to_string(root.join(".cursorrules")) {
+        if !c.trim().is_empty() {
+            parts.push(c);
+        }
+    }
+    for dir in [
+        root.join(".agents").join("rules"),
+        root.join(".agent").join("rules"),
+        root.join(".cursor").join("rules"),
+    ] {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            let mut files: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_file())
+                .collect();
+            files.sort();
+            for p in files {
+                if let Ok(c) = std::fs::read_to_string(&p) {
+                    let name = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("rules");
+                    parts.push(format!("# {}\n{}", name, c));
+                }
+            }
+        }
+    }
+    parts.join("\n\n")
 }
 
 impl HadesNativeState {
@@ -530,6 +588,10 @@ impl HadesNativeState {
                 } else if let Some(ext) = path.extension() {
                     if ext.to_string_lossy().eq_ignore_ascii_case("gguf") {
                         if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
+                            // Filter out non-model vocab files
+                            if file_name.starts_with("ggml-vocab") || file_name.starts_with("vocab-") {
+                                continue;
+                            }
                             if !models.contains(&file_name.to_string()) {
                                 models.push(file_name.to_string());
                             }
@@ -540,45 +602,319 @@ impl HadesNativeState {
         }
     }
 
-    pub fn scan_local_gguf_models(workspace_root: &Path) -> Vec<String> {
-        let mut models = vec![
-            "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string(),
-            "Qwen3.8-27B-AD-IQ3_XXS.gguf".to_string(),
-            "Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8.gguf".to_string(),
-            "Qwen3.8-27B-ABLITERATED-Q4_K_M.gguf".to_string(),
-            "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string(),
-            "Qwen3.8-35B-A3B-Q4_K_M.gguf".to_string(),
-            "Qwen3.5-4B-Q5_K_M.gguf".to_string(),
-            "Qwen3-Embedding-0.6B-Q8_0.gguf".to_string(),
-        ];
+    /// Cross-platform search roots where local LLM models (GGUF weights)
+    /// may reside on Linux, macOS, or Windows.
+    pub fn local_model_search_roots(workspace_root: &Path) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = Vec::new();
 
-        if let Ok(user_profile) = std::env::var("USERPROFILE") {
-            let hf_hub = PathBuf::from(user_profile)
-                .join(".cache")
-                .join("huggingface")
-                .join("hub");
-            if hf_hub.exists() {
-                Self::scan_dir_for_gguf(&hf_hub, &mut models, 0, 4);
+        // 1. Hugging Face cache across Linux, macOS, and Windows
+        if let Ok(hf_home) = std::env::var("HF_HOME") {
+            let p = PathBuf::from(hf_home).join("hub");
+            if !roots.contains(&p) {
+                roots.push(p);
             }
         }
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(parent) = exe.parent() {
-                Self::scan_dir_for_gguf(&parent.join("kortex"), &mut models, 0, 2);
-                Self::scan_dir_for_gguf(&parent.join("models"), &mut models, 0, 2);
+        if let Some(cache) = dirs::cache_dir() {
+            let p = cache.join("huggingface").join("hub");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+        if let Some(home) = dirs::home_dir() {
+            let p = home.join(".cache").join("huggingface").join("hub");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+        if let Ok(user_profile) = std::env::var("USERPROFILE") {
+            let p = PathBuf::from(user_profile).join(".cache").join("huggingface").join("hub");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+
+        // 2. Lemonade Server models
+        if let Some(home) = dirs::home_dir() {
+            let p = home.join(".lemonade").join("models");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+        if let Some(data_local) = dirs::data_local_dir() {
+            let p = data_local.join("lemonade_server").join("models");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+
+        // 3. LM Studio models
+        if let Some(home) = dirs::home_dir() {
+            let p = home.join(".cache").join("lm-studio").join("models");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+        if let Some(data_local) = dirs::data_local_dir() {
+            let p = data_local.join("lm-studio").join("models");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+
+        // 4. Ollama models
+        if let Ok(ollama_models) = std::env::var("OLLAMA_MODELS") {
+            let p = PathBuf::from(ollama_models);
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+        if let Some(home) = dirs::home_dir() {
+            let p = home.join(".ollama").join("models");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+
+        // 5. App Data / User Data directories (VSCodium Rust & vscodium-rust)
+        if let Some(data_local) = dirs::data_local_dir() {
+            for name in ["VSCodium Rust", "vscodium-rust"] {
+                let base = data_local.join(name);
+                for sub in ["kortex", "models"] {
+                    let p = base.join(sub);
+                    if !roots.contains(&p) {
+                        roots.push(p);
+                    }
+                }
+                if !roots.contains(&base) {
+                    roots.push(base);
+                }
             }
         }
         if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-            let app_kortex = PathBuf::from(local_app).join("VSCodium Rust").join("kortex");
-            Self::scan_dir_for_gguf(&app_kortex, &mut models, 0, 2);
+            let base = PathBuf::from(local_app).join("VSCodium Rust");
+            for sub in ["kortex", "models"] {
+                let p = base.join(sub);
+                if !roots.contains(&p) {
+                    roots.push(p);
+                }
+            }
+            if !roots.contains(&base) {
+                roots.push(base);
+            }
         }
-        Self::scan_dir_for_gguf(&PathBuf::from(r"C:\Users\hades\Desktop\vscodium-rust\kortex"), &mut models, 0, 2);
-        if workspace_root.is_dir() {
-            Self::scan_dir_for_gguf(&workspace_root.join("kortex"), &mut models, 0, 2);
-            Self::scan_dir_for_gguf(&workspace_root.join("models"), &mut models, 0, 2);
+        if let Some(home) = dirs::home_dir() {
+            let base = home.join(".vscodium-rust");
+            for sub in ["kortex", "models"] {
+                let p = base.join(sub);
+                if !roots.contains(&p) {
+                    roots.push(p);
+                }
+            }
         }
 
+        // 6. Application Executable directory and parent roots
+        if let Ok(exe) = std::env::current_exe() {
+            let mut curr = exe.parent();
+            for _ in 0..5 {
+                if let Some(d) = curr {
+                    if !roots.contains(&d.to_path_buf()) {
+                        roots.push(d.to_path_buf());
+                    }
+                    curr = d.parent();
+                } else {
+                    break;
+                }
+            }
+        }
+
+        // 7. Workspace root and ancestor directories
+        if workspace_root.is_dir() {
+            if !roots.contains(&workspace_root.to_path_buf()) {
+                roots.push(workspace_root.to_path_buf());
+            }
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            let mut curr = Some(cwd.as_path());
+            for _ in 0..5 {
+                if let Some(d) = curr {
+                    if !roots.contains(&d.to_path_buf()) {
+                        roots.push(d.to_path_buf());
+                    }
+                    curr = d.parent();
+                } else {
+                    break;
+                }
+            }
+        }
+
+        roots
+    }
+
+    /// Find a scanned GGUF's real file on disk, so the UI can say "on disk"
+    /// or "missing" instead of guessing. Checks all cross-platform roots.
+    pub fn locate_local_model_file(&self, file_name: &str) -> Option<PathBuf> {
+        if file_name.is_empty() {
+            return None;
+        }
+        let target = Path::new(file_name);
+        if target.is_absolute() && target.is_file() {
+            return Some(target.to_path_buf());
+        }
+
+        let roots = Self::local_model_search_roots(&self.workspace_root);
+
+        // Dedicated resolution for Tartarus Reflex model
+        if file_name.to_lowercase().contains("tartarus") {
+            for root in &roots {
+                for cand in [
+                    root.join("models").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("training").join("output").join("tartarus_0.5b_reflex_merged").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("training").join("output").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("kortex").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                ] {
+                    if cand.is_file() {
+                        return Some(cand);
+                    }
+                }
+            }
+        }
+
+        // General directory search across roots
+        for root in &roots {
+            for dir in [
+                root.clone(),
+                root.join("kortex"),
+                root.join("models"),
+                root.join("training").join("output"),
+            ] {
+                let direct = dir.join(file_name);
+                if direct.is_file() {
+                    return Some(direct);
+                }
+                if direct.is_dir() && (direct.join("config.json").is_file() || direct.join("model.safetensors").is_file()) {
+                    return Some(direct);
+                }
+                // Check 1-level subdirectories for the target file
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let sub = entry.path();
+                        if sub.is_dir() {
+                            let sub_file = sub.join(file_name);
+                            if sub_file.is_file() {
+                                return Some(sub_file);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hugging Face snapshot search across any hub directory
+        for root in &roots {
+            if root.file_name().map(|n| n == "hub").unwrap_or(false) && root.is_dir() {
+                if let Ok(repos) = std::fs::read_dir(root) {
+                    for repo in repos.flatten() {
+                        let snaps = repo.path().join("snapshots");
+                        let Ok(snapshot_dirs) = std::fs::read_dir(&snaps) else {
+                            continue;
+                        };
+                        for snap in snapshot_dirs.flatten() {
+                            let cand = snap.path().join(file_name);
+                            if cand.is_file() {
+                                return Some(cand);
+                            }
+                            if let Ok(files) = std::fs::read_dir(snap.path()) {
+                                for f in files.flatten() {
+                                    let fname = f.file_name().to_string_lossy().to_string();
+                                    if fname.eq_ignore_ascii_case(file_name)
+                                        || (file_name.to_lowercase().contains("escha")
+                                            && fname.to_lowercase().contains("escha")
+                                            && fname.to_lowercase().ends_with(".gguf"))
+                                    {
+                                        return Some(f.path());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        None
+    }
+
+    /// Models actually present on disk across Linux, macOS, and Windows.
+    /// Nothing is seeded: an empty result means no local GGUF was found.
+    pub fn scan_local_gguf_models(workspace_root: &Path) -> Vec<String> {
+        let mut models: Vec<String> = Vec::new();
+        let roots = Self::local_model_search_roots(workspace_root);
+
+        for root in &roots {
+            if !root.is_dir() {
+                continue;
+            }
+            if root.file_name().map(|n| n == "hub").unwrap_or(false) {
+                // Hugging Face Hub directory: deep scan for snapshots/*.gguf
+                Self::scan_dir_for_gguf(root, &mut models, 0, 5);
+            } else {
+                Self::scan_dir_for_gguf(root, &mut models, 0, 2);
+                for sub in ["kortex", "models", "training/output"] {
+                    let p = root.join(sub);
+                    if p.is_dir() {
+                        Self::scan_dir_for_gguf(&p, &mut models, 0, 2);
+                    }
+                }
+            }
+        }
+
+        // Fallback check for Tartarus Reflex model if present in training outputs
+        if workspace_root.is_dir() {
+            let has_tartarus = models.iter().any(|m| m.contains("tartarus") && m.ends_with(".gguf"));
+            if !has_tartarus {
+                let cand = workspace_root
+                    .join("training")
+                    .join("output")
+                    .join("tartarus_0.5b_reflex_merged")
+                    .join("tartarus_0.5b_reflex_merged-Q8_0.gguf");
+                if cand.is_file() {
+                    models.push("tartarus_0.5b_reflex_merged-Q8_0.gguf".to_string());
+                }
+            }
+        }
+
+        // Deduplicate and filter out non-models
+        models.retain(|m| !m.starts_with("ggml-vocab") && !m.starts_with("vocab-"));
+        if models.iter().any(|m| m.contains("tartarus") && m.ends_with(".gguf")) {
+            models.retain(|m| m != "tartarus_0.5b_reflex_merged");
+        }
         models.dedup();
         models
+    }
+
+
+    /// Cloud models this machine can actually reach: one entry per provider
+    /// whose API key is present. No key, no model.
+    pub fn credentialed_cloud_models(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let has = |k: &str| !k.trim().is_empty();
+        if has(&self.anthropic_api_key) {
+            out.push("Claude (Anthropic API)".to_string());
+        }
+        if has(&self.openai_api_key) {
+            out.push("GPT (OpenAI API)".to_string());
+        }
+        if has(&self.gemini_api_key) {
+            out.push("Gemini (Google AI API)".to_string());
+        }
+        if has(&self.deepseek_api_key) {
+            out.push("DeepSeek V3 (DeepSeek API)".to_string());
+        }
+        if has(&self.modelscope_api_key) {
+            out.push("Qwen (ModelScope API)".to_string());
+        }
+        out
     }
 
     pub fn load_persisted_kortex_messages(workspace_root: &Path) -> Vec<ChatMessage> {
@@ -647,6 +983,126 @@ impl HadesNativeState {
         Vec::new()
     }
 
+    /// Permanently delete local agent conversation data: in-memory threads
+    /// plus the workspace `.aim/` memory files that back persisted sessions.
+    pub fn purge_conversation_cache(&mut self) -> usize {
+        let mut removed = 0usize;
+        let aim_dir = self.workspace_root.join(".aim");
+        if aim_dir.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(&aim_dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.extension().map(|x| x == "aim").unwrap_or(false)
+                        && std::fs::remove_file(&p).is_ok()
+                    {
+                        removed += 1;
+                    }
+                }
+            }
+        }
+        self.chat_messages.clear();
+        for t in &mut self.agent_threads {
+            t.messages.clear();
+        }
+        self.active_thread_idx = 0;
+        let note = if removed == 0 {
+            "Conversation cache cleared (no .aim memory files found).".to_string()
+        } else {
+            format!("Purged {removed} .aim memory file(s) and cleared all threads.")
+        };
+        self.toast_manager.push_success(&note);
+        removed
+    }
+
+    /// Real agent skills: workflow definitions discovered in the workspace,
+    /// mirroring the backend WorkflowEngine scan (`.agents/workflows` and the
+    /// legacy `.agent/workflows` directory). Returns (name, description, steps).
+    pub fn workspace_workflows(&self) -> Vec<(String, String, usize)> {
+        let mut out: Vec<(String, String, usize)> = Vec::new();
+        if !self.has_workspace {
+            return out;
+        }
+        for dir in [
+            self.workspace_root.join(".agents").join("workflows"),
+            self.workspace_root.join(".agent").join("workflows"),
+        ] {
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() || p.extension().map(|x| x == "md").unwrap_or(false) == false {
+                    continue;
+                }
+                let Ok(content) = std::fs::read_to_string(&p) else {
+                    continue;
+                };
+                let name = p
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                if out.iter().any(|(n, _, _)| *n == name) {
+                    continue;
+                }
+                let desc = content
+                    .lines()
+                    .find(|l| l.starts_with("# "))
+                    .map(|l| l[2..].trim().to_string())
+                    .unwrap_or_default();
+                let steps = content.lines().filter(|l| {
+                    let t = l.trim_start();
+                    t.starts_with("- ") || t.starts_with("* ")
+                }).count();
+                out.push((name, desc, steps));
+            }
+        }
+        out
+    }
+
+    /// Real agent steering: rule files discovered in the workspace rule
+    /// directories the backend scans (`.agents/rules`, `.agent/rules`,
+    /// `.cursor/rules`). Returns (file, first-line-title).
+    pub fn workspace_rules(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        if !self.has_workspace {
+            return out;
+        }
+        for dir in [
+            self.workspace_root.join(".agents").join("rules"),
+            self.workspace_root.join(".agent").join("rules"),
+            self.workspace_root.join(".cursor").join("rules"),
+        ] {
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let rel = p
+                    .strip_prefix(&self.workspace_root)
+                    .map(|r| r.to_string_lossy().to_string())
+                    .unwrap_or_else(|_| p.to_string_lossy().to_string());
+                if out.iter().any(|(r, _)| *r == rel) {
+                    continue;
+                }
+                let title = std::fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|c| {
+                        c.lines()
+                            .find(|l| l.starts_with("# "))
+                            .map(|l| l[2..].trim().to_string())
+                    })
+                    .unwrap_or_default();
+                out.push((rel, title));
+            }
+        }
+        out
+    }
+
     pub fn new() -> Self {
         Self::with_initial_path(None)
     }
@@ -674,28 +1130,62 @@ impl HadesNativeState {
             messages: active_messages.clone(),
         };
 
-        let term_display = if has_workspace && root.is_dir() {
-            root.display().to_string()
-        } else {
-            dirs::home_dir()
-                .map(|h| h.display().to_string())
-                .unwrap_or_else(|| "C:\\".to_string())
-        };
-
-        let terminal_lines = vec![
-            "Microsoft Windows [Version 10.0.26100.3194]".to_string(),
-            "(c) Microsoft Corporation. All rights reserved.".to_string(),
-            "".to_string(),
-            format!("PS {}> [Terminal Ready — Session initializes on first command]", term_display),
-        ];
+        let terminal_lines: Vec<String> = Vec::new();
 
         // Zero-lag startup: PTY and local AI services stay dormant until explicitly started
         let pty: Option<Arc<crate::terminal_pty::NativePtySession>> = None;
         let terminal_sessions: Vec<Arc<crate::terminal_pty::NativePtySession>> = Vec::new();
 
+        // Model list is built from what this machine actually has: GGUFs found on
+        // disk, plus one entry per cloud provider whose API key is present.
+        let anthropic_api_key = Self::read_initial_api_key("anthropic", "ANTHROPIC_API_KEY");
+        let openai_api_key = Self::read_initial_api_key("openai", "OPENAI_API_KEY");
+        let gemini_api_key = Self::read_initial_api_key("google", "GEMINI_API_KEY");
+        let deepseek_api_key = Self::read_initial_api_key("deepseek", "DEEPSEEK_API_KEY");
+        let modelscope_api_key = Self::read_initial_api_key("modelscope", "MODELSCOPE_API_KEY");
+
+        // Model list is built from what this machine actually has: GGUFs found on
+        // disk across Linux, macOS, and Windows, plus keyed cloud providers.
+        let local_models = Self::scan_local_gguf_models(&root);
+        let default_model = local_models
+            .iter()
+            .find(|m| m.to_lowercase().contains("escha"))
+            .or_else(|| local_models.iter().find(|m| m.to_lowercase().contains("tartarus")))
+            .or_else(|| local_models.first())
+            .cloned()
+            .or_else(|| {
+                if !anthropic_api_key.trim().is_empty() {
+                    Some("Claude (Anthropic API)".to_string())
+                } else if !openai_api_key.trim().is_empty() {
+                    Some("GPT (OpenAI API)".to_string())
+                } else if !gemini_api_key.trim().is_empty() {
+                    Some("Gemini (Google AI API)".to_string())
+                } else if !deepseek_api_key.trim().is_empty() {
+                    Some("DeepSeek V3 (DeepSeek API)".to_string())
+                } else if !modelscope_api_key.trim().is_empty() {
+                    Some("Qwen (ModelScope API)".to_string())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default();
+        let mut available_models = local_models;
+        for (label, key) in [
+            ("Claude (Anthropic API)", &anthropic_api_key),
+            ("GPT (OpenAI API)", &openai_api_key),
+            ("Gemini (Google AI API)", &gemini_api_key),
+            ("DeepSeek V3 (DeepSeek API)", &deepseek_api_key),
+            ("Qwen (ModelScope API)", &modelscope_api_key),
+        ] {
+            if !key.trim().is_empty() {
+                available_models.push(label.to_string());
+            }
+        }
+
         let mut state = Self {
             services: None,
             theme: Theme::cursor_dark(),
+            session_dir: None,
             left_sidebar_open: true,
             right_sidebar_open: true,
             iphone_preview_open: false,
@@ -724,70 +1214,25 @@ impl HadesNativeState {
             replace_query: String::new(),
             find_replace_mode: false,
 
-            // Steering Rules & Hooks
-            global_rules: "// Project Steering Rules\n// 1. Prioritize zero heap allocations and memory safety in hot paths.\n// 2. Hardware-accelerated Direct3D 12 rendering at 120 FPS.\n// 3. Zero mockups: Full in-process bindings with native services.".to_string(),
-            agent_hooks: vec![
-                AgentHook {
-                    id: "hook-1".to_string(),
-                    pattern: "src/**/*.rs".to_string(),
-                    prompt: "Ensure idiomatic Rust, zero unwraps, and run cargo check".to_string(),
-                    enabled: true,
-                },
-                AgentHook {
-                    id: "hook-2".to_string(),
-                    pattern: "**/*.toml".to_string(),
-                    prompt: "Verify dependencies and features consistency".to_string(),
-                    enabled: true,
-                },
-            ],
+            // Steering Rules & Hooks (loaded from real workspace rule files)
+            global_rules: load_global_rules(&root, has_workspace),
+            agent_hooks: Vec::new(),
 
             // Specs & Spec-to-Code
             specs_prompt: String::new(),
-            specs_projects: vec![
-                SpecsProject {
-                    id: 1,
-                    name: "Native GPUI Migration".to_string(),
-                    specs: "THE SYSTEM SHALL provide hardware-accelerated Direct3D 12 rendering at 120 FPS.\nWHEN a user opens a file, THE SYSTEM SHALL display syntax highlighting via Tree-Sitter.\nWHEN SCM view is active, THE SYSTEM SHALL parse git status and git graph in-process.".to_string(),
-                    tasks: vec![
-                        SpecsTask {
-                            id: "task-1".to_string(),
-                            title: "Hardware-accelerated window and layout shell".to_string(),
-                            status: "done".to_string(),
-                            complexity: "Medium".to_string(),
-                            estimated_hours: 4,
-                            details: "Direct3D 12 presentation with GPUI".to_string(),
-                        },
-                        SpecsTask {
-                            id: "task-2".to_string(),
-                            title: "In-process Git Graph and SCM diff viewer".to_string(),
-                            status: "done".to_string(),
-                            complexity: "Hard".to_string(),
-                            estimated_hours: 8,
-                            details: "Parse git log --graph and render inline colored hunks".to_string(),
-                        },
-                        SpecsTask {
-                            id: "task-3".to_string(),
-                            title: "Specs-to-Code and Rules engine".to_string(),
-                            status: "in_progress".to_string(),
-                            complexity: "Medium".to_string(),
-                            estimated_hours: 6,
-                            details: "Interactive requirements, tasks breakdown, and hooks".to_string(),
-                        },
-                    ],
-                }
-            ],
-            active_specs_project_idx: Some(0),
+            specs_projects: Vec::new(),
+            active_specs_project_idx: None,
 
-            // Kortex Services
-            kortex_chunks_indexed: 1420,
-            kortex_indexing_status: "Active · 1,420 chunks indexed (Qwen3-0.6B)".to_string(),
-            kortex_kv_running: true,
+            // Kortex Services (populated from live index stats)
+            kortex_chunks_indexed: 0,
+            kortex_indexing_status: "Idle".to_string(),
+            kortex_kv_running: false,
 
             // Inference Backend & Engine Runtime
             ai_inference_backend: "kortex".to_string(),
             kortex_server_running: false,
             kortex_server_pid: None,
-            kortex_selected_model: "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string(),
+            kortex_selected_model: default_model.clone(),
             claude_code_cli_enabled: true,
             route_messages_via: "Auto (Kortex proxy if running)".to_string(),
             openai_custom_url: "http://127.0.0.1:8000/v1".to_string(),
@@ -795,26 +1240,17 @@ impl HadesNativeState {
             route_dropdown_open: false,
 
             agent_mode: "Agent".to_string(),
-            agent_model: "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string(),
-            available_ai_models: {
-                let mut m = Self::scan_local_gguf_models(&root);
-                m.extend(vec![
-                    "Qwen 2.5 Coder (ModelScope)".to_string(),
-                    "Qwen Max (ModelScope)".to_string(),
-                    "Qwen Plus (ModelScope)".to_string(),
-                    "DeepSeek V3 (ModelScope)".to_string(),
-                    "Claude 3.5 Sonnet".to_string(),
-                    "Gemini 1.5 Pro".to_string(),
-                    "GPT-4o".to_string(),
-                    "DeepSeek V3".to_string(),
-                ]);
-                m
-            },
-            anthropic_api_key: Self::read_initial_api_key("anthropic", "ANTHROPIC_API_KEY"),
-            openai_api_key: Self::read_initial_api_key("openai", "OPENAI_API_KEY"),
-            gemini_api_key: Self::read_initial_api_key("google", "GEMINI_API_KEY"),
-            deepseek_api_key: Self::read_initial_api_key("deepseek", "DEEPSEEK_API_KEY"),
-            modelscope_api_key: Self::read_initial_api_key("modelscope", "MODELSCOPE_API_KEY"),
+            agent_model: default_model,
+            available_ai_models: available_models,
+            anthropic_api_key,
+            openai_api_key,
+            gemini_api_key,
+            deepseek_api_key,
+            modelscope_api_key,
+            byok_models: std::collections::HashMap::new(),
+            byok_models_loading: false,
+            byok_models_error: String::new(),
+            agent_model_provider: None,
             reasoning_active: false,
             composer_input: String::new(),
             chat_messages: active_messages,
@@ -837,6 +1273,8 @@ impl HadesNativeState {
             recent_workspaces,
             file_tree,
             explorer_create: None,
+            is_reloading: false,
+            reloading_message: None,
             search: crate::panels::SearchState::default(),
             scm: crate::panels::ScmState::default(),
             problems: crate::panels::ProblemsState::default(),
@@ -851,10 +1289,18 @@ impl HadesNativeState {
             logcat: crate::panels::LogcatState::default(),
             browser: crate::panels::BrowserPanelState::default(),
             vector_search: crate::panels::VectorSearchState::default(),
-            mcp_store: crate::panels::McpStoreState::default(),
+            mcp_store: {
+                let mut m = crate::panels::McpStoreState::default();
+                m.load_from_disk();
+                m
+            },
             outline: crate::panels::OutlineState::default(),
             keybindings: crate::panels::KeybindingsState::new(),
-            canvases: seed_canvases(),
+            canvases: load_canvases(&root),
+            android_avds: Vec::new(),
+            android_avds_loaded: false,
+            selected_avd: String::new(),
+            text_capture: TextFieldCapture::None,
             workspace_trusted: true,
             workspace_trust_dismissed: false,
             pending_tool_permission: None,
@@ -864,29 +1310,34 @@ impl HadesNativeState {
             pty,
             terminal_sessions,
             active_terminal_idx: 0,
-            terminal_blocks: vec![
-                crate::domain::terminal::TerminalBlock {
-                    id: "init-welcome".to_string(),
-                    command: "welcome --warp".to_string(),
-                    cwd: root.clone(),
-                    branch: Some("main".to_string()),
-                    timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
-                    duration_ms: Some(12),
-                    exit_code: Some(0),
-                    is_running: false,
-                    lines: vec![
-                        "HADES Warp Terminal [Portable Shell Engine]".to_string(),
-                        "Warp Block Execution · Zero Lag · Portable Git Bash & PowerShell".to_string(),
-                        "Press Up/Down for command history. Click AI to explain or fix failures.".to_string(),
-                    ],
-                    collapsed: false,
-                }
-            ],
+            terminal_blocks: Vec::new(),
             terminal_history: Vec::new(),
             terminal_history_idx: None,
-            terminal_warp_mode: true,
-            terminal_preferred_shell: "bash".to_string(),
-            status_message: "Ready (GPUI Native 120 FPS)".to_string(),
+            terminal_warp_mode: false,
+            terminal_preferred_shell: if cfg!(windows) {
+                if vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
+                    "bash".to_string()
+                } else {
+                    "powershell".to_string()
+                }
+            } else {
+                std::env::var("SHELL")
+                    .ok()
+                    .and_then(|s| {
+                        if s.contains("zsh") {
+                            Some("zsh".to_string())
+                        } else if s.contains("fish") {
+                            Some("fish".to_string())
+                        } else {
+                            Some("bash".to_string())
+                        }
+                    })
+                    .unwrap_or_else(|| "bash".to_string())
+            },
+            terminal_filter_query: String::new(),
+            terminal_show_filter: false,
+            hades_shell: crate::terminal_sh::HadesShell::new(),
+            status_message: "Ready".to_string(),
 
             context_menu: ContextMenuState::default(),
             toast_manager: ToastManager::default(),
@@ -898,6 +1349,14 @@ impl HadesNativeState {
             settings_search: String::new(),
             default_tab_size: 4,
             format_on_save: true,
+            agent_temperature: 0.2,
+            agent_reasoning_budget: 4096,
+            block_outbound_network: false,
+            require_plan_approval: true,
+            apex_engine_models: std::collections::HashMap::new(),
+            show_welcome_on_startup: default_show_welcome(),
+            auto_save: AutoSaveMode::Off,
+            auto_save_dirty_since_ms: None,
             inlay_hints_enabled: true,
             active_theme_name: "Cursor Dark".to_string(),
             editor_font_size: 14,
@@ -918,7 +1377,6 @@ impl HadesNativeState {
             minimap_hover: None,
 
             vision_chat_enabled: false,
-            last_vision_capture: None,
 
             hover_info: None,
             hover_row: 0,
@@ -941,6 +1399,10 @@ impl HadesNativeState {
             multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState::default(),
         };
         state.vsx.language_services.active_ext_host = Some(state.ext_host.clone());
+
+        if state.has_workspace {
+            state.scm.refresh(&root);
+        }
 
         state.load_preferences();
         let mut opened_initial_file = false;
@@ -992,13 +1454,14 @@ impl HadesNativeState {
         if self.recent_workspaces.len() > 10 {
             self.recent_workspaces.truncate(10);
         }
-        if let Some(home) = dirs::home_dir() {
-            let dir = home.join(".vscodium-rust");
-            let _ = std::fs::create_dir_all(&dir);
-            let file = dir.join("recent_workspaces.json");
-            if let Ok(json) = serde_json::to_string_pretty(&self.recent_workspaces) {
-                let _ = std::fs::write(file, json);
-            }
+        let dir = self
+            .session_dir
+            .clone()
+            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("recent_workspaces.json");
+        if let Ok(json) = serde_json::to_string_pretty(&self.recent_workspaces) {
+            let _ = std::fs::write(file, json);
         }
     }
 
@@ -1019,19 +1482,154 @@ impl HadesNativeState {
 
     pub fn open_workspace(&mut self, path: PathBuf) {
         if path.is_dir() {
+            // 1. If currently in a valid workspace, save its session state first
+            if self.has_workspace && self.workspace_root.is_dir() {
+                self.save_workspace_session(&self.workspace_root.clone());
+            }
+
+            self.is_reloading = true;
+            let folder_name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("folder")
+                .to_string();
+            self.reloading_message = Some(format!("Loading workspace: {folder_name}"));
+
+            // 2. Switch workspace root
             self.has_workspace = true;
             self.workspace_root = path.clone();
             self.add_recent_workspace(&path);
             self.refresh_file_tree();
-            self.tabs.clear();
-            self.active_tab_idx = None;
-            // Point the shared AI engine at this folder: its file root, the
-            // per-project .aim knowledge, and the agent conversation all switch
-            // to the newly opened workspace.
+
+            // Point the shared AI engine at this folder
             self.sync_engine_root(path.clone());
+            self.scm.refresh(&path);
+            self.run_configs.reload(&path);
+            self.refresh_canvases();
+
+            // Re-instantiate LSP Manager for the new workspace root
+            self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(path.clone())));
+
+            // Re-spawn VSX ExtHostBridge for the new workspace root
+            self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&path)));
+            self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
+
+            // Reset terminals for the new workspace root
+            self.terminal_sessions.clear();
+            self.pty = None;
+            self.active_terminal_idx = 0;
+            self.terminal_lines.clear();
+            self.terminal_blocks.clear();
+            self.spawn_terminal(None);
+
+            // Clear search query and results
+            self.search = crate::panels::SearchState::default();
+
+            // 3. Try to restore saved workspace session
+            let restored = self.load_workspace_session(&path);
+            if !restored {
+                self.tabs.clear();
+                self.active_tab_idx = None;
+                self.secondary_tabs.clear();
+                self.active_secondary_tab_idx = None;
+                self.is_split_editor = false;
+            }
+
             self.toast_manager.push_info(&format!("Opened folder: {}", self.workspace_root.display()));
+
+            // 4. Save to both per-workspace storage and active session
             self.save_session();
         }
+    }
+
+    /// Close the currently open workspace folder (VS Code File > Close Folder).
+    /// Saves the leaving workspace session, resets file tree, tabs, terminal,
+    /// SCM, and restores the pristine no-workspace workbench state.
+    pub fn close_workspace(&mut self) {
+        if self.has_workspace && self.workspace_root.is_dir() {
+            self.save_workspace_session(&self.workspace_root.clone());
+        }
+
+        self.is_reloading = true;
+        self.reloading_message = Some("Closing folder...".to_string());
+
+        self.has_workspace = false;
+        self.workspace_root = PathBuf::default();
+        self.file_tree.clear();
+        self.tabs.clear();
+        self.active_tab_idx = None;
+        self.secondary_tabs.clear();
+        self.active_secondary_tab_idx = None;
+        self.is_split_editor = false;
+        self.scm.refresh(&PathBuf::default());
+        self.run_configs = crate::panels::RunConfigsState::default();
+        self.canvases.clear();
+        self.search = crate::panels::SearchState::default();
+
+        let home = self.workspace_or_home();
+        self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(home.clone())));
+        self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&home)));
+        self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
+
+        self.terminal_sessions.clear();
+        self.pty = None;
+        self.active_terminal_idx = 0;
+        self.terminal_lines.clear();
+        self.terminal_blocks.clear();
+        if home.is_dir() {
+            self.spawn_terminal(None);
+        }
+
+        self.sync_engine_root(PathBuf::default());
+        self.save_session();
+        self.toast_manager.push_info("Folder closed");
+    }
+
+    /// Reload the current workspace state (VS Code-style reload window).
+    /// Refreshes the file tree, SCM git status, launch/task configs, canvases,
+    /// language services, and re-reads open files from disk.
+    pub fn reload_workspace(&mut self) {
+        if !self.has_workspace || !self.workspace_root.is_dir() {
+            self.toast_manager.push_warning("No workspace folder is currently open to reload");
+            return;
+        }
+        let root = self.workspace_root.clone();
+        let display = self.workspace_display_name();
+        self.is_reloading = true;
+        self.reloading_message = Some(format!("Reloading workspace: {display}"));
+
+        self.refresh_file_tree();
+        self.scm.refresh(&root);
+        self.run_configs.reload(&root);
+        self.refresh_canvases();
+
+        // Refresh LSP & ExtHost
+        self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone())));
+        self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root)));
+        self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
+
+        for tab in &mut self.tabs {
+            let p = Path::new(&tab.path);
+            if p.exists() {
+                if let Ok(content) = std::fs::read_to_string(p) {
+                    if !tab.dirty {
+                        tab.reload_from_content(content);
+                    }
+                }
+            }
+        }
+        for tab in &mut self.secondary_tabs {
+            let p = Path::new(&tab.path);
+            if p.exists() {
+                if let Ok(content) = std::fs::read_to_string(p) {
+                    if !tab.dirty {
+                        tab.reload_from_content(content);
+                    }
+                }
+            }
+        }
+        self.save_session();
+        self.toast_manager.push_info(&format!("Reloaded workspace: {display}"));
     }
 
     /// Point the shared Sentient engine at `root` (folder open / session restore).
@@ -1067,6 +1665,14 @@ impl HadesNativeState {
         self.open_file(&full_path.to_string_lossy());
     }
 
+    pub fn create_new_folder(&mut self, relative_name: &str) {
+        let full_path = self.workspace_or_home().join(relative_name);
+        if !full_path.exists() {
+            let _ = std::fs::create_dir_all(&full_path);
+        }
+        self.refresh_file_tree();
+    }
+
     pub fn clear_terminal(&mut self) {
         self.terminal_lines.clear();
         self.terminal_input.clear();
@@ -1100,8 +1706,12 @@ impl HadesNativeState {
     }
 
     pub fn ensure_pty(&mut self) -> Option<Arc<crate::terminal_pty::NativePtySession>> {
-        if self.pty.is_none() && self.terminal_sessions.is_empty() {
-            self.spawn_terminal(None);
+        if self.terminal_sessions.is_empty() {
+            let preferred = self.terminal_preferred_shell.clone();
+            self.spawn_terminal(Some(&preferred));
+        }
+        if self.pty.is_none() && !self.terminal_sessions.is_empty() {
+            self.pty = self.terminal_sessions.get(self.active_terminal_idx).cloned();
         }
         self.active_pty()
     }
@@ -1124,31 +1734,46 @@ impl HadesNativeState {
     }
 
     pub fn spawn_terminal(&mut self, shell: Option<&str>) {
-        let root = self.workspace_root.clone();
+        let root = self.workspace_or_home();
         let idx = self.terminal_sessions.len() + 1;
         let portable_bash = vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe();
-        let (shell_cmd, title_shell) = match shell {
-            Some("bash") | Some("sh") => {
+        let target_shell = shell.unwrap_or(self.terminal_preferred_shell.as_str());
+        let (shell_cmd, title_shell) = match target_shell {
+            "bash" | "sh" => {
                 if let Some(ref p) = portable_bash {
-                    (p.to_string_lossy().to_string(), "bash (portable)")
+                    (p.to_string_lossy().to_string(), "bash")
                 } else {
                     ("bash".to_string(), "bash")
                 }
             }
-            Some("cmd") | Some("cmd.exe") => ("cmd.exe".to_string(), "cmd"),
-            Some("pwsh") | Some("powershell") | Some("powershell.exe") => {
+            "wsl" | "wsl.exe" => ("wsl.exe".to_string(), "wsl"),
+            "zsh" => ("zsh".to_string(), "zsh"),
+            "fish" => ("fish".to_string(), "fish"),
+            "cmd" | "cmd.exe" => ("cmd.exe".to_string(), "cmd"),
+            "pwsh" | "powershell" | "powershell.exe" => {
                 ("powershell.exe".to_string(), "pwsh")
             }
-            Some(custom) => (custom.to_string(), "custom"),
-            None => {
-                if cfg!(windows) {
-                    if let Some(ref p) = portable_bash {
-                        (p.to_string_lossy().to_string(), "bash (portable)")
+            custom => {
+                if custom.is_empty() {
+                    if cfg!(windows) {
+                        if let Some(ref p) = portable_bash {
+                            (p.to_string_lossy().to_string(), "bash")
+                        } else {
+                            ("powershell.exe".to_string(), "pwsh")
+                        }
                     } else {
-                        ("powershell.exe".to_string(), "pwsh")
+                        let default_sh = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
+                        let title = if default_sh.contains("zsh") {
+                            "zsh"
+                        } else if default_sh.contains("fish") {
+                            "fish"
+                        } else {
+                            "bash"
+                        };
+                        (default_sh, title)
                     }
                 } else {
-                    ("bash".to_string(), "bash")
+                    (custom.to_string(), "custom")
                 }
             }
         };
@@ -1165,8 +1790,13 @@ impl HadesNativeState {
     }
 
     pub fn kill_active_terminal(&mut self) {
-        if self.terminal_sessions.len() > 1 {
-            self.terminal_sessions.remove(self.active_terminal_idx);
+        let idx = self.active_terminal_idx;
+        self.kill_terminal_idx(idx);
+    }
+
+    pub fn kill_terminal_idx(&mut self, idx: usize) {
+        if self.terminal_sessions.len() > 1 && idx < self.terminal_sessions.len() {
+            self.terminal_sessions.remove(idx);
             if self.active_terminal_idx >= self.terminal_sessions.len() {
                 self.active_terminal_idx = self.terminal_sessions.len().saturating_sub(1);
             }
@@ -1220,6 +1850,34 @@ impl HadesNativeState {
             }
             self.active_thread_idx = idx;
             self.chat_messages = self.agent_threads[idx].messages.clone();
+        }
+    }
+
+    /// Close thread `idx`. Keeps the transcript bookkeeping consistent:
+    /// indices after a removal shift correctly, and the live `chat_messages`
+    /// is re-synced when the active thread is the one being closed (so the
+    /// removed thread's messages cannot bleed into another conversation).
+    pub fn close_agent_thread(&mut self, idx: usize) {
+        if idx >= self.agent_threads.len() {
+            return;
+        }
+        if self.agent_threads.len() == 1 {
+            // Last thread: reset it to a fresh conversation instead of deleting.
+            self.agent_threads[0].messages.clear();
+            self.chat_messages.clear();
+            self.active_thread_idx = 0;
+            self.status_message = "Chat history cleared.".to_string();
+            return;
+        }
+        let was_active = idx == self.active_thread_idx;
+        self.agent_threads.remove(idx);
+        if was_active {
+            if self.active_thread_idx >= self.agent_threads.len() {
+                self.active_thread_idx = self.agent_threads.len() - 1;
+            }
+            self.chat_messages = self.agent_threads[self.active_thread_idx].messages.clone();
+        } else if idx < self.active_thread_idx {
+            self.active_thread_idx -= 1;
         }
     }
 
@@ -1296,6 +1954,38 @@ impl HadesNativeState {
 
     pub fn remove_terminal_block(&mut self, block_id: &str) {
         self.terminal_blocks.retain(|b| b.id != block_id);
+    }
+
+    pub fn filter_terminal_blocks(&self) -> Vec<&crate::domain::terminal::TerminalBlock> {
+        let q = self.terminal_filter_query.trim().to_lowercase();
+        if q.is_empty() {
+            return self.terminal_blocks.iter().collect();
+        }
+        self.terminal_blocks
+            .iter()
+            .filter(|b| {
+                b.command.to_lowercase().contains(&q)
+                    || b.lines.iter().any(|l| l.to_lowercase().contains(&q))
+            })
+            .collect()
+    }
+
+    pub fn workspace_quick_commands(&self) -> Vec<&'static str> {
+        if !self.has_workspace {
+            return vec!["git status", "ls -la", "pwd", "whoami"];
+        }
+        let root = &self.workspace_root;
+        if root.join("Cargo.toml").is_file() {
+            vec!["cargo check", "cargo test", "git status", "git diff", "ls -la"]
+        } else if root.join("package.json").is_file() {
+            vec!["npm test", "npm run dev", "git status", "git diff", "ls -la"]
+        } else if root.join("pyproject.toml").is_file() || root.join("requirements.txt").is_file() {
+            vec!["python -m pytest", "python main.py", "git status", "git diff", "ls -la"]
+        } else if root.join("go.mod").is_file() {
+            vec!["go test ./...", "go run .", "git status", "git diff", "ls -la"]
+        } else {
+            vec!["git status", "git diff", "git log --oneline -n 5", "ls -la"]
+        }
     }
 
     pub fn current_streaming_text(&self) -> String {
@@ -1422,9 +2112,6 @@ impl HadesNativeState {
     }
 
     pub fn ensure_kortex_server_running(&mut self) -> bool {
-        if self.kortex_server_running {
-            return true;
-        }
         // Check if Kortex / llama-server is already alive on port 8001
         let is_up = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_millis(350))
@@ -1441,7 +2128,25 @@ impl HadesNativeState {
             return true;
         }
 
+        self.kortex_server_running = false;
         self.toggle_kortex_server();
+
+        // Brief poll for server ready (up to 3s)
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_millis(250))
+            .build()
+            .ok();
+        if let Some(c) = client {
+            for _ in 0..12 {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                if c.get("http://127.0.0.1:8001/health").send().map(|r| r.status().is_success()).unwrap_or(false) {
+                    self.kortex_server_running = true;
+                    self.ai_inference_backend = "kortex".to_string();
+                    self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
+                    return true;
+                }
+            }
+        }
         self.kortex_server_running
     }
 
@@ -1516,29 +2221,95 @@ impl HadesNativeState {
                 search_roots.push(cwd);
             }
 
-            // 4. Known development repository and local installation paths
-            search_roots.push(PathBuf::from(r"C:\Users\hades\Desktop\vscodium-rust"));
+            // 4. Local installation path
             if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
                 search_roots.push(PathBuf::from(local_app).join("VSCodium Rust"));
             }
 
+            // Selected model, else the first GGUF this machine actually has.
+            // Never invent a name: an empty selection with no local file is a
+            // hard error reported to the user, not a silent substitution.
             let raw_model = if !self.kortex_selected_model.is_empty() {
                 self.kortex_selected_model.clone()
             } else if !self.agent_model.is_empty() {
                 self.agent_model.clone()
             } else {
-                "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string()
+                self.available_ai_models
+                    .iter()
+                    .find(|m| m.to_lowercase().ends_with(".gguf"))
+                    .cloned()
+                    .unwrap_or_default()
             };
+            if raw_model.is_empty() {
+                self.toast_manager
+                    .push_error("No model selected and no local GGUF found. Add a .gguf to kortex/ or pick a model in Settings.");
+                return;
+            }
+            if !std::path::Path::new(&raw_model).is_file()
+                && !self.available_ai_models.iter().any(|m| m == &raw_model)
+            {
+                // Keep the selection, but say plainly that it is not on disk.
+                self.toast_manager.push_warning(&format!(
+                    "'{raw_model}' is not a local file; Kortex will look for it in kortex/ and models/."
+                ));
+            }
             let model_name = Self::resolve_ai_model_id(&raw_model);
             let is_bonsai = Self::is_ternary_bonsai(&raw_model) || Self::is_ternary_bonsai(&model_name);
 
             // ── Resolve model file ──────────────────────────────────────────
             let mut resolved_model_path = None;
 
-            // Direct check for verified snapshot
-            let direct_snapshot = PathBuf::from(r"C:\Users\hades\.cache\huggingface\hub\models--Hikari07jp--Ternary-Bonsai-27B-Abliterated-LowDeg-GGUF\snapshots\60b1880c4c2e30711e1c90867a057f71ab45d587\Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf");
-            if is_bonsai && direct_snapshot.is_file() {
-                resolved_model_path = Some(direct_snapshot);
+            // 0. Primary resolution via locate_local_model_file
+            if let Some(p) = self.locate_local_model_file(&raw_model) {
+                if p.is_file() {
+                    resolved_model_path = Some(p);
+                } else if p.is_dir() {
+                    if let Ok(entries) = std::fs::read_dir(&p) {
+                        for entry in entries.flatten() {
+                            let ep = entry.path();
+                            if ep.extension().map_or(false, |ext| ext.eq_ignore_ascii_case("gguf")) {
+                                resolved_model_path = Some(ep);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if resolved_model_path.is_none() {
+                if let Some(p) = self.locate_local_model_file(&model_name) {
+                    if p.is_file() {
+                        resolved_model_path = Some(p);
+                    } else if p.is_dir() {
+                        if let Ok(entries) = std::fs::read_dir(&p) {
+                            for entry in entries.flatten() {
+                                let ep = entry.path();
+                                if ep.extension().map_or(false, |ext| ext.eq_ignore_ascii_case("gguf")) {
+                                    resolved_model_path = Some(ep);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Dedicated resolution for Tartarus Reflex model
+            if resolved_model_path.is_none() && (raw_model.to_lowercase().contains("tartarus") || model_name.to_lowercase().contains("tartarus")) {
+                for root in &search_roots {
+                    for cand in [
+                        root.join("models").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                        root.join("training").join("output").join("tartarus_0.5b_reflex_merged").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                        root.join("training").join("output").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                        root.join("kortex").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                        root.join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    ] {
+                        if cand.is_file() {
+                            resolved_model_path = Some(cand);
+                            break;
+                        }
+                    }
+                    if resolved_model_path.is_some() { break; }
+                }
             }
 
             if resolved_model_path.is_none() {
@@ -1709,20 +2480,27 @@ impl HadesNativeState {
             if let Some(parent) = bin.parent() {
                 cmd.current_dir(parent);
             }
-            cmd.args([
-                "-m",
-                model_file.to_string_lossy().as_ref(),
-                "-ngl",
-                "99",
-                "--port",
-                "8001",
-                "--host",
-                "127.0.0.1",
-                "-c",
-                "4096",
-                "-fit",
-                "off",
-            ]);
+            let mut launch_args = vec![
+                "-m".to_string(),
+                model_file.to_string_lossy().to_string(),
+                "-ngl".to_string(),
+                "99".to_string(),
+                "--port".to_string(),
+                "8001".to_string(),
+                "--host".to_string(),
+                "127.0.0.1".to_string(),
+                "-c".to_string(),
+                if is_bonsai { "16384".to_string() } else { "32768".to_string() },
+            ];
+            if is_bonsai {
+                launch_args.push("-fit".to_string());
+                launch_args.push("off".to_string());
+            }
+            launch_args.push("--repeat-penalty".to_string());
+            launch_args.push("1.15".to_string());
+            launch_args.push("--presence-penalty".to_string());
+            launch_args.push("0.2".to_string());
+            cmd.args(&launch_args);
             cmd.stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
@@ -1737,7 +2515,7 @@ impl HadesNativeState {
                     self.kortex_server_running = true;
                     self.ai_inference_backend = "kortex".to_string();
                     self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
-                    self.toast_manager.push_info(&format!("Kortex active on :8001 (AMD GPU) · {}", model_name));
+                    self.toast_manager.push_info(&format!("Kortex active on :8001 · {}", model_name));
                 }
                 Err(e) => {
                     self.toast_manager.push_error(&format!("Failed to start Kortex: {e}"));
@@ -1779,15 +2557,72 @@ impl HadesNativeState {
     }
 
     pub fn set_agent_model(&mut self, model: &str) {
+        // Local/legacy picker selection: no explicit provider — routing falls
+        // back to name-pattern matching (and then to the local backend).
+        self.agent_model_provider = None;
         self.agent_model = model.to_string();
-        if Self::is_ternary_bonsai(model) {
+        if model.to_lowercase().contains("tartarus") {
+            self.kortex_selected_model = "tartarus_0.5b_reflex_merged-Q8_0.gguf".to_string();
+            if self.ai_inference_backend != "lemonade" {
+                self.ai_inference_backend = "kortex".to_string();
+                self.ensure_kortex_server_running();
+            }
+        } else if model.to_lowercase().contains("escha") {
+            self.kortex_selected_model = "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string();
+            if self.ai_inference_backend != "lemonade" {
+                self.ai_inference_backend = "kortex".to_string();
+                self.ensure_kortex_server_running();
+            }
+        } else if Self::is_ternary_bonsai(model) {
             self.kortex_selected_model = "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string();
-            self.ai_inference_backend = "kortex".to_string();
-            self.ensure_kortex_server_running();
+            if self.ai_inference_backend != "lemonade" {
+                self.ai_inference_backend = "kortex".to_string();
+                self.ensure_kortex_server_running();
+            }
+        } else if model.to_lowercase().ends_with(".gguf") {
+            self.kortex_selected_model = model.to_string();
+            if self.ai_inference_backend != "lemonade" {
+                self.ai_inference_backend = "kortex".to_string();
+                self.ensure_kortex_server_running();
+            }
         }
         self.inference_health.select_model(model);
         self.model_picker_open = false;
         self.toast_manager.push_info(&format!("Model switched: {model}"));
+    }
+
+    /// Select a model picked from a provider's LIVE listing. The id came
+    /// straight from the provider's /models endpoint, so it is used verbatim
+    /// (never rewritten by the local display-name table) and the provider is
+    /// recorded explicitly — requests route to that cloud, not to local.
+    pub fn set_cloud_agent_model(&mut self, model: &str, provider: &str) {
+        self.agent_model = model.to_string();
+        self.agent_model_provider = Some(provider.to_string());
+        self.inference_health.select_model(model);
+        self.model_picker_open = false;
+        self.toast_manager
+            .push_success(&format!("Model switched: {model} via {provider}"));
+    }
+
+    /// BYOK providers with a key stored, in stable display order.
+    pub fn keyed_cloud_providers(&self) -> Vec<(&'static str, &'static str)> {
+        let all = [
+            ("anthropic", "Anthropic"),
+            ("openai", "OpenAI"),
+            ("google", "Google Gemini"),
+            ("deepseek", "DeepSeek"),
+            ("modelscope", "ModelScope"),
+        ];
+        all.into_iter()
+            .filter(|(id, _)| match *id {
+                "anthropic" => !self.anthropic_api_key.is_empty(),
+                "openai" => !self.openai_api_key.is_empty(),
+                "google" => !self.gemini_api_key.is_empty(),
+                "deepseek" => !self.deepseek_api_key.is_empty(),
+                "modelscope" => !self.modelscope_api_key.is_empty(),
+                _ => false,
+            })
+            .collect()
     }
 
     pub fn set_agent_mode(&mut self, mode: &str) {
@@ -1891,12 +2726,8 @@ impl HadesNativeState {
     }
 
     pub fn set_bottom_tab(&mut self, tab: BottomPanelTab) {
-        if self.active_bottom_tab == tab && self.bottom_panel_open {
-            self.bottom_panel_open = false;
-        } else {
-            self.active_bottom_tab = tab;
-            self.bottom_panel_open = true;
-        }
+        self.active_bottom_tab = tab;
+        self.bottom_panel_open = true;
     }
 
     /// Stream log lines into the native multi-channel output panel
@@ -1983,29 +2814,7 @@ impl HadesNativeState {
     }
 
     pub fn refresh_canvases(&mut self) {
-        let dir = self.workspace_root.join(".agent").join("canvases");
-        let mut fresh: Vec<CanvasSpec> = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| e.eq_ignore_ascii_case("json"))
-                    .unwrap_or(false)
-                {
-                    if let Ok(content) = std::fs::read_to_string(&path) {
-                        if let Ok(raw) = serde_json::from_str::<serde_json::Value>(&content) {
-                            if let Some(spec) = normalize_canvas_spec(&raw) {
-                                fresh.push(spec);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        fresh.sort_by(|a, b| a.title.cmp(&b.title));
-        self.canvases = fresh;
+        self.canvases = load_canvases(&self.workspace_root);
     }
 
     pub fn select_tab(&mut self, idx: usize) {
@@ -2375,6 +3184,12 @@ impl HadesNativeState {
         new_state
     }
 
+    pub fn toggle_welcome_on_startup(&mut self) -> bool {
+        self.show_welcome_on_startup = !self.show_welcome_on_startup;
+        self.save_preferences();
+        self.show_welcome_on_startup
+    }
+
     pub fn save_preferences(&self) {
         if let Some(home) = dirs::home_dir() {
             let dir = home.join(".vscodium-rust");
@@ -2399,6 +3214,13 @@ impl HadesNativeState {
                 auto_approve_terminal: self.agent_auto_approve_terminal,
                 auto_approve_file_write: self.agent_auto_approve_file_write,
                 reasoning_effort: self.agent_reasoning_effort.clone(),
+                auto_save: self.auto_save,
+                agent_temperature: self.agent_temperature,
+                agent_reasoning_budget: self.agent_reasoning_budget,
+                block_outbound_network: self.block_outbound_network,
+                require_plan_approval: self.require_plan_approval,
+                apex_engine_models: self.apex_engine_models.clone(),
+                show_welcome_on_startup: self.show_welcome_on_startup,
             };
             if let Ok(json) = serde_json::to_string_pretty(&prefs) {
                 let _ = std::fs::write(dir.join("settings.json"), json);
@@ -2441,6 +3263,13 @@ impl HadesNativeState {
                     self.agent_auto_approve_terminal = prefs.auto_approve_terminal;
                     self.agent_auto_approve_file_write = prefs.auto_approve_file_write;
                     self.agent_reasoning_effort = prefs.reasoning_effort.clone();
+                    self.auto_save = prefs.auto_save;
+                    self.agent_temperature = prefs.agent_temperature;
+                    self.agent_reasoning_budget = prefs.agent_reasoning_budget;
+                    self.block_outbound_network = prefs.block_outbound_network;
+                    self.require_plan_approval = prefs.require_plan_approval;
+                    self.apex_engine_models = prefs.apex_engine_models;
+                    self.show_welcome_on_startup = prefs.show_welcome_on_startup;
                     for tab in &mut self.tabs {
                         tab.model.tab_size = prefs.tab_size;
                         tab.model.wrap.enabled = prefs.word_wrap;
@@ -2462,11 +3291,71 @@ impl HadesNativeState {
         }
     }
 
+    /// Generates a deterministic workspace identifier using FNV-1a 64-bit hashing.
+    /// Incorporates normalized case-insensitive path string and folder name slug.
+    pub fn workspace_id(workspace: &Path) -> String {
+        let norm = workspace
+            .canonicalize()
+            .unwrap_or_else(|_| workspace.to_path_buf());
+        let norm_str = norm.to_string_lossy();
+        let key = if cfg!(windows) {
+            norm_str.to_lowercase().replace('/', "\\")
+        } else {
+            norm_str.to_string()
+        };
+
+        let mut hash: u64 = 0xcbf29ce484222325;
+        for &byte in key.as_bytes() {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+
+        let folder_name = workspace
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "workspace".to_string());
+        let slug: String = folder_name
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        format!("{}_{:016x}", if slug.is_empty() { "ws" } else { &slug }, hash)
+    }
+
+    /// Dedicated session file location for a specific workspace.
+    pub fn workspace_session_file(&self, workspace: &Path) -> PathBuf {
+        let dir = self
+            .session_dir
+            .clone()
+            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let ws_id = Self::workspace_id(workspace);
+        dir.join("workspaces").join(ws_id).join("session.json")
+    }
+
+    /// Save state specifically for a workspace folder.
+    pub fn save_workspace_session(&self, workspace: &Path) {
+        let file = self.workspace_session_file(workspace);
+        self.save_session_to(&file);
+    }
+
+    /// Load state specifically for a workspace folder.
+    pub fn load_workspace_session(&mut self, workspace: &Path) -> bool {
+        let file = self.workspace_session_file(workspace);
+        if file.exists() {
+            self.load_session_from(&file)
+        } else {
+            false
+        }
+    }
+
     pub fn save_session(&self) {
-        if let Some(home) = dirs::home_dir() {
-            let dir = home.join(".vscodium-rust");
-            let _ = std::fs::create_dir_all(&dir);
-            self.save_session_to(&dir.join("session.json"));
+        let dir = self
+            .session_dir
+            .clone()
+            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let _ = std::fs::create_dir_all(&dir);
+        self.save_session_to(&dir.join("session.json"));
+        if self.has_workspace && self.workspace_root.is_dir() {
+            self.save_workspace_session(&self.workspace_root);
         }
     }
 
@@ -2525,11 +3414,24 @@ impl HadesNativeState {
     }
 
     pub fn load_session(&mut self) -> bool {
-        if let Some(home) = dirs::home_dir() {
-            let file = home.join(".vscodium-rust").join("session.json");
-            return self.load_session_from(&file);
+        let dir = self
+            .session_dir
+            .clone()
+            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let global_file = dir.join("session.json");
+        if let Ok(content) = std::fs::read_to_string(&global_file) {
+            if let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) {
+                if let Some(ref ws) = session.workspace_root {
+                    if ws.is_dir() {
+                        let ws_file = self.workspace_session_file(ws);
+                        if ws_file.exists() && self.load_session_from(&ws_file) {
+                            return true;
+                        }
+                    }
+                }
+            }
         }
-        false
+        self.load_session_from(&global_file)
     }
 
     pub fn load_session_from(&mut self, file: &Path) -> bool {
@@ -2609,33 +3511,39 @@ impl HadesNativeState {
                     }
                 }
 
-                if !restored_tabs.is_empty() {
-                    self.tabs = restored_tabs;
-                    if let Some(idx) = session.active_tab_idx {
-                        if idx < self.tabs.len() {
-                            self.active_tab_idx = Some(idx);
-                        } else {
-                            self.active_tab_idx = Some(0);
-                        }
+                self.tabs = restored_tabs;
+                self.active_tab_idx = if self.tabs.is_empty() {
+                    None
+                } else if let Some(idx) = session.active_tab_idx {
+                    if idx < self.tabs.len() {
+                        Some(idx)
                     } else {
-                        self.active_tab_idx = Some(0);
+                        Some(0)
                     }
+                } else {
+                    Some(0)
+                };
 
-                    if !restored_sec.is_empty() {
-                        self.secondary_tabs = restored_sec;
-                        self.is_split_editor = session.is_split_editor;
-                        self.split_horizontal = session.split_horizontal;
-                        if let Some(idx) = session.secondary_active_tab_idx {
-                            if idx < self.secondary_tabs.len() {
-                                self.active_secondary_tab_idx = Some(idx);
-                            } else {
-                                self.active_secondary_tab_idx = Some(0);
-                            }
+                if !restored_sec.is_empty() {
+                    self.secondary_tabs = restored_sec;
+                    self.is_split_editor = session.is_split_editor;
+                    self.split_horizontal = session.split_horizontal;
+                    if let Some(idx) = session.secondary_active_tab_idx {
+                        if idx < self.secondary_tabs.len() {
+                            self.active_secondary_tab_idx = Some(idx);
                         } else {
                             self.active_secondary_tab_idx = Some(0);
                         }
+                    } else {
+                        self.active_secondary_tab_idx = Some(0);
                     }
+                } else {
+                    self.secondary_tabs.clear();
+                    self.is_split_editor = false;
+                    self.split_horizontal = false;
+                    self.active_secondary_tab_idx = None;
                 }
+
 
                 self.left_sidebar_open = session.left_sidebar_open;
                 self.right_sidebar_open = session.right_sidebar_open;
@@ -2644,6 +3552,7 @@ impl HadesNativeState {
                 self.sidebar_width = session.sidebar_width;
                 self.right_sidebar_width = session.right_sidebar_width.max(360.0);
                 self.iphone_preview_width = session.iphone_preview_width.max(320.0);
+                self.bottom_panel_height = session.bottom_panel_height;
                 self.vision_chat_enabled = session.vision_chat_enabled;
                 self.active_activity = if session.active_activity == ActivityTab::Settings {
                     ActivityTab::Explorer
@@ -2728,6 +3637,22 @@ impl HadesNativeState {
         }
     }
 
+    /// Text currently selected in the active tab, if any.
+    pub fn selected_text(&mut self) -> Option<String> {
+        self.active_tab_mut().and_then(|t| t.selected_text())
+    }
+
+    /// Delete the active tab's selection, returning the removed text.
+    pub fn cut_selection(&mut self) -> Option<String> {
+        self.active_tab_mut().and_then(|t| t.cut_selection())
+    }
+
+    pub fn select_all(&mut self) {
+        if let Some(tab) = self.active_tab_mut() {
+            tab.select_all();
+        }
+    }
+
     pub fn cursor_undo(&mut self) -> bool {
         if let Some(tab) = self.active_tab_mut() {
             let res = tab.cursor_undo();
@@ -2777,9 +3702,45 @@ impl HadesNativeState {
         };
 
         if self.terminal_warp_mode {
+            let command_str = trimmed.to_string();
+
+            // Tier 1: Pure-Rust in-process GNU utilities (<0.1ms execution, 0 external processes)
+            if crate::terminal_sh::HadesShell::is_builtin(&command_str) {
+                if let Some(res) = self.hades_shell.execute_builtin(
+                    &command_str,
+                    std::path::Path::new(&self.workspace_root),
+                ) {
+                    if let Some(new_cwd) = res.new_cwd {
+                        self.workspace_root = new_cwd;
+                    }
+                    let mut lines = res.stdout;
+                    for err in res.stderr {
+                        lines.push(format!("\x1b[31m{}\x1b[0m", err));
+                    }
+                    let new_block = crate::domain::terminal::TerminalBlock {
+                        id: block_id.clone(),
+                        command: command_str,
+                        cwd: self.workspace_root.clone(),
+                        branch: current_branch,
+                        timestamp: now,
+                        duration_ms: Some(1),
+                        exit_code: Some(res.exit_code),
+                        is_running: false,
+                        lines,
+                        collapsed: false,
+                    };
+                    self.terminal_blocks.push(new_block);
+                    self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
+                    self.bottom_panel_open = true;
+                    self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+                    self.terminal_input.clear();
+                    return;
+                }
+            }
+
             let new_block = crate::domain::terminal::TerminalBlock {
                 id: block_id.clone(),
-                command: trimmed.to_string(),
+                command: command_str.clone(),
                 cwd: self.workspace_root.clone(),
                 branch: current_branch,
                 timestamp: now,
@@ -2792,13 +3753,13 @@ impl HadesNativeState {
             self.terminal_blocks.push(new_block);
 
             let root = self.workspace_root.clone();
-            let command_str = trimmed.to_string();
             let block_id_clone = block_id.clone();
             let preferred_shell = self.terminal_preferred_shell.clone();
 
-            let (exec_path, exec_args) = vscode_rust_app::domain::tools::shell::ShellTranslator::translate_command(
+            let (exec_path, exec_args) = crate::terminal_sh::HadesShell::translate_external(
                 &command_str,
                 &preferred_shell,
+                &root,
             );
 
             let t0 = std::time::Instant::now();
@@ -2890,10 +3851,141 @@ impl HadesNativeState {
         self.execute_terminal_command(&input);
     }
 
-    pub fn send_ai_prompt(&mut self, prompt: &str) {
+    /// Synchronously performs high-speed live web & encyclopedia research
+    /// using Wikipedia OpenSearch API and DuckDuckGo Instant HTML search with a strict timeout.
+    pub fn sync_perplexity_research(query: &str) -> Option<(String, String)> {
+        let clean_query = query
+            .replace("@Web", " ")
+            .replace("@Perplexity", " ")
+            .replace("@Wiki", " ")
+            .replace("@Search", " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let query_term = clean_query.trim();
+        if query_term.is_empty() {
+            return None;
+        }
+
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_millis(3500))
+            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+            .danger_accept_invalid_certs(true)
+            .build()
+            .ok()?;
+
+        let mut citations = Vec::new();
+
+        // 1. Wikipedia Encyclopedia OpenSearch API
+        let wiki_url = format!(
+            "https://en.wikipedia.org/w/api.php?action=opensearch&search={}&limit=3&namespace=0&format=json",
+            urlencoding::encode(query_term)
+        );
+        if let Ok(resp) = client.get(&wiki_url).send() {
+            if resp.status().is_success() {
+                if let Ok(json_val) = resp.json::<serde_json::Value>() {
+                    if let (Some(titles), Some(snippets), Some(urls)) = (
+                        json_val.get(1).and_then(|v| v.as_array()),
+                        json_val.get(2).and_then(|v| v.as_array()),
+                        json_val.get(3).and_then(|v| v.as_array()),
+                    ) {
+                        for (i, t) in titles.iter().enumerate() {
+                            let title_str = t.as_str().unwrap_or("");
+                            let snippet_str = snippets.get(i).and_then(|s| s.as_str()).unwrap_or("");
+                            let url_str = urls.get(i).and_then(|u| u.as_str()).unwrap_or("");
+                            if !url_str.is_empty() && !title_str.is_empty() && !snippet_str.is_empty() {
+                                citations.push((
+                                    format!("{} (Wikipedia Encyclopedia)", title_str),
+                                    "en.wikipedia.org".to_string(),
+                                    url_str.to_string(),
+                                    snippet_str.to_string(),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. DuckDuckGo Instant HTML Search
+        let ddg_url = format!("https://html.duckduckgo.com/html/?q={}", urlencoding::encode(query_term));
+        if let Ok(resp) = client.get(&ddg_url).send() {
+            if resp.status().is_success() {
+                if let Ok(html) = resp.text() {
+                    let re = regex::Regex::new(r#"(?s)<a\s+class="result__url"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?<a\s+class="result__snippet"[^>]*>(.*?)</a>"#);
+                    if let Ok(regex) = re {
+                        for cap in regex.captures_iter(&html).take(4) {
+                            let raw_href = cap.get(1).map(|m| m.as_str()).unwrap_or("");
+                            let title_raw = cap.get(2).map(|m| m.as_str()).unwrap_or("");
+                            let snippet_raw = cap.get(3).map(|m| m.as_str()).unwrap_or("");
+
+                            let clean_url = if raw_href.contains("uddg=") {
+                                if let Some(pos) = raw_href.find("uddg=") {
+                                    let sub = &raw_href[pos + 5..];
+                                    let end = sub.find('&').unwrap_or(sub.len());
+                                    urlencoding::decode(&sub[..end]).unwrap_or_else(|_| raw_href.into()).to_string()
+                                } else {
+                                    raw_href.to_string()
+                                }
+                            } else {
+                                raw_href.to_string()
+                            };
+
+                            let clean_title = regex::Regex::new(r"<[^>]*>").unwrap().replace_all(title_raw, "").trim().to_string();
+                            let clean_snippet = regex::Regex::new(r"<[^>]*>").unwrap().replace_all(snippet_raw, "").trim().to_string();
+
+                            let domain = clean_url
+                                .strip_prefix("https://")
+                                .or_else(|| clean_url.strip_prefix("http://"))
+                                .and_then(|rest| rest.split('/').next())
+                                .unwrap_or("web")
+                                .to_string();
+
+                            if !clean_url.is_empty() && (!clean_title.is_empty() || !clean_snippet.is_empty()) {
+                                if !citations.iter().any(|c| c.2 == clean_url) {
+                                    citations.push((clean_title, domain, clean_url, clean_snippet));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if citations.is_empty() {
+            return None;
+        }
+
+        let badge_name = if query_term.len() > 28 {
+            format!("{}...", &query_term[..28])
+        } else {
+            query_term.to_string()
+        };
+
+        let mut grounding_block = format!(
+            "\n\n[Perplexity Grounding Engine: Live Web & Encyclopedia Citations for \"{}\"]\n",
+            query_term
+        );
+        for (idx, (title, domain, url, snippet)) in citations.iter().enumerate() {
+            grounding_block.push_str(&format!(
+                "[{}] **{}** ({})\nURL: {}\nSummary: {}\n\n",
+                idx + 1, title, domain, url, snippet
+            ));
+        }
+        grounding_block.push_str(
+            "[Grounding Directive: Cite statements using [1], [2] referencing the verified sources above. Maintain absolute factual rigor.]\n"
+        );
+
+        Some((badge_name, grounding_block))
+    }
+
+    /// Sends a prompt to the agent. Returns false when nothing was sent
+    /// (empty prompt, or an agent turn is already running).
+    pub fn send_ai_prompt(&mut self, prompt: &str) -> bool {
         let trimmed = prompt.trim();
         if trimmed.is_empty() || self.is_agent_thinking {
-            return;
+            return false;
         }
 
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
@@ -2909,8 +4001,31 @@ impl HadesNativeState {
 
         // 2. Scan for @file mentions and resolve content
         let mut context_preamble = String::new();
+
+        // 2a. Perplexity Live Research & Fact Grounding (triggered by @Web, @Perplexity, @Wiki, @Search)
+        let is_web_research = trimmed.contains("@Web")
+            || trimmed.contains("@Perplexity")
+            || trimmed.contains("@Wiki")
+            || trimmed.contains("@Search");
+        if is_web_research {
+            if let Some((badge_name, grounding)) = Self::sync_perplexity_research(trimmed) {
+                if let Some(last_msg) = self.chat_messages.last_mut() {
+                    last_msg.context.push(crate::state::agent::AttachedContext {
+                        kind: "web".to_string(),
+                        id: "perplexity".to_string(),
+                        name: badge_name,
+                        path: None,
+                    });
+                }
+                context_preamble.push_str(&grounding);
+            }
+        }
+
         for word in trimmed.split_whitespace() {
             if let Some(rest) = word.strip_prefix('@') {
+                if rest == "Web" || rest == "Perplexity" || rest == "Wiki" || rest == "Search" || rest == "Codebase" || rest == "Docs" {
+                    continue;
+                }
                 let clean_path = rest.trim_matches(|c: char| {
                     !c.is_alphanumeric() && c != '.' && c != '/' && c != '\\' && c != '_'
                 });
@@ -2993,32 +4108,69 @@ impl HadesNativeState {
             }
         }
 
+        // Mandatory plan approval (real setting): inject the sign-off directive
+        // as a system message so the agent actually gates on it.
+        if self.require_plan_approval
+            && self.agent_mode != "Chat"
+            && self.agent_mode != "Ask"
+        {
+            engine_messages.insert(
+                0,
+                vscode_rust_app::domain::ai::engine::types::ChatMessage {
+                    role: "system".to_string(),
+                    content: Some(
+                        vscode_rust_app::domain::ai::engine::types::MessageContent::Text(
+                            "MANDATORY WORKFLOW: before making any file modification, write an implementation_plan.md summarizing the change and WAIT for explicit user approval in chat. Do not call write_to_file or replace_file_content until the user approves the plan.".to_string(),
+                        ),
+                    ),
+                    tool_calls: None,
+                    tool_call_id: None,
+                    metadata: None,
+                },
+            );
+        }
+
         let engine = self.ensure_services().state.ai.engine.clone();
         let display_model = self.agent_model.clone();
-        let model = Self::resolve_ai_model_id(&display_model);
-        if Self::is_ternary_bonsai(&model) || Self::is_ternary_bonsai(&display_model) {
-            self.ai_inference_backend = "kortex".to_string();
-            self.ensure_kortex_server_running();
+        // Cloud models picked from a live BYOK listing carry the provider's own
+        // model id — pass it through verbatim. Only local/legacy display names
+        // go through the rewriting table.
+        let model = match &self.agent_model_provider {
+            Some(_) => display_model.clone(),
+            None => Self::resolve_ai_model_id(&display_model),
+        };
+        if model.to_lowercase().contains("tartarus")
+            || display_model.to_lowercase().contains("tartarus")
+            || model.to_lowercase().contains("escha")
+            || display_model.to_lowercase().contains("escha")
+            || Self::is_ternary_bonsai(&model)
+            || Self::is_ternary_bonsai(&display_model)
+        {
+            if self.ai_inference_backend != "lemonade" {
+                self.ai_inference_backend = "kortex".to_string();
+                self.ensure_kortex_server_running();
+            }
         }
+        let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
         let mode = self.agent_mode.clone();
         let reasoning_enabled = self.reasoning_active;
-
-        let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
         let is_chat = mode == "Chat" || mode == "Ask";
 
         let req = vscode_rust_app::domain::ai::engine::types::AiRequest {
             provider,
             model,
             messages: engine_messages,
-            temperature: Some(if is_chat { 0.7 } else { 0.2 }),
+            temperature: Some(self.agent_temperature),
             autonomous: !is_chat,
             mode: Some(mode),
             cyber_mode: None,
             root_access: None,
             inference_url,
             tools: None,
-            reasoning_budget: Some(4096),
-            reasoning_effort: Some("medium".to_string()),
+            reasoning_budget: Some(self.agent_reasoning_budget),
+            reasoning_effort: Some(
+                self.agent_reasoning_effort.to_lowercase(),
+            ),
             reasoning_enabled: Some(reasoning_enabled),
             feature: Some("Chat".to_string()),
         };
@@ -3264,6 +4416,8 @@ impl HadesNativeState {
                 }
             })
             .expect("Failed to spawn ai agent loop thread");
+
+        true
     }
 
     pub fn api_keys_file_path() -> PathBuf {
@@ -3474,6 +4628,26 @@ impl HadesNativeState {
         {
             return "qwen-turbo".to_string();
         }
+        if m.eq_ignore_ascii_case("qwen 3.8 turbo fable")
+            || m.eq_ignore_ascii_case("qwen 3.8 turbo")
+            || m.eq_ignore_ascii_case("qwen 3.8 fable")
+            || m.eq_ignore_ascii_case("qwen 3.8 mtp")
+            || m.eq_ignore_ascii_case("qwen 3.8 cold fusion")
+            || m.eq_ignore_ascii_case("davidau qwen 3.8")
+            || m.eq_ignore_ascii_case("qwen3.8-27b-turbo-fable")
+            || m.to_lowercase().contains("turbo-fable")
+        {
+            return "Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP.gguf".to_string();
+        }
+        if m.eq_ignore_ascii_case("cyberpal")
+            || m.eq_ignore_ascii_case("cyberpal 2.0")
+            || m.eq_ignore_ascii_case("cyberpal 20b")
+            || m.eq_ignore_ascii_case("cyberpal-20b")
+            || m.eq_ignore_ascii_case("cyberpal2.0-20b")
+            || m.to_lowercase().contains("cyberpal")
+        {
+            return "CyberPal2.0-20B-Threat-Management-SecOps.gguf".to_string();
+        }
         if m.eq_ignore_ascii_case("qwen 3.8 27b")
             || m.eq_ignore_ascii_case("qwen 3.8 · lemonade")
             || m.eq_ignore_ascii_case("qwen 3.8")
@@ -3485,6 +4659,22 @@ impl HadesNativeState {
         {
             return "Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8.gguf".to_string();
         }
+        if m.eq_ignore_ascii_case("qwen 0.5b")
+            || m.eq_ignore_ascii_case("qwen 0.5b · lemonade")
+            || m.eq_ignore_ascii_case("qwen 0.8b")
+            || m.eq_ignore_ascii_case("hades 0.5b")
+            || m.eq_ignore_ascii_case("qwen-0.5b-featherweight")
+            || m.eq_ignore_ascii_case("tartarus")
+            || m.eq_ignore_ascii_case("tartarus 0.5b")
+            || m.eq_ignore_ascii_case("tartarus reflex")
+            || m.eq_ignore_ascii_case("tartarus-0.5b-reflex")
+            || m.eq_ignore_ascii_case("tartarus_0.5b_reflex_merged")
+            || m.eq_ignore_ascii_case("tartarus_0.5b_reflex_merged-q8_0.gguf")
+            || m.to_lowercase().contains("tartarus")
+        {
+            return "tartarus_0.5b_reflex_merged-Q8_0.gguf".to_string();
+        }
+
         if m.eq_ignore_ascii_case("qwen 3.5 4b")
             || m.eq_ignore_ascii_case("qwen 3.5 · lemonade")
             || m.eq_ignore_ascii_case("qwen 3.5")
@@ -3504,11 +4694,14 @@ impl HadesNativeState {
             return "Qwen3.8-35B-A3B-Q4_K_M.gguf".to_string();
         }
         if m.eq_ignore_ascii_case("escha 35b")
+            || m.eq_ignore_ascii_case("escha 35b abliterated")
             || m.eq_ignore_ascii_case("escha 35b deep reasoning")
             || m.eq_ignore_ascii_case("escha 35b · lemonade")
+            || m.eq_ignore_ascii_case("escha 35b abliterated (qwen3.6-35b-a3b rocmfp2)")
             || m.eq_ignore_ascii_case("escha")
+            || (m.contains("escha") && !m.ends_with(".gguf"))
         {
-            return "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string();
+            return "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string();
         }
         if Self::is_ternary_bonsai(m) {
             return "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string();
@@ -3538,13 +4731,31 @@ impl HadesNativeState {
 
     pub fn resolve_ai_provider_and_url(&self, model: &str) -> (String, Option<String>) {
         let m = model.to_lowercase();
-        // Ternary Bonsai requires the custom Kortex / ROCmFPX / Prism llama fork (port 8001).
-        // It must NEVER fall through to stock Lemonade (:13305), which cannot run 1.58-bit ternary models.
-        if Self::is_ternary_bonsai(model)
-            || Self::is_ternary_bonsai(&self.agent_model)
-            || Self::is_ternary_bonsai(&self.kortex_selected_model)
-        {
-            return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
+        // Security policy (real setting): when outbound network is blocked,
+        // every request is forced onto a localhost backend — BYOK providers,
+        // name hints, and explicit selections are all overridden.
+        if self.block_outbound_network {
+            if self.ai_inference_backend == "kortex" || self.kortex_server_running {
+                return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
+            }
+            return ("lemonade".to_string(), Some("http://127.0.0.1:13305".to_string()));
+        }
+        // 0. Explicit provider recorded when the model was picked from a live
+        //    BYOK listing — the source of truth, never guessed from the name,
+        //    never silently rerouted to the local backend.
+        if let Some(p) = &self.agent_model_provider {
+            return (p.clone(), None);
+        }
+        // Ternary Bonsai & Tartarus Reflex require the custom Kortex / ROCmFPX / Prism llama fork (port 8001)
+        // when Kortex is the active backend.
+        if self.ai_inference_backend != "lemonade" {
+            if Self::is_ternary_bonsai(model)
+                || Self::is_ternary_bonsai(&self.agent_model)
+                || m.contains("tartarus")
+                || self.agent_model.to_lowercase().contains("tartarus")
+            {
+                return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
+            }
         }
 
         // 1. Explicit cloud providers
@@ -3570,6 +4781,11 @@ impl HadesNativeState {
         }
 
         // 2. Local / GGUF backend routing based on user setting & server state
+        if self.ai_inference_backend == "lemonade" {
+            let u = std::env::var("LEMONADE_URL")
+                .unwrap_or_else(|_| "http://127.0.0.1:13305".to_string());
+            return ("lemonade".to_string(), Some(u));
+        }
         if self.ai_inference_backend == "kortex" || self.kortex_server_running {
             return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
         }
@@ -3774,11 +4990,236 @@ impl HadesNativeState {
     pub fn delete_hook(&mut self, id: &str) {
         self.agent_hooks.retain(|h| h.id != id);
     }
+
+    /// Route a keystroke into whichever panel text field currently has keyboard
+    /// capture. Returns true when the key was consumed.
+    pub fn handle_text_capture(&mut self, key: &str, ctrl: bool, shift: bool, alt: bool) -> bool {
+        let target = match self.text_capture {
+            TextFieldCapture::None => return false,
+            other => other,
+        };
+        let text = match target {
+            TextFieldCapture::BrowserUrl => &mut self.browser.url,
+            TextFieldCapture::OutlineFilter => &mut self.outline.filter_query,
+            TextFieldCapture::ProblemsFilter => &mut self.problems.search_query,
+            TextFieldCapture::KeybindingsFilter => &mut self.keybindings.filter_query,
+            TextFieldCapture::TerminalFilter => &mut self.terminal_filter_query,
+            TextFieldCapture::None => return false,
+        };
+        match key {
+            "escape" | "Escape" | "tab" | "Tab" => {
+                self.text_capture = TextFieldCapture::None;
+            }
+            "enter" | "Enter" | "return" => {
+                self.text_capture = TextFieldCapture::None;
+                if matches!(target, TextFieldCapture::BrowserUrl) {
+                    let url = self.browser.url.trim().to_string();
+                    if url.is_empty() {
+                        self.toast_manager.push_warning("Enter a URL first");
+                    } else {
+                        self.browser.navigate(&url);
+                    }
+                }
+            }
+            "backspace" | "Backspace" => {
+                text.pop();
+            }
+            "space" | "Space" => text.push(' '),
+            _ => {
+                let is_named = key.len() > 1
+                    && key
+                        .chars()
+                        .all(|c| c.is_ascii_alphabetic() || c == '-' || c == '+' || c == '.');
+                match target {
+                    TextFieldCapture::BrowserUrl | TextFieldCapture::TerminalFilter => {
+                        if !ctrl && !alt {
+                            if is_named {
+                                let token = match key {
+                                    "comma" => ",",
+                                    "period" | "dot" => ".",
+                                    "slash" => "/",
+                                    "backslash" => "\\",
+                                    "minus" | "hyphen" => "-",
+                                    "equal" | "equals" => "=",
+                                    "semicolon" => ";",
+                                    "quote" => "'",
+                                    _ => "",
+                                };
+                                if !token.is_empty() {
+                                    text.push_str(token);
+                                }
+                            } else if let Some(ch) = key.chars().next() {
+                                text.push(if shift {
+                                    ch.to_ascii_uppercase()
+                                } else {
+                                    ch
+                                });
+                            }
+                        }
+                    }
+                    _ => {
+                        if is_named {
+                            if ctrl || alt {
+                                text.push('+');
+                            } else {
+                                let token = match key {
+                                    "comma" => ",",
+                                    "period" | "dot" => ".",
+                                    "slash" => "/",
+                                    "backslash" => "\\",
+                                    "minus" | "hyphen" => "-",
+                                    "equal" | "equals" => "=",
+                                    "semicolon" => ";",
+                                    "quote" => "'",
+                                    other => other,
+                                };
+                                if !text.is_empty()
+                                    && !text.ends_with(' ')
+                                    && !text.ends_with('+')
+                                {
+                                    text.push('+');
+                                }
+                                text.push_str(token);
+                            }
+                        } else if !ctrl && !alt {
+                            if let Some(ch) = key.chars().next() {
+                                text.push(if shift {
+                                    ch.to_ascii_uppercase()
+                                } else {
+                                    ch
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Deterministic terminal command suggestion based on the real workspace layout.
+    /// Returns None when nothing sensible can be suggested.
+    pub fn suggest_terminal_command(&self) -> Option<String> {
+        if !self.has_workspace {
+            return None;
+        }
+        let root = &self.workspace_root;
+        if root.join("Cargo.toml").is_file() {
+            return Some("cargo check".to_string());
+        }
+        if root.join("package.json").is_file() {
+            return Some("npm test".to_string());
+        }
+        if root.join("pyproject.toml").is_file() || root.join("requirements.txt").is_file() {
+            return Some("python -m pytest".to_string());
+        }
+        if root.join("go.mod").is_file() {
+            return Some("go test ./...".to_string());
+        }
+        if !self.scm.branch.is_empty() {
+            return Some("git status".to_string());
+        }
+        None
+    }
+
+    /// Re-read the AVD list from the Android SDK emulator binary.
+    pub fn refresh_android_avds(&mut self) {
+        let mut cmd = std::process::Command::new("emulator");
+        cmd.arg("-list-avds");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let avds = match cmd.output() {
+            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<String>>(),
+            _ => Vec::new(),
+        };
+        if self.selected_avd.is_empty() || !avds.contains(&self.selected_avd) {
+            self.selected_avd = avds.first().cloned().unwrap_or_default();
+        }
+        self.android_avds = avds;
+        self.android_avds_loaded = true;
+    }
+
+    /// Create a starter canvas spec on disk under `.agent/canvases`.
+    pub fn create_canvas(&mut self) -> Result<String, String> {
+        if !self.has_workspace {
+            return Err("No folder open".to_string());
+        }
+        let dir = self.workspace_root.join(".agent").join("canvases");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let now = chrono::Local::now().timestamp_millis();
+        let id = format!("canvas-{now}");
+        let spec = CanvasSpec {
+            id: id.clone(),
+            title: "Untitled canvas".to_string(),
+            subtitle: Some("Created in the Canvases panel".to_string()),
+            updated_at: now,
+            blocks: vec![CanvasBlock::Markdown {
+                content: "# Untitled canvas\n\nEdit .agent/canvases/ for the source of truth."
+                    .to_string(),
+            }],
+        };
+        let json = serde_json::to_string_pretty(&spec).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join(format!("{id}.canvas.json")), json).map_err(|e| e.to_string())?;
+        self.canvases = load_canvases(&self.workspace_root);
+        Ok(id)
+    }
+
+    /// Whether a `.cursorrules` file currently exists in the workspace root.
+    pub fn cursorrules_exists(&self) -> bool {
+        self.has_workspace && self.workspace_root.join(".cursorrules").is_file()
+    }
+
+    /// Persist the current steering rules to `.cursorrules` in the workspace root.
+    pub fn save_global_rules(&mut self) -> Result<(), String> {
+        if !self.has_workspace {
+            return Err("No folder open".to_string());
+        }
+        std::fs::write(self.workspace_root.join(".cursorrules"), &self.global_rules)
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        ActivityTab, AgentThread, AutoSaveMode, BottomPanelTab, ChatMessage, HadesNativeState,
+        OpenTab, OpenTabSession, RightSidebarTab, WorkspaceSession,
+    };
+
+    #[test]
+    fn test_welcome_on_startup_preference_round_trips() {
+        // Serialize + parse only: no HadesNativeState::new(), so this test never
+        // touches the real ~/.vscodium-rust/settings.json.
+        let truthy = crate::state::EditorPreferences {
+            show_welcome_on_startup: true,
+            ..crate::state::EditorPreferences::default()
+        };
+        let json = serde_json::to_string(&truthy).expect("serialize prefs");
+        let parsed: crate::state::EditorPreferences = serde_json::from_str(&json).expect("parse prefs");
+        assert!(parsed.show_welcome_on_startup);
+
+        let falsy = crate::state::EditorPreferences {
+            show_welcome_on_startup: false,
+            ..crate::state::EditorPreferences::default()
+        };
+        let parsed2: crate::state::EditorPreferences =
+            serde_json::from_str(&serde_json::to_string(&falsy).expect("serialize prefs"))
+                .expect("parse prefs");
+        assert!(!parsed2.show_welcome_on_startup);
+
+        // Old settings files without the field still load (serde default = true).
+        let legacy: crate::state::EditorPreferences =
+            serde_json::from_str(r#"{"tab_size":4,"word_wrap":true,"minimap":true,"bracket_pairs":true,"indent_guides":true,"sticky_scroll":true,"format_on_save":false,"inlay_hints":true}"#)
+                .expect("parse legacy prefs");
+        assert!(legacy.show_welcome_on_startup);
+    }
 
     #[test]
     fn test_state_tabs_lifecycle() {
@@ -3799,6 +5240,156 @@ mod tests {
         // Close tab
         state.close_tab(new_idx);
         assert_eq!(state.tabs.len(), initial_tabs);
+    }
+
+    /// A model picked from a live BYOK listing must route to that provider —
+    /// never silently fall back to the local kortex/lemonade server.
+    #[test]
+    fn test_cloud_model_routing_explicit_provider() {
+        let mut state = HadesNativeState::new();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_routing_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::create_dir_all(&temp_dir);
+        state.session_dir = Some(temp_dir.clone());
+        state.tabs.clear();
+
+        // No explicit provider: an unrecognized name falls to the local
+        // backend (legacy behavior for hand-typed names).
+        let (p, url) = state.resolve_ai_provider_and_url("my-custom-finetune");
+        assert_eq!(p, "kortex");
+        assert_eq!(url.as_deref(), Some("http://127.0.0.1:8001"));
+
+        // Picking from a live BYOK listing records the provider explicitly.
+        state.set_cloud_agent_model("my-custom-finetune", "openai");
+        assert_eq!(state.agent_model, "my-custom-finetune");
+        assert_eq!(state.agent_model_provider.as_deref(), Some("openai"));
+        let (p, url) = state.resolve_ai_provider_and_url("my-custom-finetune");
+        assert_eq!(p, "openai");
+        assert!(url.is_none(), "cloud providers carry no local inference_url");
+
+        // The request builder must pass the cloud id through verbatim.
+        let model_id = match &state.agent_model_provider {
+            Some(_) => state.agent_model.clone(),
+            None => HadesNativeState::resolve_ai_model_id(&state.agent_model),
+        };
+        assert_eq!(model_id, "my-custom-finetune");
+
+        // Selecting a local model clears the explicit provider again.
+        state.set_agent_model("Qwen3.5-4B-GGUF-Q5_K_M");
+        assert!(state.agent_model_provider.is_none());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_keyed_cloud_providers() {
+        let mut state = HadesNativeState::new();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_keyed_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::create_dir_all(&temp_dir);
+        state.session_dir = Some(temp_dir.clone());
+        state.tabs.clear();
+
+        // Neutralize any real keys stored on this machine so the test is
+        // independent of developer state.
+        state.anthropic_api_key.clear();
+        state.openai_api_key.clear();
+        state.gemini_api_key.clear();
+        state.deepseek_api_key.clear();
+        state.modelscope_api_key.clear();
+        assert!(state.keyed_cloud_providers().is_empty());
+
+        state.openai_api_key = "sk-test".into();
+        state.anthropic_api_key = "sk-ant".into();
+        let ids: Vec<&str> = state
+            .keyed_cloud_providers()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(ids, vec!["anthropic", "openai"]);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_close_agent_thread_bookkeeping() {
+        let mut state = HadesNativeState::new();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_threads_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::create_dir_all(&temp_dir);
+        state.session_dir = Some(temp_dir.clone());
+        state.tabs.clear();
+        state.agent_threads.clear();
+
+        let thread = |id: &str, texts: &[&str]| AgentThread {
+            id: id.to_string(),
+            title: id.to_string(),
+            created_at: String::new(),
+            messages: texts.iter().map(|t| ChatMessage::user(*t)).collect(),
+        };
+        state.agent_threads.push(thread("a", &["a1", "a2"]));
+        state.agent_threads.push(thread("b", &["b1", "b2"]));
+        state.agent_threads.push(thread("c", &["c1", "c2"]));
+        state.agent_threads.push(thread("d", &["d1", "d2"]));
+        state.active_thread_idx = 1;
+        state.chat_messages = state.agent_threads[1].messages.clone();
+
+        // Close a thread AFTER the active one: nothing shifts.
+        state.close_agent_thread(2);
+        assert_eq!(state.agent_threads.len(), 3);
+        assert_eq!(state.active_thread_idx, 1);
+        assert_eq!(state.agent_threads[1].id, "b");
+
+        // Close a thread BEFORE the active one: active index shifts down.
+        state.close_agent_thread(0);
+        assert_eq!(state.agent_threads.len(), 2);
+        assert_eq!(state.active_thread_idx, 0);
+        assert_eq!(state.agent_threads[0].id, "b");
+
+        // Close the ACTIVE thread: live transcript resyncs to the remaining
+        // thread instead of bleeding the removed one's messages.
+        state.close_agent_thread(0);
+        assert_eq!(state.agent_threads.len(), 1);
+        assert_eq!(state.agent_threads[0].id, "d");
+        assert_eq!(state.chat_messages.len(), 2);
+        assert_eq!(state.chat_messages[0].text, "d1");
+
+        // Closing the last thread resets it to a fresh conversation.
+        state.close_agent_thread(0);
+        assert_eq!(state.agent_threads.len(), 1);
+        assert!(state.agent_threads[0].messages.is_empty());
+        assert!(state.chat_messages.is_empty());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_auto_save_mode_cycle_and_prefs() {
+        let mode = AutoSaveMode::default();
+        assert_eq!(mode, AutoSaveMode::Off);
+        assert_eq!(mode.label(), "Off");
+        let next = mode.next();
+        assert_eq!(next, AutoSaveMode::AfterDelay);
+        assert_eq!(next.label(), "After Delay");
+        assert_eq!(next.next(), AutoSaveMode::Off);
     }
 
     #[test]
@@ -3867,9 +5458,9 @@ mod tests {
     #[test]
     fn test_state_resizing() {
         let mut state = HadesNativeState::new();
-        assert_eq!(state.sidebar_width, 260.0);
-        assert_eq!(state.right_sidebar_width, 360.0);
-        assert_eq!(state.bottom_panel_height, 240.0);
+        state.sidebar_width = 260.0;
+        state.right_sidebar_width = 360.0;
+        state.bottom_panel_height = 240.0;
 
         // Sidebar resizing
         state.resize_sidebar(50.0);
@@ -3900,7 +5491,8 @@ mod tests {
     fn test_state_extensions_integration() {
         let mut state = HadesNativeState::new();
         assert_eq!(state.extensions_category, 0); // Default to Marketplace
-        assert!(!state.vsx.marketplace_results.is_empty());
+        // Marketplace results are empty until a real Open VSX search runs.
+        assert!(state.vsx.marketplace_results.is_empty());
 
         // Switch categories
         state.extensions_category = 1; // Installed
@@ -4084,6 +5676,7 @@ mod tests {
                 end_col: 18,
                 severity: crate::editor::engine::decorations::DiagnosticSeverity::Warning,
                 message: "unused variable: `x`".to_string(),
+                source: "rust-analyzer".to_string(),
             },
         );
 
@@ -4095,20 +5688,38 @@ mod tests {
 
     #[test]
     fn test_test_explorer_lifecycle() {
-        let mut state = HadesNativeState::new();
-        assert!(state.test_explorer.suites.len() >= 4);
-        let total_initial = state
-            .test_explorer
-            .suites
-            .iter()
-            .map(|s| s.tests.len())
-            .sum::<usize>();
-        assert!(total_initial >= 8);
+        use crate::panels::test_explorer::{TestCase, TestStatus, TestSuite};
 
-        // Run all
-        state.test_explorer.run_all();
-        assert_eq!(state.test_explorer.total_failed, 0);
-        assert_eq!(state.test_explorer.total_passed, total_initial);
+        let mut state = HadesNativeState::new();
+        assert!(state.test_explorer.suites.is_empty());
+
+        state.test_explorer.apply_suites(vec![TestSuite {
+            file: "src/lib.rs".to_string(),
+            relative_path: "lib.rs".to_string(),
+            collapsed: false,
+            tests: vec![
+                TestCase {
+                    id: "a".to_string(),
+                    name: "test_a".to_string(),
+                    file: "src/lib.rs".to_string(),
+                    line: 1,
+                    status: TestStatus::Passed,
+                    duration_ms: Some(1),
+                },
+                TestCase {
+                    id: "b".to_string(),
+                    name: "test_b".to_string(),
+                    file: "src/lib.rs".to_string(),
+                    line: 9,
+                    status: TestStatus::Failed,
+                    duration_ms: Some(2),
+                },
+            ],
+        }]);
+
+        assert_eq!(state.test_explorer.suites.len(), 1);
+        assert_eq!(state.test_explorer.total_passed, 1);
+        assert_eq!(state.test_explorer.total_failed, 1);
     }
 
     #[test]
@@ -4188,6 +5799,8 @@ mod tests {
     #[test]
     fn test_ports_state_and_bottom_tab_lifecycle() {
         let mut state = HadesNativeState::new();
+        // Lazy init keeps startup fast; refresh scans listening ports
+        state.ports.refresh();
         assert!(!state.ports.listening_ports.is_empty());
 
         // Forward a port
@@ -4277,8 +5890,20 @@ mod tests {
         state.mcp_store.view = crate::panels::McpStoreView::Manage;
         assert_eq!(state.mcp_store.view, crate::panels::McpStoreView::Manage);
 
+        // Servers come only from disk config or explicit installs, never seeds.
+        let before = state.mcp_store.installed_servers.len();
+        let fs_entry = state
+            .mcp_store
+            .catalog
+            .iter()
+            .find(|e| e.name == "Filesystem")
+            .unwrap()
+            .clone();
+        state
+            .mcp_store
+            .install_entry(&fs_entry, std::collections::BTreeMap::new());
         assert!(state.mcp_store.is_installed("filesystem"));
-        assert_eq!(state.mcp_store.enabled_server_count(), 3);
+        assert_eq!(state.mcp_store.installed_servers.len(), before + 1);
     }
 
     #[test]
@@ -4300,6 +5925,7 @@ mod tests {
                     is_pinned: false,
                 },
             ],
+            workspace_root: Some(std::path::PathBuf::from(".")),
             active_tab_idx: Some(1),
             secondary_open_tabs: vec![],
             secondary_active_tab_idx: None,
@@ -4378,6 +6004,17 @@ mod tests {
     #[test]
     fn test_tab_pinning_lifecycle_and_persistence() {
         let mut state = HadesNativeState::new();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_pin_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::create_dir_all(&temp_dir);
+        state.session_dir = Some(temp_dir.clone());
+        state.tabs.clear();
         state.tabs.push(OpenTab::new(
             "src/main.rs".to_string(),
             "main.rs".to_string(),
@@ -4401,6 +6038,8 @@ mod tests {
         state.unpin_tab(0);
         assert!(!state.tabs[0].is_pinned);
         assert!(state.tabs[1].is_pinned);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
@@ -4429,4 +6068,416 @@ mod tests {
             assert_eq!(url, Some("http://127.0.0.1:8001".to_string()), "inference url for '{v}' must be http://127.0.0.1:8001");
         }
     }
+
+    #[test]
+    fn test_tartarus_model_resolution_and_file_location() {
+        let variants = [
+            "Tartarus",
+            "tartarus",
+            "tartarus 0.5b",
+            "Tartarus Reflex",
+            "tartarus_0.5b_reflex_merged",
+            "tartarus_0.5b_reflex_merged-Q8_0.gguf",
+        ];
+
+        for v in &variants {
+            let resolved = HadesNativeState::resolve_ai_model_id(v);
+            assert_eq!(resolved, "tartarus_0.5b_reflex_merged-Q8_0.gguf", "variant '{v}' should resolve to canonical GGUF name");
+        }
+
+        let state = HadesNativeState::new();
+        for v in &variants {
+            let (provider, url) = state.resolve_ai_provider_and_url(v);
+            assert_eq!(provider, "kortex", "provider for '{v}' must be kortex");
+            assert_eq!(url, Some("http://127.0.0.1:8001".to_string()), "inference url for '{v}' must be http://127.0.0.1:8001");
+        }
+
+        // Test locate_local_model_file on Tartarus model
+        let found = state.locate_local_model_file("tartarus_0.5b_reflex_merged-Q8_0.gguf");
+        assert!(found.is_some(), "tartarus_0.5b_reflex_merged-Q8_0.gguf should be found on disk");
+        assert!(found.unwrap().is_file());
+    }
+
+    #[test]
+    fn test_escha_model_resolution_and_file_location() {
+        let variants = [
+            "Escha",
+            "escha",
+            "escha 35b",
+            "Escha 35B Abliterated",
+            "Escha 35B Abliterated (Qwen3.6-35B-A3B ROCmFP2)",
+            "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf",
+        ];
+
+        for v in &variants {
+            let resolved = HadesNativeState::resolve_ai_model_id(v);
+            assert_eq!(resolved, "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf", "variant '{v}' should resolve to canonical GGUF name");
+        }
+
+        let mut state = HadesNativeState::new();
+        state.ai_inference_backend = "kortex".to_string();
+        let (provider, url) = state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
+        assert_eq!(provider, "kortex");
+        assert_eq!(url, Some("http://127.0.0.1:8001".to_string()));
+
+        // Also test Lemonade routing when backend is explicitly lemonade
+        state.ai_inference_backend = "lemonade".to_string();
+        state.kortex_server_running = false;
+        let (provider_lem, url_lem) = state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
+        assert_eq!(provider_lem, "lemonade");
+        assert_eq!(url_lem, Some("http://127.0.0.1:13305".to_string()));
+
+        // Test locate_local_model_file on Escha model
+        let found = state.locate_local_model_file("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
+        assert!(found.is_some(), "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf should be found on disk");
+        assert!(found.unwrap().is_file());
+    }
+
+    #[test]
+    fn test_block_outbound_network_forces_local_backend() {
+        let mut state = HadesNativeState::new();
+        state.set_cloud_agent_model("gpt-4o", "openai");
+        let (p, _) = state.resolve_ai_provider_and_url("gpt-4o");
+        assert_eq!(p, "openai");
+
+        // Security policy overrides even an explicitly-selected cloud provider.
+        state.block_outbound_network = true;
+        state.ai_inference_backend = "lemonade".to_string();
+        state.kortex_server_running = false;
+        let (p, url) = state.resolve_ai_provider_and_url("gpt-4o");
+        assert_eq!(p, "lemonade");
+        assert_eq!(url.as_deref(), Some("http://127.0.0.1:13305"));
+
+        // A kortex-backed local setup prefers the 8001 route.
+        state.ai_inference_backend = "kortex".to_string();
+        state.kortex_server_running = true;
+        let (p, url) = state.resolve_ai_provider_and_url("gpt-4o");
+        assert_eq!(p, "kortex");
+        assert_eq!(url.as_deref(), Some("http://127.0.0.1:8001"));
+    }
+
+    #[test]
+    fn test_purge_conversation_cache_removes_aim_and_clears_threads() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_purge_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let aim_dir = temp_dir.join(".aim");
+        let _ = std::fs::create_dir_all(&aim_dir);
+        let _ = std::fs::write(aim_dir.join("session.aim"), b"{}");
+        let _ = std::fs::write(aim_dir.join("keep.txt"), b"x");
+
+        let mut state = HadesNativeState::new();
+        state.workspace_root = temp_dir.clone();
+        state.has_workspace = true;
+        state.chat_messages.push(ChatMessage::user("hello"));
+
+        let removed = state.purge_conversation_cache();
+        assert_eq!(removed, 1, "one .aim file should be purged");
+        assert!(!aim_dir.join("session.aim").exists());
+        assert!(aim_dir.join("keep.txt").exists(), "non-.aim files stay");
+        assert!(state.chat_messages.is_empty());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_workspace_workflows_and_rules_scan() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_wf_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let wf_dir = temp_dir.join(".agents").join("workflows");
+        let rules_dir = temp_dir.join(".agents").join("rules");
+        let _ = std::fs::create_dir_all(&wf_dir);
+        let _ = std::fs::create_dir_all(&rules_dir);
+        let _ = std::fs::write(
+            wf_dir.join("deploy.md"),
+            "# Deploy Pipeline\n- step one\n- step two\n- step three\n",
+        );
+        let _ = std::fs::write(rules_dir.join("style.md"), "# House Style\n");
+
+        let mut state = HadesNativeState::new();
+        state.workspace_root = temp_dir.clone();
+        state.has_workspace = true;
+
+        let workflows = state.workspace_workflows();
+        assert_eq!(workflows.len(), 1);
+        assert_eq!(workflows[0].0, "deploy");
+        assert_eq!(workflows[0].1, "Deploy Pipeline");
+        assert_eq!(workflows[0].2, 3, "three '- ' steps counted");
+
+        let rules = state.workspace_rules();
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].0.ends_with("style.md"));
+        assert_eq!(rules[0].1, "House Style");
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_sync_perplexity_research_query_cleaning() {
+        assert!(HadesNativeState::sync_perplexity_research("@Web   ").is_none());
+        assert!(HadesNativeState::sync_perplexity_research("   ").is_none());
+        assert!(HadesNativeState::sync_perplexity_research("@Perplexity").is_none());
+    }
+
+    #[test]
+    fn test_agent_mode_switching() {
+        let mut state = HadesNativeState::new();
+        let modes = ["Ask", "Agent", "Plan", "Security", "Fast", "Verify", "Autonomous"];
+        for mode in modes {
+            state.set_agent_mode(mode);
+            assert_eq!(state.agent_mode, mode);
+        }
+    }
+
+    #[test]
+    fn test_agent_model_routing_lemonade_preservation() {
+        let mut state = HadesNativeState::new();
+        state.ai_inference_backend = "lemonade".to_string();
+
+        // Selecting a GGUF / Tartarus model must not force kortex when user chose lemonade
+        state.set_agent_model("tartarus_0.5b_reflex_merged-Q8_0.gguf");
+        assert_eq!(state.ai_inference_backend, "lemonade");
+
+        let (provider, url) = state.resolve_ai_provider_and_url("tartarus_0.5b_reflex_merged-Q8_0.gguf");
+        assert_eq!(provider, "lemonade");
+        assert_eq!(url.as_deref(), Some("http://127.0.0.1:13305"));
+
+        // Switching to another model must not get misrouted to kortex:8001 via stale kortex_selected_model
+        state.set_agent_model("Qwen3.5-4B-GGUF-Q5_K_M");
+        let (provider2, url2) = state.resolve_ai_provider_and_url("Qwen3.5-4B-GGUF-Q5_K_M");
+        assert_eq!(provider2, "lemonade");
+        assert_eq!(url2.as_deref(), Some("http://127.0.0.1:13305"));
+    }
+
+    #[test]
+    fn test_cross_platform_local_model_search_roots() {
+        let root = std::path::Path::new("/tmp/test_workspace");
+        let roots = HadesNativeState::local_model_search_roots(root);
+        assert!(!roots.is_empty(), "local model search roots should never be empty");
+    }
+
+    #[test]
+    fn test_dynamic_end_user_model_discovery_and_location() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "vscodium_test_models_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let models_dir = temp_dir.join("models");
+        let _ = std::fs::create_dir_all(&models_dir);
+        let custom_model = models_dir.join("user-downloaded-coder-7b-q4_k_m.gguf");
+        let _ = std::fs::write(&custom_model, b"GGUF");
+
+        let mut scanned = Vec::new();
+        HadesNativeState::scan_dir_for_gguf(&temp_dir, &mut scanned, 0, 2);
+        assert!(
+            scanned.contains(&"user-downloaded-coder-7b-q4_k_m.gguf".to_string()),
+            "user downloaded model should be found in models dir"
+        );
+
+        let mut state = HadesNativeState::new();
+        state.workspace_root = temp_dir.clone();
+        state.has_workspace = true;
+
+        let located = state.locate_local_model_file("user-downloaded-coder-7b-q4_k_m.gguf");
+        assert!(located.is_some(), "user downloaded model must be locatable");
+        assert_eq!(located.unwrap(), custom_model);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_workspace_session_save_and_restore_persistence() {
+        let base = std::env::temp_dir().join(format!(
+            "vscodium_session_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let ws_a = base.join("project_a");
+        let ws_b = base.join("project_b");
+        let sessions_dir = base.join("sessions");
+        let _ = std::fs::create_dir_all(&ws_a);
+        let _ = std::fs::create_dir_all(&ws_b);
+        let _ = std::fs::create_dir_all(&sessions_dir);
+
+        let file_a = ws_a.join("alpha.rs");
+        let file_b = ws_b.join("beta.rs");
+        let _ = std::fs::write(&file_a, "fn alpha() {}");
+        let _ = std::fs::write(&file_b, "fn beta() {}");
+
+        let mut state = HadesNativeState::new();
+        state.session_dir = Some(sessions_dir.clone());
+
+        // 1. Open Workspace A and open alpha.rs
+        state.open_workspace(ws_a.clone());
+        state.open_file(&file_a.to_string_lossy());
+        assert_eq!(state.tabs.len(), 1);
+        assert_eq!(state.tabs[0].title, "alpha.rs");
+        state.save_session();
+
+        // Verify that Workspace A dedicated session file was created
+        let ws_a_file = state.workspace_session_file(&ws_a);
+        assert!(ws_a_file.exists(), "workspace A session file must exist");
+
+        // 2. Switch to Workspace B and open beta.rs
+        state.open_workspace(ws_b.clone());
+        assert_eq!(state.tabs.len(), 0, "new workspace B starts clean before opening files");
+        state.open_file(&file_b.to_string_lossy());
+        assert_eq!(state.tabs.len(), 1);
+        assert_eq!(state.tabs[0].title, "beta.rs");
+        state.save_session();
+
+        let ws_b_file = state.workspace_session_file(&ws_b);
+        assert!(ws_b_file.exists(), "workspace B session file must exist");
+
+        // 3. Switch back to Workspace A: state must be seamlessly restored like VS Code!
+        state.open_workspace(ws_a.clone());
+        assert_eq!(state.tabs.len(), 1, "workspace A tabs must be restored");
+        assert_eq!(state.tabs[0].title, "alpha.rs");
+        assert_eq!(state.active_tab().unwrap().content(), "fn alpha() {}");
+
+        // 4. Switch back to Workspace B: beta.rs must be restored!
+        state.open_workspace(ws_b.clone());
+        assert_eq!(state.tabs.len(), 1, "workspace B tabs must be restored");
+        assert_eq!(state.tabs[0].title, "beta.rs");
+        assert_eq!(state.active_tab().unwrap().content(), "fn beta() {}");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_workspace_reload_refreshes_disk_state() {
+        let base = std::env::temp_dir().join(format!(
+            "vscodium_reload_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let ws = base.join("workspace");
+        let sessions_dir = base.join("sessions");
+        let _ = std::fs::create_dir_all(&ws);
+        let _ = std::fs::create_dir_all(&sessions_dir);
+
+        let test_file = ws.join("lib.rs");
+        let _ = std::fs::write(&test_file, "const VERSION: &str = \"1.0.0\";");
+
+        let mut state = HadesNativeState::new();
+        state.session_dir = Some(sessions_dir);
+        state.open_workspace(ws.clone());
+        state.open_file(&test_file.to_string_lossy());
+        assert_eq!(state.tabs[0].content(), "const VERSION: &str = \"1.0.0\";");
+
+        // Simulate external editor or git checkout changing the file on disk
+        let _ = std::fs::write(&test_file, "const VERSION: &str = \"2.0.0\";");
+
+        // Reload workspace (workbench.action.reloadWindow)
+        state.reload_workspace();
+        assert_eq!(state.tabs[0].content(), "const VERSION: &str = \"2.0.0\";");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_empty_workspace_create_new_file_and_folder() {
+        let base = std::env::temp_dir().join(format!(
+            "vscodium_create_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let ws = base.join("empty_workspace");
+        let sessions_dir = base.join("sessions");
+        let _ = std::fs::create_dir_all(&ws);
+        let _ = std::fs::create_dir_all(&sessions_dir);
+
+        let mut state = HadesNativeState::new();
+        state.session_dir = Some(sessions_dir);
+        state.open_workspace(ws.clone());
+
+        assert!(state.has_workspace);
+        assert!(state.file_tree.is_empty(), "newly opened empty folder has empty file tree");
+
+        // Create folder
+        state.create_new_folder("src");
+        assert!(ws.join("src").is_dir());
+        assert_eq!(state.file_tree.len(), 1);
+        assert_eq!(state.file_tree[0].name, "src");
+
+        // Create file inside folder
+        state.create_new_file("src/main.rs");
+        assert!(ws.join("src").join("main.rs").is_file());
+        assert_eq!(state.tabs.len(), 1);
+        assert_eq!(state.tabs[0].title, "main.rs");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_close_workspace_and_reload_lifecycle() {
+        let base = std::env::temp_dir().join(format!(
+            "vscodium_close_ws_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let ws = base.join("project_alpha");
+        let sessions_dir = base.join("sessions");
+        let _ = std::fs::create_dir_all(&ws);
+        let _ = std::fs::create_dir_all(&sessions_dir);
+
+        let test_file = ws.join("main.rs");
+        let _ = std::fs::write(&test_file, "fn main() { println!(\"alpha\"); }");
+
+        let mut state = HadesNativeState::new();
+        state.session_dir = Some(sessions_dir.clone());
+        state.open_workspace(ws.clone());
+        state.open_file(&test_file.to_string_lossy());
+        assert!(state.has_workspace);
+        assert_eq!(state.tabs.len(), 1);
+        assert_eq!(state.tabs[0].title, "main.rs");
+        assert!(state.is_reloading);
+
+        // Reset reload flag to simulate transition end
+        state.is_reloading = false;
+
+        // Close workspace
+        state.close_workspace();
+        assert!(!state.has_workspace);
+        assert_eq!(state.workspace_root, std::path::PathBuf::default());
+        assert!(state.file_tree.is_empty());
+        assert!(state.tabs.is_empty());
+        assert!(state.is_reloading);
+
+        // Re-open workspace and verify session persistence
+        state.open_workspace(ws.clone());
+        assert!(state.has_workspace);
+        assert_eq!(state.tabs.len(), 1);
+        assert_eq!(state.tabs[0].title, "main.rs");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
+

@@ -294,7 +294,7 @@ export const createAgentToolsSlice: StateCreator<AppState, [], [], AgentToolsSli
                         { role: 'system', content: 'You are a persistent autonomous coding agent inside VSCodium-Rust. Execute tools, inspect the workspace, write fixes, run verification, and continue until the requested goal is actually finished.' },
                         { role: 'user', content: prompt },
                     ],
-                    autonomous: true, root_access: true,
+                    autonomous: true, root_access: state.agentRootAccess ?? true,
                     mode: state.agentMode === 'Chat' ? 'Agent' : state.agentMode,
                     inference_url: state.inferenceUrl,
                 },

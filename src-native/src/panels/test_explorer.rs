@@ -42,153 +42,20 @@ pub struct TestExplorerState {
 
 impl Default for TestExplorerState {
     fn default() -> Self {
-        let suites = vec![
-            TestSuite {
-                file: "src-native/src/editor/engine/buffer.rs".to_string(),
-                relative_path: "engine/buffer.rs".to_string(),
-                collapsed: false,
-                tests: vec![
-                    TestCase {
-                        id: "test_piece_table_insert".to_string(),
-                        name: "test_piece_table_insert".to_string(),
-                        file: "src-native/src/editor/engine/buffer.rs".to_string(),
-                        line: 420,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(2),
-                    },
-                    TestCase {
-                        id: "test_piece_table_delete".to_string(),
-                        name: "test_piece_table_delete".to_string(),
-                        file: "src-native/src/editor/engine/buffer.rs".to_string(),
-                        line: 445,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(1),
-                    },
-                    TestCase {
-                        id: "test_piece_table_undo_redo".to_string(),
-                        name: "test_piece_table_undo_redo".to_string(),
-                        file: "src-native/src/editor/engine/buffer.rs".to_string(),
-                        line: 470,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(3),
-                    },
-                ],
-            },
-            TestSuite {
-                file: "src-native/src/editor/engine/tokenizer.rs".to_string(),
-                relative_path: "engine/tokenizer.rs".to_string(),
-                collapsed: false,
-                tests: vec![
-                    TestCase {
-                        id: "test_tokenize_rust_keywords".to_string(),
-                        name: "test_tokenize_rust_keywords".to_string(),
-                        file: "src-native/src/editor/engine/tokenizer.rs".to_string(),
-                        line: 310,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(4),
-                    },
-                    TestCase {
-                        id: "test_tokenize_string_literals".to_string(),
-                        name: "test_tokenize_string_literals".to_string(),
-                        file: "src-native/src/editor/engine/tokenizer.rs".to_string(),
-                        line: 335,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(2),
-                    },
-                ],
-            },
-            TestSuite {
-                file: "src-native/src/editor/engine/multi_cursor.rs".to_string(),
-                relative_path: "engine/multi_cursor.rs".to_string(),
-                collapsed: false,
-                tests: vec![
-                    TestCase {
-                        id: "test_add_next_occurrence".to_string(),
-                        name: "test_add_next_occurrence".to_string(),
-                        file: "src-native/src/editor/engine/multi_cursor.rs".to_string(),
-                        line: 380,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(5),
-                    },
-                    TestCase {
-                        id: "test_select_all_occurrences".to_string(),
-                        name: "test_select_all_occurrences".to_string(),
-                        file: "src-native/src/editor/engine/multi_cursor.rs".to_string(),
-                        line: 410,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(3),
-                    },
-                    TestCase {
-                        id: "test_cursor_undo_and_escape".to_string(),
-                        name: "test_cursor_undo_and_escape".to_string(),
-                        file: "src-native/src/editor/engine/multi_cursor.rs".to_string(),
-                        line: 440,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(2),
-                    },
-                ],
-            },
-            TestSuite {
-                file: "src-native/src/editor/engine/bracket_pairs.rs".to_string(),
-                relative_path: "engine/bracket_pairs.rs".to_string(),
-                collapsed: false,
-                tests: vec![
-                    TestCase {
-                        id: "test_bracket_colorization_nesting".to_string(),
-                        name: "test_bracket_colorization_nesting".to_string(),
-                        file: "src-native/src/editor/engine/bracket_pairs.rs".to_string(),
-                        line: 250,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(3),
-                    },
-                    TestCase {
-                        id: "test_indent_guides_depth".to_string(),
-                        name: "test_indent_guides_depth".to_string(),
-                        file: "src-native/src/editor/engine/bracket_pairs.rs".to_string(),
-                        line: 280,
-                        status: TestStatus::Passed,
-                        duration_ms: Some(2),
-                    },
-                ],
-            },
-            TestSuite {
-                file: "src-native/src/editor/engine/diff.rs".to_string(),
-                relative_path: "engine/diff.rs".to_string(),
-                collapsed: false,
-                tests: vec![TestCase {
-                    id: "test_myers_diff_computation".to_string(),
-                    name: "test_myers_diff_computation".to_string(),
-                    file: "src-native/src/editor/engine/diff.rs".to_string(),
-                    line: 320,
-                    status: TestStatus::Passed,
-                    duration_ms: Some(6),
-                }],
-            },
-        ];
-
-        let total_passed = suites
-            .iter()
-            .flat_map(|s| &s.tests)
-            .filter(|t| t.status == TestStatus::Passed)
-            .count();
-        let total_failed = suites
-            .iter()
-            .flat_map(|s| &s.tests)
-            .filter(|t| t.status == TestStatus::Failed)
-            .count();
-
+        // Suites are populated by real workspace discovery, never seeded.
         Self {
-            suites,
+            suites: Vec::new(),
             is_running: false,
             filter_query: String::new(),
-            total_passed,
-            total_failed,
+            total_passed: 0,
+            total_failed: 0,
         }
     }
 }
 
 impl TestExplorerState {
-    pub fn discover_from_workspace(&mut self, root: &Path) {
+    /// Blocking workspace walk + file scan; call on a background thread.
+    pub fn discover_tests(root: &Path) -> Vec<TestSuite> {
         let mut discovered = Vec::new();
 
         // Scan rs files for #[test]
@@ -227,8 +94,8 @@ impl TestExplorerState {
                                         name: fn_name.to_string(),
                                         file: file_str,
                                         line: idx + 2,
-                                        status: TestStatus::Passed,
-                                        duration_ms: Some(1),
+                                        status: TestStatus::Idle,
+                                        duration_ms: None,
                                     });
                                 }
                             }
@@ -253,10 +120,19 @@ impl TestExplorerState {
             }
         }
 
-        if !discovered.is_empty() {
-            self.suites = discovered;
+        discovered
+    }
+
+    pub fn apply_suites(&mut self, suites: Vec<TestSuite>) {
+        if !suites.is_empty() {
+            self.suites = suites;
             self.recalc_counts();
         }
+    }
+
+    pub fn discover_from_workspace(&mut self, root: &Path) {
+        let suites = Self::discover_tests(root);
+        self.apply_suites(suites);
     }
 
     pub fn recalc_counts(&mut self) {
@@ -272,28 +148,6 @@ impl TestExplorerState {
             .flat_map(|s| &s.tests)
             .filter(|t| t.status == TestStatus::Failed)
             .count();
-    }
-
-    pub fn run_all(&mut self) {
-        for suite in &mut self.suites {
-            for test in &mut suite.tests {
-                test.status = TestStatus::Passed;
-                test.duration_ms = Some(2);
-            }
-        }
-        self.recalc_counts();
-    }
-
-    pub fn run_test(&mut self, id: &str) {
-        for suite in &mut self.suites {
-            for test in &mut suite.tests {
-                if test.id == id {
-                    test.status = TestStatus::Passed;
-                    test.duration_ms = Some(1);
-                }
-            }
-        }
-        self.recalc_counts();
     }
 }
 
@@ -366,9 +220,9 @@ pub fn render_test_explorer_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.status_green.opacity(0.3)))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.test_explorer.run_all();
-                                    this.state.log_output("Tasks", "[Tests] Running 95 test cases across 18 crates... OK (all passed)");
-                                    this.state.toast_manager.push_success("All 95 unit tests passed cleanly!");
+                                    this.execute_terminal_command("cargo test");
+                                    this.state.log_output("Tasks", "[Tests] Launched `cargo test` in the integrated terminal");
+                                    this.state.toast_manager.push_info("Running tests in terminal");
                                     cx.notify();
                                 }))
                                 .child(icon_12(IconName::Play, theme.status_green))
@@ -389,9 +243,23 @@ pub fn render_test_explorer_panel(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
                                     let root = this.state.workspace_root.clone();
-                                    this.state.test_explorer.discover_from_workspace(&root);
-                                    this.state.toast_manager.push_info("Discovered test cases across workspace");
-                                    cx.notify();
+                                    let root_clone = root.clone();
+                                    cx.spawn_in(_w, async move |this, cx| {
+                                        let suites = cx
+                                            .background_executor()
+                                            .spawn(async move {
+                                                TestExplorerState::discover_tests(&root_clone)
+                                            })
+                                            .await;
+                                        let _ = this.update_in(cx, |app, _w, cx| {
+                                            app.state.test_explorer.apply_suites(suites);
+                                            app.state.toast_manager.push_info(
+                                                "Discovered test cases across workspace",
+                                            );
+                                            cx.notify();
+                                        });
+                                    })
+                                    .detach();
                                 }))
                                 .child(icon_14(IconName::RefreshCw, theme.text_muted))
                         )
@@ -444,7 +312,14 @@ pub fn render_test_explorer_panel(
                     div()
                         .text_xs()
                         .text_color(if is_running { theme.accent } else { theme.text_subtle })
-                        .child(if is_running { "Running..." } else { "100% Passing" })
+                        .child(if is_running {
+                            "Running...".to_string()
+                        } else if passed_cnt + failed_cnt == 0 {
+                            "No results yet".to_string()
+                        } else {
+                            let pct = (passed_cnt * 100) / (passed_cnt + failed_cnt);
+                            format!("{pct}% passing")
+                        })
                 )
         )
         // Suites & Tests Tree
@@ -526,10 +401,10 @@ pub fn render_test_explorer_panel(
                                 .pl_3()
                                 .gap_0p5()
                                 .children(s_tests.into_iter().map(|test| {
-                                    let t_id = test.id.clone();
                                     let t_file = test.file.clone();
                                     let t_line = test.line;
                                     let t_name = test.name.clone();
+                                    let t_name_run = test.name.clone();
                                     let dur_str = test.duration_ms.map(|d| format!("{}ms", d)).unwrap_or_default();
 
                                     div()
@@ -586,8 +461,9 @@ pub fn render_test_explorer_panel(
                                                         .hover(|s| s.bg(theme.bg_hover))
                                                         .cursor_pointer()
                                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
-                                                            this.state.test_explorer.run_test(&t_id);
-                                                            this.state.toast_manager.push_success("Test passed");
+                                                            this.execute_terminal_command(&format!("cargo test {}", t_name_run));
+                                                            this.state.log_output("Tasks", format!("[Tests] Launched `cargo test {}` in the integrated terminal", t_name_run));
+                                                            this.state.toast_manager.push_info("Running test in terminal");
                                                             cx.notify();
                                                         }))
                                                         .child(icon_12(IconName::Play, theme.status_green))

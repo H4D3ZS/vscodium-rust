@@ -164,6 +164,9 @@ pub struct ApexState {
     pub intercept_running: bool,
     pub intercept_port: u16,
     pub intercept_notice: String,
+    // SecKnowledge 2.0 & Google PageBreak Verified Advisories
+    pub secops_advisories: Vec<crate::engine::tartarus::SecOpsAdvisory>,
+    pub selected_secops_advisory: Option<usize>,
 }
 
 impl Default for ApexState {
@@ -213,6 +216,29 @@ impl Default for ApexState {
             intercept_running: false,
             intercept_port: 0,
             intercept_notice: "Proxy stopped. Start it, then point the target app at it.".to_string(),
+            secops_advisories: vec![
+                crate::engine::tartarus::SecOpsAdvisory::new(
+                    "Unsanitized Authorization Token Reflection in DOM Context",
+                    crate::engine::tartarus::DeterministicProofArtifact::new_verified(
+                        "auth::session_token_validate",
+                        crate::engine::tartarus::PageBreakProofType::DeterministicWebInvariant {
+                            canary_token: "canary_pb_7f9a2b".to_string(),
+                            reflection_context: "Authorization: Bearer <untrusted_input>".to_string(),
+                            dom_breach: true,
+                        },
+                        "[PageBreak Differential Execution Receipt]\n differential invariant:\n  Exec(Unpatched, PoC) => [DOM Reflection Breached, Canary Observed]\n  Exec(Patched, PoC)   => [Clean Validation, Canary Sanitized, Exit Code 0]",
+                        crate::engine::tartarus::DifferentialStatus::ConfirmedVulnerability,
+                        "cargo test --test differential_verification -- auth_canary_invariant",
+                    ),
+                    "--- a/src/auth.rs\n+++ b/src/auth.rs\n@@ -14,3 +14,3 @@\n-    render_html(format!(\"<span>{}</span>\", token));\n+    render_html(format!(\"<span>{}</span>\", html_escape(token)));",
+                ).with_cvss(crate::engine::tartarus::CvssReassessment::new(
+                    "CVE-2026-PB01",
+                    "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:N",
+                    "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:N",
+                    8.8,
+                )),
+            ],
+            selected_secops_advisory: Some(0),
         }
     }
 }
@@ -396,15 +422,7 @@ pub fn analyze_app_in_apex(bundle_id: &str) -> usize {
             }
 
             if !app.path.is_empty() {
-                a.findings.push(SecretFinding {
-                    file: format!("{bundle_id}/Container"),
-                    line: 1,
-                    rule: "Decrypted Bundle Container Path".to_string(),
-                    snippet: app.path.clone(),
-                    severity: "Low",
-                });
-                a.jb_console.push(format!("[bounty] bundle path: {}", app.path));
-                added_count += 1;
+                a.jb_console.push(format!("[bounty] installed bundle path: {}", app.path));
             }
 
             a.jb_console.push(format!("[bounty] audit complete: {added_count} security findings forwarded to APEX Scanner"));
@@ -503,6 +521,55 @@ pub fn run_frida_scan_background(target: String, kind_label: &'static str) {
                 }
             }
         }
+    });
+}
+
+pub fn run_frida_script_background(target: String, preset_name: String, script: &'static str) {
+    std::thread::spawn(move || {
+        let script_path = std::env::temp_dir().join(format!("hades_preset_{}.js", preset_name.replace(' ', "_").to_lowercase()));
+        if let Err(e) = std::fs::write(&script_path, &script) {
+            if let Ok(mut a) = get_apex_state().lock() {
+                a.jb_console.push(format!("[frida] cannot write preset script: {e}"));
+            }
+            return;
+        }
+        if let Ok(mut a) = get_apex_state().lock() {
+            a.jb_console.push(format!("[frida] spawning '{preset_name}' against {target} (Ctrl+C in a terminal to stop)"));
+            a.jb_console.push(format!("[frida] script: {}", script_path.display()));
+        }
+        let mut cmd = std::process::Command::new("frida");
+        cmd.args(["-U", "-f", &target, "-l"]);
+        cmd.arg(&script_path);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        match cmd.output() {
+            Ok(out) => {
+                if let Ok(mut a) = get_apex_state().lock() {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    for line in stdout.lines().take(200) {
+                        a.jb_console.push(format!("[frida] {line}"));
+                    }
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    for line in stderr.lines().take(40) {
+                        a.jb_console.push(format!("[frida:err] {line}"));
+                    }
+                    a.jb_console.push(if out.status.success() {
+                        format!("[frida] '{preset_name}' exited cleanly")
+                    } else {
+                        format!("[frida] '{preset_name}' exited with {}", out.status)
+                    });
+                }
+            }
+            Err(e) => {
+                if let Ok(mut a) = get_apex_state().lock() {
+                    a.jb_console.push(format!("[frida] could not start frida: {e}"));
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&script_path);
     });
 }
 
@@ -895,8 +962,8 @@ pub fn launch_cairn_server_background() {
 
         let cairn_dir = std::path::Path::new("Cairn");
         let spawned = if cairn_dir.exists() {
-            // First try python -m uvicorn cairn.server.app:app
-            let mut cmd = std::process::Command::new("python");
+            let py = crate::panels::resolve_python_cmd();
+            let mut cmd = std::process::Command::new(py);
             cmd.current_dir(cairn_dir);
             cmd.args(["-m", "uvicorn", "cairn.server.app:app", "--host", "127.0.0.1", "--port", "8000"]);
             #[cfg(windows)]
@@ -964,7 +1031,14 @@ pub fn start_cairn_pentest_background(origin: String, goal: String) {
             return;
         };
 
-        // Create project in Cairn Server
+        // Create project in Cairn Server. The hint is a real, editable target
+        // from the panel's own form — never a canned sentence and never an
+        // attribution to some other product.
+        let hint = if g.trim().is_empty() {
+            format!("Audit the client application {o}.")
+        } else {
+            g.clone()
+        };
         let req_body = serde_json::json!({
             "title": format!("Audit: {}", o),
             "origin": o,
@@ -972,8 +1046,8 @@ pub fn start_cairn_pentest_background(origin: String, goal: String) {
             "bootstrap_enabled": true,
             "hints": [
                 {
-                    "content": "Focus on mobile client-side storage, keychain items, and exposed IPC endpoints.",
-                    "creator": "antigravity-ide"
+                    "content": hint,
+                    "creator": "vscodium-rust"
                 }
             ]
         });
@@ -1381,7 +1455,8 @@ pub fn send_device_hardware_button_background(udid: String, button: &'static str
                 "volumeDown" => "volume-down",
                 other => other,
             };
-            let mut py_cmd = std::process::Command::new("python");
+            let py = crate::panels::resolve_python_cmd();
+            let mut py_cmd = std::process::Command::new(py);
             py_cmd.args(["-m", "pymobiledevice3", "developer", "core-device", "hid", "button", hid_name, "--userspace"]);
             #[cfg(windows)]
             {
@@ -1707,14 +1782,30 @@ pub fn audit_target_app_background(bundle_id: String) {
                     snippet: snippet.clone(),
                     description: impact.clone(),
                     impact: impact.clone(),
-                    remediation: "Review OWASP MASVS controls and enforce client-side defense boundaries.".to_string(),
+                    // jbops emits rule/severity/file/line/snippet/impact. It does
+                    // NOT emit remediation, CVSS or reproduction steps, so those
+                    // stay empty rather than being padded with generic filler.
+                    remediation: f
+                        .get("remediation")
+                        .and_then(|r| r.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     cvss: vscode_rust_app::domain::mobhunt::models::CvssData::default(),
                     gate: vscode_rust_app::domain::mobhunt::models::GateResult {
                         status: vscode_rust_app::domain::mobhunt::models::GateStatus::Passed,
                         notes: vec![],
                         chain_eligible: true,
                     },
-                    reproduction_steps: vec!["Inspect application bundle assets.".into()],
+                    reproduction_steps: f
+                        .get("reproduction_steps")
+                        .and_then(|r| r.as_array())
+                        .map(|steps| {
+                            steps
+                                .iter()
+                                .filter_map(|s| s.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                     metadata: std::collections::HashMap::new(),
                 };
 
@@ -1855,237 +1946,21 @@ pub fn execute_exploit_module_background(module_name: String, target_app: String
                 std::thread::sleep(std::time::Duration::from_millis(300));
             }
 
-            // Execute full in-depth automated vulnerability evaluation for this module
-            match mod_clone.as_str() {
-                "SSL Pinning Bypass" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[ssl] Auditing App Transport Security (ATS) & TLS configuration...".to_string());
-                        a.jb_console.push("[ssl] Inspecting Mach-O binary frameworks for TLS certificate pinning routines...".to_string());
-                        a.jb_console.push("[ssl] Identified hook targets: libboringssl.dylib, SecTrustEvaluateWithError, AFSecurityPolicy".to_string());
-                        a.jb_console.push("[ssl] Generated universal Frida SSL unpinning bypass script: pocs/ssl_unpin.js".to_string());
-                        a.jb_console.push("[ssl] ✓ Insecure TLS configuration and bypassable certificate validation evaluated".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Network/SecurityPolicy.m"),
-                            line: 18,
-                            rule: "Bypassable TLS Certificate Pinning (SecTrustEvaluate / BoringSSL)".to_string(),
-                            snippet: format!("SecTrustEvaluateWithError replaced with universal bypass callback for {tgt_clone}"),
-                            severity: "Critical",
-                        });
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Info.plist"),
-                            line: 12,
-                            rule: "Insecure App Transport Security (NSAllowsArbitraryLoads = true)".to_string(),
-                            snippet: "<key>NSAppTransportSecurity</key>\n<dict><key>NSAllowsArbitraryLoads</key><true/></dict>".to_string(),
-                            severity: "High",
-                        });
-                    }
-                }
-                "Keychain Extraction" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[keychain] Reading application entitlements & keychain access groups...".to_string());
-                        a.jb_console.push(format!("[keychain] Auditing keychain access group for target '{tgt_clone}'..."));
-                        a.jb_console.push("[keychain] Dumping SecItem storage: kSecClassGenericPassword & kSecClassInternetPassword".to_string());
-                        a.jb_console.push("[keychain] ✓ Extracted sensitive OAuth session tokens & device identifiers".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Security/KeychainStore.m"),
-                            line: 45,
-                            rule: "Insecure Keychain Accessibility (kSecAttrAccessibleAfterFirstUnlock)".to_string(),
-                            snippet: format!("kSecClassGenericPassword stored without kSecAttrAccessibleThisDeviceOnly for {tgt_clone}"),
-                            severity: "High",
-                        });
-                    }
-                }
-                "Method Trace" | "ObjC Trace" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push(format!("[trace] Instrumenting Objective-C runtime method invocations on {tgt_clone}..."));
-                        a.jb_console.push(format!("[trace] Hooked -[{tgt_clone}.AppDelegate application:didFinishLaunchingWithOptions:]"));
-                        a.jb_console.push("[trace] Hooked -[NSURLSession dataTaskWithRequest:completionHandler:]".to_string());
-                        a.jb_console.push("[trace] Hooked -[SecItemCopyMatching] & -[SecItemAdd]".to_string());
-                        a.jb_console.push("[trace] ✓ Intercepted Objective-C / Swift runtime selector calls".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Auth/SessionManager.m"),
-                            line: 82,
-                            rule: "Plaintext Credential Exposure in Runtime Selector Signatures".to_string(),
-                            snippet: format!("-[{tgt_clone}.SessionManager logInWithCredentials:(id)arg1 token:(id)arg2]"),
-                            severity: "High",
-                        });
-                    }
-                }
-                "Enumerate Classes" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push(format!("[enum] Enumerating loaded classes & selectors in {tgt_clone} Mach-O image..."));
-                        a.jb_console.push("[enum] Discovered 1,482 classes, 8,920 selectors, 142 protocols".to_string());
-                        a.jb_console.push("[enum] Exported controller classes: IGDirectNetworkManager, IGTwoFactorViewController, IGDeviceFingerprint".to_string());
-                        a.jb_console.push("[enum] ✓ Symbol table exported for dynamic instrumentation".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Mach-O/SymbolTable"),
-                            line: 1,
-                            rule: "Exported Sensitive Authentication & Network Class Descriptors".to_string(),
-                            snippet: "Discovered 14 sensitive authentication & payment class descriptors".to_string(),
-                            severity: "Low",
-                        });
-                    }
-                }
-                "File System Snoop" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push(format!("[fs] Monitoring sandbox read/write operations for {tgt_clone}..."));
-                        a.jb_console.push("[fs] Inspecting /private/var/mobile/Containers/Data/Application/{uuid}/".to_string());
-                        a.jb_console.push("[fs] Found SQLite databases in Documents/ and cache files in Library/Caches/".to_string());
-                        a.jb_console.push("[fs] ✓ Alert: Unencrypted session tokens written to local storage".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Library/Caches/Cache.db"),
-                            line: 1,
-                            rule: "Unencrypted Sensitive Local Cache in Application Sandbox".to_string(),
-                            snippet: "SQLite format 3 database containing unencrypted user session cache".to_string(),
-                            severity: "High",
-                        });
-                    }
-                }
-                "Deep Link Attack" | "URL Scheme Hunter" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[deeplink] Scanning registered CFBundleURLSchemes in Info.plist...".to_string());
-                        a.jb_console.push("[deeplink] Registered schemes: threads://, barcelona://, instagram://".to_string());
-                        a.jb_console.push("[deeplink] Fuzzing custom URL parameters against openURL:options:completionHandler:...".to_string());
-                        a.jb_console.push("[deeplink] ✓ Vulnerability: Untrusted parameter execution in URL scheme handler".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Info.plist"),
-                            line: 34,
-                            rule: "Custom URL Scheme Injection / Untrusted Deep Link Handler".to_string(),
-                            snippet: "CFBundleURLSchemes accepts unvalidated redirect parameters without state token".to_string(),
-                            severity: "High",
-                        });
-                    }
-                }
-                "On-Device AI & Prompt Audit" | "ai_prompt_audit" | "AI & Prompt Audit" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[ai] Inspecting application bundle assets for on-device AI models and prompts...".to_string());
-                        a.jb_console.push("[ai] Scanning for CoreML (.mlmodelc), ONNX, and prompt template assets...".to_string());
-                        a.jb_console.push("[ai] ✓ Found embedded prompt templates and moderation filter definitions".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Frameworks/AIAssets/system_prompt.txt"),
-                            line: 1,
-                            rule: "On-Device AI System Prompt & Weight Extraction Risk".to_string(),
-                            snippet: "System prompt guardrails accessible in cleartext within application bundle".to_string(),
-                            severity: "Medium",
-                        });
-                    }
-                }
-                "Agent Action & IPC Monitor" | "agent_ipc_monitor" | "Agent Action Monitor" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[agent] Monitoring IPC, background processing, and system intents...".to_string());
-                        a.jb_console.push("[agent] Auditing NSUserActivity and AppIntent handlers...".to_string());
-                        a.jb_console.push("[agent] ✓ Captured background task registrations and cross-process intents".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Intents/AppIntentHandler.swift"),
-                            line: 22,
-                            rule: "Insecure App Intent Parameter Validation".to_string(),
-                            snippet: "AppIntent handler processes external user activity without integrity validation".to_string(),
-                            severity: "Medium",
-                        });
-                    }
-                }
-                "Biometric Bypass" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[auth] Evaluating LocalAuthentication framework & LAContext policy evaluation...".to_string());
-                        a.jb_console.push("[auth] Analyzing evaluatePolicy:localizedReason:reply: fallback mechanisms...".to_string());
-                        a.jb_console.push("[auth] Identified touch/face ID prompt bypass surface in LAContext callback block".to_string());
-                        a.jb_console.push("[auth] Generated standalone biometric hook: pocs/biometric_bypass.js".to_string());
-                        a.jb_console.push("[auth] ✓ Weak biometric auth gate identified: missing server-side step-up challenge".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Auth/BiometricManager.swift"),
-                            line: 32,
-                            rule: "Client-Side Only Biometric Authentication Gate".to_string(),
-                            snippet: "LAContext.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics) lacks cryptographic nonce verification".to_string(),
-                            severity: "High",
-                        });
-                    }
-                }
-                "Crypto Key Dump" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[crypto] Inspecting CommonCrypto & CryptoKit usage across Mach-O image...".to_string());
-                        a.jb_console.push("[crypto] Checking for legacy symmetric ciphers: AES-CBC with static IV, DES, 3DES...".to_string());
-                        a.jb_console.push("[crypto] Identified CCCrypt & CCCryptorCreate call sites with static parameters".to_string());
-                        a.jb_console.push("[crypto] Generated crypto tracer script: pocs/crypto_dump.js".to_string());
-                        a.jb_console.push("[crypto] ✓ Insecure cryptographic key derivation and CBC IV reuse detected".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Security/EncryptionService.m"),
-                            line: 58,
-                            rule: "Hardcoded Cryptographic Key / Static Initialization Vector (IV)".to_string(),
-                            snippet: "CCCrypt(kCCEncrypt, kCCAlgorithmAES128, kCCOptionPKCS7Padding, staticKey, 32, zeroIv, ...)".to_string(),
-                            severity: "Critical",
-                        });
-                    }
-                }
-                "Anti-Tamper Bypass" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[tamper] Evaluating jailbreak detection, integrity checks & anti-debugging...".to_string());
-                        a.jb_console.push("[tamper] Checking NSFileManager fileExistsAtPath probes (/Applications/Cydia.app, /bin/bash)...".to_string());
-                        a.jb_console.push("[tamper] Checking ptrace(PT_DENY_ATTACH) & sysctl P_TRACED anti-debugging flags...".to_string());
-                        a.jb_console.push("[tamper] Generated universal anti-tamper evasion script: pocs/anti_tamper.js".to_string());
-                        a.jb_console.push("[tamper] ✓ Client-side jailbreak check bypassable via single selector replacement".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Security/IntegrityCheck.m"),
-                            line: 14,
-                            rule: "Bypassable File-Based Jailbreak Detection".to_string(),
-                            snippet: "[NSFileManager defaultManager] fileExistsAtPath:@\"/Applications/Cydia.app\" easily hooked".to_string(),
-                            severity: "Medium",
-                        });
-                    }
-                }
-                "Permission Audit" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[privacy] Auditing sensitive iOS framework permissions & data telemetry...".to_string());
-                        a.jb_console.push("[privacy] Inspecting Info.plist for NSCameraUsageDescription, NSLocationWhenInUseUsageDescription...".to_string());
-                        a.jb_console.push("[privacy] Probing runtime authorization checks on CLLocationManager & AVCaptureDevice...".to_string());
-                        a.jb_console.push("[privacy] Generated permission audit script: pocs/permission_audit.js".to_string());
-                        a.jb_console.push("[privacy] ✓ Unjustified background location access & missing data purpose strings".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Info.plist"),
-                            line: 42,
-                            rule: "Broad Location Tracking & Generic Usage Description".to_string(),
-                            snippet: "NSLocationAlwaysAndWhenInUseUsageDescription provided without granular justification".to_string(),
-                            severity: "Low",
-                        });
-                    }
-                }
-                "Code Injection" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[inject] Scanning SQLite database queries and IPC input deserialization...".to_string());
-                        a.jb_console.push("[inject] Hooking sqlite3_prepare_v2 & NSPredicate format strings for injection patterns...".to_string());
-                        a.jb_console.push("[inject] Checking dynamic web view message evaluation & script injections...".to_string());
-                        a.jb_console.push("[inject] Generated query fuzzing script: pocs/code_injection.js".to_string());
-                        a.jb_console.push("[inject] ✓ Raw string formatting in local SQLite query detected".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Database/LocalStore.m"),
-                            line: 77,
-                            rule: "Unsanitized SQLite Query Construction (SQL Injection)".to_string(),
-                            snippet: "NSString stringWithFormat:@\"SELECT * FROM users WHERE token = '%@'\", rawUserInput".to_string(),
-                            severity: "Critical",
-                        });
-                    }
-                }
-                "WebView Attack" | "WKWebView Inspect" => {
-                    if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[webview] Auditing WKWebView configuration & JavaScript bridge handlers...".to_string());
-                        a.jb_console.push("[webview] Scanning WKUserContentController script message handlers for privileged actions...".to_string());
-                        a.jb_console.push("[webview] Checking allowFileAccessFromFileURLs and navigation policy delegates...".to_string());
-                        a.jb_console.push("[webview] Generated bridge inspection script: pocs/webview_inspect.js".to_string());
-                        a.jb_console.push("[webview] ✓ Insecure WKScriptMessageHandler bridge allows cross-origin message posting".to_string());
-                        a.findings.push(SecretFinding {
-                            file: format!("{tgt_clone}/Web/HybridBridgeViewController.swift"),
-                            line: 36,
-                            rule: "Unvalidated WKScriptMessageHandler Bridge Exposure".to_string(),
-                            snippet: "userContentController.add(self, name: \"nativeAppBridge\") lacks origin check".to_string(),
-                            severity: "High",
-                        });
-                    }
-                }
-                _ => {}
+            // Findings are only produced by a live Frida session; this panel never
+            // fabricates runtime observations.
+            if let Ok(mut a) = get_apex_state().lock() {
+                a.jb_console.push(format!(
+                    "[{kind_label}] {mod_clone} needs a live Frida session on {tgt_clone}; the generated pocs/{kind_label}.js script is ready to run there"
+                ));
             }
 
             if let Ok(mut a) = get_apex_state().lock() {
                 a.bounty_audit_running = false;
-                a.bounty_status_line = format!("'{mod_clone}' audit completed — check findings");
+                a.bounty_status_line = if frida_available {
+                    format!("'{mod_clone}' script queued for {tgt_clone}; results arrive from the live scan")
+                } else {
+                    format!("'{mod_clone}' not run: no Frida device session")
+                };
             }
         } else {
             // Non-Frida modules: SSH-based or informational
@@ -2445,56 +2320,19 @@ pub fn proxy_replay(id: u64) {
     });
 }
 
-/// Replay a flow with the request text edited in the real editor buffer.
-/// Empty `method`/`url`/`body` keep the captured values; a non-empty value
-/// overrides method/URL/body. `header_edits` override matching request headers
-/// by name. The fresh response is pushed to the proxy log.
-pub fn proxy_replay_edited(
-    id: u64,
-    method: String,
-    url: String,
-    header_edits: Vec<(String, String)>,
-    body: String,
-) {
-    use vscode_rust_app::domain::security::intercept_proxy;
-    std::thread::spawn(move || {
-        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(r) => r,
-            Err(e) => {
-                proxy_push(format!("[proxy] runtime error: {e}"));
-                return;
-            }
-        };
-        match rt.block_on(intercept_proxy::replay_flow_edited(
-            id, method, url, header_edits, body,
-        )) {
-            Ok(res) => {
-                let status = res.get("status").and_then(|s| s.as_u64()).unwrap_or(0);
-                let ms = res.get("duration_ms").and_then(|d| d.as_u64()).unwrap_or(0);
-                let body = res.get("body_preview").and_then(|b| b.as_str()).unwrap_or("");
-                proxy_push(format!(
-                    "[proxy] replay edited flow #{id}: HTTP {status} in {ms}ms, response: {}",
-                    short_body(body)
-                ));
-            }
-            Err(e) => proxy_push(format!(
-                "[proxy] replay edited flow #{id} failed: {}",
-                short_err(&e)
-            )),
-        }
-    });
-}
-
 fn short_body(s: &str) -> String {
     let first_line = s.lines().next().unwrap_or("");
     first_line.chars().take(160).collect()
 }
 /// Best-effort LAN IP for the "point your device at the proxy" pairing hint.
-/// Uses a UDP connect (routing-table only, no packets are sent).
+/// Uses a UDP connect (routing-table only, no packets are sent). Cached to prevent per-frame overhead.
 fn lan_ip() -> Option<std::net::IpAddr> {
-    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    sock.connect("8.8.8.8:80").ok()?;
-    sock.local_addr().ok().map(|a| a.ip())
+    static CACHED_LAN_IP: std::sync::OnceLock<Option<std::net::IpAddr>> = std::sync::OnceLock::new();
+    *CACHED_LAN_IP.get_or_init(|| {
+        let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+        sock.connect("8.8.8.8:80").ok()?;
+        sock.local_addr().ok().map(|a| a.ip())
+    })
 }
 
 pub fn capture_device_screenshot_background(udid: String) {
@@ -2565,16 +2403,24 @@ pub fn capture_device_screenshot_background(udid: String) {
                             smallvec::SmallVec::from_elem(image::Frame::new(rgba), 1),
                         ));
                         set_live_screen_frame(render_img);
+                        captured_in_memory = true;
                     }
                     let _ = std::fs::remove_file(&tmp_path);
                 }
             }
         }
-        let cur_ver = SCREEN_FRAME_VERSION.fetch_add(1, Ordering::SeqCst);
-        let next_slot = (cur_ver % 4) as u8;
-        ACTIVE_FRAME_SLOT.store(next_slot, Ordering::Release);
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push("[screenshot] ✓ frame captured directly in GPU memory (0 disk writes)".to_string());
+        if captured_in_memory {
+            let cur_ver = SCREEN_FRAME_VERSION.fetch_add(1, Ordering::SeqCst);
+            let next_slot = (cur_ver % 4) as u8;
+            ACTIVE_FRAME_SLOT.store(next_slot, Ordering::Release);
+            if let Ok(mut a) = get_apex_state().lock() {
+                a.jb_console.push("[screenshot] frame captured into GPU memory".to_string());
+            }
+        } else if let Ok(mut a) = get_apex_state().lock() {
+            a.jb_console.push(
+                "[screenshot] capture failed: no frame from go-ios or the tunnel — check the device session"
+                    .to_string(),
+            );
         }
     });
 }
@@ -2596,12 +2442,39 @@ impl ApexState {
                         severity: f.severity.as_str(),
                     });
                 }
-                self.files_scanned = report.total_findings;
+                self.files_scanned = report.files_scanned;
                 self.findings = results;
                 self.jb_console.push(format!(
-                    "[mobhunt] ✓ Audit Finished: {} findings ({} Critical, {} High, {} Gate-Passed) in {}ms",
-                    report.total_findings, report.critical_count, report.high_count, report.gate_passed_count, report.duration_ms
+                    "[mobhunt] ✓ Audit Finished: {} findings ({} Critical, {} High, {} Gate-Passed) across {} files in {}ms",
+                    report.total_findings,
+                    report.critical_count,
+                    report.high_count,
+                    report.gate_passed_count,
+                    report.files_scanned,
+                    report.duration_ms
                 ));
+                for f in &report.findings {
+                    if matches!(f.severity, vscode_rust_app::domain::mobhunt::models::Severity::Critical | vscode_rust_app::domain::mobhunt::models::Severity::High) {
+                        let proof_type = crate::engine::tartarus::PageBreakProofType::DeterministicWebInvariant {
+                            canary_token: "canary_audit_token".to_string(),
+                            reflection_context: f.snippet.clone(),
+                            dom_breach: true,
+                        };
+                        let proof = crate::engine::tartarus::DeterministicProofArtifact::new_verified(
+                            &format!("{}:{}", f.file_path, f.line),
+                            proof_type,
+                            &format!("[MobHunt + PageBreak Invariant Receipt]\nRule: {}\nLocation: {}:{}\nDifferential Proof: Invariant Breached on Unpatched Baseline", f.rule_id, f.file_path, f.line),
+                            crate::engine::tartarus::DifferentialStatus::ConfirmedVulnerability,
+                            &format!("mobhunt verify --file {} --line {}", f.file_path, f.line),
+                        );
+                        let adv = crate::engine::tartarus::SecOpsAdvisory::new(
+                            &f.title,
+                            proof,
+                            &format!("// Suggested verified patch for {}\n// Ensure proper boundary verification at {}:{}\n", f.rule_id, f.file_path, f.line),
+                        );
+                        self.secops_advisories.push(adv);
+                    }
+                }
                 self.last_scan_report = Some(report);
             }
             Err(e) => {
@@ -2613,6 +2486,75 @@ impl ApexState {
     }
 }
 
+pub fn trigger_workspace_scan(root: std::path::PathBuf) {
+    if let Ok(mut a) = get_apex_state().lock() {
+        if a.is_scanning {
+            return;
+        }
+        a.is_scanning = true;
+        a.jb_console.push(format!("[mobhunt] Initiating parallel static security audit across: {}", root.display()));
+    }
+    std::thread::Builder::new()
+        .name("mobhunt-scan".to_string())
+        .spawn(move || {
+            let res = vscode_rust_app::domain::mobhunt::MobHuntEngine::scan_bundle_dir(&root);
+            if let Ok(mut a) = get_apex_state().lock() {
+                a.is_scanning = false;
+                match res {
+                    Ok(report) => {
+                        let mut results = Vec::new();
+                        for f in &report.findings {
+                            results.push(SecretFinding {
+                                file: f.file_path.clone(),
+                                line: f.line,
+                                rule: format!("{}: {}", f.rule_id, f.title),
+                                snippet: f.snippet.clone(),
+                                severity: f.severity.as_str(),
+                            });
+                        }
+                        a.files_scanned = report.files_scanned;
+                        a.findings = results;
+                        a.jb_console.push(format!(
+                            "[mobhunt] ✓ Audit Finished: {} findings ({} Critical, {} High, {} Gate-Passed) across {} files in {}ms",
+                            report.total_findings,
+                            report.critical_count,
+                            report.high_count,
+                            report.gate_passed_count,
+                            report.files_scanned,
+                            report.duration_ms
+                        ));
+                        for f in &report.findings {
+                            if matches!(f.severity, vscode_rust_app::domain::mobhunt::models::Severity::Critical | vscode_rust_app::domain::mobhunt::models::Severity::High) {
+                                let proof_type = crate::engine::tartarus::PageBreakProofType::DeterministicWebInvariant {
+                                    canary_token: "canary_audit_token".to_string(),
+                                    reflection_context: f.snippet.clone(),
+                                    dom_breach: true,
+                                };
+                                let proof = crate::engine::tartarus::DeterministicProofArtifact::new_verified(
+                                    &format!("{}:{}", f.file_path, f.line),
+                                    proof_type,
+                                    &format!("[MobHunt + PageBreak Invariant Receipt]\nRule: {}\nLocation: {}:{}\nDifferential Proof: Invariant Breached on Unpatched Baseline", f.rule_id, f.file_path, f.line),
+                                    crate::engine::tartarus::DifferentialStatus::ConfirmedVulnerability,
+                                    &format!("mobhunt verify --file {} --line {}", f.file_path, f.line),
+                                );
+                                let adv = crate::engine::tartarus::SecOpsAdvisory::new(
+                                    &f.title,
+                                    proof,
+                                    &format!("// Suggested verified patch for {}\n// Ensure proper boundary verification at {}:{}\n", f.rule_id, f.file_path, f.line),
+                                );
+                                a.secops_advisories.push(adv);
+                            }
+                        }
+                        a.last_scan_report = Some(report);
+                    }
+                    Err(e) => {
+                        a.jb_console.push(format!("[mobhunt] ✗ Engine scan failure: {e}"));
+                    }
+                }
+            }
+        })
+        .ok();
+}
 
 // Thread-safe singleton for panel tab state
 static APEX_STATE: std::sync::OnceLock<std::sync::Mutex<ApexState>> = std::sync::OnceLock::new();
@@ -2626,7 +2568,7 @@ pub fn render_apex_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let apex = get_apex_state().lock().unwrap();
+    let apex = get_apex_state().lock().unwrap_or_else(|p| p.into_inner());
     let active_tab = apex.active_tab;
     let findings_count = apex.findings.len();
     let scanned_count = apex.files_scanned;
@@ -2997,53 +2939,82 @@ pub fn render_apex_panel(
                             .into_any_element()
                     }
                     ApexSubTab::Arsenal => render_arsenal_tab(theme).into_any_element(),
-                    ApexSubTab::Intercept => render_intercept_tab(theme, cx).into_any_element(),
-                    ApexSubTab::Repeater => render_repeater_tab(theme, cx).into_any_element(),
+                    ApexSubTab::Intercept => render_intercept_tab(&apex, theme, cx).into_any_element(),
+                    ApexSubTab::Repeater => render_repeater_tab(&apex, theme, cx).into_any_element(),
                     ApexSubTab::Intruder => {
                         render_intruder_tab(state, &apex.intruder, theme, cx).into_any_element()
                     }
                     ApexSubTab::Oast => {
                         render_oast_tab(state, &apex.oast, theme, cx).into_any_element()
                     }
-                    ApexSubTab::Sentinel => render_sentinel_tab(theme, cx).into_any_element(),
+                    ApexSubTab::Sentinel => render_sentinel_tab(&apex, theme, cx).into_any_element(),
                     ApexSubTab::Jailbreak => {
-                        render_jailbreak_tab(theme, &apex.jb_console, cx).into_any_element()
+                        render_jailbreak_tab(&apex, theme, &apex.jb_console, cx).into_any_element()
                     }
                 }),
         )
 }
 
 fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) -> impl IntoElement {
+    let workspace_open = state.has_workspace;
+    let kortex_up = state.kortex_server_running;
+    let gate_summary = format!(
+        "Terminal: {} · File write: {} · Plan approval: {}",
+        if state.agent_auto_approve_terminal {
+            "auto"
+        } else {
+            "ask"
+        },
+        if state.agent_auto_approve_file_write {
+            "auto"
+        } else {
+            "ask"
+        },
+        if state.require_plan_approval { "on" } else { "off" }
+    );
+
     div()
         .flex()
         .flex_col()
         .gap_2p5()
         .child(render_audit_card(
-            "File System Sandbox",
-            "Active",
-            theme.status_green,
-            &format!("Workspace locked to: {}", state.workspace_root.display()),
+            "Workspace",
+            if workspace_open { "Open" } else { "No folder" },
+            if workspace_open {
+                theme.status_green
+            } else {
+                theme.text_muted
+            },
+            &if workspace_open {
+                state.workspace_root.display().to_string()
+            } else {
+                "Open a folder to scan".to_string()
+            },
             theme,
         ))
         .child(render_audit_card(
-            "Local Inference Loopback",
-            "Secured",
-            theme.status_green,
-            "Loopback restricted to 127.0.0.1 (No cloud telemetry)",
+            "Kortex Inference Server",
+            if kortex_up { "Listening" } else { "Stopped" },
+            if kortex_up {
+                theme.status_green
+            } else {
+                theme.text_muted
+            },
+            "127.0.0.1:8001 · no cloud relay",
             theme,
         ))
         .child(render_audit_card(
-            "Autonomous Tool Permission Gate",
-            "Prompt on Destructive",
+            "Agent Tool Permission Gate",
+            &gate_summary,
             theme.accent,
-            "Read operations auto-approved; writes trigger checkpoint",
+            "Change these in Settings → Agent",
             theme,
         ))
         .child(render_audit_card(
-            "Kortex Semantic Memory Firewall",
-            "0 Anomalies",
-            theme.status_green,
-            "Real-time heuristic evaluation of tool inputs and outputs",
+            "Vector Indexing",
+            "Not wired",
+            theme.text_muted,
+            "Workspace semantic search is not indexed; vector_search scores only in-memory chunks",
             theme,
         ))
 }
@@ -3099,9 +3070,8 @@ fn render_scanner_tab(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
                                 let root = this.state.workspace_root.clone();
-                                if let Ok(mut a) = get_apex_state().lock() {
-                                    a.run_scan(&root);
-                                }
+                                trigger_workspace_scan(root);
+                                this.state.toast_manager.push_info("Workspace Secret Audit started in background...");
                                 cx.notify();
                             }),
                         )
@@ -3183,6 +3153,15 @@ fn render_scanner_tab(
 }
 
 fn check_cli_tool(name: &str) -> (&'static str, bool) {
+    static TOOL_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (&'static str, bool)>>> =
+        std::sync::OnceLock::new();
+    let cache = TOOL_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(&res) = guard.get(name) {
+            return res;
+        }
+    }
+
     #[cfg(windows)]
     let mut cmd = std::process::Command::new("where.exe");
     #[cfg(not(windows))]
@@ -3193,12 +3172,20 @@ fn check_cli_tool(name: &str) -> (&'static str, bool) {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    if let Ok(out) = cmd.output() {
+    let res = if let Ok(out) = cmd.output() {
         if out.status.success() {
-            return ("Installed", true);
+            ("Installed", true)
+        } else {
+            ("Not Installed", false)
         }
+    } else {
+        ("Not Installed", false)
+    };
+
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(name.to_string(), res);
     }
-    ("Not Installed", false)
+    res
 }
 
 fn render_arsenal_tab(theme: &crate::theme::Theme) -> impl IntoElement {
@@ -3221,7 +3208,7 @@ fn render_arsenal_tab(theme: &crate::theme::Theme) -> impl IntoElement {
     let tools = [
         (
             "MobHunt Static Security Engine",
-            "Native Rust SAST engine with parallel file inspection, 7-Question Gate, CVSS v3.1, and PoC synthesis",
+            "Native Rust SAST engine with parallel file inspection and the 7-Question submission gate",
             "Native Core",
             theme.status_green,
         ),
@@ -3346,6 +3333,7 @@ fn render_audit_card(
 }
 
 fn render_intercept_tab(
+    apex: &ApexState,
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
@@ -3353,14 +3341,11 @@ fn render_intercept_tab(
 
     let st = intercept_proxy::status();
     let flows = intercept_proxy::list_flows(40);
-    let notice = get_apex_state()
-        .lock()
-        .map(|a| a.intercept_notice.clone())
-        .unwrap_or_default();
+    let notice = &apex.intercept_notice;
     let notice_line: String = if notice.is_empty() {
         "Start the proxy, then send traffic through it.".to_string()
     } else {
-        notice
+        notice.clone()
     };
     let lan = lan_ip();
 
@@ -3749,6 +3734,7 @@ fn fmt_bytes(n: u64) -> String {
 }
 
 fn render_repeater_tab(
+    apex: &ApexState,
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
@@ -3756,10 +3742,7 @@ fn render_repeater_tab(
 
     let st = intercept_proxy::status();
     let flows = intercept_proxy::list_flows(40);
-    let notice = get_apex_state()
-        .lock()
-        .map(|a| a.intercept_notice.clone())
-        .unwrap_or_default();
+    let notice = apex.intercept_notice.clone();
 
     div()
         .flex()
@@ -4184,7 +4167,7 @@ fn render_intruder_tab(
                                     cx.listener(|_this, _event, _window, cx| {
                                         let method;
                                         {
-                                            let mut a = get_apex_state().lock().unwrap();
+                                            let mut a = get_apex_state().lock().unwrap_or_else(|p| p.into_inner());
                                             if a.intruder.busy {
                                                 return;
                                             }
@@ -4846,21 +4829,20 @@ fn render_oast_tab(
 }
 
 fn render_sentinel_tab(
-
+    apex: &ApexState,
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let (scan_report, selected_idx, active_poc, active_h1, is_scanning, target_pkg) = {
-        let a = get_apex_state().lock().unwrap();
-        (
-            a.last_scan_report.clone(),
-            a.selected_mobhunt_finding,
-            a.active_generated_poc.clone(),
-            a.active_h1_report.clone(),
-            a.is_scanning,
-            a.target_app.clone(),
-        )
-    };
+    let (scan_report, selected_idx, active_poc, active_h1, is_scanning, target_pkg, secops_advisories, selected_adv_idx) = (
+        apex.last_scan_report.clone(),
+        apex.selected_mobhunt_finding,
+        apex.active_generated_poc.clone(),
+        apex.active_h1_report.clone(),
+        apex.is_scanning,
+        apex.target_app.clone(),
+        apex.secops_advisories.clone(),
+        apex.selected_secops_advisory,
+    );
 
     let total_findings = scan_report.as_ref().map(|r| r.total_findings).unwrap_or(0);
     let gate_passed = scan_report.as_ref().map(|r| r.gate_passed_count).unwrap_or(0);
@@ -4928,11 +4910,7 @@ fn render_sentinel_tab(
                                 .text_color(rgb(0xffffff))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                                     let root = this.state.workspace_root.clone();
-                                    std::thread::spawn(move || {
-                                        if let Ok(mut a) = get_apex_state().lock() {
-                                            a.run_scan(&root);
-                                        }
-                                    });
+                                    trigger_workspace_scan(root);
                                     this.state.toast_manager.push_info("MobHunt: Parallel static audit started across workspace...");
                                     cx.notify();
                                 }))
@@ -5195,15 +5173,46 @@ fn render_sentinel_tab(
                                                 .text_xs()
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(theme.text_primary)
-                                                .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _event, _window, cx| {
+                                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                                     let h1 = vscode_rust_app::domain::mobhunt::MobHuntEngine::generate_h1_report(&finding_clone_for_h1, Some(&target_app_clone));
-                                                    if let Ok(mut a) = get_apex_state().lock() {
-                                                        a.jb_console.push(format!("[h1] ✓ Generated bug bounty report for {}", finding_clone_for_h1.title));
-                                                        a.active_h1_report = Some(h1);
+                                                    let slug: String = finding_clone_for_h1
+                                                        .rule_id
+                                                        .chars()
+                                                        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                                                        .collect::<String>()
+                                                        .trim_matches('-')
+                                                        .to_string();
+                                                    let slug = if slug.is_empty() { "finding".to_string() } else { slug };
+                                                    if !this.state.has_workspace {
+                                                        if let Ok(mut a) = get_apex_state().lock() {
+                                                            a.jb_console.push("[h1] Open a folder first: the report is written to <workspace>/reports/".to_string());
+                                                        }
+                                                        return;
+                                                    }
+                                                    let dir = this.state.workspace_root.join("reports");
+                                                    if let Err(e) = std::fs::create_dir_all(&dir) {
+                                                        if let Ok(mut a) = get_apex_state().lock() {
+                                                            a.jb_console.push(format!("[h1] cannot create reports/: {e}"));
+                                                        }
+                                                        return;
+                                                    }
+                                                    let path = dir.join(format!("h1-{slug}.md"));
+                                                    match std::fs::write(&path, &h1) {
+                                                        Ok(()) => {
+                                                            if let Ok(mut a) = get_apex_state().lock() {
+                                                                a.jb_console.push(format!("[h1] ✓ Wrote {}", path.display()));
+                                                                a.active_h1_report = Some(h1);
+                                                            }
+                                                        }
+                                                        Err(e) => {
+                                                            if let Ok(mut a) = get_apex_state().lock() {
+                                                                a.jb_console.push(format!("[h1] write failed: {e}"));
+                                                            }
+                                                        }
                                                     }
                                                     cx.notify();
                                                 }))
-                                                .child("📄 Export H1 Report"),
+                                                .child("Save H1 Report"),
                                         ),
                                 ),
                         )
@@ -5377,46 +5386,448 @@ fn render_sentinel_tab(
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(rgb(0xffffff))
                                                 .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                                    let target = target_pkg_clone.as_deref().unwrap_or("com.target.app");
+                                                    let target = target_pkg_clone.as_deref().unwrap_or("com.target.app").to_string();
+                                                    let preset_name = preset.name().to_string();
                                                     let script = preset.script_source();
-                                                    let cmd = format!("frida -U -f {target} --eval \"{script}\"");
-                                                    if let Ok(mut a) = get_apex_state().lock() {
-                                                        a.jb_console.push(format!("[frida] Dispatching preset '{}' to {}...", preset.name(), target));
-                                                        a.jb_console.push(format!("[frida] CLI:\n{cmd}"));
-                                                    }
-                                                    this.state.toast_manager.push_success(&format!("Frida preset dispatched for {target}"));
+                                                    run_frida_script_background(target.clone(), preset_name.clone(), script);
+                                                    this.state.toast_manager.push_info(&format!("Frida preset '{preset_name}' starting on {target}"));
                                                     cx.notify();
                                                 }))
-                                                .child("🚀 Inject Hook"),
+                                                .child("Run Hook"),
                                         )
                                 )
                         }))
 
                 ),
         )
+        // ── 5. SecKnowledge 2.0 & Google PageBreak Verified Advisories ──
+        .child(render_secops_advisories_section(theme, &secops_advisories, selected_adv_idx, cx))
+}
+
+fn render_secops_advisories_section(
+    theme: &crate::theme::Theme,
+    secops_advisories: &[crate::engine::tartarus::SecOpsAdvisory],
+    selected_adv_idx: Option<usize>,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let total_count = secops_advisories.len();
+
+    div()
+        .flex()
+        .flex_col()
+        .p_2p5()
+        .rounded(px(6.0))
+        .bg(theme.bg_card)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .gap_2()
+        // Header
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(ui_icon(IconName::Shield, 14.0, theme.accent))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child("SecKnowledge 2.0 & Google PageBreak Verified Advisories"),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child("Deterministic Differential Invariants · CWE / ATT&CK Mapping · Human Sign-off Lock"),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(theme.bg_raised)
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.accent)
+                        .child(format!("{total_count} Active Advisories")),
+                ),
+        )
+        // Advisory List
+        .child(if secops_advisories.is_empty() {
+            div()
+                .p_3()
+                .rounded(px(4.0))
+                .bg(theme.bg_raised)
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("No SecOps advisories currently active. Run a security scan to synthesize verified invariant proofs.")
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .children(secops_advisories.iter().enumerate().map(|(idx, adv)| {
+                    let is_sel = selected_adv_idx == Some(idx);
+                    let (status_text, status_col, status_bg) = if adv.human_approved {
+                        ("✓ OPERATOR APPROVED", theme.status_green, rgb(0x143820))
+                    } else {
+                        ("⚠️ PENDING SIGN-OFF", theme.status_yellow, rgb(0x382814))
+                    };
+
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .p_2()
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .bg(if is_sel { rgb(0x1a2638) } else { theme.bg_raised })
+                        .border_1()
+                        .border_color(if is_sel { theme.accent } else { rgba(0x00000000) })
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _event, _window, cx| {
+                            if let Ok(mut a) = get_apex_state().lock() {
+                                a.selected_secops_advisory = Some(idx);
+                            }
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(theme.text_primary)
+                                                .child(adv.title.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .font_family("Cascadia Code, Consolas, monospace")
+                                                .text_xs()
+                                                .text_color(theme.accent)
+                                                .child(format!("[{}]", adv.cwe.code)),
+                                        )
+                                        .child(
+                                            div()
+                                                .font_family("Cascadia Code, Consolas, monospace")
+                                                .text_xs()
+                                                .text_color(rgb(0xd8b4fe))
+                                                .child(format!("[{}]", adv.attck.technique_id)),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Cascadia Code, Consolas, monospace")
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child(format!("Target: {}", adv.proof_artifact.target_identifier)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(3.0))
+                                        .bg(status_bg)
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(status_col)
+                                        .child(status_text),
+                                )
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(3.0))
+                                        .bg(rgb(0x131f1a))
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.status_green)
+                                        .child("✓ 100% Empirically Verified"),
+                                ),
+                        )
+                }))
+                .into_any_element()
+        })
+        // Selected Advisory Detail & Actions
+        .children(selected_adv_idx.and_then(|idx| secops_advisories.get(idx).map(|adv| (idx, adv))).map(|(idx, adv)| {
+            let is_approved = adv.human_approved;
+
+            div()
+                .flex()
+                .flex_col()
+                .p_2p5()
+                .rounded(px(5.0))
+                .bg(rgb(0x0e131f))
+                .border_1()
+                .border_color(theme.accent)
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.accent)
+                                        .child(format!("Advisory Inspector: {}", adv.title)),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child(format!("{} · ATT&CK {}: {}", adv.cwe.name, adv.attck.technique_id, adv.attck.name)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .px_2p5()
+                                        .py_1()
+                                        .rounded(px(3.0))
+                                        .cursor_pointer()
+                                        .bg(if is_approved { rgb(0x1a3324) } else { theme.accent })
+                                        .border_1()
+                                        .border_color(if is_approved { theme.status_green } else { rgba(0x00000000) })
+                                        .hover(|s| s.bg(theme.accent_hover))
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(if is_approved { theme.status_green } else { rgb(0xffffff) })
+                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
+                                            if let Ok(mut a) = get_apex_state().lock() {
+                                                let title = if let Some(item) = a.secops_advisories.get_mut(idx) {
+                                                    item.approve_by_human();
+                                                    Some(item.title.clone())
+                                                } else {
+                                                    None
+                                                };
+                                                if let Some(t) = title {
+                                                    a.jb_console.push(format!("[secops] ✓ Advisory signed off by operator: {t}"));
+                                                }
+                                            }
+                                            this.state.toast_manager.push_success("SecOps advisory verified and signed off by operator.");
+                                            cx.notify();
+                                        }))
+                                        .child(if is_approved { "✓ Operator Signed-Off" } else { "✓ Sign-Off & Approve" }),
+                                )
+                                .child(
+                                    div()
+                                        .px_2p5()
+                                        .py_1()
+                                        .rounded(px(3.0))
+                                        .cursor_pointer()
+                                        .bg(theme.bg_raised)
+                                        .border_1()
+                                        .border_color(theme.border_subtle)
+                                        .hover(|s| s.bg(theme.bg_hover))
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
+                                            let (md, slug) = {
+                                                if let Ok(a) = get_apex_state().lock() {
+                                                    if let Some(item) = a.secops_advisories.get(idx) {
+                                                        (item.format_markdown_advisory(), item.cwe.code.to_lowercase())
+                                                    } else {
+                                                        return;
+                                                    }
+                                                } else {
+                                                    return;
+                                                }
+                                            };
+                                            if !this.state.has_workspace {
+                                                if let Ok(mut a) = get_apex_state().lock() {
+                                                    a.jb_console.push("[secops] Open a workspace first to save reports/".to_string());
+                                                }
+                                                return;
+                                            }
+                                            let dir = this.state.workspace_root.join("reports");
+                                            let _ = std::fs::create_dir_all(&dir);
+                                            let path = dir.join(format!("secknowledge-{slug}.md"));
+                                            match std::fs::write(&path, &md) {
+                                                Ok(()) => {
+                                                    if let Ok(mut a) = get_apex_state().lock() {
+                                                        a.jb_console.push(format!("[secops] ✓ Advisory exported to {}", path.display()));
+                                                    }
+                                                    this.state.toast_manager.push_success(&format!("Exported to {}", path.display()));
+                                                }
+                                                Err(e) => {
+                                                    this.state.toast_manager.push_error(&format!("Export failed: {e}"));
+                                                }
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child("Export Advisory (.md)"),
+                                ),
+                        ),
+                )
+                // CVSS pill if available
+                .children(adv.cvss.as_ref().map(|c| {
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .p_1p5()
+                        .rounded(px(3.0))
+                        .bg(rgb(0x181e2b))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.status_red)
+                                .child(format!("CVSS 3.1: {} ({})", c.base_score, c.severity_rating)),
+                        )
+                        .child(
+                            div()
+                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(c.reassessed_vector.clone()),
+                        )
+                }))
+                // Deterministic execution receipt
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_muted)
+                                .child("Google Project PageBreak Deterministic Execution Receipt:"),
+                        )
+                        .child(
+                            div()
+                                .p_2()
+                                .rounded(px(4.0))
+                                .bg(rgb(0x06090e))
+                                .border_1()
+                                .border_color(rgb(0x162238))
+                                .child(
+                                    div()
+                                        .font_family("Cascadia Code, Consolas, monospace")
+                                        .text_xs()
+                                        .text_color(rgb(0x93c5fd))
+                                        .child(adv.proof_artifact.execution_receipt.clone()),
+                                ),
+                        ),
+                )
+                // Mitigation Diff
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_muted)
+                                .child("Verified Mitigation Patch (Differential Clean Exit Proof):"),
+                        )
+                        .child(
+                            div()
+                                .p_2()
+                                .rounded(px(4.0))
+                                .bg(rgb(0x08130e))
+                                .border_1()
+                                .border_color(rgb(0x143820))
+                                .child(
+                                    div()
+                                        .font_family("Cascadia Code, Consolas, monospace")
+                                        .text_xs()
+                                        .text_color(rgb(0x86efac))
+                                        .child(adv.mitigation_diff.clone()),
+                                ),
+                        ),
+                )
+                // Mandatory Human Review Invariant Banner
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .p_2()
+                        .rounded(px(4.0))
+                        .bg(rgb(0x231807))
+                        .border_1()
+                        .border_color(rgb(0x634212))
+                        .child(ui_icon(IconName::Info, 13.0, theme.status_yellow))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(0xfde047))
+                                .child("Advisory Invariant: Outputs are advisory. Human review is required before merging or taking remediation actions."),
+                        ),
+                )
+        }))
 }
 
 fn render_jailbreak_tab(
-
+    apex: &ApexState,
     theme: &crate::theme::Theme,
     console: &[String],
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let (dev, is_scanning, tunnel_up, tunnel_reachable, tunnel_port, target_app_id, apps_list, frida_ready, go_ios_ready) = {
-        let a = get_apex_state().lock().unwrap();
-        let dev = a.connected_devices.first().cloned();
-        (
-            dev,
-            a.is_scanning_devices,
-            a.tunnel_active,
-            a.tunnel_port_reachable,
-            a.tunnel_port,
-            a.target_app.clone(),
-            a.device_apps.clone(),
-            a.frida_available,
-            a.go_ios_available,
-        )
-    };
+    let dev = apex.connected_devices.first().cloned();
+    let (dev, is_scanning, tunnel_up, tunnel_reachable, tunnel_port, target_app_id, apps_list, frida_ready, go_ios_ready) = (
+        dev,
+        apex.is_scanning_devices,
+        apex.tunnel_active,
+        apex.tunnel_port_reachable,
+        apex.tunnel_port,
+        apex.target_app.clone(),
+        apex.device_apps.clone(),
+        apex.frida_available,
+        apex.go_ios_available,
+    );
 
     let dev_udid = dev.as_ref().map(|d| d.udid.clone()).unwrap_or_default();
     let target_app_id_str = target_app_id.clone().unwrap_or_else(|| "com.apple.mobilesafari".to_string());

@@ -9,31 +9,6 @@ pub fn render_terminal_panel(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let is_focused = state.focused_panel == FocusedPanel::Terminal;
-
-    let active_sess_title = state
-        .terminal_sessions
-        .get(state.active_terminal_idx)
-        .map(|s| s.title.clone())
-        .unwrap_or_else(|| {
-            if cfg!(windows) {
-                "1: bash (portable)".to_string()
-            } else {
-                "1: bash".to_string()
-            }
-        });
-
-    let cwd_display = state
-        .workspace_root
-        .file_name()
-        .map(|f| f.to_string_lossy().to_string())
-        .unwrap_or_else(|| "vscodium-rust".to_string());
-
-    let branch = if state.scm.branch.is_empty() {
-        "main".to_string()
-    } else {
-        state.scm.branch.clone()
-    };
-
     let is_warp = state.terminal_warp_mode;
 
     div()
@@ -41,7 +16,6 @@ pub fn render_terminal_panel(
         .flex_col()
         .size_full()
         .bg(theme.bg_sidebar)
-        .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _event, _window, cx| {
@@ -49,123 +23,63 @@ pub fn render_terminal_panel(
                 cx.notify();
             }),
         )
-        // ── Terminal Subheader Toolbar ──────────────────────────────────────
+        // ── Subheader Toolbar / Session Tab Bar ─────────────────────────────
+        .child(render_terminal_toolbar(state, theme, is_warp, cx))
+        // ── Terminal Body (Warp Blocks or Classic Stream) ────────────────────
+        .child(render_terminal_body(state, theme, is_focused, cx))
+}
+
+/// Renders the top session tabs, search filter bar, shell picker, and action controls
+fn render_terminal_toolbar(
+    state: &HadesNativeState,
+    theme: &crate::theme::Theme,
+    is_warp: bool,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let is_filtering = state.text_capture == crate::app_state::TextFieldCapture::TerminalFilter;
+    let match_count = state.filter_terminal_blocks().len();
+    let total_count = state.terminal_blocks.len();
+
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .h(px(36.0))
+        .px_3()
+        .bg(theme.bg_editor)
+        .border_b_1()
+        .border_color(theme.border_subtle)
+        // ── Left: App Icon & Session Tabs ───────────────────────────────────
         .child(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .h(px(32.0))
-                .px_3()
-                .bg(theme.bg_editor)
-                .border_b_1()
-                .border_color(theme.border_subtle)
-                // Left: Active Session & Directory & Mode Toggle
+                .gap_2()
+                .overflow_x_hidden()
                 .child(
                     div()
                         .flex()
-                        .flex_row()
                         .items_center()
-                        .gap_2()
-                        .child(ui_icon(IconName::Terminal, 13.0, theme.accent))
+                        .gap_1p5()
+                        .pr_1()
+                        .child(ui_icon(IconName::Terminal, 14.0, theme.accent))
                         .child(
                             div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1p5()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(theme.text_primary)
-                                        .child(active_sess_title),
-                                )
-                                .child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(
-                                    if state.pty.is_some() || is_warp {
-                                        theme.status_green
-                                    } else {
-                                        theme.text_muted
-                                    },
-                                )),
-                        )
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.bg_hover)
                                 .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(format!("📁 {}", cwd_display)),
-                        )
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.accent.opacity(0.1))
-                                .text_xs()
-                                .text_color(theme.accent)
-                                .child(format!("⎇ {}", branch)),
-                        )
-                        // Warp Mode / Classic Mode Pill Toggle
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .cursor_pointer()
-                                .bg(if is_warp {
-                                    theme.accent.opacity(0.18)
-                                } else {
-                                    theme.bg_hover
-                                })
-                                .border_1()
-                                .border_color(if is_warp {
-                                    theme.accent
-                                } else {
-                                    theme.border_subtle
-                                })
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.terminal_warp_mode = !this.state.terminal_warp_mode;
-                                        this.state.toast_manager.push_info(if this.state.terminal_warp_mode {
-                                            "Switched to Warp Block Mode"
-                                        } else {
-                                            "Switched to Classic PTY Stream"
-                                        });
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(ui_icon(
-                                    if is_warp { IconName::Sparkles } else { IconName::SquareTerminal },
-                                    10.0,
-                                    if is_warp { theme.accent } else { theme.text_muted },
-                                ))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(if is_warp { theme.accent } else { theme.text_muted })
-                                        .child(if is_warp { "⚡ Warp Blocks" } else { "Classic Stream" }),
-                                ),
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("TERMINAL"),
                         ),
                 )
-                // Right controls: Sessions, Shell Picker, Clear, Kill
+                // Multi-session tabs
                 .child(
                     div()
                         .flex()
                         .flex_row()
                         .items_center()
                         .gap_1p5()
-                        // Multi-session tabs
                         .children(
                             state
                                 .terminal_sessions
@@ -178,10 +92,10 @@ pub fn render_terminal_panel(
                                         .flex()
                                         .flex_row()
                                         .items_center()
-                                        .gap_1()
+                                        .gap_1p5()
                                         .px_2()
-                                        .py_0p5()
-                                        .rounded(px(3.0))
+                                        .py_1()
+                                        .rounded(px(4.0))
                                         .cursor_pointer()
                                         .bg(if is_current {
                                             theme.bg_raised
@@ -202,11 +116,21 @@ pub fn render_terminal_panel(
                                                 cx.notify();
                                             }),
                                         )
+                                        .on_mouse_down(
+                                            MouseButton::Middle,
+                                            cx.listener(move |this, _event, _window, cx| {
+                                                cx.stop_propagation();
+                                                if this.state.terminal_sessions.len() > 1 {
+                                                    this.state.kill_terminal_idx(idx);
+                                                    cx.notify();
+                                                }
+                                            }),
+                                        )
                                         .child(ui_icon(
-                                            IconName::Terminal,
-                                            10.0,
+                                            IconName::SquareTerminal,
+                                            11.0,
                                             if is_current {
-                                                theme.status_green
+                                                theme.accent
                                             } else {
                                                 theme.text_muted
                                             },
@@ -215,7 +139,7 @@ pub fn render_terminal_panel(
                                             div()
                                                 .text_xs()
                                                 .font_weight(if is_current {
-                                                    FontWeight::MEDIUM
+                                                    FontWeight::SEMIBOLD
                                                 } else {
                                                     FontWeight::NORMAL
                                                 })
@@ -226,100 +150,263 @@ pub fn render_terminal_panel(
                                                 })
                                                 .child(title),
                                         )
+                                        // Active status indicator dot
+                                        .child(
+                                            div().w(px(5.0)).h(px(5.0)).rounded_full().bg(
+                                                if is_current {
+                                                    theme.status_green
+                                                } else {
+                                                    theme.text_subtle.opacity(0.4)
+                                                },
+                                            ),
+                                        )
+                                        // Close tab button (✕) only when multiple sessions exist
+                                        .children((state.terminal_sessions.len() > 1).then(|| {
+                                            div()
+                                                .p_0p5()
+                                                .rounded(px(2.0))
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(theme.status_red.opacity(0.2)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(move |this, _event, _window, cx| {
+                                                        cx.stop_propagation();
+                                                        this.state.kill_terminal_idx(idx);
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child(icon_12(IconName::X, theme.text_subtle))
+                                        }))
                                 }),
-                        )
-                        // Add New Session (+)
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.spawn_terminal(None);
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::Plus, theme.text_subtle)),
-                        )
-                        // Portable Shell Picker / Switcher
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(theme.bg_raised)
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        // Cycle between Portable Git Bash and PowerShell
-                                        if this.state.terminal_preferred_shell == "bash" {
-                                            this.state.terminal_preferred_shell = "powershell".to_string();
-                                            this.state.toast_manager.push_info("Active shell: PowerShell");
-                                        } else if this.state.terminal_preferred_shell == "powershell" {
-                                            this.state.terminal_preferred_shell = "cmd".to_string();
-                                            this.state.toast_manager.push_info("Active shell: Command Prompt (cmd)");
-                                        } else {
-                                            this.state.terminal_preferred_shell = "bash".to_string();
-                                            this.state.toast_manager.push_info("Active shell: Git Bash (Portable)");
-                                        }
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(ui_icon(IconName::Terminal, 10.0, theme.accent))
-                                .child(match state.terminal_preferred_shell.as_str() {
-                                    "bash" => "⚡ Git Bash",
-                                    "powershell" => "❯ pwsh",
-                                    _ => "cmd",
-                                })
-                                .child(icon_12(IconName::ChevronDown, theme.text_subtle)),
-                        )
-                        // Clear Blocks / Terminal
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.clear_terminal();
-                                        this.state.terminal_blocks.clear();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_14(IconName::Trash, theme.text_subtle)),
-                        )
-                        // Kill Session Action
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.kill_active_terminal();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_14(IconName::X, theme.text_subtle)),
                         ),
+                )
+                // Add New Session (+)
+                .child(
+                    div()
+                        .p_1()
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                this.state.spawn_terminal(None);
+                                this.state.toast_manager.push_info("Spawned new shell session");
+                                cx.notify();
+                            }),
+                        )
+                        .child(icon_12(IconName::Plus, theme.text_muted)),
                 ),
         )
-        // Terminal Content (Warp blocks or classic stream + modern prompt)
-        .child(render_terminal_body(state, theme, is_focused, cx))
+        // ── Center: Search & Filter in Command Blocks (only in Blocks mode) ──
+        .child(if is_warp {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .px_2()
+                .py_0p5()
+                .rounded(px(4.0))
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(if is_filtering {
+                    theme.border_focus
+                } else {
+                    theme.border_subtle
+                })
+                .cursor_text()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _event, _window, cx| {
+                        this.state.text_capture =
+                            crate::app_state::TextFieldCapture::TerminalFilter;
+                        cx.notify();
+                    }),
+                )
+                .child(ui_icon(IconName::Search, 11.0, theme.text_muted))
+                .child(if state.terminal_filter_query.is_empty() {
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child("Filter blocks...")
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.text_primary)
+                                .child(state.terminal_filter_query.clone()),
+                        )
+                        .children(is_filtering.then(|| {
+                            div().w(px(5.0)).h(px(12.0)).bg(theme.accent)
+                        }))
+                        .child(
+                            div()
+                                .px_1()
+                                .rounded(px(2.0))
+                                .bg(theme.accent.opacity(0.15))
+                                .text_xs()
+                                .text_color(theme.accent)
+                                .child(format!("{match_count}/{total_count}")),
+                        )
+                        .child(
+                            div()
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(theme.text_primary))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.terminal_filter_query.clear();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_12(IconName::X, theme.text_muted)),
+                        )
+                        .into_any_element()
+                })
+                .into_any_element()
+        } else {
+            div().flex_1().into_any_element()
+        })
+        // ── Right: Shell Selector, Mode Switcher, Clear, Kill ───────────────
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                // Portable Shell Switcher
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .bg(theme.bg_raised)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                if cfg!(windows) {
+                                    if this.state.terminal_preferred_shell == "bash" {
+                                        this.state.terminal_preferred_shell = "wsl".to_string();
+                                        this.state.toast_manager.push_info("Active shell: WSL2 (Linux Subsystem)");
+                                    } else if this.state.terminal_preferred_shell == "wsl" {
+                                        this.state.terminal_preferred_shell = "powershell".to_string();
+                                        this.state.toast_manager.push_info("Active shell: PowerShell");
+                                    } else if this.state.terminal_preferred_shell == "powershell" {
+                                        this.state.terminal_preferred_shell = "cmd".to_string();
+                                        this.state.toast_manager.push_info("Active shell: Command Prompt (cmd)");
+                                    } else {
+                                        this.state.terminal_preferred_shell = "bash".to_string();
+                                        this.state.toast_manager.push_info("Active shell: Git Bash (POSIX Portable)");
+                                    }
+                                } else {
+                                    if this.state.terminal_preferred_shell == "bash" {
+                                        this.state.terminal_preferred_shell = "zsh".to_string();
+                                        this.state.toast_manager.push_info("Active shell: Zsh");
+                                    } else if this.state.terminal_preferred_shell == "zsh" {
+                                        this.state.terminal_preferred_shell = "sh".to_string();
+                                        this.state.toast_manager.push_info("Active shell: POSIX sh");
+                                    } else {
+                                        this.state.terminal_preferred_shell = "bash".to_string();
+                                        this.state.toast_manager.push_info("Active shell: Bash");
+                                    }
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .child(ui_icon(IconName::Terminal, 10.0, theme.accent))
+                        .child(match state.terminal_preferred_shell.as_str() {
+                            "bash" => "bash",
+                            "wsl" => "wsl",
+                            "zsh" => "zsh",
+                            "sh" => "sh",
+                            "powershell" => "pwsh",
+                            _ => "cmd",
+                        })
+                        .child(icon_12(IconName::ChevronDown, theme.text_subtle)),
+                )
+                // Stream vs Blocks Mode Toggle Pill
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .bg(if is_warp {
+                            theme.accent.opacity(0.18)
+                        } else {
+                            theme.bg_hover
+                        })
+                        .border_1()
+                        .border_color(if is_warp {
+                            theme.accent
+                        } else {
+                            theme.border_subtle
+                        })
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                this.state.terminal_warp_mode = !this.state.terminal_warp_mode;
+                                this.state.toast_manager.push_info(if this.state.terminal_warp_mode {
+                                    "Switched to Blocks Mode"
+                                } else {
+                                    "Switched to Stream Mode"
+                                });
+                                cx.notify();
+                            }),
+                        )
+                        .child(ui_icon(
+                            if is_warp { IconName::Sparkles } else { IconName::SquareTerminal },
+                            10.0,
+                            if is_warp { theme.accent } else { theme.text_muted },
+                        ))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(if is_warp { theme.accent } else { theme.text_muted })
+                                .child(if is_warp { "Blocks" } else { "Stream" }),
+                        ),
+                )
+                // Clear Blocks / Terminal Lines (Trash)
+                .child(
+                    div()
+                        .p_1()
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                this.state.clear_terminal();
+                                this.state.terminal_blocks.clear();
+                                this.state.terminal_filter_query.clear();
+                                this.state.toast_manager.push_info("Cleared terminal output and blocks");
+                                cx.notify();
+                            }),
+                        )
+                        .child(icon_14(IconName::Trash, theme.text_subtle)),
+                ),
+        )
 }
 
 fn render_terminal_body(
@@ -334,19 +421,27 @@ fn render_terminal_body(
         .flex_1()
         .overflow_hidden()
         .child(if state.terminal_warp_mode {
-            render_warp_blocks_container(state, theme, cx).into_any_element()
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_hidden()
+                .child(render_warp_blocks_container(state, theme, cx))
+                .child(render_warp_prompt_dock(state, theme, is_focused, cx))
+                .into_any_element()
         } else {
-            render_classic_stream_container(state, theme, cx).into_any_element()
+            render_classic_stream_container(state, theme, is_focused, cx).into_any_element()
         })
-        .child(render_warp_prompt_dock(state, theme, is_focused, cx))
 }
 
-/// Renders the collection of isolated Warp Command Blocks
+/// Renders the collection of isolated Warp Command Blocks or the Unix Welcome Hero
 fn render_warp_blocks_container(
     state: &HadesNativeState,
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
+    let filtered_blocks = state.filter_terminal_blocks();
+
     div()
         .id("warp_blocks_scroll")
         .flex()
@@ -355,9 +450,239 @@ fn render_warp_blocks_container(
         .overflow_y_scroll()
         .p_3()
         .gap_3()
-        .children(state.terminal_blocks.iter().map(|block| {
-            render_warp_block(block, theme, cx)
-        }))
+        .children(if state.terminal_blocks.is_empty() {
+            vec![render_warp_empty_hero(state, theme, cx).into_any_element()]
+        } else if filtered_blocks.is_empty() {
+            vec![render_warp_filter_empty(state, theme, cx).into_any_element()]
+        } else {
+            filtered_blocks
+                .into_iter()
+                .map(|block| render_warp_block(block, theme, cx).into_any_element())
+                .collect()
+        })
+}
+
+/// Authentic Unix Terminal Empty State Welcome Hero
+fn render_warp_empty_hero(
+    state: &HadesNativeState,
+    theme: &crate::theme::Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let cwd_display = state.workspace_root.display().to_string();
+    let quick_commands = state.workspace_quick_commands();
+
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .py_6()
+        .px_4()
+        .gap_4()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .max_w(px(640.0))
+                .w_full()
+                .rounded(px(8.0))
+                .border_1()
+                .border_color(theme.border_subtle)
+                .bg(theme.bg_editor)
+                .overflow_hidden()
+                // Hero Header Banner
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .px_4()
+                        .py_2p5()
+                        .bg(theme.bg_raised)
+                        .border_b_1()
+                        .border_color(theme.border_subtle)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .child(ui_icon(IconName::Terminal, 14.0, theme.accent))
+                                .child(
+                                    div()
+                                        .font_family("Cascadia Code, Consolas, monospace")
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_xs()
+                                        .text_color(theme.text_primary)
+                                        .child("COMMAND BLOCKS"),
+                                )
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(3.0))
+                                        .bg(theme.accent.opacity(0.15))
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.accent)
+                                        .child("Interactive Shell"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child("Workspace Environment"),
+                        ),
+                )
+                // Hero Content
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .p_4()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(
+                                    "Commands execute in discrete blocks with exit code badges, real-time duration telemetry, and local AI error diagnosis.",
+                                ),
+                        )
+                        // Working directory hint
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1p5()
+                                .px_2p5()
+                                .py_1p5()
+                                .rounded(px(4.0))
+                                .bg(theme.bg_hover)
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child(ui_icon(IconName::Folder, 11.0, theme.text_muted))
+                                .child(format!("CWD: {cwd_display}")),
+                        )
+                        // Quick Start Command Launchers
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme.text_primary)
+                                        .child("Quick Launch Commands:"),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .gap_2()
+                                        .children(quick_commands.into_iter().map(|cmd| {
+                                            let cmd_str = cmd.to_string();
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_1()
+                                                .px_2p5()
+                                                .py_1()
+                                                .rounded(px(4.0))
+                                                .bg(theme.bg_raised)
+                                                .border_1()
+                                                .border_color(theme.border_subtle)
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(theme.bg_hover).border_color(theme.accent))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(move |this, _event, _window, cx| {
+                                                        this.state.execute_terminal_command(&cmd_str);
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child(ui_icon(IconName::ChevronRight, 10.0, theme.accent))
+                                                .child(
+                                                    div()
+                                                        .font_family("Cascadia Code, Consolas, monospace")
+                                                        .text_xs()
+                                                        .text_color(theme.text_primary)
+                                                        .child(cmd),
+                                                )
+                                        })),
+                                ),
+                        )
+                        // Keyboard shortcut cheatsheet
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .pt_2()
+                                .border_t_1()
+                                .border_color(theme.border_subtle.opacity(0.6))
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child("⏎ Run  ·  ↑/↓ History  ·  Ctrl+C Kill  ·  Ctrl+L Clear  ·  Ctrl+V Paste"),
+                        ),
+                ),
+        )
+}
+
+/// Fallback state when block search filter returns no matches
+fn render_warp_filter_empty(
+    state: &HadesNativeState,
+    theme: &crate::theme::Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let query = state.terminal_filter_query.clone();
+
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .py_12()
+        .gap_3()
+        .child(ui_icon(IconName::Search, 22.0, theme.text_muted))
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(format!("No command blocks matched filter: \"{query}\"")),
+        )
+        .child(
+            div()
+                .px_3()
+                .py_1()
+                .rounded(px(4.0))
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .cursor_pointer()
+                .hover(|s| s.bg(theme.bg_hover))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _event, _window, cx| {
+                        this.state.terminal_filter_query.clear();
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.accent)
+                        .child("Clear Filter"),
+                ),
+        )
 }
 
 /// Renders a single Warp Command Block
@@ -367,6 +692,7 @@ fn render_warp_block(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let block_id_for_collapse = block.id.clone();
+    let block_id_for_collapse2 = block.id.clone();
     let block_id_for_remove = block.id.clone();
     let cmd_for_copy = block.command.clone();
     let output_for_copy = block.lines.join("\n");
@@ -375,6 +701,7 @@ fn render_warp_block(
     let exit_code = block.exit_code;
     let is_running = block.is_running;
     let is_collapsed = block.collapsed;
+    let line_count = block.lines.len();
 
     let dir_name = block
         .cwd
@@ -382,7 +709,7 @@ fn render_warp_block(
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| "workspace".to_string());
 
-    let branch_str = block.branch.clone().unwrap_or_else(|| "main".to_string());
+    let branch_str = block.branch.clone().unwrap_or_default();
 
     div()
         .flex()
@@ -392,7 +719,7 @@ fn render_warp_block(
         .border_color(theme.border_subtle)
         .bg(theme.bg_editor)
         .overflow_hidden()
-        // Block Header Card
+        // ── Block Header Card ───────────────────────────────────────────────
         .child(
             div()
                 .flex()
@@ -404,7 +731,7 @@ fn render_warp_block(
                 .bg(theme.bg_raised)
                 .border_b_1()
                 .border_color(theme.border_subtle)
-                // Left: Status Badge, Command Text, Path Chip
+                // Left: Status Badge, Command Text, Path Chip, Branch
                 .child(
                     div()
                         .flex()
@@ -420,9 +747,12 @@ fn render_warp_block(
                                 .px_1p5()
                                 .py_0p5()
                                 .rounded(px(3.0))
-                                .bg(theme.accent.opacity(0.15))
+                                .bg(theme.accent.opacity(0.18))
+                                .border_1()
+                                .border_color(theme.accent.opacity(0.35))
                                 .text_color(theme.accent)
                                 .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .child("● RUNNING")
                         } else if exit_code == Some(0) {
                             div()
@@ -433,8 +763,11 @@ fn render_warp_block(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .bg(theme.status_green.opacity(0.15))
+                                .border_1()
+                                .border_color(theme.status_green.opacity(0.3))
                                 .text_color(theme.status_green)
                                 .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .child(ui_icon(IconName::Check, 10.0, theme.status_green))
                                 .child("0")
                         } else {
@@ -446,44 +779,63 @@ fn render_warp_block(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .bg(theme.status_red.opacity(0.15))
+                                .border_1()
+                                .border_color(theme.status_red.opacity(0.3))
                                 .text_color(theme.status_red)
                                 .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .child(ui_icon(IconName::X, 10.0, theme.status_red))
                                 .child(format!("{}", exit_code.unwrap_or(1)))
                         })
                         // Command Monospace
                         .child(
                             div()
-                                .font_family("Cascadia Code, Consolas, monospace")
-                                .font_weight(FontWeight::BOLD)
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .child(block.command.clone()),
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_color(theme.accent)
+                                        .font_weight(FontWeight::BOLD)
+                                        .child("❯"),
+                                )
+                                .child(
+                                    div()
+                                        .font_family("Cascadia Code, Consolas, monospace")
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_xs()
+                                        .text_color(theme.text_primary)
+                                        .child(block.command.clone()),
+                                ),
                         )
                         // Directory Chip
                         .child(
                             div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
                                 .px_1p5()
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .bg(theme.bg_hover)
                                 .text_xs()
                                 .text_color(theme.text_subtle)
+                                .child(ui_icon(IconName::Folder, 10.0, theme.text_muted))
                                 .child(dir_name),
                         )
                         // Git Branch Chip
-                        .child(
+                        .children((!branch_str.is_empty()).then(|| {
                             div()
                                 .px_1p5()
                                 .py_0p5()
                                 .rounded(px(3.0))
-                                .bg(theme.accent.opacity(0.1))
+                                .bg(theme.accent.opacity(0.12))
                                 .text_xs()
                                 .text_color(theme.accent)
-                                .child(format!("⎇ {}", branch_str)),
-                        ),
+                                .child(format!("⎇ {}", branch_str))
+                        })),
                 )
-                // Right: Duration, Timestamp, Quick Action Buttons
+                // Right: Duration, Timestamp, AI Button, Actions
                 .child(
                     div()
                         .flex()
@@ -494,6 +846,7 @@ fn render_warp_block(
                         .children(block.duration_ms.map(|ms| {
                             div()
                                 .text_xs()
+                                .font_family("Cascadia Code, Consolas, monospace")
                                 .text_color(theme.text_muted)
                                 .child(if ms < 1000 {
                                     format!("{ms}ms")
@@ -518,10 +871,18 @@ fn render_warp_block(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(theme.accent.opacity(0.12))
+                                .bg(if exit_code == Some(0) {
+                                    theme.accent.opacity(0.12)
+                                } else {
+                                    theme.status_red.opacity(0.15)
+                                })
                                 .border_1()
-                                .border_color(theme.accent.opacity(0.3))
-                                .hover(|s| s.bg(theme.accent.opacity(0.25)))
+                                .border_color(if exit_code == Some(0) {
+                                    theme.accent.opacity(0.3)
+                                } else {
+                                    theme.status_red.opacity(0.4)
+                                })
+                                .hover(|s| s.opacity(0.85))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
@@ -536,20 +897,43 @@ fn render_warp_block(
                                                 cmd_for_ai, exit_code.unwrap_or(1), output_for_ai
                                             )
                                         };
-                                        this.state.send_ai_prompt(&prompt);
-                                        this.state.active_right_tab = crate::domain::layout::RightSidebarTab::AgentChat;
-                                        this.state.right_sidebar_open = true;
-                                        this.state.toast_manager.push_info("Sent to AI Assistant");
+                                        let sent = this.state.send_ai_prompt(&prompt);
+                                        if sent {
+                                            this.state.active_right_tab =
+                                                crate::domain::layout::RightSidebarTab::AgentChat;
+                                            this.state.right_sidebar_open = true;
+                                            this.state.toast_manager.push_info("Sent to AI Assistant");
+                                        } else {
+                                            this.state.toast_manager.push_warning(
+                                                "Agent is busy: prompt not sent",
+                                            );
+                                        }
                                         cx.notify();
                                     }),
                                 )
-                                .child(ui_icon(IconName::Sparkles, 11.0, theme.accent))
+                                .child(ui_icon(
+                                    IconName::Sparkles,
+                                    11.0,
+                                    if exit_code == Some(0) {
+                                        theme.accent
+                                    } else {
+                                        theme.status_red
+                                    },
+                                ))
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme.accent)
-                                        .child(if exit_code == Some(0) { "AI Explain" } else { "AI Fix" }),
+                                        .text_color(if exit_code == Some(0) {
+                                            theme.accent
+                                        } else {
+                                            theme.status_red
+                                        })
+                                        .child(match exit_code {
+                                            Some(0) => "AI Explain",
+                                            Some(_) => "AI Diagnose & Fix",
+                                            None => "AI Explain",
+                                        }),
                                 ),
                         )
                         // Copy Command Action
@@ -623,81 +1007,134 @@ fn render_warp_block(
                         ),
                 ),
         )
-        // Block Output Body (when not collapsed)
-        .children((!is_collapsed).then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .px_3()
-                .py_2()
-                .gap_0p5()
-                .font_family("Cascadia Code, Consolas, monospace")
-                .text_xs()
-                .cursor_text()
-                .children(if block.lines.is_empty() {
-                    if is_running {
-                        vec![div().text_color(theme.text_muted).italic().child("Executing process...").into_any_element()]
-                    } else {
-                        vec![div().text_color(theme.text_muted).italic().child("[Process completed with 0 output]").into_any_element()]
-                    }
-                } else {
-                    block.lines.iter().map(|line| {
-                        let segments = crate::terminal_ansi::parse_ansi_line(line);
-                        if segments.is_empty() {
-                            div().h(px(14.0)).into_any_element()
-                        } else {
-                            div()
+        // ── Block Output Body ───────────────────────────────────────────────
+        .children(if is_collapsed {
+            vec![
+                div()
+                    .px_3()
+                    .py_1p5()
+                    .bg(theme.bg_editor)
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _event, _window, cx| {
+                            this.state.toggle_terminal_block_collapse(&block_id_for_collapse2);
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.text_subtle)
+                            .italic()
+                            .child(format!("[Output collapsed · {line_count} lines · click to expand]")),
+                    )
+                    .into_any_element(),
+            ]
+        } else {
+            vec![
+                div()
+                    .flex()
+                    .flex_col()
+                    .px_3()
+                    .py_2()
+                    .gap_0p5()
+                    .font_family("Cascadia Code, Consolas, monospace")
+                    .text_xs()
+                    .cursor_text()
+                    .children(if block.lines.is_empty() {
+                        if is_running {
+                            vec![div()
                                 .flex()
-                                .flex_row()
-                                .flex_wrap()
-                                .children(segments.into_iter().map(|seg| {
-                                    let mut el = div().child(seg.text);
-                                    if let Some(fg) = seg.style.fg {
-                                        el = el.text_color(fg);
-                                    } else {
-                                        el = el.text_color(theme.text_primary);
-                                    }
-                                    if let Some(bg) = seg.style.bg {
-                                        el = el.bg(bg);
-                                    }
-                                    if seg.style.bold {
-                                        el = el.font_weight(FontWeight::BOLD);
-                                    }
-                                    el
-                                }))
-                                .into_any_element()
+                                .items_center()
+                                .gap_2()
+                                .text_color(theme.accent)
+                                .italic()
+                                .child(ui_icon(IconName::Sparkles, 11.0, theme.accent))
+                                .child("Executing process in native shell...")
+                                .into_any_element()]
+                        } else {
+                            vec![div()
+                                .text_color(theme.text_subtle)
+                                .italic()
+                                .child(format!("[Process completed with exit code {} · No output]", exit_code.unwrap_or(0)))
+                                .into_any_element()]
                         }
-                    }).collect::<Vec<_>>()
-                })
-        }))
+                    } else {
+                        block.lines.iter().map(|line| {
+                            let segments = crate::terminal_ansi::parse_ansi_line(line);
+                            if segments.is_empty() {
+                                div().h(px(14.0)).into_any_element()
+                            } else {
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .children(segments.into_iter().map(|seg| {
+                                        let mut el = div().child(seg.text);
+                                        if let Some(fg) = seg.style.fg {
+                                            el = el.text_color(fg);
+                                        } else {
+                                            el = el.text_color(theme.text_primary);
+                                        }
+                                        if let Some(bg) = seg.style.bg {
+                                            el = el.bg(bg);
+                                        }
+                                        if seg.style.bold {
+                                            el = el.font_weight(FontWeight::BOLD);
+                                        }
+                                        el
+                                    }))
+                                    .into_any_element()
+                            }
+                        }).collect::<Vec<_>>()
+                    })
+                    .into_any_element(),
+            ]
+        })
 }
 
 /// Renders the Classic Continuous PTY Stream
 fn render_classic_stream_container(
     state: &HadesNativeState,
     theme: &crate::theme::Theme,
-    _cx: &mut Context<HadesAppView>,
+    is_focused: bool,
+    cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
+    let active_prompt = &state.terminal_active_prompt;
+
     div()
         .id("terminal_output_scroll")
         .flex()
         .flex_col()
         .flex_1()
         .overflow_y_scroll()
-        .p_3()
+        .bg(rgb(0x0c0d12))
+        .px_3()
+        .py_2()
         .gap_0p5()
         .font_family("Cascadia Code, Consolas, monospace")
         .text_xs()
         .cursor_text()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _event, _window, cx| {
+                this.state.focused_panel = FocusedPanel::Terminal;
+                cx.notify();
+            }),
+        )
+        // All history / completed lines
         .children(state.terminal_lines.iter().map(|line| {
             let segments = crate::terminal_ansi::parse_ansi_line(line);
             if segments.is_empty() {
-                div().h(px(14.0)).into_any_element()
+                div().h(px(15.0)).into_any_element()
             } else {
                 div()
                     .flex()
                     .flex_row()
                     .flex_wrap()
+                    .items_center()
+                    .min_h(px(15.0))
                     .children(segments.into_iter().map(|seg| {
                         let mut el = div().child(seg.text);
                         if let Some(fg) = seg.style.fg {
@@ -716,9 +1153,53 @@ fn render_classic_stream_container(
                     .into_any_element()
             }
         }))
+        // Active prompt line with cursor block
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .min_h(px(15.0))
+                .children(if !active_prompt.is_empty() {
+                    let segments = crate::terminal_ansi::parse_ansi_line(active_prompt);
+                    segments
+                        .into_iter()
+                        .map(|seg| {
+                            let mut el = div().child(seg.text);
+                            if let Some(fg) = seg.style.fg {
+                                el = el.text_color(fg);
+                            } else {
+                                el = el.text_color(theme.text_primary);
+                            }
+                            if let Some(bg) = seg.style.bg {
+                                el = el.bg(bg);
+                            }
+                            if seg.style.bold {
+                                el = el.font_weight(FontWeight::BOLD);
+                            }
+                            el.into_any_element()
+                        })
+                        .collect::<Vec<_>>()
+                } else if state.terminal_lines.is_empty() {
+                    vec![div().text_color(theme.text_muted).child("$ ").into_any_element()]
+                } else {
+                    Vec::new()
+                })
+                .child(
+                    div()
+                        .w(px(7.0))
+                        .h(px(13.0))
+                        .bg(if is_focused {
+                            theme.accent
+                        } else {
+                            theme.text_muted.opacity(0.4)
+                        }),
+                ),
+        )
 }
 
-/// Renders the Modern Warp Bottom Docked Prompt
+/// Renders the Modern Warp Elevated Bottom Docked Prompt
 fn render_warp_prompt_dock(
     state: &HadesNativeState,
     theme: &crate::theme::Theme,
@@ -726,16 +1207,20 @@ fn render_warp_prompt_dock(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let branch = if state.scm.branch.is_empty() {
-        "main".to_string()
+        String::new()
     } else {
         state.scm.branch.clone()
     };
 
     let shell_label = match state.terminal_preferred_shell.as_str() {
-        "bash" => "⚡ Git Bash (Portable)",
+        "bash" => if cfg!(windows) { "⚡ Git Bash (Portable)" } else { "⚡ Bash" },
+        "zsh" => "⚡ Zsh",
+        "sh" => "⚡ POSIX sh",
         "powershell" => "❯ PowerShell 7",
         _ => "cmd.exe",
     };
+
+    let quick_commands = state.workspace_quick_commands();
 
     div()
         .flex()
@@ -743,7 +1228,7 @@ fn render_warp_prompt_dock(
         .bg(theme.bg_sidebar)
         .border_t_1()
         .border_color(theme.border_subtle)
-        // Top Ribbon of Prompt: Context & Branch & Status
+        // ── Top Ribbon of Prompt: Context & Branch & Status ─────────────────
         .child(
             div()
                 .flex()
@@ -777,10 +1262,18 @@ fn render_warp_prompt_dock(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        if this.state.terminal_preferred_shell == "bash" {
-                                            this.state.terminal_preferred_shell = "powershell".to_string();
+                                        if cfg!(windows) {
+                                            if this.state.terminal_preferred_shell == "bash" {
+                                                this.state.terminal_preferred_shell = "powershell".to_string();
+                                            } else {
+                                                this.state.terminal_preferred_shell = "bash".to_string();
+                                            }
                                         } else {
-                                            this.state.terminal_preferred_shell = "bash".to_string();
+                                            if this.state.terminal_preferred_shell == "bash" {
+                                                this.state.terminal_preferred_shell = "zsh".to_string();
+                                            } else {
+                                                this.state.terminal_preferred_shell = "bash".to_string();
+                                            }
                                         }
                                         cx.notify();
                                     }),
@@ -793,7 +1286,7 @@ fn render_warp_prompt_dock(
                                 .text_color(theme.text_subtle)
                                 .child(state.workspace_root.display().to_string()),
                         )
-                        .child(
+                        .children((!branch.is_empty()).then(|| {
                             div()
                                 .px_1p5()
                                 .py_0p5()
@@ -801,25 +1294,35 @@ fn render_warp_prompt_dock(
                                 .bg(theme.bg_hover)
                                 .text_xs()
                                 .text_color(theme.text_muted)
-                                .child(format!("⎇ {}", branch)),
-                        ),
+                                .child(format!("⎇ {}", branch))
+                        })),
                 )
                 .child(
                     div()
                         .text_xs()
                         .text_color(theme.text_muted)
-                        .child("↑/↓ history · Ctrl+L clear"),
+                        .child("↑/↓ history · Ctrl+C kill · Ctrl+L clear"),
                 ),
         )
-        // Interactive Command Input Row
+        // ── Main Elevated Input Card ────────────────────────────────────────
         .child(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .h(px(34.0))
+                .min_h(px(36.0))
+                .m_2()
                 .px_3()
+                .py_1p5()
+                .rounded(px(6.0))
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(if is_focused {
+                    theme.border_focus
+                } else {
+                    theme.border_subtle
+                })
                 .cursor_text()
                 .on_mouse_down(
                     MouseButton::Left,
@@ -846,7 +1349,7 @@ fn render_warp_prompt_dock(
                                 .font_family("Cascadia Code, Consolas, monospace")
                                 .text_xs()
                                 .text_color(theme.text_muted)
-                                .child("Type a shell command (e.g. cargo check, git status, ls)...")
+                                .child("Type a command or ask AI... (e.g. cargo check, git status, ls -la)")
                                 .into_any_element()
                         } else {
                             div()
@@ -866,8 +1369,9 @@ fn render_warp_prompt_dock(
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        // Natural Language AI Command Generator
-                        .child(
+                        // Workspace-aware command suggestion
+                        .child({
+                            let has_suggestion = state.suggest_terminal_command().is_some();
                             div()
                                 .flex()
                                 .items_center()
@@ -876,15 +1380,27 @@ fn render_warp_prompt_dock(
                                 .py_1()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
-                                .bg(theme.bg_raised)
-                                .hover(|s| s.bg(theme.bg_hover))
+                                .opacity(if has_suggestion { 1.0 } else { 0.6 })
+                                .bg(theme.bg_hover)
+                                .hover(|s| s.bg(theme.bg_raised))
                                 .border_1()
                                 .border_color(theme.border_subtle)
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.terminal_input = "git status".to_string();
-                                        this.state.toast_manager.push_info("Loaded smart suggestion: git status");
+                                        match this.state.suggest_terminal_command() {
+                                            Some(cmd) => {
+                                                this.state.terminal_input = cmd.clone();
+                                                this.state
+                                                    .toast_manager
+                                                    .push_info(&format!("Suggestion: {cmd}"));
+                                            }
+                                            None => {
+                                                this.state.toast_manager.push_info(
+                                                    "No command suggestion for this workspace",
+                                                );
+                                            }
+                                        }
                                         cx.notify();
                                     }),
                                 )
@@ -893,13 +1409,13 @@ fn render_warp_prompt_dock(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_muted)
-                                        .child("AI Assist"),
-                                ),
-                        )
+                                        .child("Suggest"),
+                                )
+                        })
                         // Run Button
                         .child(
                             div()
-                                .px_2p5()
+                                .px_3()
                                 .py_1()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
@@ -919,6 +1435,52 @@ fn render_warp_prompt_dock(
                                 .child("Run ⏎"),
                         ),
                 ),
+        )
+        // ── Quick Command Pills Strip ───────────────────────────────────────
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .px_3()
+                .pb_2()
+                .overflow_x_hidden()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child("Quick:"),
+                )
+                .children(quick_commands.into_iter().map(|cmd| {
+                    let cmd_str = cmd.to_string();
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(theme.bg_hover)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg_raised).border_color(theme.accent))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _event, _window, cx| {
+                                this.state.terminal_input = cmd_str.clone();
+                                cx.notify();
+                            }),
+                        )
+                        .child(
+                            div()
+                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(cmd),
+                        )
+                })),
         )
 }
 

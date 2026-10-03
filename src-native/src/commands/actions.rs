@@ -162,14 +162,111 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
     });
 
     registry.register(Command {
+        id: "workbench.action.files.newFile",
+        title: "File: New File...",
+        category: "File",
+        shortcut: Some("Ctrl+Alt+N"),
+        icon: IconName::Plus,
+        handler: Arc::new(|view, window, cx| {
+            let parent = if view.state.has_workspace && view.state.workspace_root.is_dir() {
+                Some(view.state.workspace_root.clone())
+            } else {
+                None
+            };
+            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+                is_dir: false,
+                name: String::new(),
+                parent_dir: parent,
+            });
+            view.state.set_activity(ActivityTab::Explorer);
+            view.state.left_sidebar_open = true;
+            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            window.focus(&view.focus_handle, cx);
+            cx.notify();
+        }),
+    });
+
+    registry.register(Command {
+        id: "workbench.action.files.newFolder",
+        title: "File: New Folder...",
+        category: "File",
+        shortcut: None,
+        icon: IconName::FolderPlus,
+        handler: Arc::new(|view, window, cx| {
+            let parent = if view.state.has_workspace && view.state.workspace_root.is_dir() {
+                Some(view.state.workspace_root.clone())
+            } else {
+                None
+            };
+            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+                is_dir: true,
+                name: String::new(),
+                parent_dir: parent,
+            });
+            view.state.set_activity(ActivityTab::Explorer);
+            view.state.left_sidebar_open = true;
+            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            window.focus(&view.focus_handle, cx);
+            cx.notify();
+        }),
+    });
+
+    registry.register(Command {
+        id: "workbench.action.files.openFile",
+        title: "File: Open File...",
+        category: "File",
+        shortcut: Some("Ctrl+O"),
+        icon: IconName::File,
+        handler: Arc::new(|view, window, cx| {
+            view.prompt_open_file(window, cx);
+        }),
+    });
+
+    registry.register(Command {
+        id: "workbench.action.files.openFolder",
+        title: "File: Open Folder...",
+        category: "File",
+        shortcut: Some("Ctrl+K Ctrl+O"),
+        icon: IconName::Folder,
+        handler: Arc::new(|view, window, cx| {
+            view.prompt_open_folder(window, cx);
+        }),
+    });
+
+    registry.register(Command {
+        id: "workbench.action.closeFolder",
+        title: "File: Close Folder",
+        category: "File",
+        shortcut: Some("Ctrl+K F"),
+        icon: IconName::Folder,
+        handler: Arc::new(|view, window, cx| {
+            view.close_workspace(window, cx);
+        }),
+    });
+
+    registry.register(Command {
+        id: "workbench.action.reloadWindow",
+        title: "Developer: Reload Window",
+        category: "Developer",
+        shortcut: Some("Ctrl+R"),
+        icon: IconName::RefreshCw,
+        handler: Arc::new(|view, window, cx| {
+            view.reload_workspace(window, cx);
+        }),
+    });
+
+    registry.register(Command {
         id: "workbench.action.files.newUntitledFile",
         title: "File: New Untitled File",
         category: "File",
         shortcut: Some("Ctrl+N"),
         icon: IconName::FilePlus,
-        handler: Arc::new(|view, _window, cx| {
+        handler: Arc::new(|view, window, cx| {
             let id = chrono::Local::now().timestamp_subsec_millis();
-            view.state.create_new_file(&format!("untitled_{id}.rs"));
+            let name = format!("untitled_{id}.rs");
+            view.state.create_new_file(&name);
+            let full_path = view.state.workspace_or_home().join(&name);
+            view.open_file(&full_path.to_string_lossy(), window, cx);
             cx.notify();
         }),
     });
@@ -334,8 +431,24 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
                 } else {
                     path.clone()
                 };
-                view.diff_viewer.open_diff(&root, &rel_path);
-                cx.notify();
+                let root_clone = root.clone();
+                let rel_clone = rel_path.clone();
+                cx.spawn_in(_window, async move |this, cx| {
+                    let data = cx
+                        .background_executor()
+                        .spawn(async move {
+                            crate::panels::diff_viewer::DiffViewerState::compute_diff(
+                                &root_clone,
+                                &rel_clone,
+                            )
+                        })
+                        .await;
+                    let _ = this.update_in(cx, |view, _w, cx| {
+                        view.diff_viewer.apply_computed(data);
+                        cx.notify();
+                    });
+                })
+                .detach();
             }
         }),
     });
@@ -460,7 +573,9 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::SquareTerminal,
         handler: Arc::new(|view, _window, cx| {
             view.state.bottom_panel_open = true;
-            view.state.status_message = "New integrated terminal session created".to_string();
+            view.state.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
+            view.state.ensure_pty();
+            view.state.status_message = "Integrated terminal session ready".to_string();
             cx.notify();
         }),
     });
@@ -485,7 +600,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::RefreshCw,
         handler: Arc::new(|view, _window, cx| {
-            view.scm.refresh(&view.state.workspace_root);
+            view.state.scm.refresh(&view.state.workspace_root);
             view.state.status_message = "Git status refreshed".to_string();
             cx.notify();
         }),
@@ -712,9 +827,16 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
             view.state.set_activity(ActivityTab::Debug);
             view.state.left_sidebar_open = true;
             if view.state.debug.is_debugging() {
-                view.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
-                view.state.debug.debug_output.push("[DAP] Continued execution (F5).".to_string());
-                view.state.toast_manager.push_info("Debugger: Continue (F5)");
+                if view.state.debug.adapter_attached {
+                    view.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
+                    view.state.debug.debug_output.push("[DAP] Continued execution (F5).".to_string());
+                    view.state.toast_manager.push_info("Debugger: Continue (F5)");
+                } else {
+                    view.state.debug.debug_output.push(
+                        "[DAP] Continue ignored — no adapter attached.".to_string(),
+                    );
+                    view.state.toast_manager.push_warning("Debugger: no adapter attached");
+                }
             } else {
                 let cfg = view.state.run_configs.selected_launch_config().cloned();
                 let (name, prog) = if let Some(c) = cfg {
@@ -724,10 +846,10 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
                 };
                 view.state.debug.start_session(&name, &prog);
                 view.state.run_configs.last_status =
-                    Some((name.clone(), true, "Debug session started.".to_string()));
+                    Some((name.clone(), true, "Debug session requested.".to_string()));
                 view.state
                     .toast_manager
-                    .push_success(&format!("Started debug session: {}", name));
+                    .push_info(&format!("Debug session requested: {} (no adapter attached)", name));
             }
             cx.notify();
         }),
@@ -756,48 +878,21 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::SourceControl);
             view.state.left_sidebar_open = true;
-            view.scm.active_subtab = crate::panels::scm::ScmViewTab::Graph;
+            view.state.scm.active_subtab = crate::panels::scm::ScmViewTab::Graph;
             let root = view.state.workspace_root.clone();
-            view.scm.git_graph.reload(&root);
+            view.state.scm.git_graph.reload(&root);
             cx.notify();
         }),
     });
 
     registry.register(Command {
-        id: "workbench.action.ai.toggleThoughtHud",
-        title: "AI: Toggle Cognitive Process HUD",
+        id: "workbench.action.ai.clearThoughtHud",
+        title: "AI: Clear Cognitive Process HUD",
         category: "AI",
         shortcut: None,
         icon: IconName::Bot,
         handler: Arc::new(|view, _window, cx| {
-            if view.state.current_thought.is_some() {
-                view.state.clear_thought();
-            } else {
-                view.state.set_thought(
-                    "Evaluating AST symbol dependencies and active workspace context...",
-                    "Inspect module exports and resolve references",
-                    Some(0.96),
-                );
-            }
-            cx.notify();
-        }),
-    });
-
-    registry.register(Command {
-        id: "workbench.action.ai.simulateThought",
-        title: "AI: Preview Cognitive Reasoning Trace",
-        category: "AI",
-        shortcut: None,
-        icon: IconName::Sparkles,
-        handler: Arc::new(|view, _window, cx| {
-            view.state.set_thought(
-                "Detecting unhandled edge cases in piecewise table gap buffer allocations...",
-                "Optimize contiguous span slices into monotonic vector",
-                Some(0.99),
-            );
-            view.state
-                .toast_manager
-                .push_info("Cognitive trace active in workspace HUD");
+            view.state.clear_thought();
             cx.notify();
         }),
     });

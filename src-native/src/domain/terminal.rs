@@ -17,7 +17,7 @@ impl TerminalSession {
             cwd,
             lines: vec![
                 "HADES Warp Terminal [Portable Shell Engine]".to_string(),
-                "Direct3D 12 Accelerated · Integrated POSIX & PowerShell ConPTY".to_string(),
+                "Native PTY session · POSIX shell & PowerShell ConPTY".to_string(),
                 String::new(),
             ],
         }
@@ -67,3 +67,45 @@ pub struct WarpBlockUpdate {
 
 pub static WARP_EVENT_QUEUE: LazyLock<Mutex<Vec<WarpBlockUpdate>>> =
     LazyLock::new(|| Mutex::new(Vec::new()));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_terminal_session_new() {
+        let session = TerminalSession::new(
+            "term_1".to_string(),
+            "PowerShell".to_string(),
+            "C:\\Users\\hades\\Desktop".to_string(),
+        );
+
+        assert_eq!(session.id, "term_1");
+        assert_eq!(session.name, "PowerShell");
+        assert_eq!(session.cwd, "C:\\Users\\hades\\Desktop");
+        assert_eq!(session.lines.len(), 3);
+        assert!(session.lines[0].contains("HADES Warp Terminal"));
+        assert!(session.lines[1].contains("Native PTY session"));
+    }
+
+    #[test]
+    fn test_terminal_block_new() {
+        let block = TerminalBlock::new(
+            "blk_1".to_string(),
+            "cargo build".to_string(),
+            PathBuf::from("C:\\project"),
+            Some("main".to_string()),
+        );
+
+        assert_eq!(block.id, "blk_1");
+        assert_eq!(block.command, "cargo build");
+        assert_eq!(block.cwd, PathBuf::from("C:\\project"));
+        assert_eq!(block.branch.as_deref(), Some("main"));
+        assert!(block.is_running);
+        assert_eq!(block.exit_code, None);
+        assert_eq!(block.duration_ms, None);
+        assert!(block.lines.is_empty());
+        assert!(!block.collapsed);
+    }
+}
+

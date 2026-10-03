@@ -35,8 +35,4 @@ impl PanelRegistry {
     pub fn find_bottom(&self, id: &str) -> Option<Arc<dyn BottomPanelTab>> {
         self.bottom_tabs.iter().find(|p| p.id() == id).cloned()
     }
-
-    pub fn find_auxiliary(&self, id: &str) -> Option<Arc<dyn AuxiliaryTab>> {
-        self.auxiliary_tabs.iter().find(|p| p.id() == id).cloned()
-    }
 }

@@ -84,7 +84,16 @@ impl TelemetryEvent {
     pub fn with_raw(mut self, raw: impl Into<String>) -> Self {
         let s: String = raw.into();
         // Hard cap: 4 096 bytes — avoid blowing the aim segment budget.
-        self.raw = Some(if s.len() > 4096 { s[..4096].to_string() } else { s });
+        // Walk back to a char boundary so multi-byte UTF-8 doesn't panic.
+        self.raw = Some(if s.len() > 4096 {
+            let mut end = 4096;
+            while end > 0 && !s.is_char_boundary(end) {
+                end -= 1;
+            }
+            s[..end].to_string()
+        } else {
+            s
+        });
         self
     }
 }

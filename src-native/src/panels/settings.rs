@@ -9,7 +9,7 @@
 //   5. Additional Modules (Module Installer, Platform Status)
 //   6. Privacy & Account (Account, Enterprise, Privacy)
 //   7. Keyboard (Keyboard Shortcuts)
-//   8. Advanced (APEX, ANE, Kortex, Memory, Voice, Steering, Hooks, LSP, MCP, PyTorch)
+//   8. Advanced (APEX, Vector Index, Kortex, Memory, Steering, Hooks, LSP, MCP, PyTorch)
 
 use crate::app_state::HadesNativeState;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
@@ -84,10 +84,9 @@ pub const SETTINGS_SECTIONS: &[SettingsSectionDef] = &[
         icon: IconName::Cpu,
         items: &[
             "APEX Intelligence",
-            "ANE Acceleration",
+            "Vector Index",
             "Kortex / AIM",
             "Memory (.aim)",
-            "Voice & TTS",
             "Steering & Rules",
             "Hooks & Lifecycle",
             "Language Servers",
@@ -117,6 +116,31 @@ pub fn render_settings_page_view(
         .settings_item
         .min(active_sec.items.len().saturating_sub(1));
     let search_query = state.settings_search.to_lowercase();
+
+    // Real runtime signal for the header chip: the active local inference backend
+    // and its live probe status, not a static renderer/perf claim.
+    let inf_connected =
+        state.inference_health.status == crate::ui::InferenceStatus::Connected;
+    let inf_badge = format!(
+        "{} · {}",
+        state.inference_health.backend,
+        state.inference_health.status.label()
+    );
+    let inf_badge_color = if inf_connected {
+        theme.status_green
+    } else {
+        theme.text_subtle
+    };
+    let inf_badge_bg = if inf_connected {
+        rgba(0x22c55e18)
+    } else {
+        theme.bg_raised
+    };
+    let inf_badge_border = if inf_connected {
+        rgba(0x22c55e30)
+    } else {
+        theme.border_subtle
+    };
 
     div()
         .id("settings_page_root")
@@ -204,14 +228,14 @@ pub fn render_settings_page_view(
                         .px_2p5()
                         .py_0p5()
                         .rounded(px(4.0))
-                        .bg(rgba(0x22c55e18))
+                        .bg(inf_badge_bg)
                         .border_1()
-                        .border_color(rgba(0x22c55e30))
+                        .border_color(inf_badge_border)
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.status_green)
-                        .child(ui_icon(IconName::Cpu, 11.0, theme.status_green))
-                        .child("Direct3D 12 · 120 FPS"),
+                        .text_color(inf_badge_color)
+                        .child(ui_icon(IconName::Cpu, 11.0, inf_badge_color))
+                        .child(inf_badge),
                 ),
         )
         // ── 2. Settings Body (2-Column: Sidebar + Content Pane) ──
@@ -601,7 +625,15 @@ fn render_editor_section(
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(div().text_xs().text_color(theme.text_primary).child("Off"))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme.bg_hover))
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                    this.state.auto_save = this.state.auto_save.next();
+                    this.state.auto_save_dirty_since_ms = None;
+                    this.state.save_preferences();
+                    cx.notify();
+                }))
+                .child(div().text_xs().text_color(theme.text_primary).child(state.auto_save.label()))
                 .child(ui_icon(IconName::ChevronDown, 10.0, theme.text_subtle)),
             theme,
         ))
@@ -763,12 +795,12 @@ fn render_appearance_section(
                 .border_color(theme.border_subtle)
                 .text_xs()
                 .text_color(theme.text_primary)
-                .child("Cascadia Code, Consolas, JetBrains Mono"),
+                .child("Cascadia Code, Consolas, monospace"),
             theme,
         ))
         .child(render_setting_card(
             "GPU Renderer Backend",
-            "DirectX hardware acceleration delivering stutter-free 120 FPS frame rates",
+            "Hardware-accelerated rendering provided by the native gpui runtime",
             "Appearance",
             div()
                 .px_2p5()
@@ -780,7 +812,7 @@ fn render_appearance_section(
                 .text_xs()
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme.status_green)
-                .child("Direct3D 12 (D3D12) · Active"),
+                .child("gpui native renderer · Active"),
             theme,
         ))
         .into_any_element()
@@ -799,7 +831,7 @@ fn render_ai_models_section(
 
     match item_idx {
         1 => {
-            // Model Selection
+            // Model Selection — real values from live state
             div()
                 .flex()
                 .flex_col()
@@ -807,44 +839,77 @@ fn render_ai_models_section(
                 .child(section_header("MODEL ROUTING & TASK SELECTION", theme))
                 .child(render_setting_card(
                     "Composer & Agent Chat Engine",
-                    "Primary frontier model used for multi-file editing and agentic workflows",
+                    "Primary model used for multi-file editing and agentic workflows (click to open the live model picker)",
                     "Routing",
-                    pill_button("claude-3-5-sonnet-20241022", true, theme, |_, _, _| {}, cx),
+                    pill_button(state.agent_model.as_str(), true, theme, |this, _w, cx| {
+                        this.state.right_sidebar_open = true;
+                        this.state.active_right_tab =
+                            crate::domain::layout::RightSidebarTab::AgentChat;
+                        this.state.model_picker_open = true;
+                        cx.notify();
+                    }, cx),
                     theme,
                 ))
                 .child(render_setting_card(
                     "Fast Autocomplete & Inline Edit",
-                    "Sub-100ms ultra-low-latency model for Copilot-style tab completions",
+                    "Resident local inference model currently serving completions and ghost text",
                     "Routing",
-                    pill_button("deepseek-coder-6.7b", true, theme, |_, _, _| {}, cx),
-                    theme,
-                ))
-                .child(render_setting_card(
-                    "Autonomous Reasoning Planner",
-                    "High-depth model for complex architectural planning and bug bounty",
-                    "Routing",
-                    pill_button("deepseek-reasoner-r1", true, theme, |_, _, _| {}, cx),
-                    theme,
-                ))
-                .child(render_setting_card(
-                    "Vision & Screen Grounding",
-                    "Multimodal model for analyzing UI screenshots and device mockups",
-                    "Routing",
-                    pill_button("qwen-2.5-vl-72b", true, theme, |_, _, _| {}, cx),
+                    pill_button(
+                        &state.inference_health.active_model_name(),
+                        !state.inference_health.models.is_empty(),
+                        theme,
+                        |_, _, _| {},
+                        cx,
+                    ),
                     theme,
                 ))
                 .into_any_element()
         }
         2 => {
-            // Lemonade Local Server
+            // Lemonade Local Server — real server state
+            let inf = &state.inference_health;
+            let vram_label = if inf.vram_total_mb > 0 {
+                format!("{} GB VRAM", inf.vram_total_mb / 1024)
+            } else {
+                "VRAM unknown".to_string()
+            };
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
                 .child(section_header("LEMONADE LOCAL GPU ENGINE", theme))
                 .child(render_setting_card(
-                    "GPU Accelerator Device",
-                    "Local GPU device allocated for offline zero-latency inference",
+                    "Local Inference Backend",
+                    "Live backend identity and VRAM capacity reported by the resident server",
+                    "Lemonade",
+                    div()
+                        .px_2p5()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(if inf.status == crate::ui::InferenceStatus::Connected {
+                            rgba(0x22c55e18)
+                        } else {
+                            theme.bg_raised
+                        })
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .text_xs()
+                        .text_color(if inf.status == crate::ui::InferenceStatus::Connected {
+                            theme.status_green
+                        } else {
+                            theme.text_subtle
+                        })
+                        .child(format!(
+                            "{} · {} · {}",
+                            inf.backend,
+                            vram_label,
+                            inf.status.label().to_lowercase(),
+                        )),
+                    theme,
+                ))
+                .child(render_setting_card(
+                    "VRAM In Use",
+                    "Dedicated GPU memory currently consumed by active model weights",
                     "Lemonade",
                     div()
                         .px_2p5()
@@ -855,44 +920,15 @@ fn render_ai_models_section(
                         .border_color(theme.border_subtle)
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child("NVIDIA GeForce RTX (CUDA 12.4)"),
-                    theme,
-                ))
-                .child(render_setting_card(
-                    "VRAM Memory Budget",
-                    "Maximum dedicated GPU memory allocated to active model weights",
-                    "Lemonade",
-                    div().flex().flex_row().gap_1p5().children(
-                        ["8 GB", "16 GB", "24 GB"].into_iter().map(|vram| {
-                            pill_button(
-                                vram,
-                                vram == "16 GB",
-                                theme,
-                                move |this, _w, cx| {
-                                    this.state
-                                        .toast_manager
-                                        .push_info(&format!("VRAM budget set to {vram}"));
-                                    cx.notify();
-                                },
-                                cx,
+                        .child(if inf.vram_total_mb > 0 {
+                            format!(
+                                "{} / {} MB",
+                                inf.vram_used_mb, inf.vram_total_mb
                             )
+                        } else {
+                            "—".to_string()
                         }),
-                    ),
                     theme,
-                ))
-                .child(render_toggle_card(
-                    "FlashAttention 2 / vLLM PagedAttention",
-                    "Enable hardware-accelerated memory attention kernels for 4x higher throughput",
-                    "Lemonade",
-                    true,
-                    |this, _w, cx| {
-                        this.state
-                            .toast_manager
-                            .push_info("FlashAttention 2 enabled.");
-                        cx.notify();
-                    },
-                    theme,
-                    cx,
                 ))
                 .into_any_element()
         }
@@ -905,7 +941,7 @@ fn render_ai_models_section(
                 .child(section_header("FREE CLAUDE CODE (FCC) PROXY", theme))
                 .child(render_setting_card(
                     "Reverse Proxy Endpoint",
-                    "Local loopback proxy multiplexing Claude Code requests to available providers",
+                    "Local loopback proxy multiplexing Claude Code requests across 19+ providers",
                     "FCC",
                     div()
                         .px_2p5()
@@ -916,29 +952,13 @@ fn render_ai_models_section(
                         .border_color(theme.border_subtle)
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child("http://127.0.0.1:8080/v1"),
-                    theme,
-                ))
-                .child(render_setting_card(
-                    "Upstream Provider Fallback",
-                    "Automatic failover routing if the primary API endpoint returns 429 or 503",
-                    "FCC",
-                    div().flex().flex_row().gap_1p5().children(
-                        ["OpenRouter", "NVIDIA NIM", "Direct"].into_iter().map(|p| {
-                            pill_button(
-                                p,
-                                p == "OpenRouter",
-                                theme,
-                                move |this, _w, cx| {
-                                    this.state
-                                        .toast_manager
-                                        .push_info(&format!("FCC Fallback: {p}"));
-                                    cx.notify();
-                                },
-                                cx,
-                            )
-                        }),
-                    ),
+                        .child(format!(
+                            "http://127.0.0.1:{}/v1",
+                            std::env::var("FCC_PORT")
+                                .ok()
+                                .and_then(|p| p.parse::<u16>().ok())
+                                .unwrap_or(8082)
+                        )),
                     theme,
                 ))
                 .into_any_element()
@@ -1500,6 +1520,21 @@ fn render_ai_models_section(
         }
         _ => {
             // Models & API Keys (Item 0)
+            let inf = &state.inference_health;
+            let inf_connected = inf.status == crate::ui::InferenceStatus::Connected;
+            let inf_color = if inf_connected {
+                theme.status_green
+            } else if inf.status == crate::ui::InferenceStatus::Checking {
+                rgb(0xf59e0b)
+            } else {
+                rgb(0xf43f5e)
+            };
+            let inf_bg = if inf_connected {
+                rgba(0x22c55e18)
+            } else {
+                theme.bg_raised
+            };
+            let inf_label = format!("● {} ({})", inf.status.label(), inf.backend);
             div()
                 .flex()
                 .flex_col()
@@ -1546,8 +1581,8 @@ fn render_ai_models_section(
                     cx,
                 ))
                 .child(render_setting_card(
-                    "Lemonade Local Inference",
-                    "Run 100% offline open-source models with zero telemetry via Lemonade (:13305)",
+                    "Local Inference Backend",
+                    "Live status of the resident local model server (Lemonade :13305 or Kortex :8001)",
                     "Provider",
                     div()
                         .flex()
@@ -1556,10 +1591,10 @@ fn render_ai_models_section(
                         .px_2p5()
                         .py_0p5()
                         .rounded(px(4.0))
-                        .bg(rgba(0x38bdf818))
+                        .bg(inf_bg)
                         .text_xs()
-                        .text_color(rgb(0x38bdf8))
-                        .child("● Ready (Lemonade :13305)"),
+                        .text_color(inf_color)
+                        .child(inf_label),
                     theme,
                 ))
                 .into_any_element()
@@ -1614,11 +1649,18 @@ fn render_agent_section(
                 ))
                 .child(render_toggle_card(
                     "Prevent Outbound Network Access",
-                    "Block agents from issuing external network calls outside verified localhost and model API domains",
+                    "Force every AI request onto the local backend: cloud BYOK providers are unreachable while this is on",
                     "Permissions",
-                    false,
+                    state.block_outbound_network,
                     |this, _w, cx| {
-                        this.state.toast_manager.push_info("Network firewall policy updated.");
+                        this.state.block_outbound_network = !this.state.block_outbound_network;
+                        this.state.save_preferences();
+                        let note = if this.state.block_outbound_network {
+                            "Outbound network blocked: all AI requests now stay on localhost."
+                        } else {
+                            "Outbound network allowed: cloud BYOK providers are reachable again."
+                        };
+                        this.state.toast_manager.push_info(note);
                         cx.notify();
                     },
                     theme,
@@ -1627,18 +1669,36 @@ fn render_agent_section(
                 .into_any_element()
         }
         2 => {
-            // Skill Store
+            // Skill Store — real workspace workflows
+            let workflows = state.workspace_workflows();
+            if workflows.is_empty() {
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(section_header("AGENT SKILL STORE & EXTENSIONS", theme))
+                    .child(crate::ui::empty_state(
+                        "No workflows found",
+                        theme,
+                    ))
+                    .into_any_element();
+            }
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
                 .child(section_header("AGENT SKILL STORE & EXTENSIONS", theme))
-                .children([
-                    ("antigravity-guide", "Google Antigravity IDE & CLI full user guide and shortcuts", true),
-                    ("agy-customizations", "Customization system: skills, rules, MCP servers, and hooks", true),
-                    ("git-expert", "Advanced interactive git rebase, bisect, and merge conflict resolution", true),
-                    ("rust-architect", "High-performance systems programming in modern Rust 2021/2024", true),
-                ].into_iter().map(|(name, desc, installed)| {
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child(format!(
+                            "{} workspace workflow(s): clicking one runs it in the agent chat via /name",
+                            workflows.len()
+                        )),
+                )
+                .children(workflows.into_iter().map(|(name, desc, steps)| {
+                    let name_for_click = name.clone();
                     div()
                         .flex()
                         .flex_row()
@@ -1646,9 +1706,22 @@ fn render_agent_section(
                         .justify_between()
                         .p_3()
                         .rounded(px(6.0))
-                        .bg(theme.bg_card)
                         .border_1()
                         .border_color(theme.border_subtle)
+                        .cursor_pointer()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _e, _w, cx| {
+                                this.state.composer_input = format!("/{name_for_click} ");
+                                this.state.right_sidebar_open = true;
+                                this.state.active_right_tab =
+                                    crate::domain::layout::RightSidebarTab::AgentChat;
+                                this.state.toast_manager.push_info(&format!(
+                                    "Workflow /{name_for_click} queued in agent chat"
+                                ));
+                                cx.notify();
+                            }),
+                        )
                         .child(
                             div()
                                 .flex()
@@ -1659,70 +1732,49 @@ fn render_agent_section(
                                         .text_xs()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.text_primary)
-                                        .child(name)
+                                        .child(format!("/{name}")),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_subtle)
-                                        .child(desc)
-                                )
+                                        .child(desc),
+                                ),
                         )
                         .child(
-                            if installed {
-                                div()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(px(3.0))
-                                    .bg(rgba(0x22c55e18))
-                                    .text_xs()
-                                    .text_color(theme.status_green)
-                                    .child("✓ Active")
-                            } else {
-                                div()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(px(3.0))
-                                    .bg(theme.accent)
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .text_color(rgb(0xffffff))
-                                    .child("Install")
-                            }
+                            div()
+                                .px_2()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .bg(rgba(0x22c55e18))
+                                .text_xs()
+                                .text_color(theme.status_green)
+                                .child(format!("{steps} steps")),
                         )
                 }))
                 .into_any_element()
         }
         3 => {
-            // Specs & Workflow
+            // Specs & Workflow — real plan-approval setting
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
                 .child(section_header("SPEC-DRIVEN DEVELOPMENT WORKFLOW", theme))
-                .child(render_setting_card(
-                    "Specs Directory",
-                    "Root directory storing requirements, implementation plans, and architecture designs",
-                    "Workflow",
-                    div()
-                        .px_2p5()
-                        .py_1()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .child(".specs/"),
-                    theme,
-                ))
                 .child(render_toggle_card(
                     "Mandatory Implementation Plan Approval",
-                    "Require interactive user sign-off on implementation_plan.md before modifying code",
+                    "Require interactive user sign-off on implementation_plan.md before the agent modifies code; a system directive is injected into every autonomous run while enabled",
                     "Workflow",
-                    true,
+                    state.require_plan_approval,
                     |this, _w, cx| {
-                        this.state.toast_manager.push_info("Plan approval policy updated.");
+                        this.state.require_plan_approval = !this.state.require_plan_approval;
+                        this.state.save_preferences();
+                        let note = if this.state.require_plan_approval {
+                            "Plan approval required: agents now gate edits on user sign-off."
+                        } else {
+                            "Plan approval off: agents may edit files directly."
+                        };
+                        this.state.toast_manager.push_info(note);
                         cx.notify();
                     },
                     theme,
@@ -1757,16 +1809,56 @@ fn render_agent_section(
                 ))
                 .child(render_setting_card(
                     "Temperature",
-                    "Model generation entropy (0.2 for deterministic code, 0.7 for creative exploration)",
+                    "Model generation entropy (set per request and persisted across restarts)",
                     "Agent",
-                    pill_button("0.2 (Code Precision)", true, theme, |_, _, _| {}, cx),
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_1p5()
+                        .children(
+                            ["0.2", "0.4", "0.7"].into_iter().map(|t| {
+                                let is_sel = (state.agent_temperature - t.parse::<f32>().unwrap()).abs() < f32::EPSILON;
+                                pill_button(
+                                    t,
+                                    is_sel,
+                                    theme,
+                                    move |this, _w, cx| {
+                                        this.state.agent_temperature = t.parse::<f32>().unwrap();
+                                        this.state.save_preferences();
+                                        cx.notify();
+                                    },
+                                    cx,
+                                )
+                            }),
+                        ),
                     theme,
                 ))
                 .child(render_setting_card(
-                    "Max Output Tokens",
-                    "Maximum token length per generation turn in the AI Composer buffer",
+                    "Reasoning Budget",
+                    "Maximum tokens budgeted for extended thinking over a generation turn",
                     "Agent",
-                    pill_button("8,192 tokens", true, theme, |_, _, _| {}, cx),
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_1p5()
+                        .children(
+                            ["1024", "4096", "8192"].into_iter().map(|b| {
+                                let is_sel = state.agent_reasoning_budget
+                                    == b.parse::<u32>().unwrap();
+                                pill_button(
+                                    b,
+                                    is_sel,
+                                    theme,
+                                    move |this, _w, cx| {
+                                        this.state.agent_reasoning_budget =
+                                            b.parse::<u32>().unwrap();
+                                        this.state.save_preferences();
+                                        cx.notify();
+                                    },
+                                    cx,
+                                )
+                            }),
+                        ),
                     theme,
                 ))
                 .into_any_element()
@@ -1786,7 +1878,29 @@ fn render_extensions_section(
     let theme = &_state.theme;
 
     if item_idx == 1 {
-        // Platform Status
+        // Platform Status — real host/runtime facts
+        let os = std::env::consts::OS;
+        let arch = std::env::consts::ARCH;
+        let renderer = match os {
+            "windows" => "gpui native renderer (DirectX)",
+            "macos" => "gpui native renderer (Metal)",
+            _ => "gpui native renderer",
+        };
+        let terminal = if os == "windows" {
+            "portable-pty (ConPTY)"
+        } else {
+            "portable-pty (openpty)"
+        };
+        let rows: [(&str, String, bool); 4] = [
+            ("Host OS", format!("{os} ({arch})"), true),
+            ("Rendering Backend", renderer.to_string(), true),
+            ("Terminal", terminal.to_string(), true),
+            (
+                "Application Version",
+                format!("vscodium-rust {}", env!("CARGO_PKG_VERSION")),
+                true,
+            ),
+        ];
         return div()
             .flex()
             .flex_col()
@@ -1796,85 +1910,70 @@ fn render_extensions_section(
                 theme,
             ))
             .children(
-                [
-                    ("Host OS", "Windows 11 (x86_64) • D3D12 GPU Driver", true),
-                    (
-                        "DirectX Graphics",
-                        "Direct3D 12 Hardware Acceleration Active (120 FPS)",
-                        true,
-                    ),
-                    (
-                        "ConPTY Terminal",
-                        "Native Windows Pseudo Console Bridge Active",
-                        true,
-                    ),
-                    (
-                        "Rust Compiler",
-                        "rustc 1.84+ (LLVM 19) Target aarch64 & x86_64",
-                        true,
-                    ),
-                ]
-                .into_iter()
-                .map(|(key, val, ok)| {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .p_3()
-                        .rounded(px(6.0))
-                        .bg(theme.bg_card)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(key),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(if ok {
-                                    theme.status_green
-                                } else {
-                                    rgb(0xef4444)
-                                })
-                                .child(val),
-                        )
-                }),
+                rows.into_iter()
+                    .map(|(key, val, ok)| {
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .p_3()
+                            .rounded(px(6.0))
+                            .bg(theme.bg_card)
+                            .border_1()
+                            .border_color(theme.border_subtle)
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(theme.text_primary)
+                                    .child(key),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(if ok {
+                                        theme.status_green
+                                    } else {
+                                        rgb(0xef4444)
+                                    })
+                                    .child(val),
+                            )
+                    }),
             )
             .into_any_element();
     }
 
-    // Module Installer
+    // Built-in modules — compiled into this native build, not separately installable
     div()
         .flex()
         .flex_col()
         .gap_3()
-        .child(section_header("OPTIONAL IDE MODULE INSTALLER", theme))
+        .child(section_header("BUILT-IN MODULES", theme))
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_subtle)
+                .child("These capabilities are compiled into the native binary and are always available."),
+        )
         .children(
             [
                 (
                     "Vision Grounding Sidecar",
-                    "Desktop visual analysis using local multimodal model",
-                    true,
-                ),
-                (
-                    "Cyber-Ifrit Mobile Deployer",
-                    "Cross-compile and USB tether iOS/Android apps from Windows",
-                    true,
+                    "Local multimodal desktop analysis via discoverable vision models",
                 ),
                 (
                     "Memory Offload Manager",
-                    "Quantized .aim context offloader for 100k+ token sessions",
-                    true,
+                    "Quantized .aim context offloader for long agent sessions",
+                ),
+                (
+                    "Account & Cloud Gateway",
+                    "Cyber-Ifrit subscription sessions and BYOK provider routing",
                 ),
             ]
             .into_iter()
-            .map(|(mod_name, desc, ready)| {
+            .map(|(mod_name, desc)| {
                 div()
                     .flex()
                     .flex_row()
@@ -1899,7 +1998,7 @@ fn render_extensions_section(
                             )
                             .child(div().text_xs().text_color(theme.text_subtle).child(desc)),
                     )
-                    .child(if ready {
+                    .child(
                         div()
                             .px_2()
                             .py_0p5()
@@ -1907,18 +2006,8 @@ fn render_extensions_section(
                             .bg(rgba(0x22c55e18))
                             .text_xs()
                             .text_color(theme.status_green)
-                            .child("Installed")
-                    } else {
-                        div()
-                            .px_2()
-                            .py_0p5()
-                            .rounded(px(3.0))
-                            .bg(theme.accent)
-                            .cursor_pointer()
-                            .text_xs()
-                            .text_color(rgb(0xffffff))
-                            .child("Install")
-                    })
+                            .child("Built-in"),
+                    )
             }),
         )
         .into_any_element()
@@ -1936,28 +2025,26 @@ fn render_privacy_account_section(
     let theme = &state.theme;
 
     if item_idx == 1 {
-        // Enterprise
+        // Enterprise — real network isolation policy (same flag as Permissions)
         return div()
             .flex()
             .flex_col()
             .gap_3()
-            .child(section_header("ENTERPRISE GOVERNANCE & SSO", theme))
-            .child(render_setting_card(
-                "Single Sign-On (SAML / OIDC)",
-                "Connect organization identity provider for unified developer access",
-                "Enterprise",
-                pill_button("Configure SSO", false, theme, |_, _, _| {}, cx),
-                theme,
-            ))
+            .child(section_header("ENTERPRISE GOVERNANCE", theme))
             .child(render_toggle_card(
                 "Air-Gapped Offline Enforcement",
-                "Completely sever all external telemetry, cloud analytics, and public model APIs",
+                "Sever all external model APIs and cloud routing: every AI request is forced onto the local backend (the same flag as Prevent Outbound Network Access)",
                 "Enterprise",
-                true,
+                state.block_outbound_network,
                 |this, _w, cx| {
-                    this.state
-                        .toast_manager
-                        .push_info("Air-gapped mode active.");
+                    this.state.block_outbound_network = !this.state.block_outbound_network;
+                    this.state.save_preferences();
+                    let note = if this.state.block_outbound_network {
+                        "Air-gapped mode active: cloud providers unreachable."
+                    } else {
+                        "Air-gapped mode off: cloud providers reachable."
+                    };
+                    this.state.toast_manager.push_info(note);
                     cx.notify();
                 },
                 theme,
@@ -2005,9 +2092,7 @@ fn render_privacy_account_section(
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _e, _w, cx| {
-                            this.state
-                                .toast_manager
-                                .push_success("Local transcript cache cleared.");
+                            this.state.purge_conversation_cache();
                             cx.notify();
                         }),
                     )
@@ -2017,15 +2102,15 @@ fn render_privacy_account_section(
             .into_any_element();
     }
 
-    // Account (Item 0)
+    // Account (Item 0) — no sign-in system in the native shell
     div()
         .flex()
         .flex_col()
         .gap_3()
-        .child(section_header("DEVELOPER PROFILE & SUBSCRIPTION", theme))
+        .child(section_header("DEVELOPER PROFILE", theme))
         .child(render_setting_card(
             "Account Status",
-            "Active developer identity on this workstation",
+            "No sign-in required — local inference is free and runs entirely on this machine",
             "Account",
             div()
                 .flex()
@@ -2042,10 +2127,14 @@ fn render_privacy_account_section(
             theme,
         ))
         .child(render_setting_card(
-            "Subscription Tier",
-            "VSCodium-Rust: Free, open-source, and unencumbered pairing IDE",
+            "Cloud Models",
+            "Add provider API keys under AI Models → BYOK to reach cloud models; local models need no account",
             "Account",
-            pill_button("Pro Active", true, theme, |_, _, _| {}, cx),
+            pill_button("Manage in AI Models", false, theme, |this, _w, cx| {
+                this.state.settings_category = 0;
+                this.state.settings_item = 0;
+                cx.notify();
+            }, cx),
             theme,
         ))
         .into_any_element()
@@ -2134,35 +2223,152 @@ fn render_keyboard_section(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 8. ADVANCED SECTION (APEX, ANE, Kortex, Memory, Voice, Steering, Hooks, LSP, MCP, PyTorch)
+// 8. ADVANCED SECTION (APEX, Vector Index, Kortex, Memory, Steering, Hooks, LSP, MCP, PyTorch)
 // ─────────────────────────────────────────────────────────────────────────────
 fn render_advanced_section(
-    _state: &HadesNativeState,
+    state: &HadesNativeState,
     item_idx: usize,
     _query: &str,
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
-    let theme = &_state.theme;
+    let theme = &state.theme;
 
     match item_idx {
         1 => {
-            // ANE Acceleration
+            // Vector Index — real stats from the on-disk index
+            let stats = state.vector_search.stats_snapshot();
+            let (files, chunks, symbols, index_mb, last_indexed) =
+                if let Some(s) = stats {
+                    (
+                        s.total_files,
+                        s.total_chunks,
+                        s.total_symbols,
+                        s.index_size_bytes as f64 / (1024.0 * 1024.0),
+                        s.last_indexed
+                            .map(|t| {
+                                std::time::UNIX_EPOCH
+                                    .checked_add(std::time::Duration::from_secs(t))
+                                    .map(|dt| {
+                                        let d = std::time::SystemTime::now()
+                                            .duration_since(dt)
+                                            .unwrap_or(std::time::Duration::ZERO);
+                                        format!(
+                                            "{} min ago",
+                                            (d.as_secs() as usize) / 60
+                                        )
+                                    })
+                                    .unwrap_or_else(|| "in progress".to_string())
+                            })
+                            .unwrap_or_else(|| "never".to_string()),
+                    )
+                } else {
+                    (0, 0, 0, 0.0, "not indexed".to_string())
+                };
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(section_header("APPLE NEURAL ENGINE / NPU HARDWARE ACCELERATION", theme))
+                .child(section_header("VECTOR INDEX & SEMANTIC SEARCH", theme))
                 .child(render_setting_card(
-                    "NPU Co-Processor",
-                    "DirectML / Apple Neural Engine acceleration for vector cosine similarity and embeddings",
-                    "ANE",
-                    pill_button("Active (DirectML NPU)", true, theme, |_, _, _| {}, cx),
+                    "Indexed Files",
+                    "Files tokenized into the workspace semantic index on this run",
+                    "Index",
+                    pill_button(
+                        &files.to_string(),
+                        files > 0,
+                        theme,
+                        |_, _, _| {},
+                        cx,
+                    ),
                     theme,
                 ))
+                .child(render_setting_card(
+                    "Chunks & Symbols",
+                    "Semantic retrieval units and extracted symbol definitions",
+                    "Index",
+                    div()
+                        .px_2p5()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_raised)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .child(format!("{chunks} chunks · {symbols} symbols")),
+                    theme,
+                ))
+                .child(render_setting_card(
+                    "Index Size & Last Build",
+                    "On-disk footprint and time since the last full re-index",
+                    "Index",
+                    div()
+                        .px_2p5()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_raised)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .child(format!(
+                            "{index_mb:.1} MB · last built {last_indexed}"
+                        )),
+                    theme,
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_1p5()
+                        .child(
+                            pill_button(
+                                "Re-index now",
+                                false,
+                                theme,
+                                move |this, _w, cx| {
+                                    let idx = this.state.vector_search.clone();
+                                    std::thread::spawn(move || {
+                                        if let Some(ix) = idx.indexer.clone() {
+                                            let rt = match tokio::runtime::Builder::new_current_thread()
+                                                .enable_all()
+                                                .build()
+                                            {
+                                                Ok(r) => r,
+                                                Err(_) => return,
+                                            };
+                                            let _ = rt.block_on(ix.index_codebase());
+                                        }
+                                    });
+                                    crate::panels::vector_search::refresh_stats(
+                                        &mut this.state.vector_search,
+                                        &this.state.workspace_root,
+                                    );
+                                    this.state
+                                        .toast_manager
+                                        .push_info("Vector index rebuild queued");
+                                    cx.notify();
+                                },
+                                cx,
+                            ),
+                        )
+                        .into_any_element(),
+                )
                 .into_any_element()
         }
         2 => {
-            // Kortex / AIM
+            // Kortex / AIM — real embedding model + real memory store
+            // Values mirror src-tauri/domain/indexing/embeddings.rs (the module is
+            // pub(crate), so they are re-declared here rather than imported).
+            let embed_model = "Qwen3-Embedding-0.6B-GGUF".to_string();
+            let embed_dims = 1024usize;
+            let embed_url = std::env::var("LEMONADE_URL")
+                .unwrap_or_else(|_| "http://localhost:13305".to_string());
+            let aim_files = state.workspace_root.join(".aim");
+            let persisted_msgs = HadesNativeState::load_persisted_kortex_messages(
+                &state.workspace_root,
+            )
+            .len();
             div()
                 .flex()
                 .flex_col()
@@ -2170,7 +2376,7 @@ fn render_advanced_section(
                 .child(section_header("KORTEX CONTEXT VECTOR INDEX & AIM", theme))
                 .child(render_setting_card(
                     "Embedding Model",
-                    "Local embedding model for semantic indexing of the codebase",
+                    "Model producing the embeddings stored in the workspace vector index",
                     "Kortex",
                     div()
                         .px_2p5()
@@ -2181,50 +2387,374 @@ fn render_advanced_section(
                         .border_color(theme.border_subtle)
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child("bge-small-en-v1.5 (384-dim)"),
+                        .child(format!("{embed_model} ({embed_dims}-dim)")),
                     theme,
                 ))
                 .child(render_setting_card(
-                    "Memory Vector Budget",
-                    "Maximum RAM cache for contextual embeddings index",
+                    "Embedding Endpoint",
+                    "Local server serving /v1/embeddings for chunk and query vectors",
                     "Kortex",
-                    pill_button("256 MB", true, theme, |_, _, _| {}, cx),
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .px_2p5()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .text_xs()
+                                .text_color(theme.text_primary)
+                                .child(embed_url),
+                        )
+                        .into_any_element(),
+                    theme,
+                ))
+                .child(render_setting_card(
+                    "Persisted Session Memory",
+                    "Agent conversation turns persisted to the workspace .aim memory store",
+                    "Kortex",
+                    pill_button(
+                        &format!("{persisted_msgs} messages"),
+                        persisted_msgs > 0,
+                        theme,
+                        |_, _, _| {},
+                        cx,
+                    ),
+                    theme,
+                ))
+                .child(render_setting_card(
+                    "Memory Store Location",
+                    "On-disk directory backing .aim conversation persistence",
+                    "Kortex",
+                    div()
+                        .px_2p5()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_raised)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .child(if aim_files.is_dir() {
+                            aim_files.display().to_string()
+                        } else {
+                            "No .aim directory yet — created on first persisted session".to_string()
+                        }),
                     theme,
                 ))
                 .into_any_element()
         }
+        3 => {
+            // Memory (.aim) — real on-disk conversation memory (cached with 5-sec TTL to avoid frame drops)
+            static AIM_MEMORY_CACHE: std::sync::OnceLock<
+                std::sync::Mutex<
+                    std::collections::HashMap<
+                        std::path::PathBuf,
+                        (std::time::Instant, Vec<(String, u64)>, usize),
+                    >,
+                >,
+            > = std::sync::OnceLock::new();
+            let cache_lock = AIM_MEMORY_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+            let (files, persisted) = {
+                let mut cached = None;
+                if let Ok(guard) = cache_lock.lock() {
+                    if let Some((ts, f, p)) = guard.get(&state.workspace_root) {
+                        if ts.elapsed() < std::time::Duration::from_secs(5) {
+                            cached = Some((f.clone(), *p));
+                        }
+                    }
+                }
+                if let Some(res) = cached {
+                    res
+                } else {
+                    let aim_dir = state.workspace_root.join(".aim");
+                    let mut fresh_files = Vec::new();
+                    if let Ok(entries) = std::fs::read_dir(&aim_dir) {
+                        for e in entries.flatten() {
+                            let p = e.path();
+                            if p.extension().map(|x| x == "aim").unwrap_or(false) {
+                                let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                                fresh_files.push((
+                                    p.file_name()
+                                        .map(|s| s.to_string_lossy().to_string())
+                                        .unwrap_or_default(),
+                                    size,
+                                ));
+                            }
+                        }
+                    }
+                    let p_count = HadesNativeState::load_persisted_kortex_messages(
+                        &state.workspace_root,
+                    )
+                    .len();
+                    if let Ok(mut guard) = cache_lock.lock() {
+                        guard.insert(
+                            state.workspace_root.clone(),
+                            (std::time::Instant::now(), fresh_files.clone(), p_count),
+                        );
+                    }
+                    (fresh_files, p_count)
+                }
+            };
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(section_header("AIM CONVERSATION MEMORY (.aim)", theme))
+                .child(render_setting_card(
+                    "Persisted Turns",
+                    "Agent conversation messages loaded from the workspace memory store",
+                    "Memory",
+                    pill_button(
+                        &format!("{persisted} messages"),
+                        persisted > 0,
+                        theme,
+                        |_, _, _| {},
+                        cx,
+                    ),
+                    theme,
+                ));
+            if files.is_empty() {
+                col = col.child(crate::ui::empty_state(
+                    "No .aim memory files yet — a session is persisted on the first agent turn.",
+                    theme,
+                ));
+            } else {
+                for (name, size) in files {
+                    col = col.child(render_clean_row(
+                        &name,
+                        &format!("{:.1} KB", size as f64 / 1024.0),
+                        pill_button("Delete", false, theme, {
+                            let name = name.clone();
+                            move |this, _w, cx| {
+                                let p = this.state.workspace_root.join(".aim").join(&name);
+                                if std::fs::remove_file(&p).is_ok() {
+                                    this.state.toast_manager.push_success(&format!(
+                                        "Deleted {name}"
+                                    ));
+                                }
+                                cx.notify();
+                            }
+                        }, cx),
+                        theme,
+                    ));
+                }
+            }
+            col.child(
+                div().flex().flex_row().gap_1p5().child(pill_button(
+                    "Purge all conversation memory",
+                    false,
+                    theme,
+                    |this, _w, cx| {
+                        this.state.purge_conversation_cache();
+                        cx.notify();
+                    },
+                    cx,
+                )),
+            )
+            .into_any_element()
+        }
         4 => {
-            // Voice & TTS
+            // Steering & Rules — real workspace rule scan
+            let rules = state.workspace_rules();
+            if rules.is_empty() {
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(section_header("STEERING & RULES", theme))
+                    .child(crate::ui::empty_state(
+                        "No rule files found. Add markdown rules to .agents/rules/, .agent/rules/, or .cursor/rules/ to steer the agent.",
+                        theme,
+                    ))
+                    .into_any_element();
+            }
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(section_header("VOICE RECOGNITION & TEXT-TO-SPEECH", theme))
-                .child(render_setting_card(
-                    "TTS Voice Preset",
-                    "Vocal timbre and persona for agent audio responses",
-                    "Voice",
-                    div().flex().flex_row().gap_1p5().children(
-                        ["Sentient", "Sage", "Nova", "Yamato"].into_iter().map(|v| {
-                            pill_button(
-                                v,
-                                v == "Sentient",
+                .child(section_header("STEERING & RULES", theme))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child(format!(
+                            "{} rule file(s) discovered and applied to agent context",
+                            rules.len()
+                        )),
+                )
+                .children(rules.into_iter().map(|(file, title)| {
+                    render_clean_row(
+                        &file,
+                        if title.is_empty() { "—" } else { &title },
+                        pill_button("Active", true, theme, |_, _, _| {}, cx),
+                        theme,
+                    )
+                    .into_any_element()
+                }))
+                .into_any_element()
+        }
+        5 => {
+            // Hooks & Lifecycle — real agent_hooks list
+            let hooks = state.agent_hooks.clone();
+            if hooks.is_empty() {
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(section_header("HOOKS & LIFECYCLE", theme))
+                    .child(crate::ui::empty_state(
+                        "No hooks configured. Hooks run a prompt when a file-path pattern matches.",
+                        theme,
+                    ))
+                    .into_any_element();
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(section_header("HOOKS & LIFECYCLE", theme))
+                .children(hooks.into_iter().map(|h| {
+                    let id = h.id.clone();
+                    let id_toggle = id.clone();
+                    render_clean_row(
+                        &h.pattern,
+                        &h.prompt,
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_1p5()
+                            .child(pill_button(
+                                if h.enabled { "Enabled" } else { "Disabled" },
+                                h.enabled,
                                 theme,
                                 move |this, _w, cx| {
-                                    this.state
-                                        .toast_manager
-                                        .push_info(&format!("Voice preset: {v}"));
+                                    this.state.toggle_hook(&id_toggle);
                                     cx.notify();
                                 },
                                 cx,
-                            )
-                        }),
-                    ),
-                    theme,
-                ))
+                            ))
+                            .child(pill_button(
+                                "Delete",
+                                false,
+                                theme,
+                                move |this, _w, cx| {
+                                    this.state.delete_hook(&id);
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
+                        theme,
+                    )
+                    .into_any_element()
+                }))
                 .into_any_element()
         }
-        9 => {
+        6 => {
+            // Language Servers — real LSP detection
+            let (servers, running) = match state.lsp.lock() {
+                Ok(g) => (g.detected_servers.clone(), g.clients.len()),
+                Err(_) => (Vec::new(), 0),
+            };
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(section_header("LANGUAGE SERVERS", theme))
+                .child(render_setting_card(
+                    "Running Clients",
+                    "Language server processes currently attached to open documents",
+                    "LSP",
+                    pill_button(
+                        &running.to_string(),
+                        running > 0,
+                        theme,
+                        |_, _, _| {},
+                        cx,
+                    ),
+                    theme,
+                ));
+            if servers.is_empty() {
+                col = col.child(crate::ui::empty_state(
+                    "No language servers detected on this host. Bundled servers are found under binaries/lsp.",
+                    theme,
+                ));
+            } else {
+                for s in servers {
+                    col = col.child(render_clean_row(
+                        &s.language,
+                        &format!("{} {}", s.command, s.args.join(" ")),
+                        pill_button("Detected", true, theme, |_, _, _| {}, cx),
+                        theme,
+                    ));
+                }
+            }
+            col.into_any_element()
+        }
+        7 => {
+            // MCP & Tools — real MCP store state
+            let servers = state.mcp_store.installed_servers.clone();
+            let enabled = state.mcp_store.enabled_server_count();
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(section_header("MCP & TOOLS", theme))
+                .child(render_setting_card(
+                    "Enabled Servers",
+                    "Model Context Protocol servers currently exposed to the agent",
+                    "MCP",
+                    pill_button(
+                        &format!("{enabled} / {}", servers.len()),
+                        enabled > 0,
+                        theme,
+                        |_, _, _| {},
+                        cx,
+                    ),
+                    theme,
+                ));
+            if servers.is_empty() {
+                col = col.child(crate::ui::empty_state(
+                    "No MCP servers installed. Add one from the MCP Store panel.",
+                    theme,
+                ));
+            } else {
+                for s in servers {
+                    col = col.child(render_clean_row(
+                        &s.name,
+                        &format!("{} {}", s.command, s.args.join(" ")),
+                        pill_button(
+                            if s.enabled { "Enabled" } else { "Disabled" },
+                            s.enabled,
+                            theme,
+                            {
+                                let name = s.name.clone();
+                                move |this, _w, cx| {
+                                    if let Some(entry) = this
+                                        .state
+                                        .mcp_store
+                                        .installed_servers
+                                        .iter_mut()
+                                        .find(|e| e.name == name)
+                                    {
+                                        entry.enabled = !entry.enabled;
+                                    }
+                                    cx.notify();
+                                }
+                            },
+                            cx,
+                        ),
+                        theme,
+                    ));
+                }
+            }
+            col.into_any_element()
+        }
+        8 => {
             // PyTorch ML Studio Card (Matching PyTorchLaunchCard in SettingsPage.tsx)
             div()
                 .flex()
@@ -2273,7 +2803,23 @@ fn render_advanced_section(
                 .into_any_element()
         }
         _ => {
-            // APEX Intelligence (Screenshot 3 exact parity)
+            // APEX Intelligence — real per-engine model overrides
+            let engines: [(&'static str, &'static str, &'static str); 6] = [
+                ("architect", "Architect", "System design & architecture recommendations"),
+                ("threat", "Threat Model", "Security threat analysis & red team"),
+                ("perf", "Performance", "Code optimization suggestions"),
+                ("self_improve", "Self-Improve", "Code self-correction & refactoring"),
+                ("explainer", "Explainer", "Code explanation & documentation"),
+                ("multi_system", "Multi-System", "Cross-system coordination"),
+            ];
+            let tier_label = match vscode_rust_app::gpu_offload::tier() {
+                vscode_rust_app::gpu_offload::ModelTier::Lite => "Lite (single resident model)",
+                vscode_rust_app::gpu_offload::ModelTier::Mid => "Mid",
+                vscode_rust_app::gpu_offload::ModelTier::Full => "Full (per-specialist split)",
+            };
+            let vram = vscode_rust_app::gpu_offload::detect_vram_gb()
+                .map(|v| format!(" · {v:.1} GB VRAM detected"))
+                .unwrap_or_default();
             div()
                 .flex()
                 .flex_col()
@@ -2285,15 +2831,17 @@ fn render_advanced_section(
                                 .text_base()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_primary)
-                                .child("APEX INTELLIGENCE ENGINES")
+                                .child("APEX INTELLIGENCE ENGINES"),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_muted)
                                 .mt_0p5()
-                                .child("Configure individual specialist models for different analysis tasks. Recommended: use qwen3.5:4b for 8 GB rigs.")
-                        )
+                                .child(format!(
+                                    "Model tier: {tier_label}{vram}. Defaults are tier-aware; overrides are persisted and pushed to the live orchestrator."
+                                )),
+                        ),
                 )
                 // Quick Setup Card
                 .child(
@@ -2304,7 +2852,7 @@ fn render_advanced_section(
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_subtle)
                                 .mb_2()
-                                .child("QUICK SETUP")
+                                .child("QUICK SETUP"),
                         )
                         .child(
                             div()
@@ -2315,21 +2863,63 @@ fn render_advanced_section(
                                 .border_1()
                                 .border_color(rgba(0x22c55e4d))
                                 .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _e, _w, cx| {
+                                        let engines = [
+                                            "architect",
+                                            "threat",
+                                            "perf",
+                                            "self_improve",
+                                            "explainer",
+                                            "multi_system",
+                                        ];
+                                        let apex = this
+                                            .state
+                                            .ensure_services()
+                                            .state
+                                            .ai
+                                            .apex
+                                            .clone();
+                                        for e in engines {
+                                            this.state
+                                                .apex_engine_models
+                                                .insert(e.to_string(), "qwen3.5:4b".to_string());
+                                        }
+                                        this.state.save_preferences();
+                                        std::thread::spawn(move || {
+                                            let rt = tokio::runtime::Builder::new_current_thread()
+                                                .enable_all()
+                                                .build();
+                                            if let Ok(rt) = rt {
+                                                for e in engines {
+                                                    rt.block_on(
+                                                        apex.set_engine_model(e, "qwen3.5:4b"),
+                                                    );
+                                                }
+                                            }
+                                        });
+                                        this.state.toast_manager.push_success(
+                                            "All APEX engines set to qwen3.5:4b (local)",
+                                        );
+                                        cx.notify();
+                                    }),
+                                )
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.status_green)
-                                        .child("Auto-Downgrade to qwen3.5:4b (Local)")
-                                )
+                                        .child("Auto-Downgrade to qwen3.5:4b (Local)"),
+                                ),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_muted)
                                 .mt_1p5()
-                                .child("Sets all APEX engines to qwen3.5:4b for offline / low-VRAM development")
-                        )
+                                .child("Sets all APEX engines to qwen3.5:4b for offline / low-VRAM development"),
+                        ),
                 )
                 // Per-Engine Models
                 .child(
@@ -2340,18 +2930,65 @@ fn render_advanced_section(
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_subtle)
                                 .mb_1()
-                                .child("PER-ENGINE MODELS")
+                                .child("PER-ENGINE MODELS"),
                         )
-                        .child(render_clean_row("Architect", "System design & architecture recommendations", render_engine_input_placeholder("e.g., qwen3.5:4b", theme), theme))
-                        .child(render_clean_row("Threat Model", "Security threat analysis & red team", render_engine_input_placeholder("e.g., qwen3.5:4b", theme), theme))
-                        .child(render_clean_row("Performance", "Code optimization suggestions", render_engine_input_placeholder("e.g., qwen3.5:4b", theme), theme))
-                        .child(render_clean_row("Self-Improve", "Code self-correction & refactoring", render_engine_input_placeholder("e.g., qwen3.5:4b", theme), theme))
-                        .child(render_clean_row("Explainer", "Code explanation & documentation", render_engine_input_placeholder("e.g., qwen3.5:4b", theme), theme))
-                        .child(render_clean_row("Multi-System", "Cross-system coordination", render_engine_input_placeholder("e.g., qwen3.5:4b", theme), theme))
+                        .children(engines.into_iter().map(|(key, label, desc)| {
+                            let current = state
+                                .apex_engine_models
+                                .get(key)
+                                .cloned()
+                                .unwrap_or_else(|| {
+                                    vscode_rust_app::gpu_offload::apex_model(key).to_string()
+                                });
+                            render_apex_engine_row(key, label, desc, &current, theme, cx)
+                        })),
                 )
                 .into_any_element()
         }
     }
+}
+
+/// One APEX engine row: current model (override or tier default) plus a pill
+/// per candidate. Selecting a pill persists the override and pushes it to the
+/// live ApexOrchestrator via `set_engine_model`.
+fn render_apex_engine_row(
+    engine_key: &'static str,
+    label: &'static str,
+    desc: &'static str,
+    current: &str,
+    theme: &crate::theme::Theme,
+    cx: &mut Context<HadesAppView>,
+) -> AnyElement {
+    const CANDIDATES: [&str; 5] = [
+        "qwen3.5:4b",
+        "qwen3.5:7b",
+        "qwen3.5:12b",
+        "deepseek-r1:8b",
+        "deepseek-coder:6.7b",
+    ];
+    let mut pills = div().flex().flex_row().flex_wrap().gap_1();
+    for cand in CANDIDATES {
+        let is_sel = current == cand;
+        pills = pills.child(pill_button(cand, is_sel, theme, move |this, _w, cx| {
+            this.state
+                .apex_engine_models
+                .insert(engine_key.to_string(), cand.to_string());
+            this.state.save_preferences();
+            let apex = this.state.ensure_services().state.ai.apex.clone();
+            let key = engine_key.to_string();
+            let model = cand.to_string();
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
+                if let Ok(rt) = rt {
+                    rt.block_on(apex.set_engine_model(&key, &model));
+                }
+            });
+            cx.notify();
+        }, cx));
+    }
+    render_clean_row(label, desc, pills, theme).into_any_element()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2391,25 +3028,6 @@ fn render_clean_row(
                 ),
         )
         .child(div().flex_shrink_0().child(control))
-}
-
-fn render_engine_input_placeholder(
-    placeholder: &str,
-    theme: &crate::theme::Theme,
-) -> impl IntoElement {
-    div()
-        .w(px(140.0))
-        .h(px(26.0))
-        .px_2p5()
-        .rounded(px(4.0))
-        .bg(rgba(0xffffff0d))
-        .border_1()
-        .border_color(rgba(0xffffff1a))
-        .flex()
-        .items_center()
-        .text_xs()
-        .text_color(theme.text_muted)
-        .child(placeholder.to_string())
 }
 
 fn section_header(title: &'static str, theme: &crate::theme::Theme) -> AnyElement {
@@ -2520,6 +3138,9 @@ fn render_api_key_card(
                                         if let Some(item) = cx.read_from_clipboard() {
                                             if let Some(text) = item.text() {
                                                 this.state.set_and_save_api_key(&p_id_paste, text);
+                                                // Re-list that provider's models so the
+                                                // picker reflects the newly keyed cloud.
+                                                this.refresh_byok_models(_window, cx);
                                                 cx.notify();
                                             }
                                         }
@@ -2543,6 +3164,7 @@ fn render_api_key_card(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
                                         this.state.remove_and_save_api_key(&p_id_clear);
+                                        this.refresh_byok_models(_window, cx);
                                         cx.notify();
                                     }),
                                 )

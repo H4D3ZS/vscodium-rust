@@ -2682,7 +2682,7 @@ ${preview? preview + '\n': ''}Call aim_pack_context for the full semantic map.`;
                 messages: messages,
                 temperature: 0.7,
                 autonomous: true,
-                root_access: true,
+                root_access: storeSnapshot.agentRootAccess ?? true,
                 mode: storeSnapshot.agentMode,
                 inference_url: routingInferenceUrl,
                 tools: toolSchemas,

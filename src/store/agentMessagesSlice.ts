@@ -495,17 +495,6 @@ export const createAgentMessagesSlice: StateCreator<AppState, [], [], AgentMessa
     closeAgentThread: (id) => set((state: any) => {
         const keys = Object.keys(state.agentThreads || {});
         if (keys.length === 0) return state;
-        if (keys.length === 1) {
-            const only = keys[0];
-            return {
-                agentThreads: {
-                    ...state.agentThreads,
-                    [only]: { ...state.agentThreads[only], messages: [], isThinking: false, tasks: [], artifacts: [] },
-                },
-                agentMessages: [],
-                agentTasks: [],
-            };
-        }
         const { [id]: _removed, ...rest } = state.agentThreads;
         const remaining = Object.keys(rest);
         if (remaining.length === 0) {

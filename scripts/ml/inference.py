@@ -27,7 +27,7 @@ class MLP(nn.Module):
 def main():
     model_path = Path(sys.argv[1])
     payload = json.loads(sys.argv[2])
-    ckpt = torch.load(model_path, map_location="cpu", weights_only=False)
+    ckpt = torch.load(model_path, map_location="cpu", weights_only=True)
     feature_cols = ckpt["feature_cols"]
     classes = ckpt["classes"]
     hidden = int(ckpt.get("hidden_size", 64))

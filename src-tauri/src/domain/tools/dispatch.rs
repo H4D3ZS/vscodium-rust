@@ -217,19 +217,8 @@ impl AiTools {
             "spawn_subagent" => self.spawn_subagent(arguments).await,
             "explore_repository" => self.explore_repository(arguments).await,
             "browser_subagent" => AiTools::browser_subagent(Arc::new(self.clone()), arguments).await,
-            "perplexity_ask" => AiTools::perplexity_proxy(Arc::new(self.clone()), arguments).await,
-            "perplexity_reason" => {
-                // Real research + reasoning via the browser subagent — same live
-                // mechanism as perplexity_ask, with a reasoning-focused task.
-                let query = arguments["query"].as_str().unwrap_or_default().to_string();
-                if query.is_empty() {
-                    return Err(anyhow!("perplexity_reason requires a 'query'"));
-                }
-                let task = format!(
-                    "Research this question across multiple live sources, then reason step by step to a conclusion. Cite each source you used. Question: {query}"
-                );
-                AiTools::browser_subagent(Arc::new(self.clone()), serde_json::json!({ "task": task })).await
-            }
+            "perplexity_ask" => self.perplexity_ask_tool(arguments).await,
+            "perplexity_reason" => self.perplexity_reason_tool(arguments).await,
             "get_command_help" => self.get_command_help(arguments),
 
             // Git Operations
@@ -238,7 +227,7 @@ impl AiTools {
             }
 
             "save_knowledge_brief" => self.handle_save_knowledge_brief(arguments).await,
-            "verify_claim" => self.handle_verify_claim(arguments).await,
+            "verify_claim" => self.verify_claim_tool(arguments).await,
 
             "see_the_screen" => self.handle_see_the_screen(arguments).await,
 

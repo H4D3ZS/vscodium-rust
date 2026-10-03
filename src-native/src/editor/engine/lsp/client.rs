@@ -60,6 +60,10 @@ impl NativeLspClient {
 
         let pending_clone = pending_requests.clone();
         let diags_clone = diagnostics.clone();
+        let server_label = std::path::Path::new(command)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| command.to_string());
 
         // Spawn background reader thread to process JSON-RPC responses & diagnostics
         thread::spawn(move || {
@@ -149,12 +153,20 @@ impl NativeLspClient {
                                         .unwrap_or(col as u64 + 1)
                                         as usize;
 
+                                    let diag_source = d
+                                        .get("source")
+                                        .and_then(|v| v.as_str())
+                                        .filter(|s| !s.is_empty())
+                                        .map(|s| s.to_string())
+                                        .unwrap_or_else(|| server_label.clone());
+
                                     markers.push(DiagnosticMarker {
                                         row: line,
                                         start_col: col,
                                         end_col: end_char.max(col + 1),
                                         message,
                                         severity,
+                                        source: diag_source,
                                     });
                                 }
                             }
@@ -509,6 +521,34 @@ impl NativeLspClient {
                     .unwrap_or(&label)
                     .to_string();
 
+                // Prefer the LSP textEdit: its range tells us exactly what to
+                // replace on accept and its newText may differ from insertText.
+                let (replace_start, insert_text) = if let Some(te) = item.get("textEdit") {
+                    let range = te.get("range");
+                    let start = range
+                        .and_then(|r| r.get("start"))
+                        .map(|s| {
+                            (
+                                s.get("line").and_then(|l| l.as_u64()).unwrap_or(0) as usize,
+                                s.get("character").and_then(|c| c.as_u64()).unwrap_or(0) as usize,
+                            )
+                        });
+                    let new_text = te
+                        .get("newText")
+                        .and_then(|t| t.as_str())
+                        .map(|t| t.to_string())
+                        .unwrap_or_else(|| insert_text.clone());
+                    (start, new_text)
+                } else {
+                    (None, insert_text)
+                };
+
+                let docs = item
+                    .get("documentation")
+                    .and_then(|d| d.as_str())
+                    .unwrap_or(&detail)
+                    .to_string();
+
                 let kind = match item.get("kind").and_then(|k| k.as_i64()) {
                     Some(2) | Some(3) => CompletionKind::Function,
                     Some(7) | Some(22) => CompletionKind::Struct,
@@ -522,6 +562,9 @@ impl NativeLspClient {
                     kind,
                     detail,
                     insert_text,
+                    replace_start,
+                    docs,
+                    source: "LSP".to_string(),
                 }
             })
             .collect()
@@ -1001,67 +1044,3 @@ pub fn parse_workspace_edit(val: &Value) -> WorkspaceEdit {
     WorkspaceEdit { changes }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_uri_path_conversion() {
-        let path = PathBuf::from(r"C:\Users\test\project\main.rs");
-        let uri = path_to_uri(&path);
-        assert!(uri.starts_with("file:///"));
-
-        let roundtrip = uri_to_path(&uri);
-        assert_eq!(roundtrip.to_string_lossy(), path.to_string_lossy());
-    }
-
-    #[test]
-    fn test_frame_formatting() {
-        let msg = json!({ "jsonrpc": "2.0", "method": "test" });
-        let content = serde_json::to_string(&msg).unwrap();
-        let frame = format!("Content-Length: {}\r\n\r\n{}", content.len(), content);
-        assert!(frame.starts_with("Content-Length: "));
-        assert!(frame.contains("\r\n\r\n"));
-    }
-
-    #[test]
-    fn test_parse_text_edits() {
-        let val = json!([
-            {
-                "range": {
-                    "start": { "line": 0, "character": 0 },
-                    "end": { "line": 0, "character": 5 }
-                },
-                "newText": "hello"
-            }
-        ]);
-        let edits = parse_text_edits(&val);
-        assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "hello");
-        assert_eq!(edits[0].range.start.line, 0);
-        assert_eq!(edits[0].range.end.character, 5);
-    }
-
-    #[test]
-    fn test_parse_workspace_edit() {
-        let val = json!({
-            "changes": {
-                "file:///C:/project/src/main.rs": [
-                    {
-                        "range": {
-                            "start": { "line": 1, "character": 4 },
-                            "end": { "line": 1, "character": 10 }
-                        },
-                        "newText": "renamed_fn"
-                    }
-                ]
-            }
-        });
-        let ws_edit = parse_workspace_edit(&val);
-        assert_eq!(ws_edit.changes.len(), 1);
-        let path = PathBuf::from(r"C:\project\src\main.rs");
-        let edits = ws_edit.changes.get(&path).expect("edits for path");
-        assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "renamed_fn");
-    }
-}

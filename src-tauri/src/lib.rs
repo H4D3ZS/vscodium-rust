@@ -153,8 +153,6 @@ pub(crate) use application::commands::workspace as workspace_commands;
 pub(crate) use application::commands::workspace_settings as workspace_settings_commands;
 // ── Overhaul shims (infrastructure batch) — deleted in the A1 cleanup commit.
 pub use infrastructure::browser;
-#[cfg(feature = "tauri")]
-pub use infrastructure::browser_actuation;
 pub(crate) use infrastructure::mcp_client;
 pub(crate) use infrastructure::mcp_registry;
 pub(crate) use infrastructure::mcp_resolver;
@@ -1017,9 +1015,6 @@ pub fn run() {
             editor_commands::set_active_root,
             editor_commands::get_active_root,
             editor_commands::path_exists,
-            extensions_commands::ext_host_init,
-            extensions_commands::ext_host_send,
-            extensions_commands::ext_host_sync_workspace,
             // ═══ File Commands ═══
             file_commands::open_file,
             file_commands::save_file,
@@ -1066,10 +1061,6 @@ pub fn run() {
             extensions_commands::get_extension_contributions,
             extensions_commands::load_extension_theme,
             extensions_commands::search_extensions,
-            extensions_commands::install_extension,
-            extensions_commands::uninstall_extension,
-            extensions_commands::get_installed_extensions,
-            extensions_commands::get_running_extensions,
             extensions_commands::ext_host_init,
             extensions_commands::ext_host_send,
             extensions_commands::ext_host_sync_workspace,
@@ -1345,47 +1336,6 @@ pub fn run() {
             port_commands::list_listening_ports,
             port_commands::port_forward_add,
             port_commands::port_forward_remove,
-            // ═══ Sentinel Commands ═══
-            sentinel_commands::sentinel_get_settings,
-            sentinel_commands::sentinel_save_settings,
-            sentinel_commands::sentinel_stats,
-            sentinel_commands::sentinel_list_targets,
-            sentinel_commands::sentinel_create_target,
-            sentinel_commands::sentinel_update_target,
-            sentinel_commands::sentinel_delete_target,
-            sentinel_commands::sentinel_list_findings,
-            sentinel_commands::sentinel_create_finding,
-            sentinel_commands::sentinel_update_finding_status,
-            sentinel_commands::sentinel_list_reports,
-            sentinel_commands::sentinel_analyze_jwt,
-            sentinel_commands::sentinel_forge_jwt,
-            sentinel_commands::sentinel_analyze_crypto_text,
-            sentinel_commands::sentinel_rsa_recover,
-            sentinel_commands::sentinel_scan_secrets,
-            sentinel_commands::sentinel_validate_secret,
-            sentinel_commands::sentinel_live_secret_check,
-            sentinel_commands::sentinel_gen_poc,
-            sentinel_commands::sentinel_make_report,
-            sentinel_commands::sentinel_sidecars_status,
-            sentinel_commands::sentinel_sidecar_start,
-            sentinel_commands::sentinel_sidecar_stop,
-            sentinel_commands::sentinel_bootstrap_sidecars,
-            sentinel_commands::sentinel_boot_info,
-            sentinel_commands::sentinel_reload_settings,
-            sentinel_commands::sentinel_mobile_discover,
-            sentinel_commands::sentinel_mobile_assets,
-            sentinel_commands::sentinel_mobile_analyze,
-            sentinel_commands::sentinel_mobile_pull,
-            sentinel_commands::sentinel_mobile_delete,
-            sentinel_commands::sentinel_mobsf_status,
-            sentinel_commands::sentinel_gen_frida_script,
-            sentinel_commands::sentinel_jb_status,
-            sentinel_commands::sentinel_jb_devices,
-            sentinel_commands::sentinel_jb_apps,
-            sentinel_commands::sentinel_jb_live_scan,
-            sentinel_commands::sentinel_jb_tunnel,
-            sentinel_commands::sentinel_jb_ssh,
-            sentinel_commands::sentinel_jb_dump,
             // ═══ iPhone Bounty Commands ═══
             iphone_bounty::bounty_start_ssh_tunnel,
             iphone_bounty::bounty_execute_over_ssh,

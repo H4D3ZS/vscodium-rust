@@ -335,7 +335,7 @@ impl PieceTable {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{PieceTable};
 
     #[test]
     fn test_piecetable_basic_insert_delete() {

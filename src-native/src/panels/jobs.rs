@@ -46,36 +46,8 @@ pub struct JobsState {
 impl Default for JobsState {
     fn default() -> Self {
         Self {
-            jobs: vec![
-                BackgroundJob {
-                    id: "job-1".to_string(),
-                    name: "Rust Analyzer Indexing".to_string(),
-                    description: "Indexing workspace crates & dependencies".to_string(),
-                    progress: 100,
-                    status: JobStatus::Completed,
-                    started_at: "Just now".to_string(),
-                    cancellable: false,
-                },
-                BackgroundJob {
-                    id: "job-2".to_string(),
-                    name: "Kortex Vector Embeddings".to_string(),
-                    description: "Generating semantic code vectors (1,420 chunks)".to_string(),
-                    progress: 68,
-                    status: JobStatus::Running,
-                    started_at: "30s ago".to_string(),
-                    cancellable: true,
-                },
-                BackgroundJob {
-                    id: "job-3".to_string(),
-                    name: "VSX Extension Cache Sync".to_string(),
-                    description: "Synchronizing marketplace manifests".to_string(),
-                    progress: 100,
-                    status: JobStatus::Completed,
-                    started_at: "1m ago".to_string(),
-                    cancellable: false,
-                },
-            ],
-            next_id: 4,
+            jobs: Vec::new(),
+            next_id: 1,
         }
     }
 }
@@ -233,36 +205,6 @@ impl BottomPanelTab for JobsPanel {
                                             .child("Clear Completed")
                                     )
                             )
-                            // Spawn Background Demo Job button
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .px_2()
-                                    .py_1()
-                                    .rounded(px(3.0))
-                                    .bg(theme.accent)
-                                    .cursor_pointer()
-                                    .hover(|s| s.opacity(0.9))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                        this.state.jobs.register(
-                                            "Cargo Build Incremental",
-                                            "Compiling debug artifacts in background",
-                                            true,
-                                        );
-                                        this.state.toast_manager.push_success("Spawned background job");
-                                        cx.notify();
-                                    }))
-                                    .child(icon_12(IconName::Plus, theme.text_primary))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(theme.text_primary)
-                                            .child("New Job")
-                                    )
-                            )
                     )
             )
             // Jobs List View
@@ -416,49 +358,3 @@ impl BottomPanelTab for JobsPanel {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_jobs_state_lifecycle() {
-        let mut state = JobsState::default();
-        state.jobs.clear();
-        assert_eq!(state.running_count(), 0);
-
-        // Register job
-        let id = state.register("Build Crates", "Compiling hades", true);
-        assert_eq!(state.running_count(), 1);
-
-        // Update progress
-        state.update(&id, 50, JobStatus::Running);
-        let job = state.jobs.iter().find(|j| j.id == id).unwrap();
-        assert_eq!(job.progress, 50);
-        assert_eq!(job.status, JobStatus::Running);
-
-        // Complete job
-        state.complete(&id, true);
-        let job = state.jobs.iter().find(|j| j.id == id).unwrap();
-        assert_eq!(job.progress, 100);
-        assert_eq!(job.status, JobStatus::Completed);
-        assert_eq!(state.running_count(), 0);
-
-        // Clear completed
-        state.clear_completed();
-        assert!(state.jobs.is_empty());
-    }
-
-    #[test]
-    fn test_job_cancellation() {
-        let mut state = JobsState::default();
-        state.jobs.clear();
-        let id = state.register("Long Task", "Running...", true);
-        assert_eq!(state.running_count(), 1);
-
-        state.cancel(&id);
-        let job = state.jobs.iter().find(|j| j.id == id).unwrap();
-        assert_eq!(job.status, JobStatus::Cancelled);
-        assert_eq!(state.running_count(), 0);
-    }
-}

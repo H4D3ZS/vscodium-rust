@@ -43,10 +43,15 @@ impl Sentient {
             return (req_temp.unwrap_or(1.0), 0.95, 64);
         }
         let is_small = Self::is_small_model_name(model);
+        let m_lower = model.to_lowercase();
+        let is_ultra_small = m_lower.contains("tartarus")
+            || m_lower.contains("0.5b")
+            || m_lower.contains("1.5b")
+            || m_lower.contains("tiny");
         let temp = if is_chat_mode {
-            req_temp.unwrap_or(if is_small { 0.85 } else { 0.75 })
+            req_temp.unwrap_or(if is_ultra_small { 0.3 } else if is_small { 0.85 } else { 0.75 })
         } else {
-            req_temp.unwrap_or(if is_small { 0.7 } else { 0.6 })
+            req_temp.unwrap_or(if is_ultra_small { 0.25 } else if is_small { 0.7 } else { 0.6 })
         };
         (temp, 1.0, 40)
     }
@@ -104,7 +109,7 @@ impl Sentient {
             return n <= 7;
         }
         // No numeric parameter count in the name — fall back to size tags.
-        if m.contains("mini") || m.contains("tiny") || m.contains("0.5b") || m.contains("1.5b") {
+        if m.contains("tartarus") || m.contains("mini") || m.contains("tiny") || m.contains("0.5b") || m.contains("1.5b") {
             return true;
         }
         // Gemma4 effective-param edge variants (e2b/e4b) behave like small models.
@@ -165,6 +170,10 @@ impl Sentient {
     /// Model-size-keyed context recommendation, before RAM-tier clamping.
     pub(crate) fn model_native_num_ctx(model: &str) -> usize {
         let m = model.to_lowercase();
+
+        if m.contains("tartarus") || m.contains("0.5b") {
+            return 32768;
+        }
 
         if Self::is_gemma4_model(model) {
             if m.contains("26b") || m.contains("31b") {
@@ -580,6 +589,7 @@ Reply with EXACTLY ONE word: ACTION or CHAT. No punctuation, no explanation.";
             || mode_l.contains("blueteam")
             || mode_l.contains("blue team")
             || mode_l.contains("pentest")
+            || mode_l.contains("security")
         {
             return true;
         }

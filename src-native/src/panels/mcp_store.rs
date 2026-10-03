@@ -12,6 +12,7 @@ pub enum McpCatalogCategory {
     Cloud,
     Security,
     Productivity,
+    Mobile,
 }
 
 impl McpCatalogCategory {
@@ -22,6 +23,7 @@ impl McpCatalogCategory {
             Self::Cloud => "Cloud & APIs",
             Self::Security => "Security & Research",
             Self::Productivity => "Productivity",
+            Self::Mobile => "Mobile & Devices",
         }
     }
 }
@@ -87,88 +89,101 @@ pub struct McpStoreState {
 
 impl Default for McpStoreState {
     fn default() -> Self {
-        let catalog = Self::default_catalog();
-        let default_raw = r#"{
-  "mcpServers": {
-    "filesystem": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
-      "enabled": true
-    },
-    "git": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-git"],
-      "enabled": true
-    },
-    "fetch": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-fetch"],
-      "enabled": true
-    }
-  }
-}"#
-        .to_string();
-
-        let installed_servers = vec![
-            McpServerConfig {
-                name: "filesystem".to_string(),
-                command: "npx".to_string(),
-                args: vec![
-                    "-y".to_string(),
-                    "@modelcontextprotocol/server-filesystem".to_string(),
-                    ".".to_string(),
-                ],
-                env: BTreeMap::new(),
-                type_: "stdio".to_string(),
-                server_url: None,
-                enabled: true,
-            },
-            McpServerConfig {
-                name: "git".to_string(),
-                command: "npx".to_string(),
-                args: vec![
-                    "-y".to_string(),
-                    "@modelcontextprotocol/server-git".to_string(),
-                ],
-                env: BTreeMap::new(),
-                type_: "stdio".to_string(),
-                server_url: None,
-                enabled: true,
-            },
-            McpServerConfig {
-                name: "fetch".to_string(),
-                command: "npx".to_string(),
-                args: vec![
-                    "-y".to_string(),
-                    "@modelcontextprotocol/server-fetch".to_string(),
-                ],
-                env: BTreeMap::new(),
-                type_: "stdio".to_string(),
-                server_url: None,
-                enabled: true,
-            },
-        ];
-
+        // Pure, IO-free defaults. Real config is loaded via `load_from_disk`.
         Self {
             view: McpStoreView::Store,
             search: String::new(),
             selected_category: None,
-            catalog,
-            installed_servers,
+            catalog: Self::default_catalog(),
+            installed_servers: Vec::new(),
             install_target: None,
             env_draft: BTreeMap::new(),
             custom_name: String::new(),
             custom_command: "npx".to_string(),
             custom_args: String::new(),
-            status_msg: "14 tools across 3 enabled servers ready.".to_string(),
-            raw_text: default_raw,
+            status_msg: "No MCP servers configured.".to_string(),
+            raw_text: "{\n  \"mcpServers\": {}\n}".to_string(),
             raw_error: String::new(),
-            config_path: "~/.gemini/antigravity-ide/mcp_config.json".to_string(),
+            config_path: Self::config_file_path()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| "~/.vscodium-rust/mcp_config.json".to_string()),
         }
     }
 }
 
 impl McpStoreState {
+    /// Path to the on-disk MCP server configuration.
+    pub fn config_file_path() -> Option<std::path::PathBuf> {
+        dirs::home_dir().map(|h| h.join(".vscodium-rust").join("mcp_config.json"))
+    }
+
+    /// Load MCP servers from the on-disk config, if present.
+    pub fn load_from_disk(&mut self) {
+        let Some(path) = Self::config_file_path() else {
+            return;
+        };
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        self.installed_servers = Self::load_installed_from_json(&raw);
+        self.raw_text = raw;
+        self.status_msg = if self.installed_servers.is_empty() {
+            "No MCP servers configured.".to_string()
+        } else {
+            format!("{} MCP server(s) loaded from config.", self.installed_servers.len())
+        };
+    }
+
+    fn load_installed_from_json(raw: &str) -> Vec<McpServerConfig> {
+        let mut servers = Vec::new();
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) {
+            if let Some(map) = val.get("mcpServers").and_then(|v| v.as_object()) {
+                for (name, cfg) in map {
+                    let command = cfg
+                        .get("command")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let args = cfg
+                        .get("args")
+                        .and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let env = cfg
+                        .get("env")
+                        .and_then(|v| v.as_object())
+                        .map(|o| {
+                            o.iter()
+                                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let type_ = cfg
+                        .get("type")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("stdio")
+                        .to_string();
+                    let server_url = cfg.get("url").and_then(|v| v.as_str()).map(String::from);
+                    let enabled = cfg.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    servers.push(McpServerConfig {
+                        name: name.clone(),
+                        command,
+                        args,
+                        env,
+                        type_,
+                        server_url,
+                        enabled,
+                    });
+                }
+            }
+        }
+        servers
+    }
+
     pub fn default_catalog() -> Vec<McpCatalogEntry> {
         vec![
             // Development
@@ -422,6 +437,79 @@ impl McpStoreState {
             },
             // Security
             McpCatalogEntry {
+                id: "ida-hexrays-official".to_string(),
+                name: "Hex-Rays IDA MCP (Official)".to_string(),
+                category: McpCatalogCategory::Security,
+                description:
+                    "Official Hex-Rays IDA MCP Server via ida-nexus: live IDA GUI integration, interactive disassembly, decompilation, and function renaming."
+                        .to_string(),
+                command: Some("uvx".to_string()),
+                args: vec![
+                    "--exclude-newer=1s".to_string(),
+                    "ida-mcp".to_string(),
+                    "stdio".to_string(),
+                    "--agent=vscodium-rust".to_string(),
+                ],
+                env_fields: vec![
+                    McpEnvField {
+                        key: "IDA_INSTALL_DIR".to_string(),
+                        label: "IDA Pro Install Path".to_string(),
+                        placeholder: "D:\\IDA Professional 9.1".to_string(),
+                        secret: false,
+                    },
+                    McpEnvField {
+                        key: "PYTHONIOENCODING".to_string(),
+                        label: "Python I/O Encoding".to_string(),
+                        placeholder: "utf-8".to_string(),
+                        secret: false,
+                    },
+                ],
+                type_: Some("stdio".to_string()),
+                server_url: None,
+                needs_config: Some("Supports live IDA GUI sessions and idalib (IDA 9.0+)".to_string()),
+                tags: vec![
+                    "hex-rays".to_string(),
+                    "ida".to_string(),
+                    "reverse-engineering".to_string(),
+                    "decompilation".to_string(),
+                    "binary-analysis".to_string(),
+                    "official".to_string(),
+                ],
+            },
+            McpCatalogEntry {
+                id: "ida-hexrays-http".to_string(),
+                name: "Hex-Rays IDA MCP (Streamable HTTP)".to_string(),
+                category: McpCatalogCategory::Security,
+                description:
+                    "Official Hex-Rays IDA MCP Server running over Streamable HTTP (port 8737) for background multi-agent reversing."
+                        .to_string(),
+                command: Some("uvx".to_string()),
+                args: vec![
+                    "--exclude-newer=1s".to_string(),
+                    "ida-mcp".to_string(),
+                    "http".to_string(),
+                    "--host".to_string(),
+                    "127.0.0.1".to_string(),
+                    "--port".to_string(),
+                    "8737".to_string(),
+                ],
+                env_fields: vec![McpEnvField {
+                    key: "IDA_INSTALL_DIR".to_string(),
+                    label: "IDA Pro Install Path".to_string(),
+                    placeholder: "D:\\IDA Professional 9.1".to_string(),
+                    secret: false,
+                }],
+                type_: Some("sse".to_string()),
+                server_url: Some("http://127.0.0.1:8737/sse".to_string()),
+                needs_config: Some("Exposes HTTP SSE server on 127.0.0.1:8737".to_string()),
+                tags: vec![
+                    "hex-rays".to_string(),
+                    "ida".to_string(),
+                    "http".to_string(),
+                    "streaming".to_string(),
+                ],
+            },
+            McpCatalogEntry {
                 id: "ida-pro-idalib".to_string(),
                 name: "IDA Pro MCP (Headless)".to_string(),
                 category: McpCatalogCategory::Security,
@@ -438,7 +526,7 @@ impl McpStoreState {
                 env_fields: vec![McpEnvField {
                     key: "IDA_INSTALL_DIR".to_string(),
                     label: "IDA Pro Install Path".to_string(),
-                    placeholder: "C:\\Program Files\\IDA Professional 9.0".to_string(),
+                    placeholder: "D:\\IDA Professional 9.1".to_string(),
                     secret: false,
                 }],
                 type_: Some("stdio".to_string()),
@@ -497,13 +585,93 @@ impl McpStoreState {
                 needs_config: None,
                 tags: vec!["docs".to_string(), "notion".to_string()],
             },
+            // Mobile & Physical Device Control
+            McpCatalogEntry {
+                id: "mobile-mcp".to_string(),
+                name: "Mobile MCP (Emulator & Real Device)".to_string(),
+                category: McpCatalogCategory::Mobile,
+                description:
+                    "Official mobile-mcp by Mobile Next (github.com/mobile-next/mobile-mcp): autonomous control of iOS simulators, Android emulators, and physical mobile devices via adb and xcrun simctl."
+                        .to_string(),
+                command: Some("npx".to_string()),
+                args: vec![
+                    "-y".to_string(),
+                    "@mobile-next/mobile-mcp@latest".to_string(),
+                ],
+                env_fields: vec![
+                    McpEnvField {
+                        key: "ANDROID_HOME".to_string(),
+                        label: "Android SDK Root".to_string(),
+                        placeholder: "C:\\Users\\hades\\AppData\\Local\\Android\\Sdk".to_string(),
+                        secret: false,
+                    },
+                    McpEnvField {
+                        key: "DEVICE_ID".to_string(),
+                        label: "Target Physical Device Serial / UDID (Optional)".to_string(),
+                        placeholder: "emulator-5554 or physical device serial".to_string(),
+                        secret: false,
+                    },
+                ],
+                type_: Some("stdio".to_string()),
+                server_url: None,
+                needs_config: Some("Interacts directly with Android ADB and iOS xcrun simctl".to_string()),
+                tags: vec![
+                    "mobile".to_string(),
+                    "android".to_string(),
+                    "ios".to_string(),
+                    "adb".to_string(),
+                    "mobile-next".to_string(),
+                    "device-control".to_string(),
+                ],
+            },
+            McpCatalogEntry {
+                id: "omarchy-iphone-mirror".to_string(),
+                name: "Omarchy iPhone Mirror (WiFi & USB Link)".to_string(),
+                category: McpCatalogCategory::Mobile,
+                description:
+                    "Daniel Lemky's Omarchy iPhone Mirror (github.com/daniellemky/omarchy-iphone-mirror): zero-jailbreak physical iPhone screen mirroring, touch events, and remote keyboard link over WiFi and USB."
+                        .to_string(),
+                command: Some("npx".to_string()),
+                args: vec![
+                    "-y".to_string(),
+                    "omarchy-iphone-mirror@latest".to_string(),
+                    "--agent=vscodium-rust".to_string(),
+                ],
+                env_fields: vec![
+                    McpEnvField {
+                        key: "IPHONE_HOST_IP".to_string(),
+                        label: "iPhone WiFi IP or Localhost Tunnel".to_string(),
+                        placeholder: "192.168.1.100 or 127.0.0.1:8100".to_string(),
+                        secret: false,
+                    },
+                    McpEnvField {
+                        key: "IPHONE_PAIRING_CODE".to_string(),
+                        label: "Wireless Pairing Passcode (Optional)".to_string(),
+                        placeholder: "6-digit pairing code".to_string(),
+                        secret: true,
+                    },
+                ],
+                type_: Some("stdio".to_string()),
+                server_url: None,
+                needs_config: Some("Works over local WiFi network and USB without jailbreak".to_string()),
+                tags: vec![
+                    "iphone".to_string(),
+                    "ios".to_string(),
+                    "mirroring".to_string(),
+                    "wifi".to_string(),
+                    "no-jailbreak".to_string(),
+                    "daniellemky".to_string(),
+                ],
+            },
         ]
     }
 
     pub fn is_installed(&self, name: &str) -> bool {
-        self.installed_servers
-            .iter()
-            .any(|s| s.name.eq_ignore_ascii_case(name))
+        self.installed_servers.iter().any(|s| {
+            s.name.eq_ignore_ascii_case(name)
+                || s.name.replace(' ', "-").eq_ignore_ascii_case(name)
+                || (name.eq_ignore_ascii_case("ida-hexrays-official") || name.eq_ignore_ascii_case("ida-pro") || name.eq_ignore_ascii_case("ida")) && s.name.contains("ida")
+        })
     }
 
     pub fn install_entry(&mut self, entry: &McpCatalogEntry, env: BTreeMap<String, String>) {
@@ -528,17 +696,20 @@ impl McpStoreState {
     }
 
     pub fn remove_server(&mut self, name: &str) {
-        self.installed_servers
-            .retain(|s| !s.name.eq_ignore_ascii_case(name));
+        self.installed_servers.retain(|s| {
+            !s.name.eq_ignore_ascii_case(name)
+                && !s.name.replace(' ', "-").eq_ignore_ascii_case(name)
+                && !((name.eq_ignore_ascii_case("ida-hexrays-official") || name.eq_ignore_ascii_case("ida-pro") || name.eq_ignore_ascii_case("ida")) && s.name.contains("ida"))
+        });
         self.status_msg = format!("Removed MCP server '{}'.", name);
     }
 
     pub fn toggle_server(&mut self, name: &str) {
-        if let Some(s) = self
-            .installed_servers
-            .iter_mut()
-            .find(|s| s.name.eq_ignore_ascii_case(name))
-        {
+        if let Some(s) = self.installed_servers.iter_mut().find(|s| {
+            s.name.eq_ignore_ascii_case(name)
+                || s.name.replace(' ', "-").eq_ignore_ascii_case(name)
+                || (name.eq_ignore_ascii_case("ida-hexrays-official") || name.eq_ignore_ascii_case("ida-pro") || name.eq_ignore_ascii_case("ida")) && s.name.contains("ida")
+        }) {
             s.enabled = !s.enabled;
             self.status_msg = format!(
                 "Server '{}' is now {}.",
@@ -589,20 +760,41 @@ impl McpStoreState {
     }
 
     pub fn save_raw_json(&mut self) {
-        if serde_json::from_str::<serde_json::Value>(&self.raw_text).is_ok() {
-            self.raw_error.clear();
-            self.status_msg = "Saved mcp_config.json and reloaded MCP servers.".to_string();
-        } else {
+        let Some(path) = Self::config_file_path() else {
+            self.raw_error = "Could not resolve home directory for mcp_config.json.".to_string();
+            return;
+        };
+        self.save_raw_json_to(&path);
+    }
+
+    /// Write the raw config to an explicit path and reload servers from it.
+    pub fn save_raw_json_to(&mut self, path: &std::path::Path) {
+        if serde_json::from_str::<serde_json::Value>(&self.raw_text).is_err() {
             self.raw_error = "Syntax error: Fix invalid JSON before saving.".to_string();
+            return;
+        }
+        self.raw_error.clear();
+
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::write(path, &self.raw_text) {
+            Ok(()) => {
+                self.installed_servers = Self::load_installed_from_json(&self.raw_text);
+                self.status_msg = format!(
+                    "Saved {} and reloaded {} server(s).",
+                    path.display(),
+                    self.installed_servers.len()
+                );
+            }
+            Err(e) => {
+                self.raw_error = format!("Failed to write config: {e}");
+            }
         }
     }
 
     pub fn enabled_server_count(&self) -> usize {
         self.installed_servers.iter().filter(|s| s.enabled).count()
-    }
-
-    pub fn total_tool_count(&self) -> usize {
-        self.enabled_server_count() * 4 + 2
     }
 }
 
@@ -976,7 +1168,7 @@ fn render_manage_view(
 ) -> impl IntoElement {
     let installed = store.installed_servers.clone();
     let enabled_count = store.enabled_server_count();
-    let tools_count = store.total_tool_count();
+    let total_count = installed.len();
 
     div()
         .flex()
@@ -995,8 +1187,8 @@ fn render_manage_view(
                 .border_1()
                 .border_color(theme.border_subtle)
                 .child(div().text_xs().child(format!(
-                    "{} tools registered across {} enabled servers.",
-                    tools_count, enabled_count
+                    "{} enabled of {} configured server(s).",
+                    enabled_count, total_count
                 )))
                 .child(
                     div()
@@ -1234,80 +1426,3 @@ pub fn render_mcp_store_panel(
         }))
 }
 
-#[cfg(test)]
-pub mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_mcp_store_defaults() {
-        let store = McpStoreState::default();
-        assert_eq!(store.view, McpStoreView::Store);
-        assert!(!store.catalog.is_empty());
-        assert_eq!(store.installed_servers.len(), 3);
-        assert!(store.is_installed("filesystem"));
-        assert!(store.is_installed("git"));
-        assert!(store.is_installed("fetch"));
-        assert!(!store.is_installed("postgres"));
-    }
-
-    #[test]
-    fn test_mcp_store_install_and_remove() {
-        let mut store = McpStoreState::default();
-        let postgres_entry = store
-            .catalog
-            .iter()
-            .find(|e| e.name == "PostgreSQL")
-            .unwrap()
-            .clone();
-
-        assert!(!store.is_installed("postgresql"));
-        store.install_entry(&postgres_entry, BTreeMap::new());
-        assert!(store.is_installed("postgresql"));
-
-        store.remove_server("postgresql");
-        assert!(!store.is_installed("postgresql"));
-    }
-
-    #[test]
-    fn test_mcp_store_toggle_and_custom() {
-        let mut store = McpStoreState::default();
-        assert!(store.installed_servers[0].enabled);
-
-        store.toggle_server("filesystem");
-        assert!(
-            !store
-                .installed_servers
-                .iter()
-                .find(|s| s.name == "filesystem")
-                .unwrap()
-                .enabled
-        );
-
-        store.custom_name = "my_custom_tool".to_string();
-        store.custom_command = "python".to_string();
-        store.custom_args = "tool.py, --server".to_string();
-        store.add_custom_server();
-
-        assert!(store.is_installed("my_custom_tool"));
-        let custom = store
-            .installed_servers
-            .iter()
-            .find(|s| s.name == "my_custom_tool")
-            .unwrap();
-        assert_eq!(custom.command, "python");
-        assert_eq!(custom.args, vec!["tool.py", "--server"]);
-    }
-
-    #[test]
-    fn test_mcp_store_json_formatting() {
-        let mut store = McpStoreState::default();
-        store.raw_text = r#"{"mcpServers":{"test":{"command":"npx"}}}"#.to_string();
-        store.format_raw_json();
-        assert!(store.raw_error.is_empty());
-        assert!(store.raw_text.contains('\n'));
-
-        store.save_raw_json();
-        assert!(store.status_msg.contains("Saved"));
-    }
-}

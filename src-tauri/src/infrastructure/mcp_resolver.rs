@@ -103,7 +103,12 @@ fn resolve_python_console_script(name: &str) -> Result<String> {
 fn python_scripts_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if cfg!(windows) {
-        for p in [r"C:\Python314\Scripts", r"C:\Python312\Scripts"] {
+        for p in [
+            r"C:\Python314\Scripts",
+            r"C:\Python312\Scripts",
+            r"C:\Python311\Scripts",
+            r"C:\Python310\Scripts",
+        ] {
             dirs.push(PathBuf::from(p));
         }
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
@@ -112,6 +117,20 @@ fn python_scripts_dirs() -> Vec<PathBuf> {
             )));
             dirs.push(PathBuf::from(format!(
                 "{local}\\Programs\\Python\\Python312\\Scripts"
+            )));
+            dirs.push(PathBuf::from(format!(
+                "{local}\\Programs\\Python\\Python311\\Scripts"
+            )));
+        }
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            dirs.push(PathBuf::from(format!(
+                r"{appdata}\Python\Python314\Scripts"
+            )));
+            dirs.push(PathBuf::from(format!(
+                r"{appdata}\Python\Python312\Scripts"
+            )));
+            dirs.push(PathBuf::from(format!(
+                r"{appdata}\Python\Python311\Scripts"
             )));
         }
     }
@@ -138,6 +157,11 @@ fn prepend_path_env(env: &mut std::collections::HashMap<String, String>, dir: &s
         format!("{dir};{base}")
     };
     env.insert("PATH".to_string(), merged);
+}
+
+pub fn is_official_ida_mcp_launcher(command: &str, args: &[String]) -> bool {
+    command.contains("ida-mcp")
+        || args.iter().any(|a| a == "ida-mcp" || a.contains("HexRaysSA/ida-mcp"))
 }
 
 fn is_idalib_mcp_launcher(command: &str, args: &[String]) -> bool {
@@ -357,19 +381,27 @@ pub fn prepare_server_config(
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
 
-            // IDA headless (idalib-mcp): validate install, activate idalib, resolve launcher
-            if out_env.contains_key("IDA_INSTALL_DIR") || is_idalib_mcp_launcher(&cmd, &out_args) {
+            // IDA (official Hex-Rays ida-mcp or community idalib-mcp): validate install, activate idalib, resolve launcher
+            if out_env.contains_key("IDA_INSTALL_DIR")
+                || is_idalib_mcp_launcher(&cmd, &out_args)
+                || is_official_ida_mcp_launcher(&cmd, &out_args)
+            {
                 let ida_in = out_env
                     .get("IDA_INSTALL_DIR")
                     .cloned()
                     .or_else(|| std::env::var("IDA_INSTALL_DIR").ok())
                     .or_else(|| {
                         for cand in [
+                            r"D:\IDA Professional 9.1",
+                            r"D:\IDA Professional 9.0",
+                            r"D:\IDA Pro 9.1",
+                            r"D:\IDA Pro 9.0",
                             r"C:\Program Files\IDA Professional 9.1",
                             r"C:\Program Files\IDA Professional 9.0",
                             r"C:\Program Files\IDA Pro 9.1",
                             r"C:\Program Files\IDA Pro 9.0",
                             r"E:\IDA Professional 9.1",
+                            r"C:\IDA Professional 9.1",
                         ] {
                             if std::path::Path::new(cand).exists() {
                                 return Some(cand.to_string());
@@ -377,13 +409,22 @@ pub fn prepare_server_config(
                         }
                         None
                     })
-                    .unwrap_or_else(|| "C:\\Program Files\\IDA Professional 9.1".to_string());
+                    .unwrap_or_else(|| "D:\\IDA Professional 9.1".to_string());
                 let resolved = resolve_ida_install_dir(&ida_in)?;
                 ensure_idalib_activated(&resolved)?;
                 out_env.insert("IDA_INSTALL_DIR".to_string(), resolved.clone());
                 prepend_path_env(&mut out_env, &resolved);
 
-                if is_idalib_mcp_launcher(&cmd, &out_args) {
+                // UTF-8 encoding for Python subprocesses on Windows
+                out_env.entry("PYTHONIOENCODING".to_string()).or_insert_with(|| "utf-8".to_string());
+
+                if is_official_ida_mcp_launcher(&cmd, &out_args) {
+                    if resolve_executable("uvx").is_ok() && (cmd == "uvx" || cmd.ends_with("uvx.cmd")) {
+                        cmd = resolve_executable("uvx")?;
+                    } else if let Ok(script) = resolve_python_console_script("ida-mcp") {
+                        cmd = script;
+                    }
+                } else if is_idalib_mcp_launcher(&cmd, &out_args) {
                     let (new_cmd, new_args) = resolve_idalib_launcher(&cmd, &out_args, &mut out_env)?;
                     cmd = new_cmd;
                     out_args = new_args;

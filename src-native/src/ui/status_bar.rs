@@ -9,6 +9,30 @@ pub fn render_status_bar(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
+    let workspace_name = state
+        .workspace_root
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "No folder open".to_string());
+    let git_branch = if state.scm.branch.is_empty() {
+        "No repository".to_string()
+    } else {
+        state.scm.branch.clone()
+    };
+    let (chat_tokens, ctx_tokens) = {
+        let est: usize = state
+            .chat_messages
+            .iter()
+            .map(|m| m.text.chars().count() / 4 + 1)
+            .sum();
+        let ctx = state
+            .inference_health
+            .active_model()
+            .map(|m| m.context_length)
+            .unwrap_or(0);
+        (est, ctx)
+    };
+
     div()
         .flex()
         .flex_row()
@@ -41,7 +65,8 @@ pub fn render_status_bar(
                         .cursor_pointer()
                         .hover(|s| s.bg(rgb(0x15803d)))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.toast_manager.push_info("Remote: Local WSL / Container environment ready");
+                            let cmds = this.commands.clone();
+                            this.quick_open.open_commands(&this.state, &cmds);
                             cx.notify();
                         }))
                         .child(
@@ -56,7 +81,7 @@ pub fn render_status_bar(
                     div()
                         .text_color(theme.text_primary)
                         .font_weight(FontWeight::MEDIUM)
-                        .child("vscodium-rust")
+                        .child(workspace_name)
                 )
                 // Git Branch
                 .child(
@@ -78,7 +103,7 @@ pub fn render_status_bar(
                         .child(
                             div()
                                 .text_color(theme.text_primary)
-                                .child("main")
+                                .child(git_branch)
                         )
                 )
                 // Synchronize Changes (sync icon)
@@ -92,11 +117,55 @@ pub fn render_status_bar(
                         .py_0p5()
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.toast_manager.push_info("No upstream changes to synchronize");
+                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, window, cx| {
+                            let root = this.state.workspace_root.clone();
+                            this.state.scm.is_refreshing = true;
+                            this.state.toast_manager.push_info("Git pull: synchronizing with remote...");
                             cx.notify();
+
+                            cx.spawn_in(window, async move |this, cx| {
+                                let (banner, refreshed_scm) = cx.background_executor().spawn(async move {
+                                    let out = crate::panels::scm::git_cmd(&root)
+                                        .args(["pull"])
+                                        .output();
+                                    let banner = match out {
+                                        Ok(o) => {
+                                            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                                            if !s.is_empty() {
+                                                s
+                                            } else {
+                                                let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                                                if err.is_empty() {
+                                                    "Git pull complete".to_string()
+                                                } else {
+                                                    err
+                                                }
+                                            }
+                                        }
+                                        Err(e) => format!("Git pull failed: {}", e),
+                                    };
+                                    let mut temp_state = crate::panels::scm::ScmState::default();
+                                    temp_state.refresh(&root);
+                                    (banner, temp_state)
+                                }).await;
+
+                                let _ = this.update_in(cx, |this, _w, cx| {
+                                    this.state.scm.branch = refreshed_scm.branch;
+                                    this.state.scm.branches = refreshed_scm.branches;
+                                    this.state.scm.changes = refreshed_scm.changes;
+                                    this.state.scm.commits = refreshed_scm.commits;
+                                    this.state.scm.git_graph = refreshed_scm.git_graph;
+                                    this.state.scm.status_banner = Some(banner.clone());
+                                    this.state.scm.is_refreshing = false;
+                                    this.state.toast_manager.push_info(&banner);
+                                    cx.notify();
+                                });
+                            }).detach();
                         }))
-                        .child(icon_12(IconName::RefreshCw, theme.text_muted))
+                        .child(icon_12(
+                            IconName::RefreshCw,
+                            if state.scm.is_refreshing { theme.accent } else { theme.text_muted },
+                        ))
                 )
                 // Cursor AI Agent Status Pill
                 .child(
@@ -157,8 +226,30 @@ pub fn render_status_bar(
                         .child(ui_icon(IconName::TriangleAlert, 11.0, if warn_count > 0 { theme.status_yellow } else { theme.text_subtle }))
                         .child(div().child(warn_count.to_string()))
                 })
-                // LSP Status
-                .child(
+                // LSP Status — real detected servers and live clients, never a
+                // fixed "rust-analyzer active" claim.
+                .child({
+                    let (detected, running) = match state.lsp.lock() {
+                        Ok(lsp) => (
+                            lsp.detected_servers
+                                .iter()
+                                .map(|d| d.command.clone())
+                                .collect::<Vec<String>>(),
+                            lsp.clients.keys().cloned().collect::<Vec<String>>(),
+                        ),
+                        Err(_) => (Vec::new(), Vec::new()),
+                    };
+                    let (label, color) = if !running.is_empty() {
+                        (format!("LSP: {}", running.join(", ")), theme.status_green)
+                    } else if !detected.is_empty() {
+                        (
+                            format!("LSP: {} detected, not started", detected.join(", ")),
+                            theme.status_yellow,
+                        )
+                    } else {
+                        ("LSP: none detected".to_string(), theme.text_subtle)
+                    };
+                    let label_for_click = label.clone();
                     div()
                         .flex()
                         .items_center()
@@ -166,15 +257,10 @@ pub fn render_status_bar(
                         .px_1p5()
                         .py_0p5()
                         .rounded(px(3.0))
-                        .cursor_pointer()
                         .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.toast_manager.push_info("Language Server Protocol: rust-analyzer active");
-                            cx.notify();
-                        }))
-                        .child(ui_icon(IconName::Radio, 10.0, theme.text_subtle))
-                        .child(div().child("LSP"))
-                )
+                        .child(ui_icon(IconName::Radio, 10.0, color))
+                        .child(div().text_color(color).child(label_for_click))
+                })
                 // Security / Trust
                 .child(
                     div()
@@ -264,20 +350,15 @@ pub fn render_status_bar(
                 })
                 // Model Pill: with Sparkles & live connected status dot (toggles Inference Health Dashboard)
                 .child({
-                    let active_name = {
-                        let raw = state.inference_health.active_model_name();
-                        if raw.starts_with("Qwen3.8") || raw.contains("Qwen3.8") {
-                            "Qwen 3.8 27B".to_string()
-                        } else if raw.starts_with("Qwen3.5") || raw.contains("Qwen3.5") {
-                            "Qwen 3.5 4B".to_string()
-                        } else if raw.starts_with("Escha") || raw.contains("Escha") {
-                            "Escha 35B".to_string()
-                        } else if raw.starts_with("Qwen3-Embedding") {
-                            "Qwen3 Embed".to_string()
-                        } else if raw.starts_with("Qwen 2.5 Coder") || raw.contains("Qwen2.5-Coder") {
-                            "Qwen 2.5 Coder".to_string()
-                        } else if raw.len() > 24 {
-                            format!("{}…", &raw[..22])
+                    // Show the identifier the backend actually reported, trimmed
+                    // for the pill — never renamed into a marketing model name.
+                    let raw = state.inference_health.active_model_name();
+                    let active_name = if raw.trim().is_empty() {
+                        "No model".to_string()
+                    } else {
+                        let chars: Vec<char> = raw.chars().collect();
+                        if chars.len() > 24 {
+                            format!("{}…", chars[..22].iter().collect::<String>())
                         } else {
                             raw
                         }
@@ -322,22 +403,17 @@ pub fn render_status_bar(
                 .flex_row()
                 .items_center()
                 .gap_2()
-                // Sign In
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .child(ui_icon(IconName::User, 11.0, theme.text_muted))
-                        .child(div().child("Sign in"))
-                )
-                // Token Budget progress bar (exact TypeScript StatusBar parity)
-                .children((!state.chat_messages.is_empty()).then(|| {
+                // Token Budget progress bar (estimated from real chat + active model context)
+                .children((!state.chat_messages.is_empty() && ctx_tokens > 0).then(|| {
+                    let ratio = (chat_tokens as f32 / ctx_tokens as f32).clamp(0.0, 1.0);
+                    let bar_w = (ratio * 36.0).max(1.0);
+                    let bar_color = if ratio > 0.85 {
+                        theme.status_red
+                    } else if ratio > 0.6 {
+                        theme.status_yellow
+                    } else {
+                        rgb(0x4ade80)
+                    };
                     div()
                         .flex()
                         .flex_row()
@@ -348,7 +424,7 @@ pub fn render_status_bar(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_muted)
-                                .child("22/16k")
+                                .child(format!("{chat_tokens}/{}k", ctx_tokens / 1024))
                         )
                         .child(
                             div()
@@ -358,10 +434,10 @@ pub fn render_status_bar(
                                 .bg(rgba(0xffffff26))
                                 .child(
                                     div()
-                                        .w(px(14.0))
+                                        .w(px(bar_w))
                                         .h_full()
                                         .rounded(px(2.0))
-                                        .bg(rgb(0x4ade80))
+                                        .bg(bar_color)
                                 )
                         )
                 }))
@@ -427,8 +503,18 @@ pub fn render_status_bar(
                         }))
                         .child("UTF-8")
                 )
-                // Line Endings sequence (interactive: CRLF / LF)
-                .child(
+                // Line Endings sequence (detected from the active buffer)
+                .child({
+                    let eol = state
+                        .active_tab()
+                        .map(|t| {
+                            if t.lines.iter().any(|l| l.ends_with('\r')) {
+                                "CRLF"
+                            } else {
+                                "LF"
+                            }
+                        })
+                        .unwrap_or("LF");
                     div()
                         .cursor_pointer()
                         .px_1p5()
@@ -436,11 +522,22 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.toast_manager.push_info("End of Line Sequence: CRLF");
+                            let eol = this
+                                .state
+                                .active_tab()
+                                .map(|t| {
+                                    if t.lines.iter().any(|l| l.ends_with('\r')) {
+                                        "CRLF"
+                                    } else {
+                                        "LF"
+                                    }
+                                })
+                                .unwrap_or("LF");
+                            this.state.toast_manager.push_info(&format!("End of Line Sequence: {eol}"));
                             cx.notify();
                         }))
-                        .child("CRLF")
-                )
+                        .child(eol)
+                })
                 // Language Mode (interactive: click opens Command Palette / language mode)
                 .child({
                     let lang_mode: String = state.active_tab().map(|t| {
@@ -485,24 +582,6 @@ pub fn render_status_bar(
                             cx.notify();
                         }))
                         .child(ui_icon(IconName::Info, 11.0, theme.text_muted))
-                )
-                // Devices
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.toast_manager.push_info("Connected Devices: Windows x86_64 Desktop Host");
-                            cx.notify();
-                        }))
-                        .child(ui_icon(IconName::Smartphone, 11.0, theme.text_muted))
-                        .child(div().child("Devices"))
                 )
         )
 }

@@ -15,20 +15,32 @@ pub struct NativePtySession {
 
 impl NativePtySession {
     pub fn spawn(cwd: &Path) -> Result<Self, String> {
-        let shell = if cfg!(windows) {
-            "powershell.exe"
+        let (shell, title) = if cfg!(windows) {
+            if let Some(bash) = vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe() {
+                (bash.to_string_lossy().to_string(), "1: bash".to_string())
+            } else {
+                ("powershell.exe".to_string(), "1: pwsh".to_string())
+            }
         } else {
-            "bash"
+            let default_sh = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
+            let title = if default_sh.contains("zsh") {
+                "1: zsh".to_string()
+            } else if default_sh.contains("fish") {
+                "1: fish".to_string()
+            } else {
+                "1: bash".to_string()
+            };
+            (default_sh, title)
         };
-        Self::spawn_with_shell(cwd, shell, "1: pwsh")
+        Self::spawn_with_shell(cwd, &shell, &title)
     }
 
     pub fn spawn_with_shell(cwd: &Path, shell_cmd: &str, title: &str) -> Result<Self, String> {
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
-                rows: 28,
-                cols: 100,
+                rows: 30,
+                cols: 120,
                 pixel_width: 0,
                 pixel_height: 0,
             })
@@ -36,6 +48,22 @@ impl NativePtySession {
 
         let mut cmd = CommandBuilder::new(shell_cmd);
         cmd.cwd(cwd.as_os_str().to_owned());
+
+        let lower = shell_cmd.to_lowercase();
+        let is_bash = lower.contains("bash") || lower.ends_with("sh.exe") || shell_cmd == "sh";
+        if is_bash {
+            cmd.args(["--login", "-i"]);
+        } else if lower.contains("powershell") || lower.ends_with("pwsh.exe") {
+            cmd.arg("-NoLogo");
+        }
+
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
+        cmd.env("LANG", "en_US.UTF-8");
+
+        if let Some(path) = vscode_rust_app::domain::workspace::ide_shell::augmented_path_for_git_bash() {
+            cmd.env("PATH", path);
+        }
 
         let _child = pair
             .slave
@@ -65,6 +93,7 @@ impl NativePtySession {
             .spawn(move || {
                 let mut buf = [0u8; 4096];
                 let mut line_accumulator = String::new();
+                let mut last_was_cr = false;
 
                 loop {
                     match reader.read(&mut buf) {
@@ -75,7 +104,10 @@ impl NativePtySession {
                             }
 
                             for c in text.chars() {
-                                if c == '\n' {
+                                if c == '\r' {
+                                    last_was_cr = true;
+                                } else if c == '\n' {
+                                    last_was_cr = false;
                                     let line_to_push = std::mem::take(&mut line_accumulator);
                                     if let Ok(mut l) = lines_clone.lock() {
                                         l.push(line_to_push);
@@ -86,7 +118,28 @@ impl NativePtySession {
                                     if let Ok(mut ap) = active_prompt_clone.lock() {
                                         ap.clear();
                                     }
-                                } else if c != '\r' {
+                                } else if c == '\x08' {
+                                    last_was_cr = false;
+                                    line_accumulator.pop();
+                                    if let Ok(mut ap) = active_prompt_clone.lock() {
+                                        *ap = line_accumulator.clone();
+                                    }
+                                } else if c == '\x0c' {
+                                    // Ctrl+L (Form Feed / Clear)
+                                    last_was_cr = false;
+                                    line_accumulator.clear();
+                                    if let Ok(mut l) = lines_clone.lock() {
+                                        l.clear();
+                                    }
+                                    if let Ok(mut ap) = active_prompt_clone.lock() {
+                                        ap.clear();
+                                    }
+                                } else {
+                                    if last_was_cr {
+                                        // Bare carriage return (e.g. carriage return without newline for progress rewrite)
+                                        line_accumulator.clear();
+                                        last_was_cr = false;
+                                    }
                                     line_accumulator.push(c);
                                     if let Ok(mut ap) = active_prompt_clone.lock() {
                                         *ap = line_accumulator.clone();

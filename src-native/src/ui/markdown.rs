@@ -16,10 +16,15 @@
 // would be used, but we avoid the dependency to keep the binary lean.
 
 use crate::theme::Theme;
+use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
 /// Render a markdown string into a GPUI element tree.
-pub fn render_markdown(text: &str, theme: &Theme) -> impl IntoElement {
+pub fn render_markdown(
+    text: &str,
+    theme: &Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
     let mut elements: Vec<AnyElement> = Vec::new();
     let mut in_code_block = false;
     let mut code_block_lang = String::new();
@@ -33,7 +38,7 @@ pub fn render_markdown(text: &str, theme: &Theme) -> impl IntoElement {
             if in_code_block {
                 // End code block — flush accumulated code
                 elements.push(
-                    render_code_block(&code_lines, &code_block_lang, theme).into_any_element(),
+                    render_code_block(&code_lines, &code_block_lang, theme, cx).into_any_element(),
                 );
                 code_lines.clear();
                 code_block_lang.clear();
@@ -66,26 +71,26 @@ pub fn render_markdown(text: &str, theme: &Theme) -> impl IntoElement {
 
         // Heading
         if let Some(heading) = parse_heading(trimmed) {
-            elements.push(render_heading(heading.0, heading.1, theme).into_any_element());
+            elements.push(render_heading(heading.0, heading.1, theme, cx).into_any_element());
             continue;
         }
 
         // Blockquote
         if let Some(quote_text) = trimmed.strip_prefix("> ") {
-            elements.push(render_blockquote(quote_text, theme).into_any_element());
+            elements.push(render_blockquote(quote_text, theme, cx).into_any_element());
             continue;
         }
 
         // Bullet list
         if trimmed.starts_with("- ") || trimmed.starts_with("* ") || trimmed.starts_with("• ") {
             let item_text = &trimmed[2..];
-            elements.push(render_list_item(item_text, false, 0, theme).into_any_element());
+            elements.push(render_list_item(item_text, false, 0, theme, cx).into_any_element());
             continue;
         }
 
         // Numbered list
         if let Some(rest) = parse_numbered_list(trimmed) {
-            elements.push(render_list_item(rest.1, true, rest.0, theme).into_any_element());
+            elements.push(render_list_item(rest.1, true, rest.0, theme, cx).into_any_element());
             continue;
         }
 
@@ -96,12 +101,12 @@ pub fn render_markdown(text: &str, theme: &Theme) -> impl IntoElement {
         }
 
         // Regular paragraph with inline formatting
-        elements.push(render_inline_text(line, theme).into_any_element());
+        elements.push(render_inline_text(line, theme, cx).into_any_element());
     }
 
     // Flush any unclosed code block
     if in_code_block && !code_lines.is_empty() {
-        elements.push(render_code_block(&code_lines, &code_block_lang, theme).into_any_element());
+        elements.push(render_code_block(&code_lines, &code_block_lang, theme, cx).into_any_element());
     }
 
     div().flex().flex_col().gap_0p5().children(elements)
@@ -127,7 +132,7 @@ fn parse_numbered_list(line: &str) -> Option<(usize, &str)> {
     Some((num, &line[dot_pos + 2..]))
 }
 
-fn render_heading(level: usize, text: &str, theme: &Theme) -> impl IntoElement {
+fn render_heading(level: usize, text: &str, theme: &Theme, _cx: &mut Context<HadesAppView>) -> impl IntoElement {
     let size_class = match level {
         1 => FontWeight::EXTRA_BOLD,
         2 => FontWeight::BOLD,
@@ -142,7 +147,7 @@ fn render_heading(level: usize, text: &str, theme: &Theme) -> impl IntoElement {
         .child(text.to_string())
 }
 
-fn render_blockquote(text: &str, theme: &Theme) -> impl IntoElement {
+fn render_blockquote(text: &str, theme: &Theme, _cx: &mut Context<HadesAppView>) -> impl IntoElement {
     div()
         .flex()
         .flex_row()
@@ -163,7 +168,7 @@ fn render_blockquote(text: &str, theme: &Theme) -> impl IntoElement {
         )
 }
 
-fn render_list_item(text: &str, numbered: bool, num: usize, theme: &Theme) -> impl IntoElement {
+fn render_list_item(text: &str, numbered: bool, num: usize, theme: &Theme, cx: &mut Context<HadesAppView>) -> impl IntoElement {
     let bullet = if numbered {
         format!("{}.", num)
     } else {
@@ -182,10 +187,15 @@ fn render_list_item(text: &str, numbered: bool, num: usize, theme: &Theme) -> im
                 .text_color(theme.text_muted)
                 .child(bullet),
         )
-        .child(render_inline_text(text, theme))
+        .child(render_inline_text(text, theme, cx))
 }
 
-fn render_code_block(lines: &[String], lang: &str, theme: &Theme) -> impl IntoElement {
+fn render_code_block(
+    lines: &[String],
+    lang: &str,
+    theme: &Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
     let normalized_lang = match lang.to_lowercase().as_str() {
         "rs" | "rust" => "rust",
         "ts" | "typescript" => "typescript",
@@ -237,7 +247,8 @@ fn render_code_block(lines: &[String], lang: &str, theme: &Theme) -> impl IntoEl
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(
+                        .child({
+                            let code = lines.join("\n");
                             div()
                                 .flex()
                                 .items_center()
@@ -250,23 +261,12 @@ fn render_code_block(lines: &[String], lang: &str, theme: &Theme) -> impl IntoEl
                                 .text_color(theme.text_subtle)
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary).bg(theme.bg_hover))
-                                .child("📋 Copy"),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.bg_raised)
-                                .text_xs()
-                                .text_color(theme.accent)
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .child("⚡ Apply"),
-                        ),
+                                .child("Copy")
+                                .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _e, _w, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
+                                    cx.notify();
+                                }))
+                        }),
                 ),
         )
         // Code content with syntax highlighted spans
@@ -332,7 +332,7 @@ fn render_code_block(lines: &[String], lang: &str, theme: &Theme) -> impl IntoEl
 }
 
 /// Render inline text with **bold**, *italic*, `code`, and [link](url) formatting.
-fn render_inline_text(text: &str, theme: &Theme) -> AnyElement {
+fn render_inline_text(text: &str, theme: &Theme, cx: &mut Context<HadesAppView>) -> AnyElement {
     let mut spans: Vec<AnyElement> = Vec::new();
     let mut chars = text.chars().peekable();
     let mut buf = String::new();
@@ -417,13 +417,14 @@ fn render_inline_text(text: &str, theme: &Theme) -> AnyElement {
                 }
                 if found_close && chars.peek() == Some(&'(') {
                     chars.next(); // consume (
-                    let mut _url = String::new();
+                    let mut url = String::new();
                     while let Some(next) = chars.next() {
                         if next == ')' {
                             break;
                         }
-                        _url.push(next);
+                        url.push(next);
                     }
+                    let target = url.trim().to_string();
                     spans.push(
                         div()
                             .text_color(theme.accent)
@@ -431,6 +432,20 @@ fn render_inline_text(text: &str, theme: &Theme) -> AnyElement {
                             .cursor_pointer()
                             .hover(|s| s.underline())
                             .child(link_text)
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
+                                if target.is_empty() {
+                                    return;
+                                }
+                                this.state.browser.url = target.clone();
+                                this.state.browser.navigate(&target);
+                                this.state
+                                    .set_activity(crate::app_state::ActivityTab::ExternalBrowser);
+                                this.state.left_sidebar_open = true;
+                                this.state
+                                    .toast_manager
+                                    .push_info(&format!("Opening in in-app browser: {target}"));
+                                cx.notify();
+                            }))
                             .into_any_element(),
                     );
                 } else {

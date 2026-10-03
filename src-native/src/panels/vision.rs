@@ -1,6 +1,6 @@
 use crate::app_state::HadesNativeState;
 use crate::panels::traits::WorkbenchPanel;
-use crate::ui::icons::{icon_12, ui_icon, IconName};
+use crate::ui::icons::{ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
@@ -89,7 +89,7 @@ pub fn render_vision_panel(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child("On-demand viewport perception for AI Agent Chat (0% idle background load)"),
+                                .child("Grounds AI Agent Chat with the focused editor file on demand"),
                         )
                         .child(
                             div()
@@ -151,7 +151,7 @@ pub fn render_vision_panel(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child(if is_enabled { "Ready for prompt @Vision" } else { "Idle (Zero VRAM)" }),
+                                .child(if is_enabled { "Ready for prompt @Vision" } else { "Idle" }),
                         )
                 )
                 // Status description
@@ -168,9 +168,9 @@ pub fn render_vision_panel(
                                 .text_color(theme.text_muted)
                                 .line_height(relative(1.4))
                                 .child(if is_enabled {
-                                    "Vision is active for Agent Chat. Click the eye icon in the chat composer or type '@Vision' to attach the active screen viewport to any reasoning prompt."
+                                    "Vision grounding is active for Agent Chat. Click Send to Chat or type '@Vision' to attach the focused editor file to any reasoning prompt."
                                 } else {
-                                    "Continuous background vision loops are disabled to conserve RAM, GPU VRAM, and battery. Enable Vision above to permit on-demand screen captures during chat sessions."
+                                    "Grounding is off. Enable it above to attach the focused editor file as context during chat sessions."
                                 }),
                         )
                 )
@@ -181,34 +181,6 @@ pub fn render_vision_panel(
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_1()
-                                .items_center()
-                                .justify_center()
-                                .gap_1p5()
-                                .py_1p5()
-                                .rounded(px(4.0))
-                                .bg(if is_enabled { theme.accent } else { theme.bg_raised })
-                                .border_1()
-                                .border_color(if is_enabled { theme.accent } else { theme.border_subtle })
-                                .cursor_pointer()
-                                .hover(|s| s.opacity(0.9))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.last_vision_capture = Some("Primary Display (DirectX / Win32 GDI)".to_string());
-                                    this.state.toast_manager.push_success("Captured screen snapshot for chat context");
-                                    cx.notify();
-                                }))
-                                .child(icon_12(IconName::Camera, if is_enabled { theme.text_on_accent } else { theme.text_primary }))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(if is_enabled { theme.text_on_accent } else { theme.text_primary })
-                                        .child("Capture Viewport Snapshot"),
-                                )
-                        )
                         .child(
                             div()
                                 .flex()
@@ -256,13 +228,12 @@ pub fn render_vision_panel(
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_muted)
-                        .child("SYSTEM RESOURCE & PERCEPTION PROFILE"),
+                        .child("GROUNDING PROFILE"),
                 )
                 .children([
-                    ("Execution Model", "On-Demand Trigger (Chat Prompt)", "Resource Optimized", theme.status_green),
-                    ("Background CPU / VRAM", "0% CPU, 0 MB Idle VRAM", "Standby", theme.accent),
-                    ("Inference Routing", "Local Qwen2.5-VL / Cloud VL fallback", "Multi-Tier", theme.status_yellow),
-                    ("Screen Capture Driver", "Win32 GDI / DirectX Desktop Duplication", "Zero Crash Risk", theme.text_muted),
+                    ("Grounding Source", "Focused editor file", "Context", theme.accent),
+                    ("Trigger", "On-Demand (Chat Prompt)", "Manual", theme.status_green),
+                    ("Attachment Syntax", "@Vision in Agent Chat", "Composer", theme.text_muted),
                 ].into_iter().map(|(label, detail, tag, color)| {
                     div()
                         .flex()

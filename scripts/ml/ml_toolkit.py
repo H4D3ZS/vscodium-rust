@@ -31,7 +31,7 @@ class MLP(nn.Module):
 
 
 def load_checkpoint(path: Path):
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
     feature_cols = ckpt["feature_cols"]
     classes = ckpt["classes"]
     hidden = int(ckpt.get("hidden_size", 64))

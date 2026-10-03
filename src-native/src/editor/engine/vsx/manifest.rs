@@ -185,6 +185,9 @@ pub fn load_snippets_from_file(file_path: &Path) -> Result<Vec<CompletionItem>> 
                 kind: CompletionKind::Snippet,
                 detail: desc.clone(),
                 insert_text: body_str.clone(),
+                replace_start: None,
+                docs: String::new(),
+                source: "Snippets".to_string(),
             });
         }
     }

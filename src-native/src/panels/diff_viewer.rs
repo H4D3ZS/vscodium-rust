@@ -33,15 +33,20 @@ pub struct DiffViewerState {
     pub deletions: usize,
 }
 
-impl DiffViewerState {
-    pub fn open_diff(&mut self, root: &Path, rel_path: &str) {
-        self.is_open = true;
-        self.file_path = rel_path.to_string();
-        self.lines.clear();
+/// Computed diff data, produced off the UI thread and applied wholesale.
+pub struct ComputedDiff {
+    pub file_path: String,
+    pub model: Option<DiffModel>,
+    pub lines: Vec<DiffLine>,
+    pub additions: usize,
+    pub deletions: usize,
+}
 
+impl DiffViewerState {
+    /// Blocking git+fs+diff work; call on a background thread.
+    pub fn compute_diff(root: &Path, rel_path: &str) -> ComputedDiff {
         // 1. Fetch git HEAD content (if tracked)
-        let output = Command::new("git")
-            .current_dir(root)
+        let output = crate::panels::scm::git_cmd(root)
             .args(["show", &format!("HEAD:{}", rel_path)])
             .output();
 
@@ -63,10 +68,10 @@ impl DiffViewerState {
             rel_path.to_string(),
         );
 
-        self.additions = model.additions;
-        self.deletions = model.deletions;
+        let additions = model.additions;
+        let deletions = model.deletions;
 
-        // Also populate legacy lines for any backwards-compatible consumers
+        let mut lines = Vec::new();
         for row in &model.unified_rows {
             let (kind, content) = match row.kind {
                 DiffLineKind::Added => (DiffKind::Added, row.text.clone()),
@@ -74,7 +79,7 @@ impl DiffViewerState {
                 DiffLineKind::Unchanged => (DiffKind::Context, row.text.clone()),
                 DiffLineKind::Empty => (DiffKind::Context, String::new()),
             };
-            self.lines.push(DiffLine {
+            lines.push(DiffLine {
                 kind,
                 old_line_no: row.old_line_no,
                 new_line_no: row.new_line_no,
@@ -82,7 +87,27 @@ impl DiffViewerState {
             });
         }
 
-        self.model = Some(model);
+        ComputedDiff {
+            file_path: rel_path.to_string(),
+            model: Some(model),
+            lines,
+            additions,
+            deletions,
+        }
+    }
+
+    pub fn apply_computed(&mut self, data: ComputedDiff) {
+        self.is_open = true;
+        self.file_path = data.file_path;
+        self.lines = data.lines;
+        self.additions = data.additions;
+        self.deletions = data.deletions;
+        self.model = data.model;
+    }
+
+    pub fn open_diff(&mut self, root: &Path, rel_path: &str) {
+        let data = Self::compute_diff(root, rel_path);
+        self.apply_computed(data);
     }
 
     pub fn open_buffer_diff(
@@ -430,7 +455,7 @@ pub fn render_diff_viewer(
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
                                         this.diff_viewer.revert_all(&root);
-                                        this.scm.refresh(&root);
+                                        this.state.scm.refresh(&root);
                                         cx.notify();
                                     }),
                                 )
@@ -462,12 +487,28 @@ pub fn render_diff_viewer(
                                     cx.listener(|this, _event, _window, cx| {
                                         let root = this.state.workspace_root.clone();
                                         let path = this.diff_viewer.file_path.clone();
-                                        let _ = Command::new("git")
-                                            .current_dir(&root)
+                                        let _ = crate::panels::scm::git_cmd(&root)
                                             .args(["add", &path])
                                             .status();
-                                        this.scm.refresh(&root);
-                                        this.diff_viewer.open_diff(&root, &path);
+                                        this.state.scm.refresh(&root);
+                                        let root_clone = root.clone();
+                                        let path_clone = path.clone();
+                                        cx.spawn_in(_window, async move |this, cx| {
+                                            let data = cx
+                                                .background_executor()
+                                                .spawn(async move {
+                                                    DiffViewerState::compute_diff(
+                                                        &root_clone,
+                                                        &path_clone,
+                                                    )
+                                                })
+                                                .await;
+                                            let _ = this.update_in(cx, |app, _w, cx| {
+                                                app.diff_viewer.apply_computed(data);
+                                                cx.notify();
+                                            });
+                                        })
+                                        .detach();
                                         cx.notify();
                                     }),
                                 )
@@ -655,7 +696,7 @@ fn render_side_by_side_diff(
                             cx.listener(move |this, _event, _window, cx| {
                                 let root = this.state.workspace_root.clone();
                                 this.diff_viewer.revert_hunk(h_idx, &root);
-                                this.scm.refresh(&root);
+                                this.state.scm.refresh(&root);
                                 cx.notify();
                             }),
                         )
@@ -834,7 +875,7 @@ fn render_unified_diff(
                             cx.listener(move |this, _event, _window, cx| {
                                 let root = this.state.workspace_root.clone();
                                 this.diff_viewer.revert_hunk(h_idx, &root);
-                                this.scm.refresh(&root);
+                                this.state.scm.refresh(&root);
                                 cx.notify();
                             }),
                         )
@@ -924,3 +965,4 @@ fn render_legacy_diff_lines(
             }
         }))
 }
+

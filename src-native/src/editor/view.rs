@@ -668,6 +668,26 @@ fn render_active_editor_tab(
                                                         .child(format!("{num}"))
                                                 })
                                         )
+                                        // Change decoration (modified = blue, added = green)
+                                        .child({
+                                            let saved = tab.saved_lines.get(line_idx);
+                                            let cur = tab.lines.get(line_idx);
+                                            let (changed, is_added) = match (cur, saved) {
+                                                (Some(c), Some(s)) => (c != s, false),
+                                                (Some(_), None) => (true, true),
+                                                _ => (false, false),
+                                            };
+                                            div()
+                                                .w(px(3.0))
+                                                .h(px(22.0))
+                                                .bg(if !changed {
+                                                    theme.bg_editor
+                                                } else if is_added {
+                                                    theme.status_green
+                                                } else {
+                                                    theme.status_blue
+                                                })
+                                        })
                                 }))
                         )
                         // Code Content Lines with syntax token highlights and live multi-carets
@@ -1353,17 +1373,29 @@ fn render_completion_popup(
                     completions.items.len()
                 ))),
         )
-        // Items list
+        // Items list (grouped by source)
         .child(
-            div().flex().flex_col().p_1().gap_0p5().children(
-                completions
-                    .items
-                    .iter()
-                    .enumerate()
-                    .take(8)
-                    .map(|(idx, item)| {
-                        let is_sel = idx == completions.selected_index;
-                        let insert_text = item.insert_text.clone();
+            div().flex().flex_col().p_1().gap_0p5().children({
+                let mut children: Vec<AnyElement> = Vec::new();
+                let mut last_source: Option<&str> = None;
+                for (idx, item) in completions.items.iter().enumerate().take(8) {
+                    if last_source != Some(item.source.as_str()) {
+                        last_source = Some(item.source.as_str());
+                        children.push(
+                            div()
+                                .px_2()
+                                .pt_1()
+                                .pb_0p5()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_subtle)
+                                .child(item.source.clone())
+                                .into_any_element(),
+                        );
+                    }
+                    let is_sel = idx == completions.selected_index;
+                    let insert_text = item.insert_text.clone();
+                    children.push(
                         div()
                             .flex()
                             .flex_row()
@@ -1409,8 +1441,44 @@ fn render_completion_popup(
                                     .child(item.label.clone()),
                             )
                             .child(div().text_xs().opacity(0.8).child(item.detail.clone()))
-                    }),
-            ),
+                            .into_any_element(),
+                    );
+                }
+                children
+            }),
+        )
+        // Documentation pane for the selected item
+        .child(
+            completions
+                .current_item()
+                .map(|item| {
+                    let docs = if item.docs.is_empty() {
+                        item.detail.clone()
+                    } else {
+                        item.docs.clone()
+                    };
+                    if docs.is_empty() {
+                        return div().into_any_element();
+                    }
+                    let clamped: String = docs.chars().take(220).collect();
+                    let clamped = if docs.chars().count() > 220 {
+                        format!("{clamped}…")
+                    } else {
+                        clamped
+                    };
+                    div()
+                        .border_t_1()
+                        .border_color(theme.border_subtle)
+                        .bg(theme.bg_editor)
+                        .px_2()
+                        .py_1p5()
+                        .max_h(px(90.0))
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child(clamped)
+                        .into_any_element()
+                })
+                .unwrap_or_else(|| div().into_any_element()),
         )
         // Footer hint
         .child(
@@ -1574,7 +1642,7 @@ fn render_empty_editor(theme: &Theme) -> AnyElement {
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child("High-Performance Native IDE · Direct3D 12 · Monaco Engine"),
+                                .child("High-Performance Native IDE · GPUI Native Engine"),
                         ),
                 )
                 // Divider

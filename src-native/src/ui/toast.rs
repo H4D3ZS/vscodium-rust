@@ -6,6 +6,7 @@
 
 use crate::theme::Theme;
 use crate::ui::icons::{icon_14, IconName};
+use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
 /// Severity level of a toast notification.
@@ -88,6 +89,14 @@ pub struct ToastManager {
 
 impl ToastManager {
     pub fn push(&mut self, toast: Toast) {
+        // Prevent spamming consecutive duplicate toasts
+        if let Some(last) = self.toasts.last_mut() {
+            if last.message == toast.message {
+                last.created_at = std::time::Instant::now();
+                last.duration_ms = toast.duration_ms;
+                return;
+            }
+        }
         // Limit to 5 visible toasts max
         if self.toasts.len() >= 5 {
             self.toasts.remove(0);
@@ -126,7 +135,11 @@ impl ToastManager {
 }
 
 /// Render the toast notification overlay (positioned absolute bottom-right).
-pub fn render_toast_overlay(manager: &ToastManager, theme: &Theme) -> Option<impl IntoElement> {
+pub fn render_toast_overlay(
+    manager: &ToastManager,
+    theme: &Theme,
+    cx: &mut Context<HadesAppView>,
+) -> Option<impl IntoElement> {
     if manager.toasts.is_empty() {
         return None;
     }
@@ -184,15 +197,21 @@ pub fn render_toast_overlay(manager: &ToastManager, theme: &Theme) -> Option<imp
                             .text_color(theme.text_primary)
                             .child(toast.message.clone()),
                     )
-                    // Close X
-                    .child(
+                    // Close X — really dismisses the toast
+                    .child({
+                        let toast_id = toast.id;
                         div()
                             .p_0p5()
                             .rounded(px(3.0))
                             .cursor_pointer()
                             .hover(|s| s.bg(theme.bg_hover))
-                            .child(icon_14(IconName::X, theme.text_subtle)),
-                    )
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
+                                this.state.toast_manager.dismiss(toast_id);
+                                cx.notify();
+                            }))
+                            .child(icon_14(IconName::X, theme.text_subtle))
+                    })
             })),
     )
 }
+

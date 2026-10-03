@@ -81,10 +81,7 @@ impl AiTools {
     }
 
     pub async fn perplexity_proxy(self: Arc<Self>, args: Value) -> Result<Value> {
-        let query = args["query"].as_str().unwrap_or("").to_string();
-        if query.is_empty() { return Err(anyhow!("perplexity requires a query")); }
-        let task = format!("Search the web for: {}. Provide a concise, factual answer with sources.", query);
-        Self::browser_subagent(self, json!({ "task": task })).await
+        self.perplexity_ask_tool(args).await
     }
 
     pub async fn browser_subagent(self: Arc<Self>, args: Value) -> Result<Value> {

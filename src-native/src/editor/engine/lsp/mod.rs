@@ -4,8 +4,9 @@ pub mod client;
 pub mod detector;
 
 pub use client::{
-    path_to_uri, uri_to_path, DocumentSymbol, LspCodeAction, LspPosition, LspRange, LspTextEdit,
-    NativeLspClient, SymbolKind, WorkspaceEdit,
+    parse_document_symbols, parse_text_edits, parse_workspace_edit, path_to_uri, uri_to_path,
+    DocumentSymbol, LspCodeAction, LspPosition, LspRange, LspTextEdit, NativeLspClient, SymbolKind,
+    WorkspaceEdit,
 };
 pub use detector::{detect_language_servers, DetectedLsp};
 
@@ -66,7 +67,7 @@ impl LspManager {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{LspManager, PathBuf};
 
     #[test]
     fn test_lsp_manager_init() {

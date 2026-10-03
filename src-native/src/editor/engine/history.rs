@@ -52,7 +52,7 @@ impl UndoRedoManager {
     pub fn push_transaction(&mut self, tx: Transaction) {
         self.redo_stack.clear();
 
-        // Check if we can coalesce with previous transaction (continuous typing within 800ms)
+        // Coalesce continuous typing (single-char inserts) within 800ms
         if let Some(last) = self.undo_stack.last_mut() {
             if last.operations.len() == 1
                 && tx.operations.len() == 1
@@ -66,6 +66,31 @@ impl UndoRedoManager {
                 last.operations[0]
                     .inserted_text
                     .push_str(&tx.operations[0].inserted_text);
+                last.after_cursors = tx.after_cursors;
+                last.timestamp_ms = tx.timestamp_ms;
+                return;
+            }
+        }
+
+        // Coalesce consecutive single-char deletions (backspace/delete runs) within 800ms
+        if let Some(last) = self.undo_stack.last_mut() {
+            let last_op = &last.operations[0];
+            let tx_op = &tx.operations[0];
+            let both_delete_singles = last.operations.len() == 1
+                && tx.operations.len() == 1
+                && last_op.inserted_text.is_empty()
+                && tx_op.inserted_text.is_empty()
+                && last_op.deleted_text.chars().count() == 1
+                && tx_op.deleted_text.chars().count() == 1
+                && !last_op.deleted_text.contains('\n')
+                && !tx_op.deleted_text.contains('\n')
+                && tx_op.end_pos == last_op.start_pos
+                && tx.timestamp_ms.saturating_sub(last.timestamp_ms) < 800;
+            if both_delete_singles {
+                let mut merged = tx_op.deleted_text.clone();
+                merged.push_str(&last_op.deleted_text);
+                last.operations[0].start_pos = tx_op.start_pos;
+                last.operations[0].deleted_text = merged;
                 last.after_cursors = tx.after_cursors;
                 last.timestamp_ms = tx.timestamp_ms;
                 return;
@@ -98,7 +123,7 @@ impl UndoRedoManager {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{CursorSet, Position, UndoRedoManager, Transaction, EditOperation};
 
     #[test]
     fn test_undo_redo_stack() {

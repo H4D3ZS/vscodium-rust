@@ -237,7 +237,7 @@ impl SnippetSession {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{parse_snippet, SnippetSession};
 
     #[test]
     fn test_parse_simple_snippet() {

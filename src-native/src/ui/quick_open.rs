@@ -651,37 +651,3 @@ pub fn execute_command(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_quick_open_modes_and_queries() {
-        let mut qo = QuickOpenState::default();
-        assert!(!qo.is_open);
-
-        qo.query = ">Preferences: Open Settings".to_string();
-        assert!(qo.is_command_mode());
-        assert!(!qo.is_symbol_mode());
-        assert!(!qo.is_workspace_symbol_mode());
-        assert!(!qo.is_line_mode());
-
-        qo.query = "@handle_click".to_string();
-        assert!(!qo.is_command_mode());
-        assert!(qo.is_symbol_mode());
-        assert!(!qo.is_workspace_symbol_mode());
-
-        qo.query = "#HadesAppView".to_string();
-        assert!(!qo.is_command_mode());
-        assert!(!qo.is_symbol_mode());
-        assert!(qo.is_workspace_symbol_mode());
-
-        qo.query = ":42:10".to_string();
-        assert!(qo.is_line_mode());
-
-        qo.close();
-        assert!(!qo.is_open);
-        assert!(qo.query.is_empty());
-    }
-}

@@ -188,3 +188,88 @@ impl AiTurnState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_chat_message_user_builder() {
+        let msg = ChatMessage::user("Hello agent")
+            .with_thoughts("Thinking...", 1500)
+            .with_context(AttachedContext {
+                kind: "file".to_string(),
+                id: "ctx1".to_string(),
+                name: "main.rs".to_string(),
+                path: Some("src/main.rs".to_string()),
+            })
+            .with_checkpoint("cp_001", "Initial checkpoint")
+            .with_artifact(AgentArtifact {
+                title: "Patch".to_string(),
+                path: "patch.diff".to_string(),
+                kind: "diff".to_string(),
+                diff_content: Some("+ new line".to_string()),
+            });
+
+        assert_eq!(msg.role, MessageRole::User);
+        assert!(msg.is_user);
+        assert_eq!(msg.text, "Hello agent");
+        assert_eq!(msg.thoughts.as_deref(), Some("Thinking..."));
+        assert_eq!(msg.thought_duration_ms, Some(1500));
+        assert_eq!(msg.context.len(), 1);
+        assert_eq!(msg.context[0].name, "main.rs");
+        assert_eq!(msg.checkpoint_id.as_deref(), Some("cp_001"));
+        assert_eq!(msg.checkpoint_description.as_deref(), Some("Initial checkpoint"));
+        assert_eq!(msg.artifacts.len(), 1);
+        assert_eq!(msg.artifacts[0].title, "Patch");
+    }
+
+    #[test]
+    fn test_chat_message_assistant_builder() {
+        let msg = ChatMessage::assistant("I fixed the bug.");
+        assert_eq!(msg.role, MessageRole::Assistant);
+        assert!(!msg.is_user);
+        assert_eq!(msg.text, "I fixed the bug.");
+        assert!(msg.tool_calls.is_empty());
+        assert!(msg.steps.is_empty());
+    }
+
+    #[test]
+    fn test_ai_turn_state_reset() {
+        let mut turn = AiTurnState::default();
+
+        // Simulate active stream and metrics
+        *turn.streamed_content.lock().unwrap() = "partial answer".to_string();
+        *turn.streamed_thoughts.lock().unwrap() = "planning step".to_string();
+        turn.tool_calls.lock().unwrap().push(ChatToolCall {
+            name: "fs_read".to_string(),
+            args: "{}".to_string(),
+            output: None,
+            completed: false,
+            duration_ms: None,
+        });
+        *turn.live_tokens_count.lock().unwrap() = 128;
+        *turn.live_tokens_per_sec.lock().unwrap() = 42.5;
+
+        // Reset
+        turn.reset();
+
+        assert!(turn.is_running);
+        assert!(turn.streamed_content.lock().unwrap().is_empty());
+        assert!(turn.streamed_thoughts.lock().unwrap().is_empty());
+        assert!(turn.tool_calls.lock().unwrap().is_empty());
+        assert_eq!(*turn.live_tokens_count.lock().unwrap(), 0);
+        assert_eq!(*turn.live_tokens_per_sec.lock().unwrap(), 0.0);
+    }
+
+    #[test]
+    fn test_format_thought_label() {
+        use crate::panels::agent_chat::format_thought_label;
+        assert_eq!(format_thought_label(None, true), "Thinking...");
+        assert_eq!(format_thought_label(Some(3000), true), "Thinking...");
+        assert_eq!(format_thought_label(Some(2500), false), "Thought for 2.5s");
+        assert_eq!(format_thought_label(Some(800), false), "Thought for 0.8s");
+        assert_eq!(format_thought_label(None, false), "Thought process");
+    }
+}
+

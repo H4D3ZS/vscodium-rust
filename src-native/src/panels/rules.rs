@@ -29,6 +29,19 @@ pub fn render_rules_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
+    let rules_present = state.cursorrules_exists();
+    let rules_badge = if !state.has_workspace {
+        "No folder open"
+    } else if rules_present {
+        ".cursorrules present"
+    } else {
+        ".cursorrules not written"
+    };
+    let rules_badge_color = if rules_present {
+        theme.status_green
+    } else {
+        theme.text_subtle
+    };
 
     div()
         .flex()
@@ -71,8 +84,8 @@ pub fn render_rules_panel(
                                 .rounded(px(3.0))
                                 .bg(theme.bg_raised)
                                 .text_xs()
-                                .text_color(theme.status_green)
-                                .child(".cursorrules Active"),
+                                .text_color(rules_badge_color)
+                                .child(rules_badge),
                         ),
                 )
                 .child(
@@ -140,8 +153,22 @@ pub fn render_rules_panel(
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _event, _window, cx| {
-                                    this.state.status_message =
-                                        "Steering rules synced to .cursorrules".to_string();
+                                    match this.state.save_global_rules() {
+                                        Ok(()) => {
+                                            this.state.status_message =
+                                                "Steering rules written to .cursorrules".to_string();
+                                            this.state.toast_manager.push_info(
+                                                "Saved steering rules to .cursorrules",
+                                            );
+                                        }
+                                        Err(e) => {
+                                            this.state.status_message =
+                                                format!("Failed to save rules: {e}");
+                                            this.state.toast_manager.push_error(&format!(
+                                                "Failed to save rules: {e}"
+                                            ));
+                                        }
+                                    }
                                     cx.notify();
                                 }),
                             )

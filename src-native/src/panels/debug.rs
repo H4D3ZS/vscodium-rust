@@ -51,6 +51,10 @@ pub struct WatchExpression {
 pub struct DebugState {
     pub session_status: DebugSessionStatus,
     pub session_name: Option<String>,
+    /// True only when a live DAP adapter is connected. The native shell does not
+    /// ship a debug adapter, so live threads/variables/stack frames stay empty
+    /// until one is wired up.
+    pub adapter_attached: bool,
     pub breakpoints: Vec<Breakpoint>,
     pub call_stack: Vec<StackFrame>,
     pub variables: Vec<DebugVariable>,
@@ -67,42 +71,16 @@ impl Default for DebugState {
         Self {
             session_status: DebugSessionStatus::Stopped,
             session_name: None,
-            breakpoints: vec![
-                Breakpoint {
-                    id: 1,
-                    file: "src-native/src/main.rs".to_string(),
-                    line: 142,
-                    enabled: true,
-                    condition: None,
-                },
-                Breakpoint {
-                    id: 2,
-                    file: "src-native/src/state/mod.rs".to_string(),
-                    line: 88,
-                    enabled: true,
-                    condition: None,
-                },
-            ],
+            adapter_attached: false,
+            breakpoints: Vec::new(),
             call_stack: Vec::new(),
             variables: Vec::new(),
             threads: Vec::new(),
-            watch_expressions: vec![
-                WatchExpression {
-                    expression: "state.tabs.len()".to_string(),
-                    value: "2".to_string(),
-                },
-                WatchExpression {
-                    expression: "state.bottom_panel_open".to_string(),
-                    value: "true".to_string(),
-                },
-            ],
-            debug_output: vec![
-                "[DAP] Debug adapter engine initialized.".to_string(),
-                "[DAP] Ready for debug sessions.".to_string(),
-            ],
+            watch_expressions: Vec::new(),
+            debug_output: Vec::new(),
             new_watch_input: String::new(),
             is_adding_watch: false,
-            next_bp_id: 3,
+            next_bp_id: 1,
         }
     }
 }
@@ -115,68 +93,26 @@ impl DebugState {
     pub fn start_session(&mut self, name: &str, program: &str) {
         self.session_status = DebugSessionStatus::Running;
         self.session_name = Some(name.to_string());
-        self.threads = vec![
-            DebugThread {
-                id: 1,
-                name: "Main Thread".to_string(),
-                status: "running".to_string(),
-            },
-            DebugThread {
-                id: 2,
-                name: "Worker Pool #1".to_string(),
-                status: "idle".to_string(),
-            },
-        ];
-        self.call_stack = vec![
-            StackFrame {
-                id: 0,
-                name: format!("{}::main", name.to_lowercase().replace([' ', '(', ')', '-'], "_")),
-                file: if program.is_empty() {
-                    "src-native/src/main.rs".to_string()
-                } else {
-                    program.to_string()
-                },
-                line: 42,
-            },
-            StackFrame {
-                id: 1,
-                name: "runtime::run".to_string(),
-                file: "src/runtime.rs".to_string(),
-                line: 128,
-            },
-        ];
-        self.variables = vec![
-            DebugVariable {
-                name: "args".to_string(),
-                value: "[\"--debug\", \"--verbose\"]".to_string(),
-                var_type: "Vec<String>".to_string(),
-            },
-            DebugVariable {
-                name: "status".to_string(),
-                value: "Ok(200)".to_string(),
-                var_type: "Result<(), Error>".to_string(),
-            },
-            DebugVariable {
-                name: "active_pane".to_string(),
-                value: "0".to_string(),
-                var_type: "usize".to_string(),
-            },
-            DebugVariable {
-                name: "is_active".to_string(),
-                value: "true".to_string(),
-                var_type: "bool".to_string(),
-            },
-        ];
-        self.debug_output.push(format!("[DAP] Starting debug session '{}'...", name));
+        // No debug adapter is attached in the native shell; never invent a pid,
+        // thread list, stack trace, or variable scope.
+        self.adapter_attached = false;
+        self.threads.clear();
+        self.call_stack.clear();
+        self.variables.clear();
+        self.debug_output
+            .push(format!("[DAP] Debug session '{}' requested.", name));
         self.debug_output.push(format!(
             "[DAP] Target program: {}",
             if program.is_empty() { "default" } else { program }
         ));
         self.debug_output.push(format!(
-            "[DAP] Synchronized {} active breakpoint(s).",
+            "[DAP] {} enabled breakpoint(s) registered.",
             self.breakpoints.iter().filter(|b| b.enabled).count()
         ));
-        self.debug_output.push("[DAP] Process attached (pid: 19482). Execution started.".to_string());
+        self.debug_output.push(
+            "[DAP] No debug adapter attached — live threads, stack frames, and variables are unavailable until one connects."
+                .to_string(),
+        );
     }
 
     pub fn stop_session(&mut self) {
@@ -184,6 +120,7 @@ impl DebugState {
             self.debug_output.push(format!("[DAP] Debug session '{}' stopped.", name));
         }
         self.session_status = DebugSessionStatus::Stopped;
+        self.adapter_attached = false;
         self.call_stack.clear();
         self.variables.clear();
         self.threads.clear();
@@ -234,12 +171,12 @@ impl DebugState {
     pub fn add_watch(&mut self, expr: &str) {
         let trimmed = expr.trim();
         if !trimmed.is_empty() {
-            let val = match trimmed {
-                "state.tabs.len()" => "2".to_string(),
-                "state.bottom_panel_open" => "false".to_string(),
-                "state.active_pane" => "0".to_string(),
-                _ if self.is_debugging() => "Ok(...)".to_string(),
-                _ => "<evaluating>".to_string(),
+            // Without an attached adapter there is no evaluator, so the value is
+            // unknown rather than a fabricated constant.
+            let val = if self.adapter_attached {
+                "<evaluating>".to_string()
+            } else {
+                "<no adapter>".to_string()
             };
             self.watch_expressions.push(WatchExpression {
                 expression: trimmed.to_string(),
@@ -264,6 +201,7 @@ pub fn render_debug_panel(
     let is_debugging = state.debug.is_debugging();
     let is_running = state.debug.session_status == DebugSessionStatus::Running;
     let is_paused = matches!(state.debug.session_status, DebugSessionStatus::Paused { .. });
+    let adapter_attached = state.debug.adapter_attached;
 
     div()
         .id("debug_panel_scroll")
@@ -304,7 +242,7 @@ pub fn render_debug_panel(
                                 .w(px(7.0))
                                 .h(px(7.0))
                                 .rounded_full()
-                                .bg(if is_running {
+                                .bg(if is_running && adapter_attached {
                                     theme.status_green
                                 } else {
                                     theme.status_yellow
@@ -323,7 +261,13 @@ pub fn render_debug_panel(
                                         .unwrap_or(if is_paused { "Paused" } else { "Debugging" })
                                         .to_string(),
                                 ),
-                        ),
+                        )
+                        .children((!adapter_attached).then(|| {
+                            div()
+                                .text_xs()
+                                .text_color(theme.status_yellow)
+                                .child("· no adapter attached")
+                        })),
                 )
                 .child(
                     div()
@@ -341,15 +285,24 @@ pub fn render_debug_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.debug.session_status =
-                                            DebugSessionStatus::Running;
-                                        this.state
-                                            .debug
-                                            .debug_output
-                                            .push("[DAP] Continued execution (F5).".to_string());
-                                        this.state
-                                            .toast_manager
-                                            .push_info("Debugger: Continue (F5)");
+                                        if this.state.debug.adapter_attached {
+                                            this.state.debug.session_status =
+                                                DebugSessionStatus::Running;
+                                            this.state.debug.debug_output.push(
+                                                "[DAP] Continued execution (F5).".to_string(),
+                                            );
+                                            this.state
+                                                .toast_manager
+                                                .push_info("Debugger: Continue (F5)");
+                                        } else {
+                                            this.state.debug.debug_output.push(
+                                                "[DAP] Continue ignored — no adapter attached."
+                                                    .to_string(),
+                                            );
+                                            this.state.toast_manager.push_warning(
+                                                "Debugger: no adapter attached",
+                                            );
+                                        }
                                         cx.notify();
                                     }),
                                 )
@@ -365,13 +318,22 @@ pub fn render_debug_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state
-                                            .debug
-                                            .debug_output
-                                            .push("[DAP] Stepped over line (F10).".to_string());
-                                        this.state
-                                            .toast_manager
-                                            .push_info("Debugger: Step Over (F10)");
+                                        if this.state.debug.adapter_attached {
+                                            this.state.debug.debug_output.push(
+                                                "[DAP] Stepped over line (F10).".to_string(),
+                                            );
+                                            this.state
+                                                .toast_manager
+                                                .push_info("Debugger: Step Over (F10)");
+                                        } else {
+                                            this.state.debug.debug_output.push(
+                                                "[DAP] Step over ignored — no adapter attached."
+                                                    .to_string(),
+                                            );
+                                            this.state.toast_manager.push_warning(
+                                                "Debugger: no adapter attached",
+                                            );
+                                        }
                                         cx.notify();
                                     }),
                                 )
@@ -387,13 +349,22 @@ pub fn render_debug_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state
-                                            .debug
-                                            .debug_output
-                                            .push("[DAP] Stepped into frame (F11).".to_string());
-                                        this.state
-                                            .toast_manager
-                                            .push_info("Debugger: Step Into (F11)");
+                                        if this.state.debug.adapter_attached {
+                                            this.state.debug.debug_output.push(
+                                                "[DAP] Stepped into frame (F11).".to_string(),
+                                            );
+                                            this.state
+                                                .toast_manager
+                                                .push_info("Debugger: Step Into (F11)");
+                                        } else {
+                                            this.state.debug.debug_output.push(
+                                                "[DAP] Step into ignored — no adapter attached."
+                                                    .to_string(),
+                                            );
+                                            this.state.toast_manager.push_warning(
+                                                "Debugger: no adapter attached",
+                                            );
+                                        }
                                         cx.notify();
                                     }),
                                 )
@@ -1140,3 +1111,4 @@ impl crate::panels::traits::WorkbenchPanel for DebugPanel {
         render_debug_panel(state, cx).into_any_element()
     }
 }
+

@@ -118,15 +118,23 @@ function readInitialItem(): string {
 const SettingsPage: React.FC = () => {
     const [activeItemId, setActiveItemId] = useState<string>(readInitialItem);
     const [searchQuery, setSearchQuery] = useState('');
-    const [vsSettings, setVsSettings] = useState<VsCodeSettings>({
-        theme: 'vs-dark', font_size: 14, tab_size: 4, auto_save: 'off',
+    const [vsSettings, setVsSettings] = useState<VsCodeSettings>(() => {
+        let autoSave = 'off';
+        try { autoSave = localStorage.getItem('settings.autoSave') || 'off'; } catch { /* ignore */ }
+        return { theme: 'vs-dark', font_size: 14, tab_size: 4, auto_save: autoSave };
     });
 
     const activeItem = findItem(activeItemId) ?? SETTINGS_ITEMS[0];
     const activeSection = activeItem.section;
 
     useEffect(() => {
-        invoke<VsCodeSettings>('get_settings').then(setVsSettings).catch(() => {});
+        // Backend Settings only carries theme/font_size — keep client-side keys intact.
+        invoke<Partial<VsCodeSettings>>('get_settings').then(s => setVsSettings(prev => ({
+            ...prev,
+            theme: s.theme ?? prev.theme,
+            font_size: s.font_size ?? prev.font_size,
+            tab_size: s.tab_size ?? prev.tab_size,
+        }))).catch(() => {});
     }, []);
 
     useEffect(() => {
@@ -136,6 +144,10 @@ const SettingsPage: React.FC = () => {
     const handleVsSettingChange = async (key: keyof VsCodeSettings, value: unknown) => {
         const next = { ...vsSettings, [key]: value };
         setVsSettings(next);
+        // auto_save is a purely client-side editor behavior — persist locally.
+        if (key === 'auto_save') {
+            try { localStorage.setItem('settings.autoSave', String(value)); } catch { /* ignore */ }
+        }
         try {
             await invoke('update_settings', {
                 settings: { theme: next.theme, font_size: next.font_size },

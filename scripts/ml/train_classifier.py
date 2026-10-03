@@ -129,7 +129,7 @@ def main():
 
     ckpt_path = run_dir / "checkpoint.pt"
     if resume_from and ckpt_path.exists():
-        ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+        ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["optimizer"])
         history = ckpt.get("history", [])
@@ -139,7 +139,7 @@ def main():
         stale_epochs = int(ckpt.get("stale_epochs", 0))
         start_epoch = int(ckpt.get("epoch", 0))
         if (run_dir / "model.pt").exists():
-            prev = torch.load(run_dir / "model.pt", map_location=device, weights_only=False)
+            prev = torch.load(run_dir / "model.pt", map_location=device, weights_only=True)
             model.load_state_dict(prev["state_dict"])
         print(f"Resuming from epoch {start_epoch} (run {run_id})", flush=True)
 

@@ -528,7 +528,7 @@ fn build_unified_rows(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{DiffLineKind, DiffModel, HunkKind};
 
     #[test]
     fn test_diff_identical() {

@@ -213,7 +213,7 @@ impl Default for LogcatState {
     }
 }
 
-fn filter_matches(filter: &str, entry: &LogcatEntry) -> bool {
+pub fn filter_matches(filter: &str, entry: &LogcatEntry) -> bool {
     let f = filter.trim();
     if f.is_empty() {
         return true;
@@ -583,8 +583,8 @@ impl BottomPanelTab for LogcatPanel {
                     .overflow_y_scroll()
                     .p_2()
                     .gap_0p5()
-                    .children(
-                        logcat
+                    .children({
+                        let visible: Vec<gpui_kit::gpui::AnyElement> = logcat
                             .entries
                             .iter()
                             .filter(|e| filter_matches(&logcat.filter, e))
@@ -604,42 +604,27 @@ impl BottomPanelTab for LogcatPanel {
                                     .opacity(opacity)
                                     .child(div().flex_1().child(entry.raw.clone()))
                                     .into_any_element()
-                            }),
-                    ),
+                            })
+                            .collect();
+                        if visible.is_empty() {
+                            vec![div()
+                                .p_4()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child(if logcat.running {
+                                    "Waiting for logcat output…"
+                                } else if logcat.devices.is_empty() {
+                                    "No adb devices connected. Connect a device or start an emulator, then press Refresh."
+                                } else {
+                                    "No log lines match the current filter."
+                                })
+                                .into_any_element()]
+                        } else {
+                            visible
+                        }
+                    }),
             )
             .into_any_element()
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_threadtime_line() {
-        let raw = "03-15 10:12:01.234  1234  5678 E MyTag: Something failed";
-        let entry = parse_logcat_line(raw);
-        assert_eq!(entry.level.as_deref(), Some("E"));
-        assert_eq!(entry.tag.as_deref(), Some("MyTag"));
-        assert!(entry.message.contains("Something failed"));
-    }
-
-    #[test]
-    fn parse_short_line_fallback() {
-        let raw = "garbled line without structure";
-        let entry = parse_logcat_line(raw);
-        assert_eq!(entry.raw, raw);
-        assert!(entry.level.is_none());
-    }
-
-    #[test]
-    fn filter_level_and_substring() {
-        let err = parse_logcat_line("03-15 10:12:01.234  1  2 E MyTag: boom");
-        let info = parse_logcat_line("03-15 10:12:01.234  1  2 I MyTag: hello world");
-        assert!(filter_matches("E", &err));
-        assert!(!filter_matches("E", &info));
-        assert!(filter_matches("hello", &info));
-        assert!(!filter_matches("hello", &err));
-        assert!(filter_matches("", &info));
-    }
-}

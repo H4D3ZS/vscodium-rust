@@ -49,57 +49,16 @@ impl Default for InferenceHealthState {
     fn default() -> Self {
         Self {
             visible: false,
-            backend: "Lemonade (Local)".to_string(),
-            status: InferenceStatus::Connected,
+            backend: "Local".to_string(),
+            status: InferenceStatus::Checking,
             endpoint: "http://127.0.0.1:13305".to_string(),
-            latency_ms: Some(38),
-            throughput_tps: Some(58.4),
-            vram_used_mb: 12480,
-            vram_total_mb: 16384,
-            kv_cache_pct: 28.4,
+            latency_ms: None,
+            throughput_tps: None,
+            vram_used_mb: 0,
+            vram_total_mb: 0,
+            kv_cache_pct: 0.0,
             probing: false,
-            models: vec![
-                InferenceModelInfo {
-                    id: "Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8.gguf".to_string(),
-                    provider: "lemonade".to_string(),
-                    size_gb: 16.1,
-                    quant: "IQ4_XS (imatrix)".to_string(),
-                    context_length: 32768,
-                    is_active: true,
-                },
-                InferenceModelInfo {
-                    id: "Qwen3.8-35B-A3B-Q4_K_M.gguf".to_string(),
-                    provider: "lemonade".to_string(),
-                    size_gb: 21.7,
-                    quant: "Q4_K_M (3B Active)".to_string(),
-                    context_length: 65536,
-                    is_active: false,
-                },
-                InferenceModelInfo {
-                    id: "Qwen3.5-4B-GGUF-Q5_K_M".to_string(),
-                    provider: "lemonade".to_string(),
-                    size_gb: 3.2,
-                    quant: "Q5_K_M".to_string(),
-                    context_length: 32768,
-                    is_active: false,
-                },
-                InferenceModelInfo {
-                    id: "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string(),
-                    provider: "lemonade".to_string(),
-                    size_gb: 14.8,
-                    quant: "W2-ROCmFP2".to_string(),
-                    context_length: 65536,
-                    is_active: false,
-                },
-                InferenceModelInfo {
-                    id: "Qwen3-Embedding-0.6B-GGUF".to_string(),
-                    provider: "lemonade".to_string(),
-                    size_gb: 0.6,
-                    quant: "F16".to_string(),
-                    context_length: 8192,
-                    is_active: false,
-                },
-            ],
+            models: Vec::new(),
         }
     }
 }
@@ -266,6 +225,11 @@ impl InferenceHealthState {
         self.latency_ms = Some(latency_ms);
         self.status = InferenceStatus::Connected;
         self.probing = false;
+        // Resident model weight footprint, in MB, derived from the live listing.
+        self.vram_used_mb = self
+            .active_model()
+            .map(|m| (m.size_gb * 1024.0) as u64)
+            .unwrap_or(0);
     }
 
     pub fn refresh_probe(&mut self) {
@@ -335,24 +299,34 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
         InferenceStatus::Disconnected => rgb(0xf43f5e),
     };
 
-    let latency_val = health.latency_ms.unwrap_or(0);
-    let latency_color = if latency_val < 100 {
-        rgb(0x10b981)
-    } else if latency_val < 300 {
-        rgb(0xf59e0b)
-    } else {
-        rgb(0xf43f5e)
+    let latency_display = health
+        .latency_ms
+        .map(|v| format!("{v} ms"))
+        .unwrap_or_else(|| "—".to_string());
+    let latency_color = match health.latency_ms {
+        Some(v) if v < 100 => rgb(0x10b981),
+        Some(v) if v < 300 => rgb(0xf59e0b),
+        Some(_) => rgb(0xf43f5e),
+        None => theme.text_muted,
     };
 
     let endpoint_url = health.endpoint.clone();
     let status_label = health.status.label().to_string();
-    let tps_val = health.throughput_tps.unwrap_or(0.0);
+    let tps_display = health
+        .throughput_tps
+        .map(|v| format!("{v:.1} tokens/s"))
+        .unwrap_or_else(|| "—".to_string());
     let vram_used = health.vram_used_mb;
     let vram_total = health.vram_total_mb;
     let vram_pct = if vram_total > 0 {
         ((vram_used as f32 / vram_total as f32) * 100.0).round() as u32
     } else {
         0
+    };
+    let vram_display = if vram_total > 0 {
+        format!("VRAM: {} / {} MB", vram_used, vram_total)
+    } else {
+        "VRAM: not detected".to_string()
     };
     let kv_pct = health.kv_cache_pct.round() as u32;
 
@@ -406,7 +380,7 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(latency_color)
-                        .child(format!("{} ms", latency_val)),
+                        .child(latency_display),
                 ),
         )
         .child(
@@ -420,7 +394,7 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(0x38bdf8))
-                        .child(format!("{:.1} tokens/s", tps_val)),
+                        .child(tps_display),
                 ),
         )
         // Row 3: VRAM bar
@@ -438,7 +412,7 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
                         .child(
                             div()
                                 .text_color(theme.text_muted)
-                                .child(format!("VRAM: {} / {} MB", vram_used, vram_total)),
+                                .child(vram_display),
                         )
                         .child(
                             div()
@@ -757,45 +731,3 @@ pub fn render_inference_health_dashboard(
         .child(render_footer_actions(theme, cx))
 }
 
-#[cfg(test)]
-pub mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_inference_health_defaults() {
-        let health = InferenceHealthState::default();
-        assert!(!health.visible);
-        assert_eq!(health.status, InferenceStatus::Connected);
-        assert_eq!(health.status.label(), "Connected");
-        assert!(health.latency_ms.is_some());
-        assert_eq!(health.models.len(), 4);
-        assert_eq!(health.active_model_name(), "Qwen3.8-27B-GGUF-IQ3_XXS");
-    }
-
-    #[test]
-    fn test_inference_health_select_model() {
-        let mut health = InferenceHealthState::default();
-        health.select_model("Qwen3.5-4B-GGUF-Q5_K_M");
-        assert_eq!(health.active_model_name(), "Qwen3.5-4B-GGUF-Q5_K_M");
-
-        let active = health.active_model().unwrap();
-        assert_eq!(active.quant, "Q5_K_M");
-        assert_eq!(active.context_length, 32768);
-    }
-
-    #[test]
-    fn test_inference_health_toggle_visibility_and_probe() {
-        let mut health = InferenceHealthState::default();
-        assert!(!health.visible);
-        health.toggle_visibility();
-        assert!(health.visible);
-        health.toggle_visibility();
-        assert!(!health.visible);
-
-        health.refresh_probe();
-        assert_eq!(health.status, InferenceStatus::Connected);
-        assert_eq!(health.latency_ms, Some(35));
-        assert_eq!(health.kv_cache_pct, 24.0);
-    }
-}

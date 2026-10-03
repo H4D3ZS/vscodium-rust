@@ -142,10 +142,16 @@ impl MonacoModel {
                 // Collect deleted text
                 let start_off = self.buffer.position_to_offset(start.row, start.col);
                 let end_off = self.buffer.position_to_offset(end.row, end.col);
+                let deleted = if end_off > start_off {
+                    let full = self.buffer.text();
+                    full[start_off..end_off].to_string()
+                } else {
+                    String::new()
+                };
                 if end_off > start_off {
                     self.buffer.delete(start_off, end_off - start_off);
                 }
-                String::new()
+                deleted
             } else {
                 String::new()
             };
@@ -229,18 +235,31 @@ impl MonacoModel {
                 let end = sel.end();
                 let start_off = self.buffer.position_to_offset(start.row, start.col);
                 let end_off = self.buffer.position_to_offset(end.row, end.col);
-                self.buffer.delete(start_off, end_off - start_off);
+                let deleted_text = if end_off > start_off {
+                    let full = self.buffer.text();
+                    full[start_off..end_off].to_string()
+                } else {
+                    String::new()
+                };
+                self.buffer.delete(start_off, end_off.saturating_sub(start_off));
                 new_cursors_list.push(Selection::point(start));
                 ops.push(EditOperation {
                     start_pos: start,
                     end_pos: end,
                     inserted_text: String::new(),
-                    deleted_text: String::new(),
+                    deleted_text,
                 });
             } else {
                 let pos = sel.active;
                 if pos.col > 0 {
                     let target_pos = Position::new(pos.row, pos.col - 1);
+                    let deleted_text = self
+                        .buffer
+                        .line_slice(pos.row)
+                        .chars()
+                        .nth(target_pos.col)
+                        .map(|c| c.to_string())
+                        .unwrap_or_default();
                     let off = self
                         .buffer
                         .position_to_offset(target_pos.row, target_pos.col);
@@ -250,7 +269,7 @@ impl MonacoModel {
                         start_pos: target_pos,
                         end_pos: pos,
                         inserted_text: String::new(),
-                        deleted_text: String::new(),
+                        deleted_text,
                     });
                 } else if pos.row > 0 {
                     let prev_row = pos.row - 1;
@@ -292,18 +311,107 @@ impl MonacoModel {
     }
 
     pub fn delete(&mut self) {
+        let before_cursors = self.cursors.clone();
         let cur = self.cursors.main_cursor();
         let line_len = self.buffer.line_len(cur.row);
         let max_lines = self.buffer.line_count();
 
+        let mut op: Option<EditOperation> = None;
         if cur.col < line_len {
+            let deleted_text = self
+                .buffer
+                .line_slice(cur.row)
+                .chars()
+                .nth(cur.col)
+                .map(|c| c.to_string())
+                .unwrap_or_default();
             let off = self.buffer.position_to_offset(cur.row, cur.col);
             self.buffer.delete(off, 1);
+            op = Some(EditOperation {
+                start_pos: Position::new(cur.row, cur.col),
+                end_pos: Position::new(cur.row, cur.col + 1),
+                inserted_text: String::new(),
+                deleted_text,
+            });
         } else if cur.row + 1 < max_lines {
             let off = self.buffer.position_to_offset(cur.row, cur.col);
-            self.buffer.delete(off, 1);
+            self.buffer.delete(off, 1); // join lines
+            op = Some(EditOperation {
+                start_pos: Position::new(cur.row, cur.col),
+                end_pos: Position::new(cur.row + 1, 0),
+                inserted_text: String::new(),
+                deleted_text: "\n".into(),
+            });
+        }
+
+        if let Some(o) = op {
+            self.history.push_transaction(Transaction {
+                operations: vec![o],
+                before_cursors,
+                after_cursors: self.cursors.clone(),
+                timestamp_ms: chrono::Local::now().timestamp_millis() as u64,
+            });
         }
         self.folding.compute_from_lines(self.buffer.lines());
+    }
+
+    /// Delete every non-empty selection as a single undoable transaction.
+    /// Returns the removed text so callers can implement Cut semantics.
+    pub fn delete_selection(&mut self) -> Option<String> {
+        let before_cursors = self.cursors.clone();
+        let mut sels = self.cursors.all_selections();
+        sels.sort_by_key(|s| std::cmp::Reverse(s.start()));
+
+        let mut ops = Vec::new();
+        let mut removed = String::new();
+        let mut new_cursors_list = Vec::new();
+
+        for sel in &sels {
+            if sel.is_empty() {
+                continue;
+            }
+            let start = sel.start();
+            let end = sel.end();
+            let start_off = self.buffer.position_to_offset(start.row, start.col);
+            let end_off = self.buffer.position_to_offset(end.row, end.col);
+            let deleted_text = if end_off > start_off {
+                let full = self.buffer.text();
+                full[start_off..end_off].to_string()
+            } else {
+                String::new()
+            };
+            self.buffer.delete(start_off, end_off.saturating_sub(start_off));
+            removed.push_str(&deleted_text);
+            new_cursors_list.push(Selection::point(start));
+            ops.push(EditOperation {
+                start_pos: start,
+                end_pos: end,
+                inserted_text: String::new(),
+                deleted_text,
+            });
+        }
+
+        if ops.is_empty() {
+            return None;
+        }
+
+        new_cursors_list.reverse();
+        let mut after_cursors = CursorSet::default();
+        if let Some(first) = new_cursors_list.first() {
+            after_cursors.primary = *first;
+            after_cursors.secondary = new_cursors_list[1..].to_vec();
+        }
+
+        self.history.push_transaction(Transaction {
+            operations: ops,
+            before_cursors,
+            after_cursors: after_cursors.clone(),
+            timestamp_ms: chrono::Local::now().timestamp_millis() as u64,
+        });
+
+        self.cursors = after_cursors;
+        self.folding.compute_from_lines(self.buffer.lines());
+        Some(removed)
     }
 
     pub fn move_left(&mut self, select: bool) {
@@ -483,10 +591,7 @@ impl MonacoModel {
 
             let deleted_text = if end_off > start_off {
                 let full = self.buffer.text();
-                full.chars()
-                    .skip(start_off)
-                    .take(end_off - start_off)
-                    .collect::<String>()
+                full[start_off..end_off].to_string()
             } else {
                 String::new()
             };
@@ -559,6 +664,23 @@ impl MonacoModel {
             start -= 1;
         }
         chars[start..cur.col.min(chars.len())].iter().collect()
+    }
+
+    /// Position of the first char of the word ending at the caret.
+    pub fn word_start_at_cursor(&mut self) -> (usize, usize) {
+        let cur = self.cursors.main_cursor();
+        let line = self.buffer.line(cur.row);
+        let chars: Vec<char> = line.chars().collect();
+        let mut start = cur.col;
+        while start > 0
+            && chars
+                .get(start - 1)
+                .map(|c| c.is_alphanumeric() || *c == '_')
+                .unwrap_or(false)
+        {
+            start -= 1;
+        }
+        (cur.row, start)
     }
 
     pub fn tokenized_lines(
@@ -669,7 +791,7 @@ impl MonacoModel {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{MonacoModel};
 
     #[test]
     fn test_monaco_model_full_lifecycle() {

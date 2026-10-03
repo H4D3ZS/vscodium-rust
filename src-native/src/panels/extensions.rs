@@ -6,7 +6,7 @@ use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
-fn format_downloads(count: u64) -> String {
+pub fn format_downloads(count: u64) -> String {
     if count >= 1_000_000 {
         format!("{:.1}M", count as f64 / 1_000_000.0)
     } else if count >= 1_000 {
@@ -16,7 +16,7 @@ fn format_downloads(count: u64) -> String {
     }
 }
 
-fn format_rating(rating: f64) -> String {
+pub fn format_rating(rating: f64) -> String {
     if rating <= 0.0 {
         "—".to_string()
     } else {
@@ -30,130 +30,10 @@ pub fn render_extensions_panel(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    let mcp_servers = [
-        (
-            "filesystem",
-            "Local workspace file reader and writer",
-            "v0.4.1",
-            "modelcontextprotocol",
-            true,
-        ),
-        (
-            "git",
-            "Direct repository git status, commit, and diff operations",
-            "v1.2.0",
-            "vscodium-rust",
-            true,
-        ),
-        (
-            "fetch",
-            "Secure outbound web fetching and markdown conversion",
-            "v0.3.0",
-            "modelcontextprotocol",
-            true,
-        ),
-        (
-            "brave-search",
-            "Live web search query and snippet retrieval",
-            "v0.1.8",
-            "brave",
-            true,
-        ),
-        (
-            "code-intelligence",
-            "Tree-Sitter syntax AST analyzer and symbol indexer",
-            "v2.0.0",
-            "vscodium-rust",
-            true,
-        ),
-    ];
-
-    let hermes_skills = [
-        (
-            "security-auditor",
-            "APEX static taint-tracking and zero-trust sandbox scan",
-            "v1.0.4",
-            "vscodium-rust",
-            true,
-        ),
-        (
-            "memory-distiller",
-            "Cognitive memory synthesis and vector embedding sync",
-            "v1.1.2",
-            "vscodium-rust",
-            true,
-        ),
-        (
-            "ios-crosscompile",
-            "Apple iOS toolchain manager and IPA packaging pipeline",
-            "v0.9.5",
-            "vscodium-rust",
-            true,
-        ),
-        (
-            "git-checkpoints",
-            "Automatic rolling shadow-branch recovery points",
-            "v1.0.0",
-            "vscodium-rust",
-            true,
-        ),
-        (
-            "ios-runtime-attack",
-            "Offensive iOS runtime instrumentation, Frida hooks & method tampering",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "frida-playbook",
-            "Ready-to-fire Frida scripts for SSL unpinning, biometrics & keychain dump",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "ios-binary-analysis",
-            "Mach-O reverse engineering, class-dump, PIE/ARC mitigation checks",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "api-security-attack",
-            "Mobile REST & GraphQL offensive auditing, BOLA/IDOR exploitation",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "ios-webview-attack",
-            "WKWebView JavaScript bridge abuse, XSS, and file:// escapes",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "ios-deeplink-attack",
-            "Custom URL scheme hijacking, Universal Links, parameter injection",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "ios-data-exfil",
-            "Sandbox storage, Keychain dump, NSUserDefaults & pasteboard leaks",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-        (
-            "masvs-security-audit",
-            "OWASP MASVS v2 full-spectrum mobile compliance & vulnerability scan",
-            "v2.0.0",
-            "mobile-security",
-            true,
-        ),
-    ];
+    // Real MCP servers come from the MCP store (loaded from mcp_config.json).
+    let mcp_servers = &state.mcp_store.installed_servers;
+    // Real agent skills: workspace workflow definitions discovered from disk.
+    let hermes_skills = state.workspace_workflows();
 
     let marketplace_count = state.vsx.marketplace_results.len();
     let installed_count = state.vsx.installed.len();
@@ -214,24 +94,81 @@ pub fn render_extensions_panel(
                                         .child("EXTENSIONS & OPEN VSX"),
                                 ),
                         )
-                        .child(if state.vsx.is_searching {
+                        .child({
+                            let searching = state.vsx.is_searching;
+                            let query = state.vsx.search_query.trim().to_string();
+                            let results = state.vsx.marketplace_results.len();
+                            let (label, color, icon) = if searching {
+                                ("Searching…".to_string(), theme.status_yellow, IconName::RefreshCw)
+                            } else if results > 0 {
+                                (
+                                    format!("{results} result{} for \"{query}\"", if results == 1 { "" } else { "s" }),
+                                    theme.text_subtle,
+                                    IconName::Blocks,
+                                )
+                            } else if !query.is_empty() {
+                                (
+                                    format!("No results for \"{query}\""),
+                                    theme.text_subtle,
+                                    IconName::Search,
+                                )
+                            } else {
+                                (
+                                    "Not searched yet".to_string(),
+                                    theme.text_subtle,
+                                    IconName::Search,
+                                )
+                            };
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_1p5()
                                 .text_xs()
-                                .text_color(theme.status_yellow)
-                                .child(icon_12(IconName::RefreshCw, theme.status_yellow))
-                                .child("Searching...")
-                        } else {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1p5()
-                                .text_xs()
-                                .text_color(theme.status_green)
-                                .child(icon_12(IconName::Activity, theme.status_green))
-                                .child("Open VSX Live")
+                                .text_color(color)
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(theme.text_primary))
+                                .child(icon_12(icon, color))
+                                .child(label)
+                                .child(icon_12(IconName::RefreshCw, theme.text_subtle))
+                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, window, cx| {
+                                    let query = this.state.vsx.search_query.trim().to_string();
+                                    if query.is_empty() {
+                                        this.state
+                                            .toast_manager
+                                            .push_warning("Type a marketplace search first");
+                                        return;
+                                    }
+                                    this.state.vsx.is_searching = true;
+                                    cx.notify();
+                                    let q = query.clone();
+                                    cx.spawn_in(window, async move |this, cx| {
+                                        let res = cx.background_executor().spawn(async move {
+                                            crate::editor::engine::vsx::manager::fetch_marketplace_raw(&q)
+                                        }).await;
+                                        let _ = this.update_in(cx, |this, _w, cx| {
+                                            match res {
+                                                Ok(entries) => {
+                                                    let found = entries.len();
+                                                    this.state.vsx.apply_search_results(&query, entries);
+                                                    let msg = if found == 0 {
+                                                        format!("No marketplace results for \"{query}\"")
+                                                    } else {
+                                                        format!("{found} result{} for \"{query}\"", if found == 1 { "" } else { "s" })
+                                                    };
+                                                    this.state.toast_manager.push_info(&msg);
+                                                }
+                                                Err(e) => {
+                                                    this.state.vsx.is_searching = false;
+                                                    this.state.vsx.error_message = Some(e.to_string());
+                                                    this.state
+                                                        .toast_manager
+                                                        .push_error(&format!("Search failed: {e}"));
+                                                }
+                                            }
+                                            cx.notify();
+                                        });
+                                    }).detach();
+                                }))
                         }),
                 )
                 // Interactive Filter / Search Bar
@@ -302,22 +239,35 @@ pub fn render_extensions_panel(
                                 .child("Search")
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
+                                    cx.listener(|this, _e, window, cx| {
                                         let q = this.state.vsx.search_query.clone();
                                         this.state.extensions_category = 0;
-                                        match this.state.vsx.search_marketplace(&q) {
-                                            Ok(()) => {
-                                                this.state
-                                                    .toast_manager
-                                                    .push_success("Open VSX search completed");
-                                            }
-                                            Err(e) => {
-                                                this.state
-                                                    .toast_manager
-                                                    .push_error(&format!("Search failed: {e}"));
-                                            }
-                                        }
+                                        this.state.vsx.is_searching = true;
                                         cx.notify();
+                                        cx.spawn_in(window, async move |this, cx| {
+                                            let query = q.clone();
+                                            let res = cx.background_executor().spawn(async move {
+                                                crate::editor::engine::vsx::manager::fetch_marketplace_raw(&query)
+                                            }).await;
+                                            let _ = this.update_in(cx, |this, _w, cx| {
+                                                match res {
+                                                    Ok(entries) => {
+                                                        this.state.vsx.apply_search_results(&q, entries);
+                                                        this.state
+                                                            .toast_manager
+                                                            .push_success("Open VSX search completed");
+                                                    }
+                                                    Err(e) => {
+                                                        this.state.vsx.is_searching = false;
+                                                        this.state.vsx.error_message = Some(e.to_string());
+                                                        this.state
+                                                            .toast_manager
+                                                            .push_error(&format!("Search failed: {e}"));
+                                                    }
+                                                }
+                                                cx.notify();
+                                            });
+                                        }).detach();
                                     }),
                                 ),
                         ),
@@ -354,20 +304,35 @@ pub fn render_extensions_panel(
                                 } else {
                                     theme.text_muted
                                 })
-                                .hover(|s| {
-                                    s.text_color(theme.text_primary)
-                                        .border_color(theme.border_focus)
-                                })
                                 .child(label)
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener({
                                         let tag_query = tag_query.to_string();
-                                        move |this, _e, _w, cx| {
-                                            this.state.vsx.search_query = tag_query.clone();
+                                        move |this, _e, window, cx| {
+                                            let tq_for_search = tag_query.clone();
+                                            let tq_for_apply = tag_query.clone();
+                                            this.state.vsx.search_query = tq_for_search.clone();
                                             this.state.extensions_category = 0;
-                                            let _ = this.state.vsx.search_marketplace(&tag_query);
+                                            this.state.vsx.is_searching = true;
                                             cx.notify();
+                                            cx.spawn_in(window, async move |this, cx| {
+                                                let res = cx.background_executor().spawn(async move {
+                                                    crate::editor::engine::vsx::manager::fetch_marketplace_raw(&tq_for_search)
+                                                }).await;
+                                                let _ = this.update_in(cx, |this, _w, cx| {
+                                                    match res {
+                                                        Ok(entries) => {
+                                                            this.state.vsx.apply_search_results(&tq_for_apply, entries);
+                                                        }
+                                                        Err(e) => {
+                                                            this.state.vsx.is_searching = false;
+                                                            this.state.vsx.error_message = Some(e.to_string());
+                                                        }
+                                                    }
+                                                    cx.notify();
+                                                });
+                                            }).detach();
                                         }
                                     }),
                                 )
@@ -439,7 +404,7 @@ pub fn render_extensions_panel(
                 .child(match active_cat {
                     0 => render_marketplace_category(state, theme, cx).into_any_element(),
                     1 => render_installed_category(state, theme, cx).into_any_element(),
-                    2 => render_mcp_category(&mcp_servers, theme).into_any_element(),
+                    2 => render_mcp_category(mcp_servers, theme).into_any_element(),
                     3 => render_hermes_category(&hermes_skills, theme).into_any_element(),
                     _ => div().into_any_element(),
                 }),
@@ -516,6 +481,15 @@ fn render_marketplace_category(
             results
                 .iter()
                 .map(|entry| render_marketplace_card(entry, theme, cx)),
+        )
+        .children(
+            (results.is_empty() && state.vsx.error_message.is_none()).then(|| {
+                div()
+                    .p_4()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .child("Search Open VSX above to browse and install extensions.")
+            }),
         )
 }
 
@@ -664,24 +638,55 @@ fn render_marketplace_card(
                                 let publisher = entry.namespace.clone();
                                 let name = entry.name.clone();
                                 let version = entry.version.clone();
-                                move |this, _e, _w, cx| {
-                                    match this
-                                        .state
-                                        .vsx
-                                        .install_extension(&publisher, &name, &version)
-                                    {
-                                        Ok(id) => {
-                                            this.state
-                                                .toast_manager
-                                                .push_success(&format!("Installed {}", id));
-                                        }
-                                        Err(e) => {
-                                            this.state
-                                                .toast_manager
-                                                .push_error(&format!("Install failed: {e}"));
-                                        }
-                                    }
+                                move |this, _e, window, cx| {
+                                    let pub_for_dl = publisher.clone();
+                                    let name_for_dl = name.clone();
+                                    let ver_for_dl = version.clone();
+                                    let pub_for_inst = publisher.clone();
+                                    let name_for_inst = name.clone();
+                                    let ext_dir = this.state.vsx.extensions_dir.clone();
+                                    this.state
+                                        .toast_manager
+                                        .push_info(&format!("Downloading {}.{}...", publisher, name));
                                     cx.notify();
+                                    cx.spawn_in(window, async move |this, cx| {
+                                        let res = cx.background_executor().spawn(async move {
+                                            crate::editor::engine::vsx::manager::download_and_extract_vsix(
+                                                &pub_for_dl,
+                                                &name_for_dl,
+                                                &ver_for_dl,
+                                                &ext_dir,
+                                            )
+                                        }).await;
+                                        let _ = this.update_in(cx, |this, _w, cx| {
+                                            match res {
+                                                Ok(target_dir) => {
+                                                    match this
+                                                        .state
+                                                        .vsx
+                                                        .finish_extension_install(&target_dir, &pub_for_inst, &name_for_inst)
+                                                    {
+                                                        Ok(id) => {
+                                                            this.state
+                                                                .toast_manager
+                                                                .push_success(&format!("Installed {}", id));
+                                                        }
+                                                        Err(e) => {
+                                                            this.state
+                                                                .toast_manager
+                                                                .push_error(&format!("Install registration failed: {e}"));
+                                                        }
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    this.state
+                                                        .toast_manager
+                                                        .push_error(&format!("Install failed: {e}"));
+                                                }
+                                            }
+                                            cx.notify();
+                                        });
+                                    }).detach();
                                 }
                             }),
                         )
@@ -978,9 +983,10 @@ fn render_installed_card(
 
 /// Category 2: MCP Protocol Servers
 fn render_mcp_category(
-    mcp_servers: &[(&'static str, &'static str, &'static str, &'static str, bool)],
+    mcp_servers: &[crate::panels::McpServerConfig],
     theme: &Theme,
 ) -> impl IntoElement {
+    let is_empty = mcp_servers.is_empty();
     div()
         .flex()
         .flex_col()
@@ -998,13 +1004,17 @@ fn render_mcp_category(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.accent)
-                        .child("ACTIVE MCP PROTOCOL SERVERS"),
+                        .child("CONFIGURED MCP SERVERS"),
                 ),
         )
         .children(
             mcp_servers
                 .iter()
-                .map(|(name, desc, ver, author, enabled)| {
+                .map(|server| {
+                    let name = server.name.clone();
+                    let enabled = server.enabled;
+                    let type_ = server.type_.clone();
+                    let cmd_line = format!("{} {}", server.command, server.args.join(" "));
                     div()
                         .flex()
                         .flex_col()
@@ -1032,7 +1042,7 @@ fn render_mcp_category(
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(theme.text_primary)
-                                                .child(*name),
+                                                .child(name),
                                         ),
                                 )
                                 .child(
@@ -1042,15 +1052,15 @@ fn render_mcp_category(
                                         .rounded(px(3.0))
                                         .bg(theme.bg_raised)
                                         .text_xs()
-                                        .text_color(if *enabled {
+                                        .text_color(if enabled {
                                             theme.status_green
                                         } else {
                                             theme.text_subtle
                                         })
-                                        .child(if *enabled { "Running" } else { "Disabled" }),
+                                        .child(if enabled { "Enabled" } else { "Disabled" }),
                                 ),
                         )
-                        .child(div().text_xs().text_color(theme.text_muted).child(*desc))
+                        .child(div().text_xs().text_color(theme.text_muted).child(cmd_line))
                         .child(
                             div()
                                 .flex()
@@ -1059,29 +1069,25 @@ fn render_mcp_category(
                                 .justify_between()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child(format!("{author} • {ver}"))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1()
-                                        .cursor_pointer()
-                                        .text_color(theme.accent)
-                                        .hover(|s| s.text_color(theme.text_primary))
-                                        .child(icon_12(IconName::Settings, theme.accent))
-                                        .child("Configure"),
-                                ),
+                                .child(type_),
                         )
                 }),
         )
+        .children(is_empty.then(|| {
+            div()
+                .p_4()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("No MCP servers configured. Add servers from the MCP Store.")
+        }))
 }
 
 /// Category 3: Hermes Agent Skills
 fn render_hermes_category(
-    hermes_skills: &[(&'static str, &'static str, &'static str, &'static str, bool)],
+    hermes_skills: &[(String, String, usize)],
     theme: &Theme,
 ) -> impl IntoElement {
+    let is_empty = hermes_skills.is_empty();
     div()
         .flex()
         .flex_col()
@@ -1105,7 +1111,7 @@ fn render_hermes_category(
         .children(
             hermes_skills
                 .iter()
-                .map(|(name, desc, ver, author, _enabled)| {
+                .map(|(name, desc, steps)| {
                     div()
                         .flex()
                         .flex_col()
@@ -1134,7 +1140,7 @@ fn render_hermes_category(
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(theme.text_primary)
-                                                .child(*name),
+                                                .child(name.clone()),
                                         ),
                                 )
                                 .child(
@@ -1150,34 +1156,19 @@ fn render_hermes_category(
                                         .text_xs()
                                         .text_color(theme.status_green)
                                         .child(icon_12(IconName::Check, theme.status_green))
-                                        .child("Verified"),
+                                        .child(format!("{steps} steps")),
                                 ),
                         )
-                        .child(div().text_xs().text_color(theme.text_muted).child(*desc))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(format!("{author} • {ver}"))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1()
-                                        .cursor_pointer()
-                                        .text_color(theme.accent)
-                                        .hover(|s| s.text_color(theme.text_primary))
-                                        .child(icon_12(IconName::ExternalLink, theme.accent))
-                                        .child("Inspect"),
-                                ),
-                        )
+                        .child(div().text_xs().text_color(theme.text_muted).child(desc.clone()))
                 }),
         )
+        .children(is_empty.then(|| {
+            div()
+                .p_4()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("No workflow skills discovered. Add markdown workflows under .agents/workflows.")
+        }))
 }
 
 pub struct ExtensionsPanel;
@@ -1199,3 +1190,5 @@ impl crate::panels::traits::WorkbenchPanel for ExtensionsPanel {
         render_extensions_panel(state, cx).into_any_element()
     }
 }
+
+

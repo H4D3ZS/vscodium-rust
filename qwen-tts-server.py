@@ -154,7 +154,9 @@ def run_server():
     print(f"Press Ctrl+C to stop")
     print(f"")
     
-    with socketserver.TCPServer(("", PORT), QwenTTSHandler) as httpd:
+    # Localhost-only bind: this is a dev helper with no auth — never expose it
+    # to the LAN (0.0.0.0 would let any machine on the network drive TTS).
+    with socketserver.TCPServer(("127.0.0.1", PORT), QwenTTSHandler) as httpd:
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

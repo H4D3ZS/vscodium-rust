@@ -368,7 +368,7 @@ pub fn compute_occurrence_highlights(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{add_next_occurrence, compute_occurrence_highlights, cursor_undo, MonacoModel, Position, select_all_occurrences, word_at_position};
 
     #[test]
     fn test_word_at_position() {

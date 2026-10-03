@@ -60,10 +60,14 @@ rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 # Debug builds were unoptimized (~2-5x slower rendering, typing, and panel
 # switches). Optimize the app crate lightly and dependencies at -O3.
 [profile.dev]
-opt-level = 1
+opt-level = 0
 
 [profile.dev.package."*"]
 opt-level = 3
+
+[profile.test]
+opt-level = 0
+debug = 1
 
 # Release build optimization:
 # - opt-level 3: Maximum speed optimizations

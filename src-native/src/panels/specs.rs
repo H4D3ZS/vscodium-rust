@@ -111,12 +111,25 @@ pub fn render_specs_panel(
                         .rounded(px(6.0))
                         .bg(theme.bg_input)
                         .border_1()
-                        .border_color(theme.border_subtle)
+                        .border_color(if state.specs_prompt.is_empty() {
+                            theme.border_subtle
+                        } else {
+                            theme.accent
+                        })
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child("e.g. Implement full native GPUI workspace migration with 120 FPS D3D12")
+                                .text_color(if state.specs_prompt.is_empty() {
+                                    theme.text_subtle
+                                } else {
+                                    theme.text_primary
+                                })
+                                .child(if state.specs_prompt.is_empty() {
+                                    "Type a feature, then press Enter to send it to the agent"
+                                        .to_string()
+                                } else {
+                                    state.specs_prompt.clone()
+                                })
                         )
                 )
                 .child(
@@ -138,7 +151,14 @@ pub fn render_specs_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.9))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.send_ai_prompt("Transform requirements into EARS specification and discrete task list.");
+                                    let prompt = this.state.specs_prompt.trim().to_string();
+                                    if prompt.is_empty() {
+                                        this.state
+                                            .toast_manager
+                                            .push_warning("Describe the feature before synthesizing specs");
+                                    } else {
+                                        this.state.send_ai_prompt(&prompt);
+                                    }
                                     cx.notify();
                                 }))
                                 .child(icon_12(IconName::Sparkles, theme.text_on_accent))
@@ -171,7 +191,7 @@ pub fn render_specs_panel(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_primary)
-                                        .child("Scaffold")
+                                        .child("Check Build")
                                 )
                         )
                 )
@@ -218,16 +238,29 @@ pub fn render_specs_panel(
                                                 .child(project.name.clone())
                                         )
                                 )
-                                .child(
+                                .child({
+                                    let total = project.tasks.len();
+                                    let done = project
+                                        .tasks
+                                        .iter()
+                                        .filter(|t| t.status.eq_ignore_ascii_case("done"))
+                                        .count();
+                                    let (label, color) = if total == 0 {
+                                        ("No tasks yet".to_string(), theme.text_subtle)
+                                    } else if done == total {
+                                        (format!("{done}/{total} done"), theme.status_green)
+                                    } else {
+                                        (format!("{done}/{total} done"), theme.status_yellow)
+                                    };
                                     div()
                                         .px_2()
                                         .py_0p5()
                                         .rounded(px(3.0))
                                         .bg(theme.bg_hover)
                                         .text_xs()
-                                        .text_color(theme.status_green)
-                                        .child("Approved")
-                                )
+                                        .text_color(color)
+                                        .child(label)
+                                })
                         )
                         // EARS Specs preview
                         .child(

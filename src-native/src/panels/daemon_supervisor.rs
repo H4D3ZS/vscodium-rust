@@ -55,7 +55,8 @@ pub fn start_auto_daemon_supervisor(udid: String) {
             if !is_port_open(8105) {
                 let script = ws.join("frida_touch_server.py");
                 if script.exists() {
-                    let mut cmd = Command::new("python");
+                    let py = crate::panels::resolve_python_cmd();
+                    let mut cmd = Command::new(py);
                     cmd.args(["-u", script.to_string_lossy().as_ref()]);
                     cmd.current_dir(&ws);
                     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -93,7 +94,8 @@ pub fn start_auto_daemon_supervisor(udid: String) {
             if !is_port_open(816) {
                 let script = ws.join("tss_proxy.py");
                 if script.exists() {
-                    let mut cmd = Command::new("python");
+                    let py = crate::panels::resolve_python_cmd();
+                    let mut cmd = Command::new(py);
                     cmd.args(["-u", script.to_string_lossy().as_ref()]);
                     cmd.current_dir(&ws);
                     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

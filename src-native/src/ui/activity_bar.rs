@@ -30,12 +30,12 @@ pub fn render_activity_bar(
         (
             ActivityTab::ApexSecurity,
             IconName::Shield,
-            "Security Suite — DAST, RE, Vulnerability Audit, Mobile Pentest",
+            "Security Suite: DAST, RE, Vulnerability Audit, Mobile Pentest",
         ),
         (
             ActivityTab::Canvases,
             IconName::LayoutDashboard,
-            "Canvases — interactive agent dashboards",
+            "Canvases: interactive agent dashboards",
         ),
         (
             ActivityTab::Debug,
@@ -164,9 +164,7 @@ pub fn render_activity_bar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state
-                                    .toast_manager
-                                    .push_info("Account: Local Developer Profile Active");
+                                this.state.open_settings_tab();
                                 cx.notify();
                             }),
                         )
@@ -217,31 +215,6 @@ pub fn render_activity_bar(
                             }),
                         )
                         .child(icon_20(IconName::Settings, icon_color))
-                })
-                // Green Remote Indicator Badge (VS Code Parity)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .w_full()
-                        .h(px(28.0))
-                        .bg(rgb(0x16825d))
-                        .hover(|s| s.bg(rgb(0x137050)))
-                        .cursor_pointer()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0xffffff))
-                        .child("><")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, _window, cx| {
-                                this.state
-                                    .toast_manager
-                                    .push_info("Environment: Local Native Direct3D 12 Engine");
-                                cx.notify();
-                            }),
-                        ),
-                ),
+                }),
         )
 }

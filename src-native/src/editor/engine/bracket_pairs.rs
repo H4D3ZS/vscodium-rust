@@ -482,7 +482,7 @@ impl BracketPairState {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{bracket_color_for_depth, BRACKET_COLORS, BracketPairState, compute_bracket_colorization, compute_indent_guides, IndentGuideConfig};
 
     #[test]
     fn test_bracket_colorization_basic() {

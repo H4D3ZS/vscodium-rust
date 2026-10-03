@@ -409,11 +409,15 @@ const Editor: React.FC<EditorProps> = React.memo(({ tabId: forcedTabId }) => {
         if (!ev || ev.isFlush) return;
         if (effectiveTabId && value !== undefined) {
             updateTabContent(effectiveTabId, value);
-            // Auto-save after 1 second of inactivity (afterDelay mode)
+            // Auto-save only when the user enabled afterDelay mode.
+            let autoSaveMode = 'off';
+            try { autoSaveMode = localStorage.getItem('settings.autoSave') || 'off'; } catch { /* ignore */ }
             if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-            autoSaveTimer.current = setTimeout(() => {
-                useStore.getState().saveActiveFile();
-            }, 1000);
+            if (autoSaveMode === 'afterDelay') {
+                autoSaveTimer.current = setTimeout(() => {
+                    useStore.getState().saveActiveFile();
+                }, 1000);
+            }
         }
     }, [effectiveTabId, updateTabContent]);
 

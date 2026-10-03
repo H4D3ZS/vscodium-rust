@@ -82,7 +82,7 @@ impl FoldingModel {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{FoldingModel};
 
     #[test]
     fn test_folding_computation() {

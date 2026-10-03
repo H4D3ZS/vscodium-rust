@@ -30,7 +30,7 @@ use crate::workflow_engine::WorkflowEngine;
 pub(crate) const LOCAL_ESSENTIAL_TOOLS: &[&str] = &[
     // Frontend/Cursor-style schemas passed in from src/tool_registry.ts.
     "bash", "file_read", "file_write", "file_edit", "glob",
-    "list_directory", "web_fetch", "web_search", "git_status", "git_diff",
+    "list_directory", "web_fetch", "web_search", "perplexity_ask", "perplexity_reason", "verify_claim", "git_status", "git_diff",
     "git_add", "git_commit", "git_log",
     "terminal_read_output", "terminal_send_data", "replace_file_content",
     "multi_replace_file_content", "create_directory",

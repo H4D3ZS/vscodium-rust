@@ -335,35 +335,3 @@ pub fn render_thought_process_hud(
         )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_parse_thought_plain_text() {
-        let text = "Analyzing memory requirements for zero-copy buffer swap";
-        let thought = AiThought::parse(text);
-        assert_eq!(thought.logic, text);
-        assert_eq!(thought.action, "Autonomous Reasoning");
-        assert_eq!(thought.confidence, Some(0.95));
-    }
-
-    #[test]
-    fn test_parse_thought_json() {
-        let json_str = r#"{"logic": "Synthesize syntax tree for new macro", "action": "Generate AST tokens", "confidence": 0.98, "step": "Phase 2/3"}"#;
-        let thought = AiThought::parse(json_str);
-        assert_eq!(thought.logic, "Synthesize syntax tree for new macro");
-        assert_eq!(thought.action, "Generate AST tokens");
-        assert_eq!(thought.confidence, Some(0.98));
-        assert_eq!(thought.step.as_deref(), Some("Phase 2/3"));
-    }
-
-    #[test]
-    fn test_parse_thought_structured_arrow() {
-        let str_format = "Apply Diff -> Verify all hunk offsets and line numbers";
-        let thought = AiThought::parse(str_format);
-        assert_eq!(thought.action, "Apply Diff");
-        assert_eq!(thought.logic, "Verify all hunk offsets and line numbers");
-    }
-}

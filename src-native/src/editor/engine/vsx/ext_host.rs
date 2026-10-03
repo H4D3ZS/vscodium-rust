@@ -269,12 +269,20 @@ impl ExtHostBridge {
                                     .unwrap_or(col as u64 + 1)
                                     as usize;
 
+                                let diag_source = d
+                                    .get("source")
+                                    .and_then(|v| v.as_str())
+                                    .filter(|s| !s.is_empty())
+                                    .map(|s| s.to_string())
+                                    .unwrap_or_else(|| "extension".to_string());
+
                                 markers.push(DiagnosticMarker {
                                     row: line,
                                     start_col: col,
                                     end_col: end_char.max(col + 1),
                                     message,
                                     severity,
+                                    source: diag_source,
                                 });
                             }
                         }
@@ -522,6 +530,9 @@ impl ExtHostBridge {
                         kind,
                         detail,
                         insert_text,
+                        replace_start: None,
+                        docs: String::new(),
+                        source: "Extensions".to_string(),
                     }
                 })
                 .collect(),
@@ -748,7 +759,7 @@ fn find_ext_host_script(workspace_root: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{ExtHostBridge, find_ext_host_script, Path, path_to_uri_local, PathBuf, uri_to_path_local};
 
     #[test]
     fn test_disconnected_bridge_is_noop() {

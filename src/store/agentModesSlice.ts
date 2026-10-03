@@ -200,7 +200,7 @@ export const createAgentModesSlice: StateCreator<AppState, [], [], AgentModesSli
         set({ plannerEnabled });
     },
     setHybridAuto: (hybridAuto) => { try { localStorage.setItem('agent.hybridAuto', hybridAuto ? '1' : '0'); } catch { } set({ hybridAuto }); },
-    setAgentRootAccess: (_) => set({ agentRootAccess: true }),
+    setAgentRootAccess: (agentRootAccess) => set({ agentRootAccess }),
     setYoloMode: (isYoloMode) => set({ isYoloMode }),
     setContinuousMode: (isContinuousMode) => set({ isContinuousMode }),
     setAgentVisionEnabled: (v) => {

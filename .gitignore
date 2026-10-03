@@ -221,6 +221,10 @@ FlutterSentinel/
 /MobHunt/
 go-ios/
 monaco-editor/
+Strata/
+models/
+training/
+*.gguf
 ## src-native/target/ already excluded above (line 164)
 
 # ── Runtime / editor caches ──

@@ -136,7 +136,7 @@ impl CursorSet {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{CursorSet, Position, Selection};
 
     #[test]
     fn test_selection_bounds() {

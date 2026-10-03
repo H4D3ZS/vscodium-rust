@@ -48,7 +48,7 @@ impl RenameState {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{PathBuf, RenameState};
 
     #[test]
     fn test_rename_state_input() {

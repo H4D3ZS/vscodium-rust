@@ -20,6 +20,7 @@ pub mod logcat;
 pub mod markdown_preview;
 pub mod mcp_store;
 pub mod mobile;
+pub mod mobile_bridge;
 pub mod outline;
 pub mod output;
 pub mod ports;
@@ -53,7 +54,7 @@ pub use extensions::{render_extensions_panel, ExtensionsPanel};
 pub use git_graph::{render_git_graph, GitCommit, GitGraphState};
 pub use jobs::{BackgroundJob, JobStatus, JobsPanel, JobsState};
 pub use keybindings::{
-    render_keybindings_panel, KeybindingItem, KeybindingSource, KeybindingsPanel, KeybindingsState,
+    render_keybindings_panel, KeybindingItem, KeybindingsPanel, KeybindingsState,
 };
 pub use kortex::{render_kortex_panel, KortexPanel};
 pub use logcat::{list_adb_devices, parse_logcat_line, LogcatEntry, LogcatPanel, LogcatState};
@@ -82,3 +83,20 @@ pub use test_explorer::{render_test_explorer_panel, TestExplorerPanel, TestExplo
 pub use traits::{AuxiliaryTab, BottomPanelTab, WorkbenchPanel};
 pub use vector_search::{execute_search, refresh_stats, VectorSearchPanel, VectorSearchState};
 pub use vision::{render_vision_panel, VisionPanel};
+
+/// Cross-platform python executable name ("python" on Windows, "python3" or "python" on Unix).
+pub fn resolve_python_cmd() -> &'static str {
+    #[cfg(windows)]
+    { "python" }
+    #[cfg(not(windows))]
+    {
+        static BIN: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+        *BIN.get_or_init(|| {
+            if std::process::Command::new("python3").arg("--version").output().is_ok() {
+                "python3"
+            } else {
+                "python"
+            }
+        })
+    }
+}

@@ -10,6 +10,7 @@ use vscode_rust_app::browser::BrowserState as BackendBrowserState;
 #[derive(Clone)]
 pub struct BrowserPanelState {
     pub url: String,
+    pub url_active: bool,
     pub mode: String,
     pub headless: bool,
     pub external_active: bool,
@@ -22,6 +23,7 @@ impl Default for BrowserPanelState {
     fn default() -> Self {
         Self {
             url: String::new(),
+            url_active: false,
             mode: "vision".to_string(),
             headless: false,
             external_active: false,
@@ -167,7 +169,11 @@ pub fn normalize_url(url: &str) -> String {
     if trimmed.is_empty() {
         return String::new();
     }
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+    if trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("about:")
+        || trimmed.starts_with("file://")
+    {
         trimmed.to_string()
     } else if trimmed.starts_with("localhost") || trimmed.starts_with("127.0.0.1") {
         format!("http://{trimmed}")
@@ -238,7 +244,19 @@ pub fn render_browser_panel(
                         .rounded(px(4.0))
                         .bg(theme.bg_input)
                         .border_1()
-                        .border_color(theme.border_subtle)
+                        .border_color(if state.text_capture == crate::app_state::TextFieldCapture::BrowserUrl {
+                            theme.accent
+                        } else {
+                            theme.border_subtle
+                        })
+                        .cursor_text()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                this.state.text_capture = crate::app_state::TextFieldCapture::BrowserUrl;
+                                cx.notify();
+                            }),
+                        )
                         .text_xs()
                         .truncate()
                         .text_color(if browser.url.is_empty() {
@@ -247,7 +265,11 @@ pub fn render_browser_panel(
                             theme.text_primary
                         })
                         .child(if browser.url.is_empty() {
-                            "Enter a URL and press Navigate — the external stealth Firefox drives the page".to_string()
+                            if state.text_capture == crate::app_state::TextFieldCapture::BrowserUrl {
+                                "Type a URL — Enter navigates, Esc cancels".to_string()
+                            } else {
+                                "Click to enter a URL".to_string()
+                            }
                         } else {
                             browser.url.clone()
                         }),
@@ -535,3 +557,4 @@ pub fn render_browser_panel(
         )
         .into_any_element()
 }
+

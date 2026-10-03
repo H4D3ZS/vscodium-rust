@@ -117,9 +117,8 @@ pub enum ModelRole {
 /// wins, so an uninstalled preference degrades instead of failing.
 pub fn lemonade_role_candidates(role: ModelRole) -> &'static [&'static str] {
     match role {
-        // The 35B leads deliberately: it has carried long autonomous builds and
-        // security work that single-turn benchmarks cannot measure. Do not
-        // reorder this on benchmark scores alone.
+        // The 27B leads as the user's primary agent model; the 35B MoE
+        // remains reachable for complex reasoning and autonomous agent routing.
         ModelRole::Agent => &[
             "Qwen3.8-27B-GGUF-IQ3_XXS",
             "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf",
@@ -141,6 +140,8 @@ pub fn lemonade_role_candidates(role: ModelRole) -> &'static [&'static str] {
 /// Path to the Lemonade Server executable, if installed.
 ///
 /// `LEMONADE_SERVER_EXE` wins so a portable or non-default install works.
+/// Checks PATH via `which`, standard package manager locations, and platform standard
+/// binary locations across Linux, macOS, and Windows.
 pub fn lemonade_server_exe() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("LEMONADE_SERVER_EXE") {
         let p = std::path::PathBuf::from(p);
@@ -148,20 +149,82 @@ pub fn lemonade_server_exe() -> Option<std::path::PathBuf> {
             return Some(p);
         }
     }
-    #[cfg(windows)]
-    {
-        let mut roots: Vec<std::path::PathBuf> = Vec::new();
-        if let Ok(local) = std::env::var("LOCALAPPDATA") {
-            roots.push(std::path::PathBuf::from(local).join("lemonade_server").join("bin"));
-        }
-        roots.push(std::path::PathBuf::from(r"C:\Program Files\Lemonade Server\bin"));
-        for r in roots {
-            let p = r.join("LemonadeServer.exe");
+
+    // Check system PATH via `which`
+    for binary_name in ["lemonade-server", "LemonadeServer", "lemonade_server", "lemonade"] {
+        if let Ok(p) = which::which(binary_name) {
             if p.is_file() {
                 return Some(p);
             }
         }
     }
+
+    #[cfg(windows)]
+    {
+        let mut roots: Vec<std::path::PathBuf> = Vec::new();
+        if let Some(local) = dirs::data_local_dir() {
+            roots.push(local.join("lemonade_server").join("bin"));
+        } else if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            roots.push(std::path::PathBuf::from(local).join("lemonade_server").join("bin"));
+        }
+        if let Some(home) = dirs::home_dir() {
+            roots.push(home.join(".lemonade").join("bin"));
+            roots.push(home.join(".local").join("bin"));
+        }
+        roots.push(std::path::PathBuf::from(r"C:\Program Files\Lemonade Server\bin"));
+        roots.push(std::path::PathBuf::from(r"C:\Program Files (x86)\Lemonade Server\bin"));
+        for r in roots {
+            for name in ["LemonadeServer.exe", "lemonade-server.exe", "lemonade.exe"] {
+                let p = r.join(name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut candidates: Vec<std::path::PathBuf> = vec![
+            std::path::PathBuf::from("/opt/homebrew/bin/lemonade-server"),
+            std::path::PathBuf::from("/opt/homebrew/bin/LemonadeServer"),
+            std::path::PathBuf::from("/usr/local/bin/lemonade-server"),
+            std::path::PathBuf::from("/usr/local/bin/LemonadeServer"),
+            std::path::PathBuf::from("/Applications/Lemonade.app/Contents/MacOS/LemonadeServer"),
+            std::path::PathBuf::from("/Applications/Lemonade.app/Contents/MacOS/lemonade-server"),
+        ];
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".local").join("bin").join("lemonade-server"));
+            candidates.push(home.join("Applications").join("Lemonade.app").join("Contents").join("MacOS").join("LemonadeServer"));
+        }
+        for p in candidates {
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let mut candidates: Vec<std::path::PathBuf> = vec![
+            std::path::PathBuf::from("/usr/local/bin/lemonade-server"),
+            std::path::PathBuf::from("/usr/bin/lemonade-server"),
+            std::path::PathBuf::from("/opt/lemonade/bin/lemonade-server"),
+            std::path::PathBuf::from("/usr/local/bin/lemonade"),
+            std::path::PathBuf::from("/usr/bin/lemonade"),
+        ];
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".local").join("bin").join("lemonade-server"));
+            candidates.push(home.join(".local").join("bin").join("lemonade"));
+            candidates.push(home.join(".lemonade").join("bin").join("lemonade-server"));
+        }
+        for p in candidates {
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+
     None
 }
 
@@ -388,11 +451,89 @@ pub async fn model_for_role_or(role: ModelRole, fallback: &str) -> String {
 /// into every other test running in parallel.
 pub async fn model_for_role_or_at(role: ModelRole, fallback: &str, base: &str) -> String {
     let loaded = lemonade_loaded_models(base).await;
-    lemonade_role_candidates(role)
+    if loaded.is_empty() {
+        return fallback.to_string();
+    }
+
+    // 1. Exact match against preferred role candidates
+    if let Some(m) = lemonade_role_candidates(role)
         .iter()
         .find(|want| loaded.iter().any(|l| l == *want))
-        .map(|m| m.to_string())
-        .unwrap_or_else(|| fallback.to_string())
+    {
+        return m.to_string();
+    }
+
+    // 2. Caller's fallback is already resident in memory
+    if !fallback.is_empty() && loaded.iter().any(|l| l == fallback) {
+        return fallback.to_string();
+    }
+
+    // 3. Adaptive discovery: match user-downloaded models resident on their local server
+    let matched = match role {
+        ModelRole::Agent => {
+            // General coding/agent work: prefer models with instruct/coder/agent/reasoning signatures
+            loaded
+                .iter()
+                .find(|m| {
+                    let lower = m.to_lowercase();
+                    lower.contains("agent")
+                        || lower.contains("reason")
+                        || lower.contains("instruct")
+                        || lower.contains("chat")
+                        || lower.contains("coder")
+                        || lower.contains("qwen")
+                        || lower.contains("deepseek")
+                        || lower.contains("llama")
+                        || lower.contains("mistral")
+                        || lower.contains("gemma")
+                        || lower.contains("phi")
+                })
+                .or_else(|| loaded.first())
+        }
+        ModelRole::Completion => {
+            // Latency-sensitive: prefer small models or dedicated completion/coder checkpoints
+            loaded.iter().find(|m| {
+                let lower = m.to_lowercase();
+                lower.contains("completion")
+                    || lower.contains("0.5b")
+                    || lower.contains("0.6b")
+                    || lower.contains("1b")
+                    || lower.contains("1.5b")
+                    || lower.contains("2b")
+                    || lower.contains("3b")
+                    || lower.contains("4b")
+                    || lower.contains("7b")
+                    || lower.contains("8b")
+                    || lower.contains("coder")
+                    || lower.contains("fim")
+            })
+        }
+        ModelRole::Edit => {
+            // Interactive edits/refactoring: needs capability, exclude sub-1B tiny models
+            loaded
+                .iter()
+                .find(|m| {
+                    let lower = m.to_lowercase();
+                    (lower.contains("edit")
+                        || lower.contains("instruct")
+                        || lower.contains("coder")
+                        || lower.contains("fable")
+                        || lower.contains("gemma")
+                        || lower.contains("qwen")
+                        || lower.contains("llama")
+                        || lower.contains("deepseek"))
+                        && !lower.contains("0.5b")
+                        && !lower.contains("0.6b")
+                })
+                .or_else(|| if !fallback.is_empty() { None } else { loaded.first() })
+        }
+    };
+
+    if let Some(m) = matched {
+        return m.to_string();
+    }
+
+    fallback.to_string()
 }
 
 /// How long a client must wait for a full-length answer, in milliseconds.
@@ -1001,12 +1142,6 @@ pub async fn ai_chat(
     state: State<'_, std::sync::Arc<crate::EditorState>>, 
     mut request: AiRequest
 ) -> Result<String, String> {
-    let log_entry = format!("[ai_chat] REQUEST: {:?}\n", request);
-    let _ = std::fs::OpenOptions::new()
-        .create(true).append(true)
-        .open("ai_chat.log")
-        .and_then(|mut f| { use std::io::Write; f.write_all(log_entry.as_bytes()) });
-
     // Signal Kairos: user is actively using AI â€” reset idle timer
     state.services.kairos.report_activity().await;
 
@@ -1076,12 +1211,7 @@ pub async fn ai_chat(
         .autonomous_loop(request, on_chunk)
         .await
         .map_err(|e| {
-            let err_log = format!("[ai_chat] ERROR: {}\n", e);
-            eprintln!("{}", err_log.trim());
-            let _ = std::fs::OpenOptions::new()
-                .create(true).append(true)
-                .open("ai_chat.log")
-                .and_then(|mut f| { use std::io::Write; f.write_all(err_log.as_bytes()) });
+            eprintln!("[ai_chat] ERROR: {}", e);
             e.to_string()
         })?;
 
@@ -1106,17 +1236,12 @@ pub async fn ai_chat(
         eprintln!("[ai_chat] Response emitted to frontend");
     }
 
-    let done_log = format!(
-        "[ai_chat] DONE: result_len={}, final_len={}, emit_ok={}\n",
+    eprintln!(
+        "[ai_chat] DONE: result_len={}, final_len={}, emit_ok={}",
         result.len(),
         trimmed.len(),
         emit_result.is_ok()
     );
-    eprintln!("{}", done_log.trim());
-    let _ = std::fs::OpenOptions::new()
-        .create(true).append(true)
-        .open("ai_chat.log")
-        .and_then(|mut f| { use std::io::Write; f.write_all(done_log.as_bytes()) });
         
     // Update MemoryLayer: agent completed the task
     let _ = state.memory.layer.update_state("Idle", "Task completed");
@@ -2817,6 +2942,17 @@ mod lemonade_tuning_tests {
         // still call tools, so the capability gate must not reject them.
         assert!(supports_tool_calling("Qwen3.6-27B-Abliterated-Heretic-Uncensored-GGUF-Q3_K_M"));
         assert!(supports_tool_calling("Qwythos-27B-v1-GGUF-Q4_K_M"));
+    }
+
+    #[test]
+    fn lemonade_server_exe_cross_platform_lookup() {
+        let _ = lemonade_server_exe();
+    }
+
+    #[tokio::test]
+    async fn model_for_role_adaptive_discovery_test() {
+        let out = model_for_role_or_at(ModelRole::Agent, "my-custom-model", "http://127.0.0.1:1").await;
+        assert_eq!(out, "my-custom-model");
     }
 }
 

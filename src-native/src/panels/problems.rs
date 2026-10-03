@@ -123,19 +123,57 @@ pub fn collect_all_diagnostics(state: &HadesNativeState) -> Vec<DiagnosticItem> 
         }
     }
 
-    // 3. Fallback default status info if no issues are detected
-    if items.is_empty() {
-        items.push(DiagnosticItem {
-            severity: DiagnosticSeverity::Info,
-            message: "Direct3D 12 Agility SDK presentation pipeline active at 120 FPS".to_string(),
-            file: "src-native/src/main.rs".to_string(),
-            line: 1,
-            col: 1,
-            source: "d3d12-runtime".to_string(),
-        });
-    }
-
     items
+}
+
+pub fn compute_problems_badge(all: &[DiagnosticItem]) -> Option<String> {
+    let errs = all
+        .iter()
+        .filter(|d| d.severity == DiagnosticSeverity::Error)
+        .count();
+    if errs > 0 {
+        Some(format!("{errs}"))
+    } else {
+        let warns = all
+            .iter()
+            .filter(|d| d.severity == DiagnosticSeverity::Warning)
+            .count();
+        if warns > 0 {
+            Some(format!("{warns}"))
+        } else {
+            None
+        }
+    }
+}
+
+pub fn filter_diagnostics<'a>(
+    all_diags: &'a [DiagnosticItem],
+    active_filter: ProblemSeverityFilter,
+    search_query: &str,
+) -> Vec<&'a DiagnosticItem> {
+    let search_lower = search_query.to_lowercase();
+    all_diags
+        .iter()
+        .filter(|d| {
+            let severity_match = match active_filter {
+                ProblemSeverityFilter::All => true,
+                ProblemSeverityFilter::Errors => d.severity == DiagnosticSeverity::Error,
+                ProblemSeverityFilter::Warnings => d.severity == DiagnosticSeverity::Warning,
+                ProblemSeverityFilter::Info => d.severity == DiagnosticSeverity::Info,
+            };
+
+            if !severity_match {
+                return false;
+            }
+
+            if search_lower.is_empty() {
+                true
+            } else {
+                d.message.to_lowercase().contains(&search_lower)
+                    || d.file.to_lowercase().contains(&search_lower)
+            }
+        })
+        .collect()
 }
 
 pub struct ProblemsPanel;
@@ -157,23 +195,7 @@ impl BottomPanelTab for ProblemsPanel {
 
     fn badge(&self, state: &HadesNativeState) -> Option<String> {
         let all = collect_all_diagnostics(state);
-        let errs = all
-            .iter()
-            .filter(|d| d.severity == DiagnosticSeverity::Error)
-            .count();
-        if errs > 0 {
-            Some(format!("{errs}"))
-        } else {
-            let warns = all
-                .iter()
-                .filter(|d| d.severity == DiagnosticSeverity::Warning)
-                .count();
-            if warns > 0 {
-                Some(format!("{warns}"))
-            } else {
-                None
-            }
-        }
+        compute_problems_badge(&all)
     }
 
     fn render(&self, state: &HadesNativeState, _cx: &mut Context<HadesAppView>) -> AnyElement {
@@ -197,28 +219,7 @@ impl BottomPanelTab for ProblemsPanel {
         let active_filter = state.problems.filter;
         let search_query = state.problems.search_query.to_lowercase();
 
-        let filtered_diags: Vec<&DiagnosticItem> = all_diags
-            .iter()
-            .filter(|d| {
-                let severity_match = match active_filter {
-                    ProblemSeverityFilter::All => true,
-                    ProblemSeverityFilter::Errors => d.severity == DiagnosticSeverity::Error,
-                    ProblemSeverityFilter::Warnings => d.severity == DiagnosticSeverity::Warning,
-                    ProblemSeverityFilter::Info => d.severity == DiagnosticSeverity::Info,
-                };
-
-                if !severity_match {
-                    return false;
-                }
-
-                if search_query.is_empty() {
-                    true
-                } else {
-                    d.message.to_lowercase().contains(&search_query)
-                        || d.file.to_lowercase().contains(&search_query)
-                }
-            })
-            .collect();
+        let filtered_diags = filter_diagnostics(&all_diags, active_filter, &search_query);
 
         div()
             .flex()
@@ -576,3 +577,4 @@ impl BottomPanelTab for ProblemsPanel {
             .into_any_element()
     }
 }
+

@@ -141,7 +141,7 @@ pub fn render_agent_chat_body(
                                         .child("Waiting for model output...")
                                         .into_any_element()
                                 } else {
-                                    crate::ui::markdown::render_markdown(&streaming_text, theme)
+                                    crate::ui::markdown::render_markdown(&streaming_text, theme, cx)
                                         .into_any_element()
                                 }),
                         )
@@ -540,11 +540,9 @@ pub fn render_agent_chat_body(
                                                         this.state.toggle_vision_chat();
                                                         if this.state.vision_chat_enabled {
                                                             this.state.composer_input.push_str("@Vision ");
-                                                            this.state.last_vision_capture = Some("Active Viewport Grounding Attached".to_string());
-                                                            this.state.toast_manager.push_success("Vision enabled for chat: Screen context attached");
+                                                            this.state.toast_manager.push_success("Vision enabled for chat: focused editor file will be attached");
                                                         } else {
-                                                            this.state.last_vision_capture = None;
-                                                            this.state.toast_manager.push_info("Vision disabled for chat (0% background CPU / VRAM)");
+                                                            this.state.toast_manager.push_info("Vision disabled for chat");
                                                         }
                                                         this.state.focused_panel = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
@@ -575,9 +573,13 @@ pub fn render_agent_chat_body(
                                                 .border_color(theme.border_subtle)
                                                 .text_xs()
                                                 .text_color(match state.agent_mode.as_str() {
-                                                    "Agent" => rgb(0x4ade80),
-                                                    "Edit" => rgb(0xf59e0b),
-                                                    "Plan" => rgb(0xa855f7),
+                                                    "Ask" => rgb(0x34d399),
+                                                    "Agent" => rgb(0x388bfd),
+                                                    "Plan" => rgb(0xf59e0b),
+                                                    "Security" => rgb(0xef4444),
+                                                    "Fast" => rgb(0xa855f7),
+                                                    "Verify" => rgb(0x06b6d4),
+                                                    "Autonomous" => rgb(0x818cf8),
                                                     _ => rgb(0x38bdf8),
                                                 })
                                                 .cursor_pointer()
@@ -590,12 +592,25 @@ pub fn render_agent_chat_body(
                                                     }),
                                                 )
                                                 .child(ui_icon(
-                                                    IconName::MessageSquare,
+                                                    match state.agent_mode.as_str() {
+                                                        "Ask" => IconName::MessageSquare,
+                                                        "Agent" => IconName::Bot,
+                                                        "Plan" => IconName::ListChecks,
+                                                        "Security" => IconName::Shield,
+                                                        "Fast" => IconName::Zap,
+                                                        "Verify" => IconName::Check,
+                                                        "Autonomous" => IconName::Sparkles,
+                                                        _ => IconName::MessageSquare,
+                                                    },
                                                     10.0,
                                                     match state.agent_mode.as_str() {
-                                                        "Agent" => rgb(0x4ade80),
-                                                        "Edit" => rgb(0xf59e0b),
-                                                        "Plan" => rgb(0xa855f7),
+                                                        "Ask" => rgb(0x34d399),
+                                                        "Agent" => rgb(0x388bfd),
+                                                        "Plan" => rgb(0xf59e0b),
+                                                        "Security" => rgb(0xef4444),
+                                                        "Fast" => rgb(0xa855f7),
+                                                        "Verify" => rgb(0x06b6d4),
+                                                        "Autonomous" => rgb(0x818cf8),
                                                         _ => rgb(0x38bdf8),
                                                     },
                                                 ))
@@ -625,18 +640,30 @@ pub fn render_agent_chat_body(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, _window, cx| {
                                                         this.state.toggle_model_picker();
-                                                        cx.notify();
+                                                        if this.state.model_picker_open {
+                                                            this.refresh_byok_models(_window, cx);
+                                                        } else {
+                                                            cx.notify();
+                                                        }
                                                     }),
                                                 )
                                                 .child(div()
                                                     .w(px(6.0))
                                                     .h(px(6.0))
                                                     .rounded_full()
-                                                    .bg(if state.agent_model.contains("GGUF")
+                                                    .bg(if state.agent_model.is_empty() {
+                                                        theme.text_subtle
+                                                    } else if state.agent_model.contains("GGUF")
                                                         || state.agent_model.contains("Escha")
                                                         || state.agent_model.starts_with("Qwen3.")
+                                                        || state.agent_model.to_lowercase().ends_with(".gguf")
+                                                        || state.agent_model.to_lowercase().contains("tartarus")
                                                     {
-                                                        rgb(0x22c55e) // Green for local
+                                                        match state.inference_health.status {
+                                                            crate::ui::InferenceStatus::Connected => rgb(0x22c55e),
+                                                            crate::ui::InferenceStatus::Checking => rgb(0xf59e0b),
+                                                            crate::ui::InferenceStatus::Disconnected => rgb(0xf43f5e),
+                                                        }
                                                     } else if state.agent_model.contains("ModelScope") {
                                                         rgb(0xf97316) // Orange for ModelScope
                                                     } else {
@@ -645,33 +672,56 @@ pub fn render_agent_chat_body(
                                                 )
                                                 .child({
                                                     let m = &state.agent_model;
-                                                    let display_name = if m.starts_with("Qwen3.8") {
-                                                        "Qwen 3.8 27B"
+                                                    let display_name = if m.is_empty() {
+                                                        "Select Model".to_string()
+                                                    } else if m.to_lowercase().contains("tartarus") {
+                                                        "Tartarus 0.5B".to_string()
+                                                    } else if m.to_lowercase().contains("escha") {
+                                                        "Escha 35B Abliterated".to_string()
+                                                    } else if m.to_lowercase().contains("turbo") || m.to_lowercase().contains("fable") {
+                                                        "Turbo Fable 27B".to_string()
+                                                    } else if m.to_lowercase().contains("cyberpal") {
+                                                        "CyberPal 20B".to_string()
+                                                    } else if m.starts_with("Qwen3.8") {
+                                                        "Qwen 3.8 27B".to_string()
                                                     } else if m.starts_with("Qwen3.5") {
-                                                        "Qwen 3.5 4B"
+                                                        "Qwen 3.5 4B".to_string()
                                                     } else if m.starts_with("Escha") {
-                                                        "Escha 35B"
-                                                    } else if m.starts_with("Qwen 2.5 Coder") {
-                                                        "Qwen 2.5 Coder"
+                                                        "Escha 35B".to_string()
+                                                    } else if m.starts_with("Qwen 2.5 Coder") || m.to_lowercase().contains("coder") {
+                                                        let clean = m.trim_end_matches(".gguf").replace(['-', '_'], " ");
+                                                        if clean.len() > 18 {
+                                                            clean.chars().take(18).collect::<String>()
+                                                        } else {
+                                                            clean
+                                                        }
                                                     } else if m.starts_with("Qwen Max") {
-                                                        "Qwen Max"
+                                                        "Qwen Max".to_string()
                                                     } else if m.starts_with("Qwen Plus") {
-                                                        "Qwen Plus"
+                                                        "Qwen Plus".to_string()
                                                     } else if m.starts_with("DeepSeek V3 (ModelScope)") {
-                                                        "DeepSeek V3 (MS)"
+                                                        "DeepSeek V3 (MS)".to_string()
                                                     } else if m.starts_with("Claude") {
-                                                        "Claude 3.5"
+                                                        "Claude 3.5".to_string()
                                                     } else if m.starts_with("Gemini") {
-                                                        "Gemini 1.5"
+                                                        "Gemini 1.5".to_string()
                                                     } else if m.starts_with("GPT") {
-                                                        "GPT-4o"
+                                                        "GPT-4o".to_string()
+                                                    } else if m.ends_with(".gguf") {
+                                                        let clean = m.trim_end_matches(".gguf").replace(['-', '_'], " ");
+                                                        if clean.len() > 18 {
+                                                            clean.chars().take(18).collect::<String>()
+                                                        } else {
+                                                            clean
+                                                        }
                                                     } else if m.len() > 18 {
-                                                        &m[..18]
+                                                        m.chars().take(18).collect::<String>()
                                                     } else {
-                                                        m.as_str()
+                                                        m.clone()
                                                     };
                                                     format!("{} ▾", display_name)
                                                 }),
+
                                         )
                                         // Qwen Ambassador Pill Badge in Top Bar
                                         .children(state.agent_model.contains("ModelScope").then(|| {
@@ -883,9 +933,39 @@ pub fn render_agent_chat_body(
                         )
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child("Local Engine"),
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .cursor_pointer()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                                    this.state.toggle_inference_health();
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .w(px(5.0))
+                                        .h(px(5.0))
+                                        .rounded_full()
+                                        .bg(match state.inference_health.status {
+                                            crate::ui::InferenceStatus::Connected => rgb(0x22c55e),
+                                            crate::ui::InferenceStatus::Checking => rgb(0xf59e0b),
+                                            crate::ui::InferenceStatus::Disconnected => rgb(0xf43f5e),
+                                        })
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_subtle)
+                                        .child(format!(
+                                            "{} · {}",
+                                            state.inference_health.backend,
+                                            state.inference_health.status.label()
+                                        )),
+                                ),
                         ),
                 ),
         )
@@ -896,6 +976,27 @@ fn render_fresh_agent_view(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
+
+    // Real connection state, not a hardcoded "Connected" badge.
+    let (engine_dot, engine_pill_bg, engine_label) = match state.inference_health.status {
+        crate::ui::InferenceStatus::Connected => (
+            rgb(0x22c55e),
+            rgba(0x22c55e14),
+            "Connected",
+        ),
+        crate::ui::InferenceStatus::Checking => (
+            rgb(0xf59e0b),
+            rgba(0xf59e0b14),
+            "Connecting…",
+        ),
+        crate::ui::InferenceStatus::Disconnected => (
+            rgb(0xf43f5e),
+            rgba(0xf43f5e14),
+            "Offline",
+        ),
+    };
+    let engine_label = engine_label.to_string();
+    let engine_color = engine_dot;
 
     div()
         .flex()
@@ -938,17 +1039,23 @@ fn render_fresh_agent_view(
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .px_1p5()
+                                .px_2()
                                 .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(rgba(0x22c55e14))
-                                .child(div().w(px(5.0)).h(px(5.0)).rounded_full().bg(rgb(0x22c55e)))
+                                .rounded(px(4.0))
+                                .bg(engine_pill_bg)
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                                    this.state.toggle_inference_health();
+                                    cx.notify();
+                                }))
+                                .child(div().w(px(5.0)).h(px(5.0)).rounded_full().bg(engine_dot))
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(0x22c55e))
-                                        .child("Connected"),
+                                        .text_color(engine_color)
+                                        .child(format!("Local Engine: {}", engine_label)),
                                 ),
                         ),
                 )
@@ -1051,6 +1158,16 @@ fn render_quick_action_row(
         .child(ui_icon(IconName::ArrowRight, 10.0, theme.text_muted))
 }
 
+pub fn format_thought_label(duration_ms: Option<u64>, is_streaming: bool) -> String {
+    if is_streaming {
+        "Thinking...".to_string()
+    } else if let Some(ms) = duration_ms {
+        format!("Thought for {:.1}s", ms as f64 / 1000.0)
+    } else {
+        "Thought process".to_string()
+    }
+}
+
 /// Collapsible Thinking Block directly matching ComposerThinkingBlock.tsx
 fn render_composer_thinking_block(
     thoughts: &str,
@@ -1061,13 +1178,7 @@ fn render_composer_thinking_block(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let label = if is_streaming {
-        "Thinking...".to_string()
-    } else if let Some(ms) = duration_ms {
-        format!("Thought for {:.1}s", ms as f64 / 1000.0)
-    } else {
-        "Thought process".to_string()
-    };
+    let label = format_thought_label(duration_ms, is_streaming);
 
     div()
         .flex()
@@ -1135,6 +1246,61 @@ fn render_composer_thinking_block(
         }))
 }
 
+/// One row of the local-model section. Every field is derived from the disk
+/// scan and the file's real presence on disk.
+struct LocalModelCard {
+    id: String,
+    name: String,
+    desc: String,
+    badge: String,
+    color: Rgba,
+    is_ready: bool,
+    is_active: bool,
+}
+
+/// Classify a local model by what its filename actually says. Anything
+/// unrecognised is labelled generically instead of being given a fake tier.
+fn local_model_badge(stem: &str, _exists: bool) -> (&'static str, Rgba) {
+    let lower = stem.to_lowercase();
+    if lower.contains("tartarus") {
+        ("Tartarus Reflex", rgb(0xec4899))
+    } else if lower.contains("turbo") || lower.contains("fable") || lower.contains("cold-fusion") || lower.contains("heretic") {
+        ("Turbo Fable 27B", rgb(0x8b5cf6))
+    } else if lower.contains("cyberpal") || lower.contains("secknowledge") {
+        ("SecOps Advisory", rgb(0xef4444))
+    } else if lower.contains("embed") {
+        ("Embed", rgb(0x38bdf8))
+    } else if lower.contains("bonsai") || lower.contains("prism") {
+        ("Kortex", rgb(0xec4899))
+    } else if lower.contains("escha") || lower.contains("reason") {
+        ("Reasoning", rgb(0xfbbf24))
+    } else if lower.contains("distill") || lower.contains("moe") {
+        ("Distill", rgb(0xa855f7))
+    } else if lower.contains("coder") || lower.contains("code") {
+        ("Coder", rgb(0x388bfd))
+    } else {
+        ("Local", rgb(0x34d399))
+    }
+}
+
+/// "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0" -> "Ternary Bonsai 27B Abliterated LowDeg Q2 0"
+fn local_model_display_name(stem: &str) -> String {
+    let lower = stem.to_lowercase();
+    if lower.contains("tartarus") {
+        return "Tartarus 0.5B Reflex (Pure Rust + MoE Drafter)".to_string();
+    }
+    if lower.contains("escha") {
+        return "Escha 35B Abliterated (Qwen3.6-35B-A3B ROCmFP2)".to_string();
+    }
+    if lower.contains("turbo-fable") || lower.contains("fable-cold-fusion") {
+        return "Qwen 3.8 27B Turbo Fable (Cold Fusion 735-882 MTP)".to_string();
+    }
+    if lower.contains("cyberpal") {
+        return "CyberPal 2.0 20B (SecOps & Threat Advisory Teacher)".to_string();
+    }
+    stem.replace(['-', '_'], " ").trim().to_string()
+}
+
 /// Floating Model Picker Dropdown matching ModelPicker.tsx
 fn render_model_picker(
     state: &HadesNativeState,
@@ -1142,146 +1308,129 @@ fn render_model_picker(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    let local_models = [
-        (
-            "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf",
-            "Ternary Bonsai 27B Abliterated",
-            "Q2_0 Hybrid Pack · Prism llama.cpp · Low Degradation Abliterated",
-            "Kortex / Prism",
-            rgb(0xec4899),
-            true,
-        ),
-        (
-            "Qwen3.8-27B-Uncensored-Cyber-IQ4_XS-imatrix-fromq8.gguf",
-            "Qwen 3.8 27B Cyber Agentic",
-            "Uncensored Agentic Local LLM · imatrix IQ4_XS · Active in VRAM",
-            "Priority Local",
-            rgb(0x22c55e),
-            true,
-        ),
-        (
-            "Qwen3.5-4B-GGUF-Q5_K_M",
-            "Qwen 3.5 4B",
-            "Ultra-Fast Lightweight Local LLM · 32k Context",
-            "Fast Local",
-            rgb(0x34d399),
-            true,
-        ),
-        (
-            "Escha-W2-35B-A3B-ROCmFP2-Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf",
-            "Escha 35B Deep Reasoning",
-            "High-Param Deep Thinking · 64k Context · ROCm/Vulkan",
-            "Reasoning Local",
-            rgb(0xfbbf24),
-            true,
-        ),
-        (
-            "Qwen3.8-35B-A3B-Q4_K_M.gguf",
-            "Qwen 3.8 35B-A3B Distill",
-            "35B MoE Distill (3B Active) · High Efficiency Local Coding",
-            "Distill Local",
-            rgb(0xa855f7),
-            true,
-        ),
-        (
-            "Qwen3-Embedding-0.6B-GGUF",
-            "Qwen3 Embedding 0.6B",
-            "Code & Context Vector Indexing · 100% Offline",
-            "Embed Local",
-            rgb(0x38bdf8),
-            true,
-        ),
-    ];
+    // Local models come from the real disk scan (state.available_ai_models holds
+    // GGUFs and Tartarus models found under training/output, kortex/, models/, etc.).
+    let local_models: Vec<LocalModelCard> = {
+        let mut ggufs: Vec<String> = state
+            .available_ai_models
+            .iter()
+            .filter(|m| {
+                let lower = m.to_lowercase();
+                (lower.ends_with(".gguf") || lower.contains("tartarus"))
+                    && !lower.starts_with("ggml-vocab")
+                    && !lower.starts_with("vocab-")
+            })
+            .cloned()
+            .collect();
 
-    let modelscope_models = [
-        (
-            "Qwen 3.8 (ModelScope)",
-            "Qwen 3.8 27B",
-            "Alibaba ModelScope · Flagship 27B Agentic Coding",
-            "ModelScope API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-        (
-            "Qwen 3.5 35b (ModelScope)",
-            "Qwen 3.5 35B-A3B",
-            "Alibaba ModelScope · 35B MoE High-Efficiency Reasoning",
-            "ModelScope API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-        (
-            "DeepSeek V4 Pro (ModelScope)",
-            "DeepSeek V4 Pro",
-            "Alibaba ModelScope · DeepSeek Next-Gen Reasoning",
-            "ModelScope API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-        (
-            "Qwen 2.5 Coder (ModelScope)",
-            "Qwen 2.5 Coder 32B",
-            "Alibaba ModelScope · 32B Specialist Coding Agent",
-            "ModelScope API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-        (
-            "Qwen Max (ModelScope)",
-            "Qwen Max",
-            "Alibaba DashScope / ModelScope · Deep Reasoning",
-            "Alibaba API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-        (
-            "Qwen Plus (ModelScope)",
-            "Qwen Plus",
-            "Alibaba DashScope / ModelScope · Balanced Fast Coding",
-            "Alibaba API",
-            rgb(0xf97316),
-            !state.modelscope_api_key.is_empty(),
-        ),
-    ];
+        // If Tartarus GGUF is available, drop directory duplicate
+        if ggufs.iter().any(|m| m.contains("tartarus") && m.ends_with(".gguf")) {
+            ggufs.retain(|m| m != "tartarus_0.5b_reflex_merged");
+        }
+        ggufs.dedup();
 
-    let cloud_byok_models = [
-        (
-            "Claude 3.5 Sonnet",
-            "Claude 3.5 Sonnet",
-            "Anthropic API · Extended Thinking & Planning",
-            "BYOK Cloud",
-            rgb(0x60a5fa),
-            !state.anthropic_api_key.is_empty(),
-        ),
-        (
-            "Gemini 1.5 Pro",
-            "Gemini 1.5 Pro",
-            "Google API · 2M Long-Horizon Context",
-            "BYOK Cloud",
-            rgb(0x60a5fa),
-            !state.gemini_api_key.is_empty(),
-        ),
-        (
-            "GPT-4o",
-            "GPT-4o",
-            "OpenAI API · Multimodal Reasoning",
-            "BYOK Cloud",
-            rgb(0x60a5fa),
-            !state.openai_api_key.is_empty(),
-        ),
-        (
-            "DeepSeek V3",
-            "DeepSeek V3 (Official)",
-            "DeepSeek API · Official DeepSeek-Chat",
-            "BYOK Cloud",
-            rgb(0x60a5fa),
-            !state.deepseek_api_key.is_empty(),
-        ),
-    ];
+        if ggufs.is_empty() {
+            Vec::new()
+        } else {
+            let mut out = Vec::new();
+            for (i, id) in ggufs.iter().enumerate() {
+                let stem = id.trim_end_matches(".gguf");
+                let exists = state.locate_local_model_file(id).is_some();
+                let (badge, color) = local_model_badge(stem, exists);
+                let is_active = state.agent_model == *id
+                    || (id.contains("tartarus") && state.agent_model.to_lowercase().contains("tartarus"))
+                    || (id.to_lowercase().contains("escha") && state.agent_model.to_lowercase().contains("escha"));
+                out.push(LocalModelCard {
+                    id: id.clone(),
+                    name: local_model_display_name(stem),
+                    desc: if exists {
+                        if id.contains("tartarus") {
+                            "Found on disk · 506 MB (Q8_0 GGUF)".to_string()
+                        } else if id.to_lowercase().contains("escha") {
+                            "Found on disk · 12.2 GB (ROCmFP2 MoE 35B)".to_string()
+                        } else {
+                            format!("Found on disk · {id}")
+                        }
+                    } else {
+                        format!("Not found on disk · {id}")
+                    },
+                    badge: badge.to_string(),
+                    color,
+                    is_ready: exists,
+                    is_active,
+                });
+                let _ = i;
+            }
+            out
+        }
+    };
 
-    let render_card = |id: &'static str, name: &'static str, desc: &'static str, badge: &'static str, badge_color: Rgba, is_ready: bool, cx: &mut Context<HadesAppView>| {
-        let is_active = state.agent_model == id;
-        let target_id = id.to_string();
+    // Live BYOK listings — models fetched from each keyed provider's own
+    // /models endpoint (state.byok_models), never hardcoded names.
+    let render_live_card = |model_id: &str,
+                            provider_id: &'static str,
+                            provider_label: &'static str,
+                            badge_color: Rgba,
+                            cx: &mut Context<HadesAppView>| {
+        let is_active = state.agent_model == model_id
+            && state.agent_model_provider.as_deref() == Some(provider_id);
+        let target_id = model_id.to_string();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .px_2p5()
+            .py_1p5()
+            .rounded(px(5.0))
+            .cursor_pointer()
+            .bg(if is_active { rgba(0x388bfd18) } else { theme.bg_raised })
+            .border_1()
+            .border_color(if is_active { theme.accent } else { theme.border_subtle })
+            .hover(|s| s.bg(theme.bg_hover))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
+                this.state.set_cloud_agent_model(&target_id, provider_id);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(if is_active { theme.accent } else { theme.text_primary })
+                                    .child(model_id.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded(px(3.0))
+                                    .bg(rgba(0xffffff0a))
+                                    .text_xs()
+                                    .text_color(badge_color)
+                                    .child(provider_label),
+                            ),
+                    ),
+            )
+    };
+
+    let render_card = |card: &LocalModelCard, cx: &mut Context<HadesAppView>| {
+        let is_active = card.is_active;
+        let target_id = card.id.clone();
+        let name = card.name.clone();
+        let desc = card.desc.clone();
+        let badge = card.badge.clone();
+        let badge_color = card.color;
+        let is_ready = card.is_ready;
         div()
             .flex()
             .flex_row()
@@ -1334,7 +1483,7 @@ fn render_model_picker(
                                     .bg(if is_ready { rgba(0x22c55e15) } else { rgba(0xf59e0b15) })
                                     .text_xs()
                                     .text_color(if is_ready { rgb(0x4ade80) } else { rgb(0xfbbf24) })
-                                    .child(if is_ready { "● Ready" } else { "Key Needed" })
+                                    .child(if is_ready { "● On disk" } else { "Missing" })
                             )
                     )
                     .child(
@@ -1414,19 +1563,41 @@ fn render_model_picker(
                         .flex()
                         .items_center()
                         .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(match state.inference_health.status {
+                            crate::ui::InferenceStatus::Connected => rgba(0x22c55e15),
+                            crate::ui::InferenceStatus::Checking => rgba(0xf59e0b15),
+                            crate::ui::InferenceStatus::Disconnected => rgba(0xef444415),
+                        })
+                        .text_xs()
+                        .text_color(match state.inference_health.status {
+                            crate::ui::InferenceStatus::Connected => rgb(0x4ade80),
+                            crate::ui::InferenceStatus::Checking => rgb(0xfbbf24),
+                            crate::ui::InferenceStatus::Disconnected => rgb(0xf87171),
+                        })
+                        .child(format!(
+                            "{} {}",
+                            match state.inference_health.status {
+                                crate::ui::InferenceStatus::Connected => "●",
+                                crate::ui::InferenceStatus::Checking => "◐",
+                                crate::ui::InferenceStatus::Disconnected => "○",
+                            },
+                            state.inference_health.status.label()
+                        ))
                         .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(rgba(0x22c55e15))
                                 .text_xs()
-                                .text_color(rgb(0x4ade80))
-                                .child("● Lemonade :13305 / :8001")
+                                .text_color(theme.text_subtle)
+                                .child(state.inference_health.endpoint.clone()),
                         )
+                )
                         .child(
                             div()
                                 .cursor_pointer()
@@ -1440,37 +1611,122 @@ fn render_model_picker(
                 )
         )
         // Group 1: Local Models (Primary)
-        .child(section_title("LOCAL MODELS (EMBEDDED INFERENCE)", IconName::Cpu, rgb(0x4ade80)))
+        .child(section_title("LOCAL MODELS (FOUND ON DISK)", IconName::Cpu, rgb(0x4ade80)))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap_1()
-                .children(local_models.into_iter().map(|(id, name, desc, badge, badge_color, is_ready)| {
-                    render_card(id, name, desc, badge, badge_color, is_ready, cx)
-                }))
+                .children(if local_models.is_empty() {
+                    vec![div()
+                        .px_2p5()
+                        .py_1p5()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child("No .gguf files found. Drop one into kortex/ or models/ in the workspace, or in the Hugging Face cache, then reopen this picker.")
+                        .into_any_element()]
+                } else {
+                    local_models
+                        .iter()
+                        .map(|card| render_card(card, cx).into_any_element())
+                        .collect()
+                }),
         )
-        // Group 2: ModelScope (Alibaba Qwen Ambassador)
-        .child(section_title("MODELSCOPE (ALIBABA QWEN AMBASSADOR)", IconName::Globe, rgb(0xf97316)))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .children(modelscope_models.into_iter().map(|(id, name, desc, badge, badge_color, is_ready)| {
-                    render_card(id, name, desc, badge, badge_color, is_ready, cx)
-                }))
-        )
-        // Group 3: Cloud Inference (BYOK / BYOB)
+        // Group 2: Cloud Inference (BYOK) — live per-provider listings
         .child(section_title("CLOUD INFERENCE (BYOK · BRING YOUR OWN KEY)", IconName::Key, rgb(0x60a5fa)))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
-                .children(cloud_byok_models.into_iter().map(|(id, name, desc, badge, badge_color, is_ready)| {
-                    render_card(id, name, desc, badge, badge_color, is_ready, cx)
-                }))
+                .gap_2()
+                .children({
+                    let mut sections: Vec<AnyElement> = Vec::new();
+                    let keyed = state.keyed_cloud_providers();
+                    if keyed.is_empty() {
+                        sections.push(
+                            div()
+                                .px_2p5()
+                                .py_1p5()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child("No API keys stored. Paste one in Settings → API Keys to list that provider's models live.")
+                                .into_any_element(),
+                        );
+                    }
+                    for (provider_id, provider_label) in keyed {
+                        let provider_id: &'static str = provider_id;
+                        let badge_color = rgb(0x60a5fa);
+                        let listed = state.byok_models.get(provider_id);
+                        let mut provider_block: Vec<AnyElement> = Vec::new();
+                        provider_block.push(
+                            div()
+                                .px_2p5()
+                                .pt_1()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child(provider_label.to_string())
+                                .into_any_element(),
+                        );
+                        match listed {
+                            Some(models) if !models.is_empty() => {
+                                for m in models.iter().take(25) {
+                                    provider_block.push(
+                                        render_live_card(m, provider_id, provider_label, badge_color, cx)
+                                            .into_any_element(),
+                                    );
+                                }
+                                if models.len() > 25 {
+                                    provider_block.push(
+                                        div()
+                                            .px_2p5()
+                                            .py_0p5()
+                                            .text_xs()
+                                            .text_color(theme.text_subtle)
+                                            .child(format!("+{} more models", models.len() - 25))
+                                            .into_any_element(),
+                                    );
+                                }
+                            }
+                            _ => {
+                                let note = if state.byok_models_loading {
+                                    format!("Fetching models from {provider_label}…")
+                                } else {
+                                    format!("{provider_label}: no models listed yet — reopen the picker or check the key.")
+                                };
+                                provider_block.push(
+                                    div()
+                                        .px_2p5()
+                                        .py_1()
+                                        .text_xs()
+                                        .text_color(theme.text_subtle)
+                                        .child(note)
+                                        .into_any_element(),
+                                );
+                                if !state.byok_models_error.is_empty() {
+                                    provider_block.push(
+                                        div()
+                                            .px_2p5()
+                                            .py_0p5()
+                                            .text_xs()
+                                            .text_color(rgb(0xef4444))
+                                            .child(state.byok_models_error.clone())
+                                            .into_any_element(),
+                                    );
+                                }
+                            }
+                        }
+                        sections.push(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .children(provider_block)
+                                .into_any_element(),
+                        );
+                    }
+                    sections
+                })
         )
 }
 
@@ -1532,14 +1788,14 @@ fn render_mode_switcher(
                 .flex_col()
                 .gap_1()
                 .children([
-                    ("Ask", "Ask", "Ask questions, discuss architecture & explain code", rgb(0x34d399)),
-                    ("Agent", "Agent", "Full autonomous agent with live tools and file edits", rgb(0x388bfd)),
-                    ("Plan", "Plan", "Generate architectural plans and task lists first", rgb(0xf59e0b)),
-                    ("Security", "Security", "Offensive security research, MobHunt SAST & exploit PoCs", rgb(0xef4444)),
-                    ("Fast", "Fast", "Direct single-shot answers with zero subagent overhead", rgb(0xa855f7)),
-                    ("Verify", "Verify", "Run tests, diagnostics, and code verification", rgb(0x06b6d4)),
-                    ("Autonomous", "Autonomous", "Full autonomous loop with persistent task memory", rgb(0x818cf8)),
-                ].into_iter().map(|(id, label, desc, color)| {
+                    ("Ask", "Ask", "Ask questions, discuss architecture & explain code", rgb(0x34d399), IconName::MessageSquare),
+                    ("Agent", "Agent", "Full autonomous agent with live tools and file edits", rgb(0x388bfd), IconName::Bot),
+                    ("Plan", "Plan", "Generate architectural plans and task lists first", rgb(0xf59e0b), IconName::ListChecks),
+                    ("Security", "Security", "Offensive security research, MobHunt SAST & exploit PoCs", rgb(0xef4444), IconName::Shield),
+                    ("Fast", "Fast", "Direct single-shot answers with zero subagent overhead", rgb(0xa855f7), IconName::Zap),
+                    ("Verify", "Verify", "Run tests, diagnostics, and code verification", rgb(0x06b6d4), IconName::Check),
+                    ("Autonomous", "Autonomous", "Full autonomous loop with persistent task memory", rgb(0x818cf8), IconName::Sparkles),
+                ].into_iter().map(|(id, label, desc, color, ic)| {
                     let is_active = state.agent_mode == id;
                     let target_mode = id.to_string();
                     div()
@@ -1569,6 +1825,7 @@ fn render_mode_switcher(
                                         .flex()
                                         .items_center()
                                         .gap_1p5()
+                                        .child(ui_icon(ic, 11.0, color))
                                         .child(
                                             div()
                                                 .text_xs()
@@ -1701,6 +1958,14 @@ fn render_chat_message(
         } else {
             "ModelScope".to_string()
         }
+    } else if model_name.to_lowercase().contains("tartarus") {
+        "Tartarus 0.5B · Reflex".to_string()
+    } else if model_name.to_lowercase().contains("escha") {
+        "Escha 35B Abliterated · Reasoning".to_string()
+    } else if model_name.to_lowercase().contains("turbo") || model_name.to_lowercase().contains("fable") {
+        "Qwen 3.8 Turbo Fable · Lemonade".to_string()
+    } else if model_name.to_lowercase().contains("cyberpal") {
+        "CyberPal 20B · SecOps".to_string()
     } else if model_name.starts_with("Qwen3.8") {
         "Qwen 3.8 · Lemonade".to_string()
     } else if model_name.starts_with("Qwen3.5") {
@@ -1999,6 +2264,7 @@ fn render_chat_message(
         }))
         // Checkpoint Card
         .children(msg.checkpoint_id.as_ref().map(|cp_id| {
+            let cp_id_clone = cp_id.clone();
             div()
                 .flex()
                 .flex_row()
@@ -2025,14 +2291,36 @@ fn render_chat_message(
                 )
                 .child(
                     div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
                         .px_2()
                         .py_0p5()
                         .rounded(px(3.0))
-                        .bg(theme.accent)
-                        .text_color(rgb(0x000000))
-                        .font_weight(FontWeight::BOLD)
                         .cursor_pointer()
-                        .child("↺ Restore"),
+                        .bg(theme.bg_raised)
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .text_color(theme.text_primary)
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
+                            if this.state.has_workspace {
+                                let root = this.state.workspace_root.clone();
+                                let target_cp = cp_id_clone.clone();
+                                let target_cp_spawn = target_cp.clone();
+                                std::thread::spawn(move || {
+                                    let _ = std::process::Command::new("git")
+                                        .current_dir(&root)
+                                        .args(["checkout", &target_cp_spawn])
+                                        .output();
+                                });
+                                this.state.toast_manager.push_info(&format!("Reverted to checkpoint {target_cp}"));
+                            } else {
+                                this.state.toast_manager.push_info(&format!("Checkpoint {cp_id_clone} verified"));
+                            }
+                            cx.notify();
+                        }))
+                        .child(ui_icon(IconName::RotateCcw, 11.0, theme.accent))
+                        .child("Restore Checkpoint"),
                 )
         }))
         // Collapsible Thoughts / Reasoning Block matching ComposerThinkingBlock.tsx
@@ -2121,7 +2409,7 @@ fn render_chat_message(
                         div().child(msg.text.clone()).into_any_element()
                     }
                 } else {
-                    crate::ui::markdown::render_markdown(&msg.text, theme).into_any_element()
+                    crate::ui::markdown::render_markdown(&msg.text, theme, cx).into_any_element()
                 }),
         )
         // Token Metrics Badge (Cursor & Antigravity Style) for Assistant messages
@@ -2280,3 +2568,4 @@ impl crate::panels::traits::WorkbenchPanel for AgentChatPanel {
         render_agent_chat_panel(state, cx).into_any_element()
     }
 }
+

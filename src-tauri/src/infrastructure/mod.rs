@@ -3,8 +3,6 @@
 //! See ARCHITECTURE.md.
 
 pub mod browser;
-#[cfg(feature = "tauri")]
-pub mod browser_actuation;
 pub mod mcp_client;
 pub mod mcp_registry;
 pub mod mcp_resolver;

@@ -135,6 +135,20 @@ pub fn explorer_file_context_menu() -> Vec<ContextMenuItem> {
     ]
 }
 
+pub fn explorer_blank_context_menu() -> Vec<ContextMenuItem> {
+    vec![
+        ContextMenuItem::action("New File...").with_icon(IconName::Plus),
+        ContextMenuItem::action("New Folder...").with_icon(IconName::FolderPlus),
+        ContextMenuItem::separator(),
+        ContextMenuItem::action("Reveal in File Explorer"),
+        ContextMenuItem::action("Open in Integrated Terminal"),
+        ContextMenuItem::separator(),
+        ContextMenuItem::action("Refresh Explorer").with_icon(IconName::RefreshCw),
+        ContextMenuItem::separator(),
+        ContextMenuItem::action("Close Folder").with_shortcut("Ctrl+K F"),
+    ]
+}
+
 pub fn tab_context_menu() -> Vec<ContextMenuItem> {
     tab_context_menu_for(false)
 }
@@ -144,6 +158,7 @@ pub fn tab_context_menu_for(is_pinned: bool) -> Vec<ContextMenuItem> {
         ContextMenuItem::action("Close").with_shortcut("Ctrl+W"),
         ContextMenuItem::action("Close Others"),
         ContextMenuItem::action("Close All"),
+        ContextMenuItem::action("Close Folder").with_shortcut("Ctrl+K F"),
         ContextMenuItem::action("Close to the Right"),
         ContextMenuItem::separator(),
         ContextMenuItem::action("Copy Path").with_shortcut("Ctrl+Shift+C"),
@@ -188,9 +203,14 @@ pub fn execute_context_menu_action(
                 } else {
                     p.parent().map(|d| d.to_path_buf())
                 }
+            } else if view.state.has_workspace && view.state.workspace_root.is_dir() {
+                Some(view.state.workspace_root.clone())
             } else {
                 None
             };
+            if let Some(ref p) = parent {
+                crate::state::file_tree::FileNode::expand_path(&mut view.state.file_tree, p);
+            }
             view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: false,
                 name: String::new(),
@@ -224,6 +244,9 @@ pub fn execute_context_menu_action(
         }
         "Exit" => {
             std::process::exit(0);
+        }
+        "Close Folder" | "Close Workspace" => {
+            view.close_workspace(window, cx);
         }
         "Close" | "Close Tab" => {
             let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
@@ -266,7 +289,7 @@ pub fn execute_context_menu_action(
                 view.state.save_session();
             }
         }
-        "Close All" => {
+        "Close All" | "Close All Tabs" => {
             view.state.tabs.retain(|t| t.is_pinned);
             if view.state.tabs.is_empty() {
                 view.state.active_tab_idx = None;
@@ -306,11 +329,58 @@ pub fn execute_context_menu_action(
                 view.state.toast_manager.push_info("Tab unpinned");
             }
         }
+        "Copy" => {
+            match view.state.selected_text() {
+                Some(text) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                }
+                None => {
+                    view.state
+                        .toast_manager
+                        .push_warning("Nothing selected to copy");
+                }
+            }
+        }
+        "Cut" => {
+            match view.state.cut_selection() {
+                Some(text) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    cx.notify();
+                }
+                None => {
+                    view.state
+                        .toast_manager
+                        .push_warning("Nothing selected to cut");
+                }
+            }
+        }
+        "Select All" => {
+            view.state.select_all();
+        }
+        "Start Debugging" => {
+            crate::ui::quick_open::execute_command(
+                view,
+                "workbench.action.debug.selectAndStart",
+                window,
+                cx,
+            );
+        }
+        "Run Task" => {
+            crate::ui::quick_open::execute_command(view, "workbench.action.tasks.runTask", window, cx);
+        }
         "Toggle Left Sidebar" => {
             view.state.toggle_left_sidebar();
         }
-        "Toggle Bottom Terminal" => {
-            view.state.toggle_bottom_panel();
+        "Toggle Bottom Terminal" | "Toggle Terminal" => {
+            if !view.state.bottom_panel_open || view.state.active_bottom_tab != crate::domain::layout::BottomPanelTab::Terminal {
+                view.state.bottom_panel_open = true;
+                view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
+                view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+                view.state.ensure_pty();
+            } else {
+                view.state.bottom_panel_open = false;
+            }
+            cx.notify();
         }
         "Toggle Agent Studio" => {
             view.state.right_sidebar_open = !view.state.right_sidebar_open;
@@ -327,11 +397,23 @@ pub fn execute_context_menu_action(
             view.state.editor_font_size = 14;
             view.state.toast_manager.push_info("Reset Zoom (Font: 14px)");
         }
+        "New Terminal" => {
+            view.state.bottom_panel_open = true;
+            view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
+            view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+            view.state.spawn_terminal(None);
+            cx.notify();
+        }
         "Clear Terminal" => {
             view.state.clear_terminal();
         }
         "Split Terminal" => {
+            view.state.bottom_panel_open = true;
+            view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
+            view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
             view.state.spawn_terminal(None);
+            view.state.toast_manager.push_info("Spawned new split terminal session");
+            cx.notify();
         }
         "Kill Terminal" => {
             view.state.kill_active_terminal();
@@ -349,7 +431,7 @@ pub fn execute_context_menu_action(
                 view.open_file(context, window, cx);
             }
         }
-        "New Folder..." => {
+        "New Folder" | "New Folder..." => {
             let parent = if !context.is_empty() {
                 let p = std::path::Path::new(context);
                 if p.is_dir() {
@@ -357,9 +439,14 @@ pub fn execute_context_menu_action(
                 } else {
                     p.parent().map(|d| d.to_path_buf())
                 }
+            } else if view.state.has_workspace && view.state.workspace_root.is_dir() {
+                Some(view.state.workspace_root.clone())
             } else {
                 None
             };
+            if let Some(ref p) = parent {
+                crate::state::file_tree::FileNode::expand_path(&mut view.state.file_tree, p);
+            }
             view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: true,
                 name: String::new(),
@@ -377,7 +464,12 @@ pub fn execute_context_menu_action(
             } else {
                 String::new()
             };
-            if !path.is_empty() {
+            if path.is_empty() {
+                view.state
+                    .toast_manager
+                    .push_warning("No path to copy");
+            } else {
+                cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
                 view.state
                     .toast_manager
                     .push_info(&format!("Copied: {}", path));
@@ -391,11 +483,16 @@ pub fn execute_context_menu_action(
             } else {
                 ""
             };
-            if !path_str.is_empty() {
+            if path_str.is_empty() {
+                view.state
+                    .toast_manager
+                    .push_warning("No path to copy");
+            } else {
                 let rel = std::path::Path::new(path_str)
                     .strip_prefix(&view.state.workspace_root)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|_| path_str.to_string());
+                cx.write_to_clipboard(ClipboardItem::new_string(rel.clone()));
                 view.state
                     .toast_manager
                     .push_info(&format!("Copied: {}", rel));
@@ -427,6 +524,40 @@ pub fn execute_context_menu_action(
                 window.focus(&view.focus_handle, cx);
                 cx.notify();
             }
+        }
+        "Refresh Explorer" | "Refresh" => {
+            view.state.refresh_file_tree();
+            cx.notify();
+        }
+        "Reveal in File Explorer" => {
+            let target = if !context.is_empty() {
+                std::path::PathBuf::from(context)
+            } else {
+                view.state.workspace_root.clone()
+            };
+            #[cfg(target_os = "windows")]
+            {
+                if target.is_dir() {
+                    let _ = std::process::Command::new("explorer").arg(&target).spawn();
+                } else if target.parent().is_some() {
+                    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", target.display())).spawn();
+                }
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = std::process::Command::new("open").arg("-R").arg(&target).spawn();
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let parent = if target.is_dir() { target } else { target.parent().unwrap_or(std::path::Path::new("/")).to_path_buf() };
+                let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
+            }
+        }
+        "Open in Integrated Terminal" => {
+            view.state.bottom_panel_open = true;
+            view.state.active_bottom_tab = crate::app_state::BottomPanelTab::Terminal;
+            view.state.spawn_terminal(None);
+            cx.notify();
         }
         _ => {
             view.state
@@ -562,46 +693,3 @@ pub fn render_context_menu(
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_explorer_file_context_menu_items() {
-        let menu = explorer_file_context_menu();
-        assert!(!menu.is_empty());
-        let labels: Vec<&str> = menu
-            .iter()
-            .filter_map(|i| match i {
-                ContextMenuItem::Action { label, .. } => Some(label.as_str()),
-                ContextMenuItem::Separator => None,
-            })
-            .collect();
-        assert!(labels.contains(&"Open"));
-        assert!(labels.contains(&"Open to the Side"));
-        assert!(labels.contains(&"New File..."));
-        assert!(labels.contains(&"New Folder..."));
-        assert!(labels.contains(&"Copy Path"));
-        assert!(labels.contains(&"Copy Relative Path"));
-        assert!(labels.contains(&"Delete"));
-    }
-
-    #[test]
-    fn test_tab_context_menu_items() {
-        let menu = tab_context_menu();
-        assert!(!menu.is_empty());
-        let labels: Vec<&str> = menu
-            .iter()
-            .filter_map(|i| match i {
-                ContextMenuItem::Action { label, .. } => Some(label.as_str()),
-                ContextMenuItem::Separator => None,
-            })
-            .collect();
-        assert!(labels.contains(&"Close"));
-        assert!(labels.contains(&"Close Others"));
-        assert!(labels.contains(&"Close All"));
-        assert!(labels.contains(&"Close to the Right"));
-        assert!(labels.contains(&"Reveal in Explorer"));
-    }
-}

@@ -158,7 +158,7 @@ impl<I: Iterator<Item = (usize, char)>> NthBackSafe for I {
 async fn lemonade_loaded_completion_model(
     client: &reqwest::Client,
     base: &str,
-) -> Option<&'static str> {
+) -> Option<String> {
     let resp = client
         .get(format!("{}/api/v1/health", base.trim_end_matches('/')))
         .timeout(Duration::from_secs(3))
@@ -166,17 +166,38 @@ async fn lemonade_loaded_completion_model(
         .await
         .ok()?;
     let body = resp.json::<serde_json::Value>().await.ok()?;
-    let loaded: Vec<&str> = body
+    let loaded: Vec<String> = body
         .get("all_models_loaded")?
         .as_array()?
         .iter()
         .filter_map(|m| m.get("model_name").and_then(|n| n.as_str()))
+        .map(str::to_string)
         .collect();
 
-    lemonade_role_candidates(ModelRole::Completion)
+    // 1. Check preferred role candidates first
+    if let Some(want) = lemonade_role_candidates(ModelRole::Completion)
         .iter()
-        .find(|want| loaded.contains(*want))
-        .copied()
+        .find(|want| loaded.iter().any(|l| l == *want))
+    {
+        return Some(want.to_string());
+    }
+
+    // 2. Adaptive discovery: match user-downloaded fast completion models
+    loaded.into_iter().find(|m| {
+        let lower = m.to_lowercase();
+        lower.contains("completion")
+            || lower.contains("0.5b")
+            || lower.contains("0.6b")
+            || lower.contains("1b")
+            || lower.contains("1.5b")
+            || lower.contains("2b")
+            || lower.contains("3b")
+            || lower.contains("4b")
+            || lower.contains("7b")
+            || lower.contains("8b")
+            || lower.contains("coder")
+            || lower.contains("fim")
+    })
 }
 
 /// Clean a raw model continuation into insertable ghost text.

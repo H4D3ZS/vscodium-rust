@@ -289,6 +289,7 @@ impl MobHuntEngine {
 
         Ok(ScanReport {
             target_app: app_meta,
+            files_scanned: code_paths.len() + special_paths.len(),
             total_findings: findings.len(),
             critical_count,
             high_count,

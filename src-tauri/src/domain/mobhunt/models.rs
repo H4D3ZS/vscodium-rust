@@ -167,6 +167,7 @@ pub struct AppMetadata {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanReport {
     pub target_app: AppMetadata,
+    pub files_scanned: usize,
     pub total_findings: usize,
     pub critical_count: usize,
     pub high_count: usize,

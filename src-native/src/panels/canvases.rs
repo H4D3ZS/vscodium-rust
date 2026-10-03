@@ -83,7 +83,19 @@ pub fn render_canvases_panel(
                         .canvases
                         .iter()
                         .map(|cv| canvas_list_item(state, cv, cx)),
-                ),
+                )
+                .children(state.canvases.is_empty().then(|| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_3()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child("No canvases in .agent/canvases")
+                        .child("Use New to create one, or drop a .canvas.json file in that folder.")
+                        .into_any_element()
+                })),
         )
         .child(
             div()
@@ -110,9 +122,18 @@ pub fn render_canvases_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.toast_manager.push_info(
-                                    "Drop a .canvas.json into .agent/canvases, then hit Refresh",
-                                );
+                                match this.state.create_canvas() {
+                                    Ok(id) => {
+                                        this.state.open_canvas(&id);
+                                        this.state
+                                            .toast_manager
+                                            .push_success(&format!("Created canvas {id}"));
+                                    }
+                                    Err(e) => this
+                                        .state
+                                        .toast_manager
+                                        .push_error(&format!("Failed to create canvas: {e}")),
+                                }
                                 cx.notify();
                             }),
                         )
@@ -134,17 +155,21 @@ pub fn render_canvases_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                let before = this.state.canvases.len();
+                                let before: Vec<String> =
+                                    this.state.canvases.iter().map(|c| c.id.clone()).collect();
                                 this.state.refresh_canvases();
-                                let added = this.state.canvases.len() - before;
-                                if added > 0 {
-                                    this.state
-                                        .toast_manager
-                                        .push_success(&format!("Loaded {added} new canvas(es)"));
+                                let after: Vec<String> =
+                                    this.state.canvases.iter().map(|c| c.id.clone()).collect();
+                                let added = after.iter().filter(|id| !before.contains(id)).count();
+                                let removed = before.iter().filter(|id| !after.contains(id)).count();
+                                if added > 0 || removed > 0 {
+                                    this.state.toast_manager.push_info(&format!(
+                                        "Canvases updated: {added} added, {removed} removed"
+                                    ));
                                 } else {
                                     this.state
                                         .toast_manager
-                                        .push_info("No new .canvas.json files found");
+                                        .push_info("No canvas changes on disk");
                                 }
                                 cx.notify();
                             }),
@@ -232,7 +257,7 @@ fn canvas_list_item(
                 .text_xs()
                 .font_family("Cascadia Code, Consolas, monospace")
                 .text_color(theme.text_muted)
-                .child(format!("{block_count} blocks Â· canvas://{id}")),
+                .child(format!("{block_count} blocks · canvas://{id}")),
         )
         .into_any_element()
 }
@@ -310,8 +335,8 @@ pub fn render_canvas_view(
                             .bg(theme.bg_raised)
                             .text_xs()
                             .font_family("Cascadia Code, Consolas, monospace")
-                            .text_color(theme.status_green)
-                            .child("LIVE"),
+                            .text_color(theme.text_muted)
+                            .child("JSON"),
                     ),
                 ),
         )
@@ -365,13 +390,20 @@ pub fn render_canvas_view(
                                         this.state.workspace_root.join(".agent").join("canvases");
                                     let _ = std::fs::create_dir_all(&stash);
                                     let spec_path = stash.join(format!("{}.spec.json", cv.id));
-                                    if std::fs::write(&spec_path, &json).is_ok() {
-                                        this.state.open_file(&spec_path.to_string_lossy());
+                                    match std::fs::write(&spec_path, &json) {
+                                        Ok(()) => {
+                                            this.state.open_file(&spec_path.to_string_lossy());
+                                            this.state.toast_manager.push_info(&format!(
+                                                "Opened spec: {}",
+                                                spec_path.file_name().unwrap_or_default().to_string_lossy()
+                                            ));
+                                        }
+                                        Err(e) => this.state.toast_manager.push_error(&format!(
+                                            "Failed to write spec: {e}"
+                                        )),
                                     }
                                 }
-                                this.state.toast_manager.push_info(
-                                    "Open the .canvas.json in Explorer to edit the spec",
-                                );
+                                cx.notify();
                                 cx.notify();
                             }),
                         )
@@ -1085,7 +1117,7 @@ fn render_donut(
                                 .text_xs()
                                 .font_family("Cascadia Code, Consolas, monospace")
                                 .text_color(theme.text_primary)
-                                .child(format!("{:.0}%", (total * 100.0).round())),
+                                .child(format!("{total:.0}")),
                         ),
                 ),
         )

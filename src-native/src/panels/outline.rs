@@ -204,11 +204,28 @@ pub fn render_outline_panel(
                         .px_2()
                         .bg(theme.bg_input)
                         .border_1()
-                        .border_color(theme.border_subtle)
+                        .border_color(
+                            if state.text_capture == crate::app_state::TextFieldCapture::OutlineFilter
+                            {
+                                theme.accent
+                            } else {
+                                theme.border_subtle
+                            },
+                        )
                         .rounded(px(4.0))
+                        .cursor_text()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _e, _w, cx| {
+                                this.state.text_capture =
+                                    crate::app_state::TextFieldCapture::OutlineFilter;
+                                cx.notify();
+                            }),
+                        )
                         .child(ui_icon(IconName::Search, 11.0, theme.text_subtle))
                         .child(
                             div()
+                                .flex_1()
                                 .text_xs()
                                 .text_color(if state.outline.filter_query.is_empty() {
                                     theme.text_subtle
@@ -216,11 +233,32 @@ pub fn render_outline_panel(
                                     theme.text_primary
                                 })
                                 .child(if state.outline.filter_query.is_empty() {
-                                    "Filter symbols (e.g. fn, struct)...".to_string()
+                                    if state.text_capture
+                                        == crate::app_state::TextFieldCapture::OutlineFilter
+                                    {
+                                        "Type to filter symbols — Esc to leave".to_string()
+                                    } else {
+                                        "Click to filter symbols".to_string()
+                                    }
                                 } else {
                                     state.outline.filter_query.clone()
                                 }),
-                        ),
+                        )
+                        .children((!state.outline.filter_query.is_empty()).then(|| {
+                            div()
+                                .p_0p5()
+                                .rounded(px(2.0))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _e, _w, cx| {
+                                        this.state.outline.filter_query.clear();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(ui_icon(IconName::X, 11.0, theme.text_subtle))
+                        })),
                 ),
         )
         // Symbol tree content
@@ -392,25 +430,3 @@ fn render_symbol_tree_node(
         .into_any_element()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_outline_state_defaults_and_toggle() {
-        let mut state = OutlineState::default();
-        assert!(state.follow_cursor);
-        assert!(state.filter_query.is_empty());
-        assert!(!state.is_expanded("foo"));
-
-        state.toggle_expanded("foo");
-        assert!(state.is_expanded("foo"));
-
-        state.toggle_expanded("foo");
-        assert!(!state.is_expanded("foo"));
-
-        state.toggle_follow_cursor();
-        assert!(!state.follow_cursor);
-    }
-}

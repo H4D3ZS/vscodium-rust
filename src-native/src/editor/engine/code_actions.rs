@@ -54,7 +54,7 @@ impl CodeActionState {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{CodeActionState, LspCodeAction};
 
     #[test]
     fn test_code_action_state_navigation() {

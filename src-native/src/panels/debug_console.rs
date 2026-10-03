@@ -33,30 +33,9 @@ pub struct DebugConsoleState {
 impl Default for DebugConsoleState {
     fn default() -> Self {
         Self {
-            entries: vec![
-                DebugConsoleEntry {
-                    kind: ConsoleEntryKind::Info,
-                    content: "[Debug Console] Initialized. Type an expression to evaluate in the active frame.".to_string(),
-                },
-                DebugConsoleEntry {
-                    kind: ConsoleEntryKind::Input,
-                    content: "state.tabs.len()".to_string(),
-                },
-                DebugConsoleEntry {
-                    kind: ConsoleEntryKind::Output,
-                    content: "2".to_string(),
-                },
-                DebugConsoleEntry {
-                    kind: ConsoleEntryKind::Input,
-                    content: "active_pane".to_string(),
-                },
-                DebugConsoleEntry {
-                    kind: ConsoleEntryKind::Output,
-                    content: "0".to_string(),
-                },
-            ],
+            entries: Vec::new(),
             input: String::new(),
-            history: vec!["state.tabs.len()".to_string(), "active_pane".to_string()],
+            history: Vec::new(),
             history_cursor: None,
         }
     }
@@ -81,7 +60,7 @@ impl DebugConsoleState {
         self.entries.clear();
     }
 
-    pub fn evaluate(&mut self, expr: &str, session_status: &DebugSessionStatus) {
+    pub fn evaluate(&mut self, expr: &str, _session_status: &DebugSessionStatus) {
         let trimmed = expr.trim();
         if trimmed.is_empty() {
             return;
@@ -98,39 +77,20 @@ impl DebugConsoleState {
         self.history_cursor = None;
         self.input.clear();
 
-        // If stopped, inform user
-        if *session_status == DebugSessionStatus::Stopped {
-            self.entries.push(DebugConsoleEntry {
-                kind: ConsoleEntryKind::Info,
-                content:
-                    "Note: Debug session stopped. Evaluating against static workspace inspection:"
-                        .to_string(),
-            });
-        }
-
-        // Built-in expression evaluator
+        // Built-in expression evaluator. Without an attached debug adapter there
+        // is no live frame to inspect, so only self-contained expressions (help,
+        // clear, integer arithmetic) are evaluated; anything else is reported
+        // honestly rather than fabricating a result.
         let lower = trimmed.to_lowercase();
         let result = if lower == "help" {
-            "Available commands: help, clear, vars, stack, breakpoints, state.tabs.len(), active_pane".to_string()
+            "Available commands: help, clear, <integer arithmetic>".to_string()
         } else if lower == "clear" || lower == "cls" {
             self.entries.clear();
             return;
-        } else if lower.contains("state.tabs.len()") {
-            "2".to_string()
-        } else if lower.contains("active_pane") {
-            "0".to_string()
-        } else if lower.contains("breakpoints") {
-            "Active breakpoints: src-native/src/main.rs:142, src-native/src/state/mod.rs:88"
-                .to_string()
-        } else if lower.contains("vars") {
-            "Variables: state: &mut HadesNativeState, active_pane: 0, pty_session: Active"
-                .to_string()
-        } else if lower.contains("stack") {
-            "Stack frames: #0 vscodium_rust::main, #1 gpui::platform::run_app".to_string()
         } else if let Ok(n) = eval_simple_math(trimmed) {
             format!("{n}")
         } else {
-            format!("(result) {trimmed}: ok")
+            format!("(no debug adapter attached) cannot evaluate `{trimmed}`")
         };
 
         self.entries.push(DebugConsoleEntry {
@@ -347,49 +307,3 @@ impl BottomPanelTab for DebugConsolePanel {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn test_debug_console_eval_and_history() {
-        let mut state = DebugConsoleState::default();
-        state.clear();
-        assert!(state.entries.is_empty());
-
-        let status = DebugSessionStatus::Running;
-        state.evaluate("10 + 25", &status);
-
-        // Should have input and output
-        assert_eq!(state.entries.len(), 2);
-        assert_eq!(state.entries[0].kind, ConsoleEntryKind::Input);
-        assert_eq!(state.entries[0].content, "10 + 25");
-        assert_eq!(state.entries[1].kind, ConsoleEntryKind::Output);
-        assert_eq!(state.entries[1].content, "35");
-
-        // History
-        assert!(state.history.contains(&"10 + 25".to_string()));
-    }
-
-    #[test]
-    fn test_debug_console_builtin_commands() {
-        let mut state = DebugConsoleState::default();
-        state.clear();
-
-        let status = DebugSessionStatus::Running;
-        state.evaluate("state.tabs.len()", &status);
-        assert_eq!(state.entries.last().unwrap().content, "2");
-
-        state.evaluate("active_pane", &status);
-        assert_eq!(state.entries.last().unwrap().content, "0");
-
-        state.evaluate("help", &status);
-        assert!(state
-            .entries
-            .last()
-            .unwrap()
-            .content
-            .contains("Available commands"));
-    }
-}

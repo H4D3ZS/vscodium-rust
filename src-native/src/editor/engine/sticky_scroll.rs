@@ -147,9 +147,8 @@ pub fn compute_breadcrumbs_trail(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{compute_breadcrumbs_trail, StickyScrollModel};
     use crate::editor::engine::folding::FoldingModel;
-    use core::prelude::v1::test;
 
     #[test]
     fn test_sticky_scroll_computation() {

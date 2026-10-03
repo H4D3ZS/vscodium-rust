@@ -57,7 +57,7 @@ impl ReferencesState {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{ReferencesState, DefinitionLocation};
     use std::path::PathBuf;
 
     #[test]
