@@ -430,6 +430,24 @@ target, end-to-end.
 console/IPC errors.
 **Gating:** authorized test targets (DVWA/juice-shop locally is fine).
 
+**Five on-demand live checks now exist** (`src-tauri/examples/*_live_verify.rs`,
+all against self-owned localhost fixtures / temp dirs, no external
+authorization or hardware needed) — run any with `cargo run --example <name>`:
+- `lemonade_tuning_live_verify` — M1, the AI-model tuning path (7/7).
+- `security_suite_live_verify` — Bundle Intel → Proxy → Correlation (5/5).
+- `vega_dast_live_verify` — Vega DAST finds a real SQLi + auth gate (4/4).
+- `intruder_oast_live_verify` — Intruder anomaly/grep + OAST callback (11/11).
+- `mobhunt_live_verify` — MobHunt static audit on a leaky bundle (10/10).
+
+Two real bugs these checks surfaced and fixed, beyond the three M1 Lemonade
+ones: `fix(mobhunt)` `56ffc4e4` — the scan allowlist skipped
+`.key`/`.pem`/`.env` asset files (secrets shipping verbatim beside code went
+unread); now scanned. And the Vega run confirmed the fixture's reflected-XSS
+as a true positive. The security tools that remain *only* unit-tested (no
+dedicated live check) are the Intercept Proxy's HTTPS-CONNECT tunneling and
+Repeater's edit-then-send — both lower-risk and partly exercised by the
+pipeline check's proxy path.
+
 **Vega DAST rung-6 verified 2026-10-06, no gating needed:**
 `src-tauri/examples/vega_dast_live_verify.rs` runs the real `run_campaign`
 against an intentionally-vulnerable HTTP fixture this process owns on
