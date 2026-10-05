@@ -52,10 +52,7 @@ struct ApiConfig {
     // Stripe live secret: sk_live_ + >=20 alnum
     static let stripe = "REDACTED-STRIPE-TEST-KEY"
     static let apiBase = "https://api.leaky-example.com/v1/users"
-    // A private key pasted into source (a real and common leak shape). Kept in
-    // a scanned file type on purpose: MobHunt's code-path allowlist does not
-    // include bare `.key`/`.pem` assets, so a standalone key file is skipped —
-    // see the note printed at the end of this run.
+    // A private key pasted into source (a real and common leak shape).
     static let signingKey = "-----BEGIN RSA PRIVATE KEY-----MIIEowIBAAKCAQEA-----END RSA PRIVATE KEY-----"
 }
 
@@ -65,14 +62,18 @@ func boot() {
 "#;
     fs::write(dir.join("ApiConfig.swift"), swift).unwrap();
 
-    // Also drop a standalone key file to demonstrate the file-type gap: this
-    // is NOT scanned (`.key` isn't in the code-path allowlist), which is why
-    // the PEM above is embedded in the Swift source instead.
+    // A standalone key file beside the code. Now scanned (the allowlist was
+    // widened to credential-bearing asset extensions); this file's PEM is the
+    // one asserted on below.
     fs::write(
         dir.join("signing.key"),
         "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEArandombase64looking==\n-----END RSA PRIVATE KEY-----\n",
     )
     .unwrap();
+
+    // A .env dropped in the bundle with an AWS key — the other half of the
+    // widened allowlist (config/env assets).
+    fs::write(dir.join(".env"), "AWS_ACCESS_KEY_ID=AKIA9Z8Y7X6W5V4U3T2S\nDEBUG=false\n").unwrap();
 
     println!("== MobHunt static audit of a synthesized leaky iOS bundle ==");
     println!("  fixture: {}", dir.display());
@@ -109,6 +110,16 @@ func boot() {
                 "bundle classified as iOS",
                 format!("{:?}", r.target_app.platform).to_lowercase().contains("ios"),
             );
+            // The widened allowlist: a standalone .key file and a .env asset
+            // are now scanned, not skipped.
+            check(
+                "standalone .key asset file was scanned",
+                r.findings.iter().any(|f| f.file_path.to_lowercase().ends_with("signing.key")),
+            );
+            check(
+                ".env asset file was scanned",
+                r.findings.iter().any(|f| f.file_path.to_lowercase().ends_with(".env")),
+            );
         }
         Err(e) => {
             println!("  scan errored: {e}");
@@ -118,14 +129,6 @@ func boot() {
 
     let _ = fs::remove_dir_all(&dir);
 
-    println!();
-    println!(
-        "NOTE: MobHunt's code-path allowlist (mod.rs) does not include bare .key/.pem/.cert\n\
-         asset files, so a standalone key file is skipped — the private-key *pattern* works\n\
-         (verified above via the PEM embedded in source), but key files dropped beside the\n\
-         code are not read. Widening the allowlist to credential-bearing asset extensions is\n\
-         a real, bounded follow-up; left as a flagged finding rather than silently scoped in."
-    );
     println!();
     if failures == 0 {
         println!("ALL CHECKS PASSED — MobHunt finds planted secrets + endpoint in a real bundle on disk.");

@@ -86,6 +86,24 @@ impl MobHuntEngine {
                 || file_name_lower.ends_with(".html")
                 || file_name_lower.ends_with(".txt")
                 || file_name_lower.ends_with(".properties")
+                // Credential-bearing text assets. These are where keys/tokens
+                // most often ship *verbatim* rather than embedded in code, yet
+                // were previously skipped — so a `signing.key`/`.pem` dropped
+                // beside the binary went unscanned even though the secret
+                // patterns (PEM headers, etc.) would match it. Config/env files
+                // (`.env`, `.cfg`, `.conf`, `.ini`, `.yml`/`.yaml`) are the same
+                // story for API keys. Scanned as text like the rest.
+                || file_name_lower.ends_with(".key")
+                || file_name_lower.ends_with(".pem")
+                || file_name_lower.ends_with(".cer")
+                || file_name_lower.ends_with(".crt")
+                || file_name_lower.ends_with(".env")
+                || file_name_lower.ends_with(".cfg")
+                || file_name_lower.ends_with(".conf")
+                || file_name_lower.ends_with(".ini")
+                || file_name_lower.ends_with(".yml")
+                || file_name_lower.ends_with(".yaml")
+                || file_name_lower == ".env"
             {
                 code_paths.push(path.to_path_buf());
             }
