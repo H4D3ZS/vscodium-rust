@@ -396,6 +396,22 @@ target, end-to-end.
 console/IPC errors.
 **Gating:** authorized test targets (DVWA/juice-shop locally is fine).
 
+**Partial rung-6 evidence added 2026-10-06, no gating needed:** the
+collection→confirmation *mechanics* (not a full target sweep — that still
+needs a real authorized target) are now verified against real sockets, not
+just unit tests: `src-tauri/examples/security_suite_live_verify.rs` spins up
+a throwaway HTTP "target" this process owns on localhost (no external
+authorization needed for testing against your own self-created target),
+sends a real request through the real `intercept_proxy` forward proxy,
+confirms the flow was actually captured with the planted secret visible on
+the wire, and confirms `CorrelationEngine` produces a real `SecretUsedLive`
+finding from it — plus `chunk_secrets::scan_content` detecting the same
+planted secret in sample bundle JS. `cargo run --example
+security_suite_live_verify`: 5/5 checks pass. This proves the pipeline's
+internals work end-to-end with real I/O; it does not replace running the
+actual tools against DVWA/juice-shop or a real target, which still needs a
+human to point them at one.
+
 ### M5 — Core-engineering hardening & polish
 **Objective:** remove the rough edges that make it feel unfinished.
 **Tasks:**
