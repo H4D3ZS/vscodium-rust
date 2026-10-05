@@ -955,7 +955,15 @@ pub async fn apply_lemonade_tuning(base_url: &str, model: &str) -> f32 {
         }
     }
 
+    // Best-effort per the doc comment above: a server that doesn't expose
+    // `/api/v1/params` (older Lemonade build, or the endpoint moved) is not
+    // fatal — fall through and load untuned instead of leaving the model
+    // never-loaded. Previously this `return`ed here on any non-2xx/transport
+    // error, which silently skipped the `lemonade_load` call below entirely —
+    // the actual cause of the boot-time "Lemonade is up but <model> did not
+    // load" warning (`lemonade_ensure_ready` never got a load request sent).
     let payload = json!({ "ctx_size": want_ctx, "llamacpp": { "args": want_args } });
+    let mut tuned = true;
     match client
         .post(format!("{}/api/v1/params", base))
         .timeout(std::time::Duration::from_secs(10))
@@ -965,24 +973,31 @@ pub async fn apply_lemonade_tuning(base_url: &str, model: &str) -> f32 {
     {
         Ok(r) if r.status().is_success() => {}
         Ok(r) => {
-            eprintln!("[lemonade] config set failed: HTTP {}", r.status());
-            return 0.0;
+            eprintln!("[lemonade] config set failed: HTTP {} — loading {model} untuned", r.status());
+            tuned = false;
         }
         Err(e) => {
-            eprintln!("[lemonade] config set failed: {}", e);
-            return 0.0;
+            eprintln!("[lemonade] config set failed: {e} — loading {model} untuned");
+            tuned = false;
         }
     }
+    // Untuned: ctx_size/llamacpp.args never reached the server, so the tok/s
+    // this function was measured for does not apply — report unmeasured.
+    let expected_tps = if tuned { expected_tps } else { 0.0 };
 
-    eprintln!(
-        "[lemonade] {} -> ctx_size={} args=\"{}\" (was {}), reloading",
-        model,
-        want_ctx,
-        want_args,
-        current
-            .map(|(c, a)| format!("ctx_size={} args=\"{}\"", c, a))
-            .unwrap_or_else(|| "not loaded".to_string())
-    );
+    if tuned {
+        eprintln!(
+            "[lemonade] {} -> ctx_size={} args=\"{}\" (was {}), reloading",
+            model,
+            want_ctx,
+            want_args,
+            current
+                .map(|(c, a)| format!("ctx_size={} args=\"{}\"", c, a))
+                .unwrap_or_else(|| "not loaded".to_string())
+        );
+    } else {
+        eprintln!("[lemonade] loading {model} (untuned — server params not applied)");
+    }
 
     // Model loads can take minutes; the client timeout above covers it.
     match lemonade_load(&client, base, model).await {

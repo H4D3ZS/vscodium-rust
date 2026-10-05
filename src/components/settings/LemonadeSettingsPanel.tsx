@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../../store';
+import { recommendedLocalModels, getModelCapabilities } from '../../model_capabilities';
 
 /**
  * Lemonade server settings — styled to match the the local backend Integration panel
@@ -196,6 +197,45 @@ const LemonadeSettingsPanel: React.FC = () => {
                         {loading ? 'Fetching models…' : 'No models. Click Refresh, or pull one below.'}
                     </div>
                 )}
+            </div>
+
+            {/* Recommended models card */}
+            <div style={card}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                    <Icon name="star-full" size={13} color={ACCENT} />
+                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                        Recommended
+                    </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {recommendedLocalModels.map((id) => {
+                        const installed = models.includes(id);
+                        const caps = getModelCapabilities('lemonade', id);
+                        const ctx = caps.contextWindow ? `${Math.round(caps.contextWindow / 1000)}k ctx` : '';
+                        const size = caps.downloadable && typeof caps.downloadable === 'object' ? `${caps.downloadable.sizeGb}GB` : '';
+                        return (
+                            <button
+                                key={id}
+                                type="button"
+                                className="settings-button"
+                                disabled={pulling || installed}
+                                onClick={() => setPullModel(id)}
+                                title={[ctx, size].filter(Boolean).join(' · ') || id}
+                                style={{
+                                    display: 'flex', alignItems: 'center', gap: 6, fontSize: 11,
+                                    padding: '5px 10px', fontFamily: 'monospace',
+                                    opacity: installed ? 0.5 : 1,
+                                }}
+                            >
+                                <Icon name={installed ? 'pass-filled' : 'circle-outline'} size={11} color={installed ? '#9ece6a' : ACCENT} />
+                                {id}
+                            </button>
+                        );
+                    })}
+                </div>
+                <p style={{ margin: '8px 0 0', fontSize: 10.5, opacity: 0.55, lineHeight: 1.45 }}>
+                    Click to fill the pull field below, then Pull. Already-installed models are checked off.
+                </p>
             </div>
 
             {/* Pull model card */}

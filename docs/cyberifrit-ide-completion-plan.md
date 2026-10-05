@@ -175,30 +175,56 @@ commit.
 **Gating:** none. (If the user wants it pushed/PR'd, that's an explicit ask.)
 
 ### M1 — AI model stack actually usable (MiMo-9B + Qwen-27B)  *(highest product value)*
+**Status: code-complete, rung 1–4 verified. Rung 5–6 needs a running Lemonade
+server (gating, below) — not done by this agent.**
+
 **Objective:** a user picks MiMo-9B or Qwen-27B in Settings → AI Models, it
 downloads via Lemonade, and it drives chat/apply.
-**Tasks:**
-- Trace the pull path: `src/components/settings/LemonadeSettingsPanel.tsx` →
-  `pull_lemonade_model` (`application/commands/ai.rs`) →
-  `providers.rs::pull_lemonade_model` (POSTs `{model_name}` to `/api/v1/pull`
-  then `/v1/pull`). Confirm the **exact model name Lemonade expects** for each
-  target (likely the HF repo id, e.g. `ggml-org/MiMo-V2.6-Distill-Qwen-9B-GGUF`
-  or a Lemonade-registry alias — verify with `lemonade list` and Lemonade's pull
-  API docs). The catalog key in `model_capabilities.ts::localModels` must match
-  what `list_models('lemonade')` returns, or the selector won't map caps.
-- Fix the boot error `Qwen3.8-27B-GGUF-IQ3_XXS did not load`: find where that
-  model id is auto-loaded (grep `Qwen3.8-27B` in `src-tauri/src` and `src`),
-  confirm the quant/name exists on the configured Lemonade server, make the
-  default-load tolerant (don't hard-fail boot if the model isn't present; log +
-  offer to pull).
-- Ensure both models appear in the model selector (`src/components/settings/`
-  AI Models section + `src/model_capabilities.ts`) with correct context windows
-  (MiMo 262144, Qwen3.8-27B 262144) and reasoning/FIM flags.
-- Wire `recommendedLocalModels` (currently exported but unused in
-  `model_capabilities.ts`) into the Lemonade panel's "suggested models" UI, or
-  delete it — don't leave dead exports.
-**Acceptance (rung 6):** with Lemonade running, select MiMo-9B → it pulls →
-agent chat returns a completion from it; same for Qwen-27B.
+
+**What was found and fixed:**
+- **Root cause of the boot warning** (`Lemonade is up but <model> did not
+  load`): `apply_lemonade_tuning` (`application/commands/ai.rs`) POSTs tuning
+  params to `/api/v1/params` first; on any failure (e.g. HTTP 404 — endpoint
+  not present on this Lemonade build) it `return`ed immediately and **never
+  called `lemonade_load` at all**, despite its own doc comment promising
+  best-effort "untuned" fallback. Fixed: on tuning-POST failure it now falls
+  through and calls `lemonade_load` untuned instead of skipping the load
+  entirely, with a corrected log line and `expected_tps` reported as
+  unmeasured (0.0) in that path.
+- **Pull path confirmed:** `LemonadeSettingsPanel.tsx` → `pull_lemonade_model`
+  → POSTs `{model_name: name}` to `/api/v1/pull` then `/v1/pull` verbatim —
+  whatever string the user types is forwarded as-is; there is no name
+  normalization/mapping to verify. The `model_capabilities.ts::localModels`
+  catalog is purely a **capabilities lookup** (context window, FIM, reasoning),
+  consulted by `getModelCapabilities('lemonade', name)` — it does not gate or
+  rewrite what can be pulled.
+- **Catalog reachability fixed** (done in the prior session, re-verified this
+  one): `providerModelDbs.lemonade` now points at `localModels` instead of
+  `{}`, so `MiMo-V2.6-Distill-Qwen-9B-GGUF` (262144 ctx) and
+  `Qwen3.8-27B-Uncensored-Cyber-agentic-imatrix` (the catalogued Qwen-27B
+  entry) resolve to their real specs instead of a generic `"qwen"` fuzzy-match
+  fallback.
+- **`recommendedLocalModels` wired, not deleted:** `LemonadeSettingsPanel.tsx`
+  now has a "Recommended" card — one-click chips for every id in
+  `recommendedLocalModels` (MiMo-9B and Qwen-27B listed first), each showing
+  live ctx/size from `getModelCapabilities` and a checkmark if already
+  installed. Clicking a chip fills the pull field.
+- **Known gap, not fixed (flagged, not guessed):** `lemonade_tuning()`
+  (`application/commands/ai.rs`) — the hand-measured per-model tuning table —
+  has **no entry matching `DEFAULT_LOCAL_MODEL` (`Qwen3.8-27B-GGUF-IQ3_XXS`)**,
+  despite that constant's doc comment claiming "measured ~15.9 tok/s... proven
+  over a 12-hour agentic session." It currently falls through to the generic
+  `lemonade_tuning_by_size` estimate. Either the measured entry was never added
+  or the default model string drifted from what was measured. **Do not invent
+  a ctx_size/args value to "fix" this** — a wrong guess here is the exact
+  failure mode the surrounding comments warn about (silent empty-200 on
+  context overflow). Needs the user to re-run `bench-model.js` against the
+  actual current default and add the real measured arm.
+- **Verified:** `cargo check`, `cargo test --lib` (677/677), `tsc --noEmit`,
+  `vitest` (132/132), `check-architecture.mjs` (0 new violations) — all green.
+
+**Acceptance (rung 6, NOT yet done):** with Lemonade running, select MiMo-9B →
+it pulls → agent chat returns a completion from it; same for Qwen-27B.
 **Gating:** needs a running Lemonade server + disk for the GGUFs (user machine).
 
 ### M2 — iOS mobile dev, hardware-verified
@@ -322,7 +348,7 @@ explicit user ask, never autonomous.
 | Pillar | Built | Compile-green | Boots live | GUI-verified | Real-input verified |
 |---|---|---|---|---|---|
 | Core SW engineering | ✅ | ✅ | ✅ | ⬜ (M7) | partial |
-| AI models (MiMo/Qwen) | catalog ✅ | ✅ | ✅ | ⬜ | ⬜ (M1) |
+| AI models (MiMo/Qwen) | ✅ (M1 code-complete) | ✅ | ✅ | ⬜ | ⬜ (M1, needs Lemonade running) |
 | iOS mobile dev | ✅ | ✅ | ✅ | ⬜ | ⬜ (M2, needs XR) |
 | Android mobile dev | pre-existing | ✅ | ✅ | ⬜ | ⬜ (M3) |
 | Security/auditing | ✅ (wired) | ✅ | ✅ | ⬜ | ⬜ (M4) |

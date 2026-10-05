@@ -366,7 +366,20 @@ const localModels: Record<string, ModelCapabilities> = {
     'Qwen3.8-35B-A3B-Distill': { contextWindow: 65_536, reservedOutputTokenSpace: 8_192, cost: { input: 0, output: 0 }, downloadable: { sizeGb: 21.7 }, supportsFIM: true, supportsSystemMessage: 'system-role', reasoningCapabilities: { supportsReasoning: true, canIOReasoning: true, canTurnOffReasoning: true, openSourceThinkTags: ['<think>', '</think>'] } },
 };
 
-export const recommendedLocalModels = ['qwen2.5-coder:7b', 'llama3.1', 'qwq', 'deepseek-r1', 'devstral:latest', 'gemma2:2b'];
+// Headline picks first (MiMo-9B distilled, Qwen-27B dense), then the general
+// coding/reasoning lineup. Every id here must have a matching `localModels`
+// entry above — this list is surfaced as one-click pull chips in
+// LemonadeSettingsPanel, so a name with no catalog entry would pull fine but
+// show generic fuzzy-matched specs instead of its real context window/size.
+export const recommendedLocalModels = [
+    'MiMo-V2.6-Distill-Qwen-9B-GGUF',
+    'Qwen3.8-27B-Uncensored-Cyber-agentic-imatrix',
+    'qwen2.5-coder:7b',
+    'llama3.1',
+    'qwq',
+    'deepseek-r1',
+    'devstral:latest',
+];
 
 const providerModelDbs: Partial<Record<ProviderName, Record<string, ModelCapabilities>>> = {
     anthropic: anthropicModels,
