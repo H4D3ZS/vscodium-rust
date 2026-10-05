@@ -36,6 +36,8 @@ pub enum ApexSubTab {
     Oast,
     Sentinel,
     Jailbreak,
+    Fingerprint,
+    Correlation,
 }
 
 #[derive(Clone, Debug)]
@@ -2940,6 +2942,8 @@ pub fn render_apex_panel(
                                 )
                                 .child("JAILBREAK")
                         })
+                        .child(apex_tab_button("FINGERPRINT", ApexSubTab::Fingerprint, active_tab, theme, cx))
+                        .child(apex_tab_button("CORRELATION", ApexSubTab::Correlation, active_tab, theme, cx))
                         )
                 .child(
                     div()
@@ -2981,8 +2985,306 @@ pub fn render_apex_panel(
                     ApexSubTab::Jailbreak => {
                         render_jailbreak_tab(&apex, theme, &apex.jb_console, cx).into_any_element()
                     }
+                    ApexSubTab::Fingerprint => render_fingerprint_tab(theme, cx).into_any_element(),
+                    ApexSubTab::Correlation => render_correlation_tab(theme, cx).into_any_element(),
                 }),
         )
+}
+
+fn apex_tab_button(
+    label: &'static str,
+    tab: ApexSubTab,
+    active_tab: ApexSubTab,
+    theme: &crate::theme::Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let is_sel = active_tab == tab;
+    div()
+        .px_2()
+        .py_0p5()
+        .rounded(px(4.0))
+        .cursor_pointer()
+        .bg(if is_sel { theme.bg_raised } else { theme.bg_sidebar })
+        .text_color(if is_sel { theme.text_primary } else { theme.text_muted })
+        .text_xs()
+        .font_weight(if is_sel { FontWeight::BOLD } else { FontWeight::NORMAL })
+        .hover(|s| s.bg(theme.bg_hover))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |_this, _event, _window, cx| {
+                if let Ok(mut a) = get_apex_state().lock() {
+                    a.active_tab = tab;
+                }
+                cx.notify();
+            }),
+        )
+        .child(label)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FINGERPRINT NETWORK & CORRELATION ENGINE
+//
+// Both domain modules (domain::fingerprint, domain::correlation) are plain
+// Rust with no tauri dependency, but neither was ever called from this native
+// shell before — the Tauri/React build only ever exercised them through
+// application/commands/{fingerprint,correlation}.rs, which is pub(crate) to
+// src-tauri and therefore invisible here. These two singletons mirror that
+// command layer's own lazy-init pattern directly against the domain types.
+// ─────────────────────────────────────────────────────────────────────────────
+
+fn fingerprint_store() -> Result<&'static vscode_rust_app::domain::fingerprint::FingerprintStore, String> {
+    use std::sync::OnceLock;
+    use vscode_rust_app::domain::fingerprint::FingerprintStore;
+    static STORE: OnceLock<Result<FingerprintStore, String>> = OnceLock::new();
+    STORE
+        .get_or_init(|| {
+            let path = std::env::var("USERPROFILE")
+                .or_else(|_| std::env::var("HOME"))
+                .map(|h| std::path::PathBuf::from(h).join(".cyber-ifrit").join("fingerprint.sqlite3"))
+                .map_err(|_| "no home directory — cannot locate fingerprint.sqlite3".to_string())?;
+            FingerprintStore::open(&path).map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+}
+
+fn correlation_engine() -> &'static std::sync::Mutex<vscode_rust_app::domain::correlation::CorrelationEngine> {
+    use std::sync::{Mutex, OnceLock};
+    use vscode_rust_app::domain::correlation::CorrelationEngine;
+    static E: OnceLock<Mutex<CorrelationEngine>> = OnceLock::new();
+    E.get_or_init(|| Mutex::new(CorrelationEngine::new()))
+}
+
+/// Feeds the correlation engine from data this shell already has on hand: the
+/// last MobHunt scan's secret-shaped findings (as static findings) and every
+/// flow the Intercept Proxy has captured (as network events). Running this
+/// after a scan + some proxy traffic is what turns "MobHunt flagged a secret"
+/// into "and it was confirmed live on the wire" — the engine's whole point.
+fn sync_correlation_from_sources() -> usize {
+    use vscode_rust_app::domain::correlation::{NetworkEvent, StaticFinding, StaticKind};
+
+    let mut engine = correlation_engine().lock().unwrap();
+    let before = engine.findings().len();
+
+    if let Ok(apex) = get_apex_state().lock() {
+        if let Some(report) = &apex.last_scan_report {
+            for f in &report.findings {
+                let haystack = format!("{} {}", f.title, f.vuln_class).to_lowercase();
+                let looks_secret = ["secret", "credential", "token", "api key", "apikey", "private key"]
+                    .iter()
+                    .any(|k| haystack.contains(k));
+                let value = f.snippet.trim();
+                if looks_secret && value.len() >= 6 {
+                    engine.ingest_static(StaticFinding {
+                        id: f.id.clone(),
+                        kind: StaticKind::HardcodedSecret,
+                        value: value.to_string(),
+                        location: f.file_path.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    for flow in vscode_rust_app::domain::security::intercept_proxy::list_flows(500) {
+        engine.ingest_network(NetworkEvent {
+            id: flow.id.to_string(),
+            method: flow.method.clone(),
+            url: flow.url.clone(),
+            headers: flow.req_headers.clone(),
+            body: flow.req_body_preview.clone(),
+            timestamp_ms: flow.timestamp_ms as i64,
+        });
+    }
+
+    engine.findings().len().saturating_sub(before)
+}
+
+fn render_fingerprint_tab(theme: &crate::theme::Theme, _cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    let (components, vulns, payout_stats, err) = match fingerprint_store() {
+        Ok(s) => (
+            s.list_components().unwrap_or_default(),
+            s.list_vulns().unwrap_or_default(),
+            s.payout_stats().unwrap_or_default(),
+            None,
+        ),
+        Err(e) => (vec![], vec![], vec![], Some(e)),
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.text_primary)
+                .child("Cross-App Vulnerability Fingerprint Network"),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("Persistent store of component + vuln fingerprints decoupled from the app they were first found in. Add entries as you confirm bugs elsewhere to build it up over time."),
+        )
+        .children(err.map(|e| {
+            div()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.status_red.opacity(0.1))
+                .text_xs()
+                .text_color(theme.status_red)
+                .child(format!("Store unavailable: {e}"))
+        }))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .child(fingerprint_stat_card("Components", components.len(), theme))
+                .child(fingerprint_stat_card("Vuln Patterns", vulns.len(), theme)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child("Payout History by Vuln Class"),
+                )
+                .children(if payout_stats.is_empty() {
+                    vec![div().text_xs().text_color(theme.text_muted).child("No recorded payouts yet.").into_any_element()]
+                } else {
+                    payout_stats
+                        .into_iter()
+                        .map(|(class, count, total)| {
+                            div()
+                                .flex()
+                                .flex_row()
+                                .justify_between()
+                                .p_1p5()
+                                .rounded(px(4.0))
+                                .bg(theme.bg_card)
+                                .text_xs()
+                                .child(div().text_color(theme.text_primary).child(format!("{class:?}")))
+                                .child(div().text_color(theme.text_muted).child(format!("{count} matches · ${total:.0}")))
+                                .into_any_element()
+                        })
+                        .collect()
+                }),
+        )
+}
+
+fn fingerprint_stat_card(label: &'static str, count: usize, theme: &crate::theme::Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_2p5()
+        .rounded(px(6.0))
+        .bg(theme.bg_card)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .flex_1()
+        .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(theme.text_primary).child(count.to_string()))
+        .child(div().text_xs().text_color(theme.text_muted).child(label))
+}
+
+fn render_correlation_tab(theme: &crate::theme::Theme, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    let findings = correlation_engine().lock().unwrap().findings();
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child("Live Correlation Engine"),
+                )
+                .child(
+                    div()
+                        .px_2p5()
+                        .py_1()
+                        .rounded(px(4.0))
+                        .bg(theme.accent)
+                        .hover(|s| s.bg(theme.accent_hover))
+                        .cursor_pointer()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(0xffffff))
+                        .child("Sync from MobHunt + Proxy")
+                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
+                            let new_count = sync_correlation_from_sources();
+                            this.state.toast_manager.push_info(&format!("Correlation sync: {new_count} new finding(s)"));
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("Cross-references MobHunt's last scan's secret-shaped findings against every flow the Intercept Proxy has captured — turning \"a secret was flagged\" into \"and it was confirmed live on the wire.\""),
+        )
+        .children(if findings.is_empty() {
+            vec![div()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("No correlated findings yet. Run a MobHunt scan, capture some traffic in Intercept, then press Sync.")
+                .into_any_element()]
+        } else {
+            findings
+                .into_iter()
+                .map(|f| {
+                    let sev_color = match f.severity {
+                        vscode_rust_app::domain::correlation::Severity::Critical => rgb(0xb91c1cu32),
+                        vscode_rust_app::domain::correlation::Severity::High => rgb(0xef4444u32),
+                        vscode_rust_app::domain::correlation::Severity::Medium => rgb(0xf97316u32),
+                        vscode_rust_app::domain::correlation::Severity::Low => rgb(0xeab308u32),
+                        vscode_rust_app::domain::correlation::Severity::Info => rgb(0x64748bu32),
+                    };
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_2p5()
+                        .rounded(px(6.0))
+                        .bg(theme.bg_card)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(sev_color))
+                                .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.text_primary).child(f.title.clone()))
+                                .child(div().text_xs().text_color(theme.text_muted).child(format!("×{}", f.occurrences))),
+                        )
+                        .child(div().text_xs().text_color(theme.text_muted).child(f.summary.clone()))
+                        .child(div().text_xs().text_color(theme.text_subtle).child(format!("{:?} confidence · score {:.0}", f.confidence, f.score)))
+                        .into_any_element()
+                })
+                .collect()
+        })
 }
 
 fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) -> impl IntoElement {
