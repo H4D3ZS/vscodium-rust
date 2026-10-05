@@ -6,7 +6,8 @@ session) with **no prior conversation context**. This doc is the single source
 of truth for finishing the IDE: what is already built and verified, what
 remains, the exact order to do it in, and how to verify each step. Read §0–§3
 fully before touching code.
-**Status date:** 2026-10-04
+**Status date:** 2026-10-06 (updated — see §0.1, a direction change supersedes
+parts of §2/§4/§6 below: read §0.1 before trusting any `src/` file path here)
 **Branch:** `feat/isentinel-mobhunt` (no upstream — safe to commit locally)
 
 ---
@@ -31,6 +32,99 @@ Ship a production-usable, open-source IDE ("Cyber-Ifrit") with four pillars:
 task through the GUI, against real inputs (a real repo, a real local model, a
 real device, an authorized target), with no console errors and no dead buttons.
 Compile-green is necessary but **not** sufficient — see §3.
+
+---
+
+## 0.1. Direction change (2026-10-06): gpui is the real product
+
+Everything in §2/§4's file paths under `src/`, `src-tauri/src/application/
+commands/`, and the Tauri/React UI was written **before** this correction.
+The user explicitly stated: **"gpui is the real product, Tauri/React is being
+retired."** Concretely:
+
+- **`src-native/`** (not `src/`) is the actual UI going forward — a ~77k-line
+  pure-Rust native shell built on **`gpui-kit` 0.6.1**, binary name
+  `vscodium-rust`. It depends on `src-tauri` as a **library crate** with
+  `default-features = false` (see `src-native/Cargo.toml`) — i.e. it gets the
+  Rust `domain/` engine *without* Tauri, WebView2, or the command layer.
+- `src-tauri/Cargo.toml`'s `[features]` block makes this split explicit:
+  `default = ["tauri"]` gates every Tauri-specific dependency (`dep:tauri`,
+  the plugins, `daemon`, `candle-core`, `aim-proxy`, `half`) behind a `tauri`
+  feature. Plain `domain/` logic is **not** gated and compiles into both
+  shells; `application/commands/*.rs` (the `#[tauri::command]` layer) **is**
+  gated and is invisible to `src-native` — gpui panels must call `domain::*`
+  directly, not through that command layer.
+- **gpui panels already call `domain::*` directly** — this is a real,
+  pre-existing pattern, not something invented this pass. Confirmed examples:
+  `src-native/src/panels/apex.rs` calls `vscode_rust_app::domain::mobhunt::
+  MobHuntEngine::scan_bundle_dir` directly, and `vscode_rust_app::domain::
+  security::intercept_proxy::{start_proxy, list_flows, replay_flow}` directly.
+  New gpui-side security/mobile features should follow this exact shape:
+  `use vscode_rust_app::domain::<ctx>::...` inside the panel file, no IPC
+  layer in between.
+- **Known rustc HRTB trap (Ground Rule 4, below) still applies**, but the fix
+  changed: don't put the dedicated-thread/`current_thread`-runtime workaround
+  inside a `#[tauri::command]` fn directly. Split into a shell-agnostic
+  `*_core.rs` (no `tauri` import, takes a generic callback instead of
+  `AppHandle` for progress/log output) that both shells can call, plus a thin
+  per-shell wrapper. Done for the CoreDevice mirror: `coredevice/mirror_core.rs`
+  (ungated) + `coredevice/mirror.rs` (`#[cfg(feature = "tauri")]`, ~30 lines,
+  just adapts `AppHandle::emit` into the core's `LogSink` closure). Apply the
+  same split to any other `idevice`-touching feature before wiring it into
+  `src-native`.
+- **What this means for §2/§4 below:** entries describing `src/components/
+  security/{MobHunt,Fingerprint,Correlation}Panel.tsx`, `BrowserSurface.tsx`'s
+  tool-tab strip, and the Playwright smoke harness (`scripts/smoke-test.mjs`)
+  were real work, verified against the Tauri/React shell, but **that shell is
+  being retired.** They are harmless, uncommitted or already-committed dead
+  weight on a path with no further investment — not porting targets to chase
+  1:1, since gpui's actual security suite (see below) already covers most of
+  the same ground through a different, already-working mechanism.
+- **Audit of what gpui's native security/mobile suite already has, done
+  2026-10-06** (so the next agent doesn't re-discover this from scratch):
+  - **MobHunt** (SAST on IPA/APK/bundle dir) — already wired directly,
+    `apex.rs` calls `MobHuntEngine::scan_bundle_dir` and stores the report in
+    `ApexState.last_scan_report`. Rendered in the JAILBREAK/Sentinel tabs.
+  - **Intercept Proxy, Repeater (via proxy flow replay), Intruder, OAST** —
+    all real, all wired (`apex.rs`'s `ApexSubTab::{Intercept,Repeater,
+    Intruder,Oast}` tabs), via `domain::security::intercept_proxy` and the
+    top-level `vscode_rust_app::{intruder,oast}` re-exports.
+  - **Fingerprint network + Correlation engine** — were the two genuine gaps
+    (zero references anywhere in `src-native`, despite both domain modules
+    being plain Rust with no tauri dependency and fully `pub`). **Fixed this
+    pass:** `apex.rs` now has `ApexSubTab::Fingerprint` (dashboard over the
+    SQLite store — component/vuln counts, payout-by-class history) and
+    `ApexSubTab::Correlation` (live `CorrelationEngine` + a "Sync from MobHunt
+    + Proxy" button that ingests the last scan's secret-shaped findings and
+    every captured proxy flow — turning "MobHunt flagged a secret" into "and
+    it was confirmed live on the wire").
+  - **iOS CoreDevice mirror** — built this session as a Tauri-only feature,
+    **split and wired into gpui this pass**: `mobile.rs`'s connected-device
+    view now has a second button, "⚡ CoreDevice Mirror (iOS 17+)", next to
+    the pre-existing go-ios MJPEG "▶ Start Live Mirror" button. Tradeoff, not
+    an oversight: the go-ios button renders inline as a gpui texture (lower
+    fidelity — screenshot-stream, not real video); the new CoreDevice button
+    is the real protocol (true HEVC/RTP + modern HID taps) but opens in an
+    external `mpv` window since there's no in-process HEVC decoder yet.
+    Inline rendering would mean replacing `mpv` with a real decoder feeding
+    the same `RenderImage`/texture slot `start_mjpeg_stream_reader` already
+    uses — correct long-term UX, materially bigger lift, not done.
+  - **Android dev tooling** — already real, not a gap: `state/mod.rs::
+    refresh_android_avds` shells real `emulator -list-avds`/`adb`, AVD
+    launch/kill/refresh and `logcat.rs`'s real device streaming are wired into
+    `mobile.rs`'s Android emulator tab. The Tauri-gated `domain/mobile/
+    android_sdk.rs` (behind `#[cfg(feature = "tauri")]`) is a separate,
+    unused-by-gpui implementation — leave it, don't delete, don't port.
+- **Not yet done, flagged for the next pass:** `domain::security::
+  chunk_secrets` (Bundle Intel / JS-chunk secret scan) is `pub(crate)` in
+  `src-tauri/src/lib.rs` — **not visible to `src-native` at all** even though
+  the module itself has no tauri dependency; it would need its visibility
+  changed to `pub` (matching `fingerprint`/`correlation`) before a gpui panel
+  could call it. The Repeater *domain* module (`domain::security::repeater`,
+  the dedicated "edit-then-send" engine from commit `5cc1d902`, distinct from
+  the proxy-flow-replay tab already in gpui) is `pub` but has zero references
+  in `src-native` — genuinely unwired, lower priority since the proxy-replay
+  Repeater tab already covers the common case.
 
 ---
 
