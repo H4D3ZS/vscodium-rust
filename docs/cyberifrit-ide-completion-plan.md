@@ -222,6 +222,17 @@ downloads via Lemonade, and it drives chat/apply.
   actual current default and add the real measured arm.
 - **Verified:** `cargo check`, `cargo test --lib` (677/677), `tsc --noEmit`,
   `vitest` (132/132), `check-architecture.mjs` (0 new violations) — all green.
+- **Rung 4→5 live-boot proof (real, not assumed):** before this fix, every
+  single boot this session logged `Lemonade is up but Qwen3.8-27B-GGUF-IQ3_XXS
+  did not load`. After the fix, a live `npx tauri dev` boot logged:
+  ```
+  [lemonade] config set failed: HTTP 404 Not Found — loading Qwen3.8-27B-GGUF-IQ3_XXS untuned
+  [lemonade] loading Qwen3.8-27B-GGUF-IQ3_XXS (untuned — server params not applied)
+  [lemonade] Lemonade ready; Qwen3.8-27B-GGUF-IQ3_XXS loaded.
+  ```
+  The default model that failed on every prior boot now loads. This is the
+  default/auto-load path specifically; MiMo-9B and Qwen-27B pulled fresh via
+  the Settings panel still need a human to click Pull (rung 6, below).
 
 **Acceptance (rung 6, NOT yet done):** with Lemonade running, select MiMo-9B →
 it pulls → agent chat returns a completion from it; same for Qwen-27B.
@@ -289,9 +300,14 @@ console/IPC errors.
 ### M5 — Core-engineering hardening & polish
 **Objective:** remove the rough edges that make it feel unfinished.
 **Tasks:**
-- Resolve the Tauri version skew: bump `@tauri-apps/api` → 2.11.x and
-  `@tauri-apps/plugin-dialog` → 2.7.x in `package.json` to match the Rust
-  crates; re-run the gate. (Low risk, high "production-ready" signal.)
+- ✅ **Done.** Tauri version skew resolved: `@tauri-apps/api` → `~2.11.0`
+  (installed 2.11.1, matches Rust `tauri 2.11.5`'s minor), `@tauri-apps/
+  plugin-dialog` → `^2.7.3` exact-matching the Rust crate (not the auto-
+  resolved `2.8.1`, which would have reintroduced skew the other way — `npm
+  install pkg@^2.7.0` floats to latest-matching, so it had to be pinned by
+  explicit version, not just a bumped range). Live-boot-verified: the
+  `Error Found version mismatched Tauri packages` warning that printed on
+  every prior boot this session is gone.
 - Bundle/perf: address the `[INEFFECTIVE_DYNAMIC_IMPORT]` warnings from
   `vite build` (a module imported both statically and dynamically defeats the
   split — pick one per module: `ToastManager`, `memoryGovernor`, `aim-vfs`,
