@@ -407,14 +407,22 @@ explicit user ask, never autonomous.
 
 | Pillar | Built | Compile-green | Boots live | GUI-verified | Real-input verified |
 |---|---|---|---|---|---|
-| Core SW engineering | ✅ | ✅ | ✅ | ⬜ (M7) | partial |
-| AI models (MiMo/Qwen) | ✅ (M1 code-complete) | ✅ | ✅ | ⬜ | ⬜ (M1, needs Lemonade running) |
+| Core SW engineering | ✅ | ✅ | ✅ | ⬜ (M7) | partial (M5 mostly done) |
+| AI models (MiMo/Qwen) | ✅ (M1 code-complete) | ✅ | ✅ (default load fixed, live-proven) | ⬜ | ⬜ (M1, needs Lemonade running for the pull flow) |
 | iOS mobile dev | ✅ | ✅ | ✅ | ⬜ | ⬜ (M2, needs XR) |
 | Android mobile dev | pre-existing | ✅ | ✅ | ⬜ | ⬜ (M3) |
 | Security/auditing | ✅ (wired) | ✅ | ✅ | ⬜ | ⬜ (M4) |
 | Release/packaging | ⬜ | — | — | — | ⬜ (M6) |
 
 Legend: ✅ done · ⬜ not yet · "—" n/a.
+
+**Session log (this pass, on top of the prior session's M0):**
+`71f019c8` M1 Lemonade load-skip fix (live-proven) · `9186e0b0` Tauri version
+skew · `3cc87d89` 5/7 ineffective dynamic imports · `80dfd2cf` M5 orphan sweep
+(clean) + findings. All four commits: gate green, no new architecture
+violations. M2–M4/M6/M7 genuinely need hardware/targets/credentials this
+agent doesn't have — not deferred out of laziness, see each milestone's
+"Gating" line.
 
 ---
 
