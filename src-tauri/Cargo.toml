@@ -81,6 +81,10 @@ zip = "0.6"
 flate2 = "1"
 rand = { version = "=0.8.6", features = ["small_rng"] }
 base64 = "0.21"
+# Pure-Rust iOS CoreDevice protocol stack (usbmux -> RSD tunnel -> DisplayService
+# XPC -> RTP/HEVC) for the native screen mirror. Pinned to a known-good commit;
+# `display_stream` is recent and not yet on a published crates.io release.
+idevice = { git = "https://github.com/jkcoxson/idevice", rev = "d32c8189c51c2789496b0768039419c3705498c3", default-features = false, features = ["aws-lc", "usbmuxd", "rsd", "core_device_proxy", "tunnel_tcp_stack", "display_stream"] }
 glob = "0.3"
 regex = "1.12.3"
 ignore = "0.4"

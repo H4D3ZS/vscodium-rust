@@ -60,8 +60,8 @@ pub fn vega_disciplines() -> serde_json::Value {
                 "id": "mobile-pentest",
                 "label": "Mobile Penetration Testing",
                 "icon": "device-mobile",
-                "native": [],
-                "external": ["flutter-sentinel", "frida-runner", "mobsf-integration", "apk-analyzer"]
+                "native": ["mobhunt-static-audit"],
+                "external": ["flutter-sentinel", "frida-runner"]
             }
         ]
     })

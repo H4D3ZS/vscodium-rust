@@ -12,6 +12,9 @@ const InterceptProxyPanel = React.lazy(() => import('./InterceptProxyPanel'));
 const RepeaterPanel = React.lazy(() => import('./RepeaterPanel'));
 const IntruderPanel = React.lazy(() => import('./IntruderPanel'));
 const OastPanel = React.lazy(() => import('./OastPanel'));
+const MobHuntPanel = React.lazy(() => import('./MobHuntPanel'));
+const FingerprintPanel = React.lazy(() => import('./FingerprintPanel'));
+const CorrelationPanel = React.lazy(() => import('./CorrelationPanel'));
 
 const PanelFallback = () => (
     <div style={{ padding: 20, fontSize: 11, opacity: 0.5, textAlign: 'center' }}>Loading…</div>
@@ -202,6 +205,39 @@ const SecurityReviewPanel: React.FC = () => {
                 <TabBar tab={tab} setTab={setTab} />
                 <Suspense fallback={<PanelFallback />}>
                     <OastPanel />
+                </Suspense>
+            </div>
+        );
+    }
+
+    if (tab === 'mobhunt') {
+        return (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                <TabBar tab={tab} setTab={setTab} />
+                <Suspense fallback={<PanelFallback />}>
+                    <MobHuntPanel />
+                </Suspense>
+            </div>
+        );
+    }
+
+    if (tab === 'fingerprint') {
+        return (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                <TabBar tab={tab} setTab={setTab} />
+                <Suspense fallback={<PanelFallback />}>
+                    <FingerprintPanel />
+                </Suspense>
+            </div>
+        );
+    }
+
+    if (tab === 'correlation') {
+        return (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                <TabBar tab={tab} setTab={setTab} />
+                <Suspense fallback={<PanelFallback />}>
+                    <CorrelationPanel />
                 </Suspense>
             </div>
         );
@@ -455,6 +491,9 @@ const TabBar: React.FC<{ tab: SecurityPanelTab; setTab: (t: SecurityPanelTab) =>
             ['repeater', 'Repeater'],
             ['intruder', 'Intruder'],
             ['oast', 'OAST'],
+            ['mobhunt', 'MobHunt'],
+            ['fingerprint', 'Fingerprints'],
+            ['correlation', 'Correlation'],
             ['chunks', 'Bundles'],
             ['review', 'Audit'],
             ['arsenal', 'Arsenal'],

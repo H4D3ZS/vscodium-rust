@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { invoke } from '../../tauri_bridge';
 import { useStore } from '../../store';
+import { correlationRepository } from '../../infrastructure/security/TauriCorrelationRepository';
 
 type Finding = {
     kind: string;
@@ -52,6 +53,20 @@ const ChunkSecretScannerPanel: React.FC = () => {
     const [xssHits, setXssHits] = useState<XssHit[]>([]);
     const [expanded, setExpanded] = useState<string | null>(null);
 
+    // Every chunk-secrets finding IS a secret by construction (that's the only
+    // thing this scanner looks for) — feeds the correlation engine so a later
+    // Proxy-captured request can confirm one of these was actually used live.
+    const ingestChunkFindings = useCallback((data: ScanResult) => {
+        for (const f of data.findings) {
+            void correlationRepository.ingestStatic({
+                id: `chunk-${f.file}:${f.line}:${f.kind}`,
+                kind: 'hardcoded_secret',
+                value: f.redacted,
+                location: f.line ? `${f.file}:${f.line}` : f.file,
+            }).catch(() => { /* correlation is best-effort */ });
+        }
+    }, []);
+
     const runScan = useCallback(async () => {
         setError('');
         setBusy(true);
@@ -64,6 +79,7 @@ const ChunkSecretScannerPanel: React.FC = () => {
                     maxFiles: 1500,
                 });
                 setResult(data);
+                ingestChunkFindings(data);
             } else if (mode === 'bounty') {
                 const data = await invoke<BountyResult>('security_bounty_scan_url', {
                     url: url.trim(),
@@ -71,16 +87,18 @@ const ChunkSecretScannerPanel: React.FC = () => {
                 });
                 setResult(data.chunk);
                 setXssHits(data.xss?.hits ?? []);
+                ingestChunkFindings(data.chunk);
             } else {
                 const data = await invoke<ScanResult>('chunk_secrets_scan_url', { url: url.trim() });
                 setResult(data);
+                ingestChunkFindings(data);
             }
         } catch (e) {
             setError(String(e));
         } finally {
             setBusy(false);
         }
-    }, [activeRoot, mode, url]);
+    }, [activeRoot, mode, url, ingestChunkFindings]);
 
     const criticalCount = useMemo(
         () => result?.findings.filter((f) => f.severity === 'CRITICAL').length ?? 0,

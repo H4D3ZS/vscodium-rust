@@ -124,6 +124,9 @@ pub(crate) use application::commands::pytorch as pytorch_commands;
 pub(crate) use application::commands::remote as remote_commands;
 #[cfg(feature = "tauri")]
 pub(crate) use application::commands::security_generator as security_generator_commands;
+pub(crate) use application::commands::mobhunt as mobhunt_commands;
+pub(crate) use application::commands::fingerprint as fingerprint_commands;
+pub(crate) use application::commands::correlation as correlation_commands;
 #[cfg(feature = "tauri")]
 pub(crate) use application::commands::sentinel as sentinel_commands;
 #[cfg(feature = "tauri")]
@@ -225,6 +228,8 @@ pub use domain::memory::memory_optimizer;
 pub(crate) use domain::memory::memory_store;
 #[cfg(feature = "tauri")]
 pub(crate) use domain::mobile::android_sdk;
+#[cfg(feature = "tauri")]
+pub(crate) use domain::mobile::coredevice::mirror as coredevice_mirror;
 #[cfg(feature = "tauri")]
 pub(crate) use domain::mobile::emulator_stream;
 #[cfg(feature = "tauri")]
@@ -651,6 +656,26 @@ pub fn run() {
             enterprise_audit::enterprise_export_sarif,
             application::commands::diagrams::export_diagram_viewer,
             // ═══ Security Arsenal (Obsidian-style generators) ═══
+            correlation_commands::correlation_ingest_static,
+            correlation_commands::correlation_ingest_network,
+            correlation_commands::correlation_ingest_storage,
+            correlation_commands::correlation_findings,
+            correlation_commands::correlation_findings_since,
+            correlation_commands::correlation_mark_baseline,
+            correlation_commands::correlation_new_since_baseline,
+            fingerprint_commands::fingerprint_list_components,
+            fingerprint_commands::fingerprint_list_vulns,
+            fingerprint_commands::fingerprint_add_component,
+            fingerprint_commands::fingerprint_add_vuln,
+            fingerprint_commands::fingerprint_match,
+            fingerprint_commands::fingerprint_record_match,
+            fingerprint_commands::fingerprint_record_payout,
+            fingerprint_commands::fingerprint_payout_stats,
+            mobhunt_commands::mobhunt_scan_ipa,
+            mobhunt_commands::mobhunt_scan_apk,
+            mobhunt_commands::mobhunt_scan_bundle_dir,
+            mobhunt_commands::mobhunt_generate_h1_report,
+            mobhunt_commands::mobhunt_generate_poc,
             security_generator_commands::security_lens_scan,
             security_generator_commands::security_reverse_shell,
             security_generator_commands::security_listener,
@@ -955,6 +980,10 @@ pub fn run() {
             emulator_stream::stop_emulator_stream,
             emulator_stream::get_stream_status,
             // ═══ Physical iPhone mirroring (go-ios over USB) ═══
+            coredevice_mirror::coredevice_mirror_start,
+            coredevice_mirror::coredevice_mirror_stop,
+            coredevice_mirror::coredevice_hid_tap,
+            coredevice_mirror::coredevice_hid_swipe,
             iphone_device::iphone_list_devices,
             iphone_device::iphone_prepare,
             ios_crosscompile::ios_crosscompile_status,

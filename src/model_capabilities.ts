@@ -356,6 +356,13 @@ const localModels: Record<string, ModelCapabilities> = {
     'FastContext-1.0-4B-SFT': { contextWindow: 262_144, reservedOutputTokenSpace: 4_096, cost: { input: 0, output: 0 }, downloadable: { sizeGb: 8 }, supportsFIM: false, supportsSystemMessage: 'system-role', reasoningCapabilities: false },
     'gemma-4-12B-coder-fable5-composer2.5-v1': { contextWindow: 131_072, reservedOutputTokenSpace: 8_192, cost: { input: 0, output: 0 }, downloadable: { sizeGb: 7 }, supportsFIM: false, supportsSystemMessage: 'system-role', reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: false, canIOReasoning: false, openSourceThinkTags: ['<think>', '</think>'] } },
     'Qwen3.8-27B-Uncensored-Cyber-agentic-imatrix': { contextWindow: 65_536, reservedOutputTokenSpace: 8_192, cost: { input: 0, output: 0 }, downloadable: { sizeGb: 16.1 }, supportsFIM: true, supportsSystemMessage: 'system-role', reasoningCapabilities: { supportsReasoning: true, canIOReasoning: true, canTurnOffReasoning: true, openSourceThinkTags: ['<think>', '</think>'] } },
+    // XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B: Qwen3.5-9B SFT distill trained on
+    // MiMo-generated coding/agentic/cybersecurity data (262144 native ctx, GDN
+    // linear attn + full attn every 4th layer). Pull name matches the official
+    // ggml-org GGUF basename (huggingface.co/ggml-org/MiMo-V2.6-Distill-Qwen-9B-GGUF,
+    // llama.cpp `-hf` convention); sizeGb is the Q4_K_M quant most repos list as
+    // their recommended default.
+    'MiMo-V2.6-Distill-Qwen-9B-GGUF': { contextWindow: 262_144, reservedOutputTokenSpace: 8_192, cost: { input: 0, output: 0 }, downloadable: { sizeGb: 5.6 }, supportsFIM: false, supportsSystemMessage: 'system-role', reasoningCapabilities: false },
     'Qwen3.8-35B-A3B-Distill': { contextWindow: 65_536, reservedOutputTokenSpace: 8_192, cost: { input: 0, output: 0 }, downloadable: { sizeGb: 21.7 }, supportsFIM: true, supportsSystemMessage: 'system-role', reasoningCapabilities: { supportsReasoning: true, canIOReasoning: true, canTurnOffReasoning: true, openSourceThinkTags: ['<think>', '</think>'] } },
 };
 
@@ -371,9 +378,14 @@ const providerModelDbs: Partial<Record<ProviderName, Record<string, ModelCapabil
     highwayapi: highwayapiModels,
     mistral: mistralModels,
     groq: groqModels,
-    // Lemonade serves whatever models are loaded — no fixed catalog. The fuzzy
-    // lookup handles all common model families (llama, qwen, gemma, deepseek…).
-    lemonade: {},
+    // Lemonade serves whatever models are loaded. `localModels` gives exact
+    // capabilities (context window, size, FIM/reasoning support) for the
+    // specific local GGUF builds this IDE knows about; `getModelCapabilities`
+    // tries this exact-name lookup FIRST and only falls back to the generic
+    // substring-based `fuzzyLookup` (llama/qwen/gemma/deepseek…) for anything
+    // not in this list — so an unrecognized locally-loaded model still works,
+    // it just gets family-generic defaults instead of this model's real specs.
+    lemonade: localModels,
     // Cyber-Ifrit hosts arbitrary named models (your AMD backend), so there's no
     // fixed catalog — names resolve via fuzzyLookup / defaultCaps at runtime.
     cyberifrit: {},

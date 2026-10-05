@@ -19,7 +19,7 @@ const DISCIPLINE_TAB: Record<string, SecurityPanelTab> = {
     'web-pentest': 'vega',
     'red-team': 'arsenal',
     'malware-re': 'review',
-    'mobile-pentest': 'modules',
+    'mobile-pentest': 'mobhunt',
 };
 
 const QUICK_ACTIONS: { tab: SecurityPanelTab; label: string; desc: string }[] = [
@@ -28,6 +28,9 @@ const QUICK_ACTIONS: { tab: SecurityPanelTab; label: string; desc: string }[] = 
     { tab: 'repeater', label: 'Repeater', desc: 'Craft · resend · inspect' },
     { tab: 'intruder', label: 'Intruder', desc: 'Payload fuzzing · anomalies' },
     { tab: 'oast', label: 'OAST Collaborator', desc: 'Blind SSRF/RCE callbacks' },
+    { tab: 'mobhunt', label: 'MobHunt', desc: 'iOS/Android app audit · CVSS' },
+    { tab: 'fingerprint', label: 'Fingerprints', desc: 'Cross-app vuln matching · payout-weighted' },
+    { tab: 'correlation', label: 'Correlation', desc: 'Secrets confirmed live in traffic' },
     { tab: 'chunks', label: 'Bundle Intel', desc: 'JS chunk secrets + XSS' },
     { tab: 'review', label: 'Code Audit', desc: 'Secrets · CWE patterns' },
     { tab: 'arsenal', label: 'Arsenal', desc: 'Shells · payloads · cheatsheets' },

@@ -1,8 +1,43 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { useStore } from '../store';
 import { Globe, Shield, Lock, RefreshCw, ChevronLeft, ChevronRight, Search, Activity } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { closeCenterWorkbench } from '../application/layout/closeCenterWorkbench';
+
+// Unified pentest workspace: the live browser plus every security tool, in one
+// view (Burp-style) instead of split between this panel and the sidebar Cyber
+// Ops tabs. Reuses the exact same panel components the sidebar uses — nothing
+// here is a reimplementation, just a second place to mount them.
+const VegaScannerPanel = React.lazy(() => import('./security/VegaScannerPanel'));
+const InterceptProxyPanel = React.lazy(() => import('./security/InterceptProxyPanel'));
+const RepeaterPanel = React.lazy(() => import('./security/RepeaterPanel'));
+const IntruderPanel = React.lazy(() => import('./security/IntruderPanel'));
+const OastPanel = React.lazy(() => import('./security/OastPanel'));
+const MobHuntPanel = React.lazy(() => import('./security/MobHuntPanel'));
+const FingerprintPanel = React.lazy(() => import('./security/FingerprintPanel'));
+const CorrelationPanel = React.lazy(() => import('./security/CorrelationPanel'));
+const ChunkSecretScannerPanel = React.lazy(() => import('./security/ChunkSecretScannerPanel'));
+const SecurityArsenalPanel = React.lazy(() => import('./security/SecurityArsenalPanel'));
+
+type ToolTab = 'browser' | 'vega' | 'proxy' | 'repeater' | 'intruder' | 'oast' | 'mobhunt' | 'fingerprint' | 'correlation' | 'chunks' | 'arsenal';
+
+const TOOL_TABS: { id: ToolTab; label: string; icon: string }[] = [
+    { id: 'browser', label: 'Browser', icon: 'codicon-globe' },
+    { id: 'vega', label: 'Vega DAST', icon: 'codicon-radio-tower' },
+    { id: 'proxy', label: 'Proxy', icon: 'codicon-plug' },
+    { id: 'repeater', label: 'Repeater', icon: 'codicon-debug-rerun' },
+    { id: 'intruder', label: 'Intruder', icon: 'codicon-zap' },
+    { id: 'oast', label: 'OAST', icon: 'codicon-broadcast' },
+    { id: 'mobhunt', label: 'MobHunt', icon: 'codicon-device-mobile' },
+    { id: 'fingerprint', label: 'Fingerprints', icon: 'codicon-fingerprint' },
+    { id: 'correlation', label: 'Correlation', icon: 'codicon-git-merge' },
+    { id: 'chunks', label: 'Bundles', icon: 'codicon-package' },
+    { id: 'arsenal', label: 'Arsenal', icon: 'codicon-tools' },
+];
+
+const ToolPanelFallback = () => (
+    <div style={{ padding: 20, fontSize: 11, opacity: 0.5, textAlign: 'center', color: 'var(--vscode-foreground)' }}>Loading…</div>
+);
 
 // True when the URL points at THIS IDE's own origin. In `tauri dev` the IDE's
 // frontend is served by Vite (e.g. localhost:5173), so previewing that URL would
@@ -16,6 +51,7 @@ const isSelfOrigin = (u: string): boolean => {
 };
 
 const BrowserSurface: React.FC = () => {
+    const [activeTool, setActiveTool] = React.useState<ToolTab>('browser');
     // Start blank — show a start screen with dev-server quick-picks instead of
     // auto-loading a guessed port (5173 is the IDE's own dev server in dev mode).
     const [url, setUrl] = React.useState('');
@@ -95,6 +131,43 @@ const BrowserSurface: React.FC = () => {
     };
 
     return (
+        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+            {/* Unified pentest workspace: browser + every security tool in one view. */}
+            <div style={{ display: 'flex', gap: 2, padding: '4px 6px', borderBottom: '1px solid var(--vscode-panel-border)', background: 'var(--vscode-editor-background)', flexShrink: 0, overflowX: 'auto' }}>
+                {TOOL_TABS.map(t => (
+                    <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setActiveTool(t.id)}
+                        title={t.label}
+                        style={{
+                            display: 'flex', alignItems: 'center', gap: 5,
+                            padding: '5px 10px', borderRadius: 4, border: 'none', cursor: 'pointer',
+                            fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+                            background: activeTool === t.id ? 'var(--vscode-button-background, #0e639c)' : 'transparent',
+                            color: activeTool === t.id ? 'var(--vscode-button-foreground, #fff)' : 'var(--vscode-foreground)',
+                        }}
+                    >
+                        <i className={`codicon ${t.icon}`} style={{ fontFamily: 'codicon', fontStyle: 'normal', fontSize: 13 }} />
+                        {t.label}
+                    </button>
+                ))}
+            </div>
+            <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+            {activeTool !== 'browser' ? (
+                <Suspense fallback={<ToolPanelFallback />}>
+                    {activeTool === 'vega' && <VegaScannerPanel />}
+                    {activeTool === 'proxy' && <InterceptProxyPanel />}
+                    {activeTool === 'repeater' && <RepeaterPanel />}
+                    {activeTool === 'intruder' && <IntruderPanel />}
+                    {activeTool === 'oast' && <OastPanel />}
+                    {activeTool === 'mobhunt' && <MobHuntPanel />}
+                    {activeTool === 'fingerprint' && <FingerprintPanel />}
+                    {activeTool === 'correlation' && <CorrelationPanel />}
+                    {activeTool === 'chunks' && <ChunkSecretScannerPanel />}
+                    {activeTool === 'arsenal' && <SecurityArsenalPanel />}
+                </Suspense>
+            ) : (
         <div className="browser-surface" style={{ display: 'flex', flex: 1, flexDirection: 'column', height: '100%', background: '#fff', color: '#000' }}>
             {/* Browser Navigation Bar */}
             <div className="browser-navbar" style={{
@@ -313,6 +386,9 @@ const BrowserSurface: React.FC = () => {
                 ): (
                     <BrowserStart onPick={(u) => void handleNavigate(u)} />
                 )}
+            </div>
+        </div>
+            )}
             </div>
         </div>
     );

@@ -2,7 +2,7 @@ import React, { useMemo, useState, useCallback, useRef } from 'react';
 import { invoke } from '../../tauri_bridge';
 import { CHEATSHEETS, searchCheatsheets } from '../../domain/security/cheatsheets';
 
-type ToolId = 'reverse_shell' | 'listener' | 'csp' | 'shellcode' | 'payload' | 'cheatsheet' | 'voice' | 'review';
+type ToolId = 'reverse_shell' | 'listener' | 'csp' | 'shellcode' | 'payload' | 'frida' | 'cheatsheet' | 'voice' | 'review';
 
 const CARD: React.CSSProperties = {
     padding: '14px 16px',
@@ -20,6 +20,7 @@ const TOOLS: { id: ToolId; title: string; desc: string; icon: string; active: bo
     { id: 'csp', title: 'CSP Analyzer', desc: 'Parse policy · bypass research angles', icon: 'codicon-shield', active: true },
     { id: 'shellcode', title: 'Shellcode Recipe', desc: 'msfvenom commands · no raw bytes shipped', icon: 'codicon-circuit-board', active: true },
     { id: 'payload', title: 'Payload Encoder', desc: 'base64 · URL · hex · double-URL', icon: 'codicon-symbol-string', active: true },
+    { id: 'frida', title: 'Frida Bypass Scripts', desc: 'SSL-unpin (Android/iOS/Flutter) · root-hide', icon: 'codicon-debug-disconnect', active: true },
     { id: 'cheatsheet', title: 'Cheatsheets', desc: 'AD · GTFOBins · LOLBins · WADComs (9 refs)', icon: 'codicon-book', active: true },
     { id: 'voice', title: 'Voice Query', desc: 'Hands-free security research · speech in', icon: 'codicon-mic', active: true },
     { id: 'review', title: 'Codebase Review', desc: 'ai_vuln_hunt + static audit (sidebar)', icon: 'codicon-search', active: true },
@@ -38,6 +39,7 @@ export const SecurityArsenalPanel: React.FC<{ onOpenReview?: () => void }> = ({ 
     const [arch, setArch] = useState('x64');
     const [rawPayload, setRawPayload] = useState('whoami');
     const [encoding, setEncoding] = useState('base64');
+    const [fridaKind, setFridaKind] = useState('ssl_unpin');
     const [sheetQuery, setSheetQuery] = useState('');
     const [output, setOutput] = useState('');
     const [err, setErr] = useState('');
@@ -96,6 +98,11 @@ export const SecurityArsenalPanel: React.FC<{ onOpenReview?: () => void }> = ({ 
     const genEncode = () => run(async () => {
         const r = await invoke<any>('security_encode_payload', { payload: rawPayload, encoding });
         setOutput(r.output || JSON.stringify(r, null, 2));
+    });
+
+    const genFrida = () => run(async () => {
+        const r = await invoke<{ kind: string; path: string; code: string }>('sentinel_gen_frida_script', { kind: fridaKind });
+        setOutput(`// saved to ${r.path}\n\n${r.code}`);
     });
 
     const openTool = (id: ToolId) => {
@@ -191,6 +198,20 @@ export const SecurityArsenalPanel: React.FC<{ onOpenReview?: () => void }> = ({ 
                                 {['base64', 'url', 'hex', 'double_url'].map((e) => <option key={e} value={e}>{e}</option>)}
                             </select>
                             <button type="button" disabled={busy} onClick={genEncode} style={{ marginBottom: 12 }}>Encode</button>
+                        </>
+                    )}
+                    {tool === 'frida' && (
+                        <>
+                            <select value={fridaKind} onChange={(e) => setFridaKind(e.target.value)} style={{ width: '100%', marginBottom: 8 }}>
+                                <option value="ssl_unpin">SSL-pinning bypass — Android (OkHttp/TrustManager)</option>
+                                <option value="ssl_unpin_ios">SSL-pinning bypass — iOS (NSURLSession/SecTrust)</option>
+                                <option value="flutter">SSL-pinning bypass — Flutter (BoringSSL, libflutter.so)</option>
+                                <option value="root_hide">Root/jailbreak detection bypass</option>
+                            </select>
+                            <button type="button" disabled={busy} onClick={genFrida} style={{ marginBottom: 12 }}>Generate</button>
+                            <div style={{ opacity: 0.6, fontSize: 11, marginBottom: 8 }}>
+                                Saved to disk and shown below — inject with <code>frida -U -f &lt;bundle/package&gt; -l &lt;script&gt;</code> on an authorized test device.
+                            </div>
                         </>
                     )}
                     {tool === 'cheatsheet' && (

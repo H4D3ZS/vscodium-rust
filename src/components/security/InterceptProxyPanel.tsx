@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '../../tauri_bridge';
+import { correlationRepository } from '../../infrastructure/security/TauriCorrelationRepository';
 
 type Flow = {
     id: number;
@@ -37,6 +38,9 @@ const InterceptProxyPanel: React.FC = () => {
     const [error, setError] = useState('');
     const [replay, setReplay] = useState<string>('');
     const pollRef = useRef<number | null>(null);
+    // Feeds the correlation engine ("was this secret actually used live?")
+    // without re-ingesting the same flow on every 1.5s poll.
+    const ingestedFlowIds = useRef<Set<number>>(new Set());
 
     const refresh = useCallback(async () => {
         try {
@@ -46,6 +50,19 @@ const InterceptProxyPanel: React.FC = () => {
             ]);
             setStatus(s);
             setFlows(f);
+            for (const flow of f) {
+                // HTTPS-tunneled flows have no decoded content to correlate.
+                if (!flow.intercepted || ingestedFlowIds.current.has(flow.id)) continue;
+                ingestedFlowIds.current.add(flow.id);
+                void correlationRepository.ingestNetwork({
+                    id: `proxy-${flow.id}`,
+                    method: flow.method,
+                    url: flow.url,
+                    headers: flow.req_headers,
+                    body: flow.req_body_preview,
+                    timestamp_ms: flow.timestamp_ms,
+                }).catch(() => { /* correlation is best-effort, never block the proxy view */ });
+            }
         } catch (e) {
             setError(String(e));
         }

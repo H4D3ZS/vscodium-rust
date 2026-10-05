@@ -64,6 +64,9 @@ export type SecurityPanelTab =
     | 'intruder'
     | 'oast'
     | 'arsenal'
+    | 'mobhunt'
+    | 'fingerprint'
+    | 'correlation'
     | 'modules';
 
 export function openSecurityReviewPanel(tab: SecurityPanelTab = 'overview'): void {

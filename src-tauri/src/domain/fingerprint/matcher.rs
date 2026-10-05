@@ -18,6 +18,8 @@
 
 use std::collections::HashMap;
 
+use serde::Serialize;
+
 use crate::domain::fingerprint::model::*;
 use crate::domain::fingerprint::scope::Scope;
 
@@ -74,7 +76,7 @@ pub fn endpoint_matches(pattern: &str, endpoint: &str) -> bool {
 
 /// A resolved hypothesis: a vulnerability fingerprint whose endpoint pattern
 /// matched a concrete endpoint on this target.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FingerprintMatch {
     pub component: ComponentFingerprint,
     pub vuln: VulnFingerprint,

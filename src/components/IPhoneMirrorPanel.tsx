@@ -45,6 +45,7 @@ const IPhoneMirrorPanel: React.FC = () => {
     const [control, setControl] = useState(false);
     const [devSize, setDevSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
     const [typeBuf, setTypeBuf] = useState('');
+    const [hevcRunning, setHevcRunning] = useState(false);
 
     const logWs = useRef<WebSocket | null>(null);
     const logEndRef = useRef<HTMLDivElement>(null);
@@ -90,6 +91,23 @@ const IPhoneMirrorPanel: React.FC = () => {
         listen<{ stream: string; line: string }>('iphone:mirror-log', (e) => {
             if (cancelled) return;
             pushLog(`[${e.payload.stream}] ${e.payload.line}`);
+        }).then(u => {
+            if (cancelled) { u(); return; }
+            un = u;
+        });
+        return () => { cancelled = true; un?.(); };
+    }, [pushLog]);
+
+    // Pure-Rust CoreDevice/HEVC mirror diagnostics (separate engine from the
+    // go-ios MJPEG mirror above — see coredevice_mirror_start). mpv owns its
+    // own native window, so this panel only surfaces status/errors, not video.
+    useEffect(() => {
+        let cancelled = false;
+        let un: (() => void) | undefined;
+        listen<{ stream: string; line: string }>('coredevice:mirror-log', (e) => {
+            if (cancelled) return;
+            pushLog(`[hevc/${e.payload.stream}] ${e.payload.line}`);
+            if (e.payload.stream === 'meta' && /mirror stopped/.test(e.payload.line)) setHevcRunning(false);
         }).then(u => {
             if (cancelled) { u(); return; }
             un = u;
@@ -202,6 +220,56 @@ const IPhoneMirrorPanel: React.FC = () => {
             await refreshStatus();
         } finally { setBusy(false); }
     }, [refreshStatus]);
+
+    /** Pure-Rust CoreDevice mirror: usbmux -> RSD tunnel -> DisplayService ->
+     *  RTP/HEVC, decoded by a hardware-accelerated mpv in its own window.
+     *  Clicking on that window taps/swipes the device directly (mpv's own
+     *  input-ipc-server mouse events, bridged to HID) — this panel just
+     *  starts the session and shows logs; the mpv window is the input surface. */
+    const startHevcMirror = useCallback(async () => {
+        if (!selected) { setError('Select a device first.'); return; }
+        setBusy(true); setError('');
+        pushLog('[hevc/meta] starting pure-Rust CoreDevice mirror (mpv window opens shortly)…');
+        try {
+            await invoke('coredevice_mirror_start', { udid: selected });
+            setHevcRunning(true);
+        } catch (e) { setError(String(e)); }
+        finally { setBusy(false); }
+    }, [selected, pushLog]);
+
+    const stopHevcMirror = useCallback(async () => {
+        setBusy(true);
+        try {
+            await invoke('coredevice_mirror_stop').catch(() => {});
+            setHevcRunning(false);
+        } finally { setBusy(false); }
+    }, []);
+
+    // HID input for the HEVC mirror. Clicking directly on the mpv window
+    // already works (its own --input-ipc-server mouse-pos, scaled to device
+    // pixels — see coredevice/mirror.rs::run_mouse_bridge), since mpv is a
+    // separate native window (not embedded in the WebView) that can't receive
+    // WebView clicks. These coordinate fields are a precision/no-window-focus
+    // fallback on the exact same HID path, not a placeholder.
+    const [hevcX, setHevcX] = useState('400');
+    const [hevcY, setHevcY] = useState('860');
+    const [hevcX2, setHevcX2] = useState('400');
+    const [hevcY2, setHevcY2] = useState('400');
+
+    const hevcTap = useCallback(async () => {
+        try {
+            await invoke('coredevice_hid_tap', { x: Number(hevcX) || 0, y: Number(hevcY) || 0 });
+        } catch (e) { setError(String(e)); }
+    }, [hevcX, hevcY]);
+
+    const hevcSwipe = useCallback(async () => {
+        try {
+            await invoke('coredevice_hid_swipe', {
+                x1: Number(hevcX) || 0, y1: Number(hevcY) || 0,
+                x2: Number(hevcX2) || 0, y2: Number(hevcY2) || 0,
+            });
+        } catch (e) { setError(String(e)); }
+    }, [hevcX, hevcY, hevcX2, hevcY2]);
 
     const toggleLogs = useCallback(async () => {
         if (logWs.current) {
@@ -384,6 +452,9 @@ const IPhoneMirrorPanel: React.FC = () => {
                     // the accent style made Mirror look already-active before it
                     // had been clicked.
 : <button style={ghost} onClick={startMirror} disabled={busy || !selected || isNetwork} title={isNetwork? 'Screen mirror needs a USB connection': 'Start the screen mirror'}>▶ Mirror</button>}
+                {hevcRunning
+? <button style={btn} onClick={stopHevcMirror} disabled={busy}>■ HEVC Mirror</button>
+: <button style={ghost} onClick={startHevcMirror} disabled={busy || !selected || isNetwork} title={isNetwork? 'HEVC mirror needs a USB connection': 'Pure-Rust CoreDevice mirror — hardware-decoded HEVC in a native mpv window, real-time interactive'}>▶ HEVC Mirror (mpv)</button>}
                 <button style={ghost} onClick={toggleLogs} disabled={!selected}>
                     {status?.syslog? 'Stop Logs': 'Live Logs'}
                 </button>
@@ -394,6 +465,18 @@ const IPhoneMirrorPanel: React.FC = () => {
                 <button style={ghost} onClick={configureSigning} disabled={busy} title="One-time signing setup — free (Sideloadly), manual (.p12), or ASC (App Store Connect)"> Signing</button>
             </div>
 
+            {hevcRunning && (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 10, flexWrap: 'wrap' }}>
+                    <span style={{ opacity: 0.6 }}>HID (device px):</span>
+                    <input value={hevcX} onChange={e => setHevcX(e.target.value)} placeholder="x" style={{ width: 52 }} />
+                    <input value={hevcY} onChange={e => setHevcY(e.target.value)} placeholder="y" style={{ width: 52 }} />
+                    <button style={ghost} onClick={() => void hevcTap()}>Tap</button>
+                    <span style={{ opacity: 0.4 }}></span>
+                    <input value={hevcX2} onChange={e => setHevcX2(e.target.value)} placeholder="x2" style={{ width: 52 }} />
+                    <input value={hevcY2} onChange={e => setHevcY2(e.target.value)} placeholder="y2" style={{ width: 52 }} />
+                    <button style={ghost} onClick={() => void hevcSwipe()}>Swipe</button>
+                </div>
+            )}
             {error && <div style={{ fontSize: 11, color: 'var(--vscode-errorForeground)' }}>{error}</div>}
             {isNetwork && (
                 <div style={{ fontSize: 10, color: 'var(--vscode-descriptionForeground)' }}>

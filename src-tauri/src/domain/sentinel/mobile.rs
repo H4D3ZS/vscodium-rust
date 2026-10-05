@@ -717,6 +717,11 @@ pub enum FridaScriptKind {
     SslUnpin,
     RootHide,
     SslUnpinIos,
+    /// Flutter apps ship their own BoringSSL statically linked into
+    /// libflutter.so/Flutter.framework, so the generic OkHttp/NSURLSession
+    /// hooks above never fire — needs its own symbol-scan-based hook.
+    /// Script content lives in `super::frida_presets` (not duplicated here).
+    FlutterBoringSsl,
 }
 
 impl FridaScriptKind {
@@ -725,6 +730,7 @@ impl FridaScriptKind {
             "ssl_unpin" | "ssl" | "pinning" | "unpin" => Some(FridaScriptKind::SslUnpin),
             "root_hide" | "root" | "hide" => Some(FridaScriptKind::RootHide),
             "ios" | "ssl_ios" | "ssl_unpin_ios" => Some(FridaScriptKind::SslUnpinIos),
+            "flutter" | "flutter_boringssl" | "flutter_ssl" => Some(FridaScriptKind::FlutterBoringSsl),
             _ => None,
         }
     }
@@ -734,6 +740,7 @@ impl FridaScriptKind {
             FridaScriptKind::SslUnpin => "ssl_unpin.js",
             FridaScriptKind::RootHide => "root_hide.js",
             FridaScriptKind::SslUnpinIos => "ssl_unpin_ios.js",
+            FridaScriptKind::FlutterBoringSsl => "flutter_boringssl_unpin.js",
         }
     }
 
@@ -742,6 +749,7 @@ impl FridaScriptKind {
             FridaScriptKind::SslUnpin => "ssl_unpin",
             FridaScriptKind::RootHide => "root_hide",
             FridaScriptKind::SslUnpinIos => "ssl_unpin_ios",
+            FridaScriptKind::FlutterBoringSsl => "flutter_boringssl",
         }
     }
 }
@@ -823,6 +831,7 @@ Java.perform(function () {
         });
     }
 });"#.to_string(),
+        FridaScriptKind::FlutterBoringSsl => super::frida_presets::FLUTTER_BORINGSSL_BYPASS.to_string(),
     }
 }
 
