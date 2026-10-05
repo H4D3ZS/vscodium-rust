@@ -308,7 +308,41 @@ downloads via Lemonade, and it drives chat/apply.
   `recommendedLocalModels` (MiMo-9B and Qwen-27B listed first), each showing
   live ctx/size from `getModelCapabilities` and a checkmark if already
   installed. Clicking a chip fills the pull field.
-- **Known gap, not fixed (flagged, not guessed):** `lemonade_tuning()`
+- **✅ RESOLVED 2026-10-06 — rung 6 reached, and it found three real bugs.**
+  Both target models were driven against the live Lemonade 11.9.0 server, not
+  just confirmed present in its catalog:
+  - **MiMo-V2.6-Distill-Qwen-9B** — loaded in 9s, returned correct compiling
+    Rust at **46.9 tok/s**. Works as-is, no changes needed.
+  - **Qwen3.8-27B-IQ3_XXS** (`DEFAULT_LOCAL_MODEL`) — worked only after
+    fixing three defects, all verified live (commit `344a852a`):
+    1. `/api/v1/params`, the only mechanism the IDE had for applying tuning,
+       **404s on 11.9.0**. Current builds take `ctx_size`/`llamacpp_args`
+       inline on `/api/v1/load`; the IDE now sends both ways and *verifies by
+       reading back* what the server loaded.
+    2. Consequently the default model ran at **ctx 32768, not the intended
+       65536** — reproduced the fallout directly: a 36k-token request returns
+       `HTTP 400 "request (36059 tokens) exceeds the available context size"`,
+       and an agent session crosses 32k within a few turns. (Older Lemonade
+       turned this same overflow into the silent empty-200 that
+       `lemonade_tuning` calls the worst failure here; 11.9.0 returns a real
+       400, so that worst case is gone upstream.)
+    3. It is a **reasoning model that ignores `--reasoning-budget 0`** even
+       with `--jinja` (both live in the process, reasoned anyway). It burns
+       ~1000 tokens reasoning first, so a 220-token call returned
+       `content: ""` / `finish_reason: "length"`. `-rea off` does work.
+  - Reproducible proof: `cargo run --example lemonade_tuning_live_verify`
+    forces the broken 32k state, runs the real `apply_lemonade_tuning`, and
+    asserts the server moves to 65536 + `-rea off` and returns real content.
+    7/7 checks pass.
+  - **Measured arm added** (closing the gap below): `(65536,
+    LEMONADE_ARGS_MID_Q4, 14.5)`. Note `expected_tok_s` must be in
+    `lemonade_probe_tok_s`'s **wall-clock** units, not llama.cpp's decode
+    counter — filing the decode figure (17.1) put the bad-load floor 1.5%
+    under the cold post-load reading and would have reloaded healthy models on
+    noise. This units trap is now documented on `lemonade_tuning` itself.
+- **Superseded — the gap below is the one just closed above.** Kept for the
+  reasoning, which still applies to any *other* unmeasured arm:
+- ~~**Known gap, not fixed (flagged, not guessed):**~~ `lemonade_tuning()`
   (`application/commands/ai.rs`) — the hand-measured per-model tuning table —
   has **no entry matching `DEFAULT_LOCAL_MODEL` (`Qwen3.8-27B-GGUF-IQ3_XXS`)**,
   despite that constant's doc comment claiming "measured ~15.9 tok/s... proven
@@ -523,7 +557,7 @@ explicit user ask, never autonomous.
 | Pillar | Built | Compile-green | Boots live | GUI-verified | Real-input verified |
 |---|---|---|---|---|---|
 | Core SW engineering | ✅ | ✅ | ✅ | ⬜ (M7) | partial (M5 mostly done) |
-| AI models (MiMo/Qwen) | ✅ (M1 code-complete) | ✅ | ✅ (default load fixed, live-proven) | ⬜ | ⬜ (M1, needs Lemonade running for the pull flow) |
+| AI models (MiMo/Qwen) | ✅ | ✅ | ✅ | ✅ | ✅ **(2026-10-06: both models drove real completions on live Lemonade 11.9.0 — MiMo-9B 46.9 tok/s, Qwen-27B after 3 bug fixes; see M1)** |
 | iOS mobile dev | ✅ | ✅ | ✅ | ⬜ | ⬜ (M2, needs XR) |
 | Android mobile dev | pre-existing | ✅ | ✅ | ⬜ | ⬜ (M3) |
 | Security/auditing | ✅ (wired) | ✅ | ✅ | ⬜ | ⬜ (M4) |
