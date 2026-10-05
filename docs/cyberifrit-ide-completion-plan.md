@@ -115,16 +115,21 @@ retired."** Concretely:
     `mobile.rs`'s Android emulator tab. The Tauri-gated `domain/mobile/
     android_sdk.rs` (behind `#[cfg(feature = "tauri")]`) is a separate,
     unused-by-gpui implementation — leave it, don't delete, don't port.
-- **Not yet done, flagged for the next pass:** `domain::security::
-  chunk_secrets` (Bundle Intel / JS-chunk secret scan) is `pub(crate)` in
-  `src-tauri/src/lib.rs` — **not visible to `src-native` at all** even though
-  the module itself has no tauri dependency; it would need its visibility
-  changed to `pub` (matching `fingerprint`/`correlation`) before a gpui panel
-  could call it. The Repeater *domain* module (`domain::security::repeater`,
-  the dedicated "edit-then-send" engine from commit `5cc1d902`, distinct from
-  the proxy-flow-replay tab already in gpui) is `pub` but has zero references
-  in `src-native` — genuinely unwired, lower priority since the proxy-replay
-  Repeater tab already covers the common case.
+- **Correction, also fixed this pass:** the first draft of this section claimed
+  `domain::security::chunk_secrets` was `pub(crate)` and invisible to
+  `src-native`. Wrong — only the top-level *alias*
+  (`vscode_rust_app::chunk_secrets` at `lib.rs` line ~266) is `pub(crate)`; the
+  real path (`domain::security::chunk_secrets`) was `pub` all along, same as
+  `fingerprint`/`correlation`. It just had zero callers. Now wired: `apex.rs`
+  has a **BUNDLE INTEL** tab (`scan_directory` on the open workspace root,
+  on a background thread, same pattern as the MobHunt/Proxy scans).
+- **Still genuinely unwired, lower priority:** the standalone Repeater *domain*
+  module (`domain::security::repeater`, the dedicated "edit-then-send" engine
+  from commit `5cc1d902`, distinct from the proxy-flow-replay Repeater tab
+  already in gpui) is `pub` but has zero references in `src-native`. Lower
+  priority since the proxy-replay tab already covers the common case — if you
+  hit a case it doesn't (editing a request that was never captured by the
+  proxy), that's the signal to wire this one in too.
 
 ---
 
