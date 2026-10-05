@@ -430,14 +430,20 @@ target, end-to-end.
 console/IPC errors.
 **Gating:** authorized test targets (DVWA/juice-shop locally is fine).
 
-**Five on-demand live checks now exist** (`src-tauri/examples/*_live_verify.rs`,
-all against self-owned localhost fixtures / temp dirs, no external
-authorization or hardware needed) — run any with `cargo run --example <name>`:
+**Eight on-demand live checks now exist** (`src-tauri/examples/*_live_verify.rs`,
+all against self-owned localhost fixtures / temp dirs / mock servers, no
+external authorization or hardware needed) — run any with
+`cargo run --example <name>`:
 - `lemonade_tuning_live_verify` — M1, the AI-model tuning path (7/7).
 - `security_suite_live_verify` — Bundle Intel → Proxy → Correlation (5/5).
 - `vega_dast_live_verify` — Vega DAST finds a real SQLi + auth gate (4/4).
 - `intruder_oast_live_verify` — Intruder anomaly/grep + OAST callback (11/11).
 - `mobhunt_live_verify` — MobHunt static audit on a leaky bundle (10/10).
+- `mobhunt_archive_live_verify` — `.ipa`/`.apk` scan + H1 report + PoC (9/9).
+- `ios_packaging_live_verify` — M2 build-side: `ios_package_app` produces a
+  well-formed, scannable `.ipa` (9/9).
+- `wda_client_live_verify` — M2 control-side: the WDA client speaks correct
+  WebDriverAgent protocol for tap/swipe/type/home (6/6).
 
 Two real bugs these checks surfaced and fixed, beyond the three M1 Lemonade
 ones: `fix(mobhunt)` `56ffc4e4` — the scan allowlist skipped
@@ -589,8 +595,8 @@ explicit user ask, never autonomous.
 |---|---|---|---|---|---|
 | Core SW engineering | ✅ | ✅ | ✅ | ⬜ (M7) | partial (M5 mostly done) |
 | AI models (MiMo/Qwen) | ✅ | ✅ | ✅ | ✅ | ✅ **(2026-10-06: both models drove real completions on live Lemonade 11.9.0 — MiMo-9B 46.9 tok/s, Qwen-27B after 3 bug fixes; see M1)** |
-| iOS mobile dev | ✅ | ✅ | ✅ | ⬜ | ⬜ (M2, needs XR) |
-| Android mobile dev | pre-existing | ✅ | ✅ | ⬜ | ⬜ (M3) |
+| iOS mobile dev | ✅ | ✅ | ✅ | partial | **build-side ✅ (2026-10-06: .ipa packaging + WDA control-protocol verified device-free); physical install/launch/mirror still needs the XR (M2)** |
+| Android mobile dev | pre-existing | ✅ | ✅ | partial | **.apk static audit ✅ (mobhunt_archive); gradle build + device install/logcat still need the SDK+device (M3)** |
 | Security/auditing | ✅ (wired) | ✅ | ✅ | ✅ | partial — **2026-10-06: Vega DAST finds a real SQLi + auth gate holds, and the Bundle Intel→Proxy→Correlation pipeline confirmed on real sockets, both against self-owned localhost fixtures (see M4). External authorized target (DVWA/juice-shop) still human-gated.** |
 | Release/packaging | ⬜ | — | — | — | ⬜ (M6) |
 
