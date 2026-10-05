@@ -35,5 +35,6 @@
 //!   crate; verification against physical hardware is the next step.*
 
 pub mod hevc;
+pub mod mirror_core; // shell-agnostic transport/session core — no tauri
 #[cfg(feature = "tauri")]
-pub mod mirror;
+pub mod mirror; // thin Tauri command wrapper over `mirror_core`

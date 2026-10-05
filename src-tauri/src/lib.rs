@@ -124,8 +124,11 @@ pub(crate) use application::commands::pytorch as pytorch_commands;
 pub(crate) use application::commands::remote as remote_commands;
 #[cfg(feature = "tauri")]
 pub(crate) use application::commands::security_generator as security_generator_commands;
+#[cfg(feature = "tauri")]
 pub(crate) use application::commands::mobhunt as mobhunt_commands;
+#[cfg(feature = "tauri")]
 pub(crate) use application::commands::fingerprint as fingerprint_commands;
+#[cfg(feature = "tauri")]
 pub(crate) use application::commands::correlation as correlation_commands;
 #[cfg(feature = "tauri")]
 pub(crate) use application::commands::sentinel as sentinel_commands;
