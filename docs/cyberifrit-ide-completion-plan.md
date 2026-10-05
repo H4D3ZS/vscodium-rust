@@ -329,12 +329,42 @@ console/IPC errors.
   Still open: manualChunks for the 4.4 MB monaco chunk.
 - Fix the `[PressResponder] without a pressable child` warning (a HeroUI/React
   Aria misuse somewhere in the tree — grep usages).
+- ⬜ Not fixed, low value for the risk: `[PressResponder] rendered without a
+  pressable child` console warning. Investigated — the obvious suspect
+  (`MermaidView.tsx`'s `ToolbarIconButton`, the only file combining
+  `@heroui/react` with Tooltip/Popover/Dropdown) is structurally correct
+  (`Tooltip.Trigger` properly wraps a real `Button`). Isolating the real
+  source needs a live stack trace (requires clicking through the panel that
+  triggers it), not more static grepping across 99 components for a
+  low-severity warning.
 - Reconcile dead duplicate `domain/workspace/test_runner_service.rs` vs the live
   `application/commands/test.rs` path — **ask the user** before deleting; the
   real Test Explorer uses `test.rs`.
-- Run the orphaned-module diagnostic (§1.5) across remaining large domains not
-  yet swept (`ai` 20k lines, `tools` 9k, `services`, `memory`) to catch any
-  other built-but-unwired capability.
+- ✅ **Done.** Orphaned-module diagnostic (§1.5) run across every remaining
+  large domain (`ai` 20k lines, `services`, `memory`, plus `indexing`,
+  `extensions`, `editor`, `workspace` from the prior pass). **Result: clean —
+  zero new orphans found**, every zero-reference candidate traced to either
+  (a) legitimate agent-tool wiring via `domain/tools/` (`state_ledger`,
+  `semantic_cache` — both genuinely used, just not through a direct Tauri
+  command), or (b) confirmed-harmless duplicate dead code. The one
+  interesting case: `domain/services/ai_auth.rs` has an entire **parallel,
+  unregistered** API-key CRUD implementation (superseded by
+  `application/commands/api_keys.rs`, which is the more carefully-engineered
+  one — has a real historical bug fixed in its own doc comment) *and* a
+  provider-login/cookie-scrape subsystem (`open_login_window`,
+  `capture_session`) that's genuinely unique — no duplicate elsewhere — but
+  is self-documented as fundamentally non-functional ("we don't have
+  synchronous access to `document.cookie`... Anthropic and Google both use
+  httpOnly cookies"). Traced what *does* work: the live "Get key" UI
+  (`settings/panels.tsx`) is a plain `<a href target="_blank">` — simpler and
+  more reliable than any of the three Rust-side attempts at this
+  (`ai_auth.rs`'s dead code, and a THIRD redundant-but-registered
+  reimplementation at `system.rs::open_ai_login`, which is wired but has no
+  frontend caller either). **Conclusion: not a bug, don't touch** — an
+  abandoned approach correctly superseded by a simpler one, not a missed
+  wiring. Left `ai_auth.rs` in place per the don't-delete-without-asking rule;
+  flagging `system.rs::open_ai_login` (registered, zero callers) as the same
+  class of harmless dead code as `test_runner_service.rs`.
 **Acceptance:** `vite build` warning count drops; no version-skew warning on
 boot; gate green.
 **Gating:** none.
