@@ -430,6 +430,19 @@ target, end-to-end.
 console/IPC errors.
 **Gating:** authorized test targets (DVWA/juice-shop locally is fine).
 
+**Vega DAST rung-6 verified 2026-10-06, no gating needed:**
+`src-tauri/examples/vega_dast_live_verify.rs` runs the real `run_campaign`
+against an intentionally-vulnerable HTTP fixture this process owns on
+localhost. 4/4 checks: the `authorized=false` gate returns `Err` (not just a
+filtered result), an authorized scan crawls the parametric path from the
+index, and it raises a **High-severity SQL Injection** alert on `/item?id` via
+the deterministic error-based detector (`run_error_based_sqli` — the
+documented DVWA-style case), pointing at the right resource. It also flags
+reflected XSS as a true positive (the fixture echoes input unescaped).
+`cargo run --example vega_dast_live_verify`. This is the real scanner on a
+real target; what still needs a human is pointing it at an *external*
+authorized target (DVWA/juice-shop) rather than a self-owned fixture.
+
 **Partial rung-6 evidence added 2026-10-06, no gating needed:** the
 collection→confirmation *mechanics* (not a full target sweep — that still
 needs a real authorized target) are now verified against real sockets, not
@@ -560,7 +573,7 @@ explicit user ask, never autonomous.
 | AI models (MiMo/Qwen) | ✅ | ✅ | ✅ | ✅ | ✅ **(2026-10-06: both models drove real completions on live Lemonade 11.9.0 — MiMo-9B 46.9 tok/s, Qwen-27B after 3 bug fixes; see M1)** |
 | iOS mobile dev | ✅ | ✅ | ✅ | ⬜ | ⬜ (M2, needs XR) |
 | Android mobile dev | pre-existing | ✅ | ✅ | ⬜ | ⬜ (M3) |
-| Security/auditing | ✅ (wired) | ✅ | ✅ | ⬜ | ⬜ (M4) |
+| Security/auditing | ✅ (wired) | ✅ | ✅ | ✅ | partial — **2026-10-06: Vega DAST finds a real SQLi + auth gate holds, and the Bundle Intel→Proxy→Correlation pipeline confirmed on real sockets, both against self-owned localhost fixtures (see M4). External authorized target (DVWA/juice-shop) still human-gated.** |
 | Release/packaging | ⬜ | — | — | — | ⬜ (M6) |
 
 Legend: ✅ done · ⬜ not yet · "—" n/a.
