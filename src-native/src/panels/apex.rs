@@ -722,6 +722,36 @@ pub fn stop_screen_mirror_background() {
     }
 }
 
+/// Starts the real CoreDevice protocol mirror (usbmux -> RSD tunnel ->
+/// DisplayService -> HEVC/RTP, pure Rust via the `idevice` crate) for iOS 17+.
+/// Unlike [`start_screen_mirror_background`]'s go-ios MJPEG screenshot stream,
+/// this is true video with modern HID tap/swipe input — but it renders in its
+/// own `mpv` window rather than this panel's inline texture, since there's no
+/// in-process HEVC decoder here yet (`mirror_core::start` already spawns its
+/// own dedicated OS thread, so this call returns immediately).
+pub fn start_coredevice_mirror_background(udid: String) {
+    use vscode_rust_app::domain::mobile::coredevice::mirror_core;
+
+    let log: mirror_core::LogSink = std::sync::Arc::new(|stream, line| {
+        if let Ok(mut a) = get_apex_state().lock() {
+            a.jb_console.push(format!("[coredevice:{stream}] {line}"));
+        }
+    });
+    if let Err(e) = mirror_core::start(udid, log) {
+        if let Ok(mut a) = get_apex_state().lock() {
+            a.jb_console.push(format!("[coredevice:err] {e}"));
+        }
+    }
+}
+
+pub fn stop_coredevice_mirror_background() {
+    if let Err(e) = vscode_rust_app::domain::mobile::coredevice::mirror_core::stop() {
+        if let Ok(mut a) = get_apex_state().lock() {
+            a.jb_console.push(format!("[coredevice:err] {e}"));
+        }
+    }
+}
+
 pub fn pair_and_mount_device_background(udid: String) {
     std::thread::spawn(move || {
         let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path();

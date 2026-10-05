@@ -572,24 +572,57 @@ fn render_physical_iphone_xr_chassis(
                     )
                     .child(
                         div()
-                            .px_4()
-                            .py_1p5()
-                            .rounded(px(6.0))
-                            .bg(rgb(0x007acc))
-                            .hover(|s| s.bg(rgb(0x0066aa)))
-                            .cursor_pointer()
-                            .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(0xffffff))
-                            .child("▶ Start Live Mirror")
-                            .on_mouse_down(MouseButton::Left, cx.listener({
-                                let udid = dev_udid.to_string();
-                                move |this, _e, _w, cx| {
-                                    crate::panels::apex::start_screen_mirror_background(udid.clone());
-                                    this.state.toast_manager.push_info("Screen mirror started");
-                                    cx.notify();
-                                }
-                            }))
+                            .flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .px_4()
+                                    .py_1p5()
+                                    .rounded(px(6.0))
+                                    .bg(rgb(0x007acc))
+                                    .hover(|s| s.bg(rgb(0x0066aa)))
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0xffffff))
+                                    .child("▶ Start Live Mirror")
+                                    .on_mouse_down(MouseButton::Left, cx.listener({
+                                        let udid = dev_udid.to_string();
+                                        move |this, _e, _w, cx| {
+                                            crate::panels::apex::start_screen_mirror_background(udid.clone());
+                                            this.state.toast_manager.push_info("Screen mirror started");
+                                            cx.notify();
+                                        }
+                                    }))
+                            )
+                            .child(
+                                // Real CoreDevice protocol (usbmux -> RSD tunnel ->
+                                // DisplayService -> HEVC/RTP, pure Rust via the
+                                // `idevice` crate) instead of the go-ios MJPEG
+                                // screenshot-stream above. Real video + modern HID
+                                // taps for iOS 17+, but opens in its own `mpv`
+                                // window rather than rendering inline here — see
+                                // domain::mobile::coredevice::mirror_core.
+                                div()
+                                    .px_4()
+                                    .py_1p5()
+                                    .rounded(px(6.0))
+                                    .bg(rgb(0x7c3aed))
+                                    .hover(|s| s.bg(rgb(0x6d28d9)))
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(0xffffff))
+                                    .child("⚡ CoreDevice Mirror (iOS 17+)")
+                                    .on_mouse_down(MouseButton::Left, cx.listener({
+                                        let udid = dev_udid.to_string();
+                                        move |this, _e, _w, cx| {
+                                            crate::panels::apex::start_coredevice_mirror_background(udid.clone());
+                                            this.state.toast_manager.push_info("CoreDevice mirror starting — opens in an mpv window");
+                                            cx.notify();
+                                        }
+                                    }))
+                            )
                     )
             } else {
                 // GENUINE OFFLINE DISCONNECTED OLED DISPLAY
