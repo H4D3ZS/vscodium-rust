@@ -1110,7 +1110,6 @@ async function runConversationalFastChat(opts: {
     try {
         const withTimeout = <T,>(p: Promise<T>, ms: number) =>
             Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
-        const { getAimTrustManifest } = await import('./kortex/aim-vfs');
         const manifest: any = await withTimeout(getAimTrustManifest(), 900);
         const totalFiles = manifest?.total_files ?? manifest?.file_count ?? 0;
         const confidence = manifest?.confidence ?? 0;
@@ -2523,7 +2522,6 @@ export async function sendAgentMessage(userPrompt: string, onUpdate?: (msg: stri
         // skipping this on timeout costs nothing but latency.
         const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
             Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('aim-timeout')), ms))]);
-        const { getAimTrustManifest, queryAimSpans } = await import('./kortex/aim-vfs');
         const manifest = await withTimeout(getAimTrustManifest(), 2000);
         const totalFiles = (manifest as any)?.total_files ?? (manifest as any)?.file_count ?? 0;
         const confidence = (manifest as any)?.confidence ?? 0;

@@ -4,7 +4,7 @@ import Sidebar from './Sidebar';
 import BrandedWelcomeScreen from './BrandedWelcomeScreen';
 import { useStore } from '../store';
 import TabStrip from './workbench/TabStrip';
-import ToastManager from './ToastManager';
+import ToastManager, { showToast } from './ToastManager';
 import WorkspaceTrustBanner from './WorkspaceTrustBanner';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -103,10 +103,7 @@ const Workbench: React.FC = () => {
             // Ctrl+Shift+B = run the default build task (VS Code parity)
             if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'B' || e.key === 'b')) {
                 e.preventDefault();
-                Promise.all([
-                    import('../application/tasks/buildTask'),
-                    import('./ToastManager'),
-                ]).then(async ([{ runBuildTask }, { showToast }]) => {
+                import('../application/tasks/buildTask').then(async ({ runBuildTask }) => {
                     try {
                         const label = await runBuildTask();
                         if (label === null) {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '../tauri_bridge';
 import { listen } from '@tauri-apps/api/event';
-import { resolveEmulatorProjectPath } from '../application/emulator/resolveEmulatorProject';
+import { resolveEmulatorProjectPath, probeEmulatorBinary } from '../application/emulator/resolveEmulatorProject';
 import { isWindowsHost } from '../lib/hostPaths';
 
 interface ConsoleLine {
@@ -74,12 +74,12 @@ const IPhoneAcheronPanel: React.FC = () => {
     };
 
     useEffect(() => {
-        import('../application/emulator/resolveEmulatorProject').then(async ({ resolveEmulatorProjectPath, probeEmulatorBinary }) => {
+        (async () => {
             const root = await resolveEmulatorProjectPath();
             setAchronPath(root);
             const bin = await probeEmulatorBinary(root);
             setBinaryStatus(bin? `Found: ${bin.split(/[\\/]/).pop()}`: 'Build acheron first: cmake -B build && cmake --build build --config Release');
-        }).catch(console.error);
+        })().catch(console.error);
     }, []);
 
     // Auto-scroll console

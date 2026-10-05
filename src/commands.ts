@@ -1,5 +1,10 @@
 import { useStore } from './store';
 import { invoke } from './tauri_bridge';
+// Not dynamically imported: already statically imported (and so already in
+// the eager bundle) via application/agent/notifyAgentComplete.ts and
+// application/extensions/ExtHostBridge.ts — a dynamic import here achieved
+// no code-splitting, just a vite INEFFECTIVE_DYNAMIC_IMPORT warning.
+import { showToast } from './components/ToastManager';
 
 export type Command = {
     id: string;
@@ -527,10 +532,7 @@ function registerCoreCommands() {
             id: 'workbench.action.tasks.build',
             label: 'Tasks: Run Build Task (Ctrl+Shift+B)',
             run: () => {
-                Promise.all([
-                    import('./application/tasks/buildTask'),
-                    import('./components/ToastManager'),
-                ]).then(async ([{ runBuildTask }, { showToast }]) => {
+                import('./application/tasks/buildTask').then(async ({ runBuildTask }) => {
                     try {
                         const label = await runBuildTask();
                         showToast(
@@ -552,7 +554,6 @@ function registerCoreCommands() {
                 import('./application/tasks/buildTask').then(async ({ loadWorkspaceTasks, runTaskWithDeps }) => {
                     const tasks = await loadWorkspaceTasks();
                     if (!tasks.length) {
-                        const { showToast } = await import('./components/ToastManager');
                         showToast('No tasks in .vscode/tasks.json.', 'info');
                         return;
                     }

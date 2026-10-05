@@ -8,6 +8,11 @@ import './panes.css';
 import './settings.css';
 import './heroui.css';
 import { TrustDialog } from './components/TrustDialog';
+// Not dynamically imported: already statically imported (eager bundle) via
+// application/editor/openFile.ts and components/StatusBar.tsx (which this
+// file also imports statically) — a dynamic import here achieved no
+// code-splitting, just a vite INEFFECTIVE_DYNAMIC_IMPORT warning.
+import { scheduleMemoryGovernor } from './application/performance/memoryGovernor';
 import { useStore } from './store.ts';
 import { initCommands } from './commands.ts';
 import { initTheme } from './theme_engine';
@@ -64,9 +69,7 @@ const App: React.FC = () => {
         import('./application/performance/ensureAgentRuntime').then(m => {
             unsubAgentRuntime = m.scheduleAgentRuntimeBootstrap();
         });
-        import('./application/performance/memoryGovernor').then(m => {
-            unsubMemoryGov = m.scheduleMemoryGovernor();
-        });
+        unsubMemoryGov = scheduleMemoryGovernor();
 
         // Start periodic auto-save for agent conversations (every 30s)
         import('./application/agent/syncAgentMessages').then(m => {

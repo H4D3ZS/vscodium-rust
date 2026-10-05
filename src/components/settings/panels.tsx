@@ -6,6 +6,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '../../tauri_bridge';
 import { useStore } from '../../store';
 import { type FeatureName, type ProviderName, defaultModelSelectionOfFeature } from '../../model_capabilities';
+// Not dynamically imported: already statically imported by
+// ../skills/SkillStorePanel.tsx, so splitting it out of this chunk too just
+// duplicates it across two lazy chunks instead of one — a vite
+// INEFFECTIVE_DYNAMIC_IMPORT warning with no actual bundle-size benefit.
+import { ideShellStatus, hermesIntegrationStatus } from '../../hermes/bridge';
 
 export const PROVIDERS: { id: ProviderName; label: string; local?: boolean; fields: string[]; keyUrl?: string; hint?: string; baseUrlKey?: string; baseUrlPlaceholder?: string }[] = [
     { id: 'anthropic', label: 'Anthropic', fields: ['apiKey'], keyUrl: 'https://console.anthropic.com/settings/keys', hint: 'Claude 3.5/4 — best for complex agentic tasks', baseUrlKey: 'anthropic_base_url', baseUrlPlaceholder: 'https://api.anthropic.com (or reseller proxy)' },
@@ -171,7 +176,6 @@ export function AgentBackendCard() {
     const refresh = React.useCallback(async () => {
         setChecking(true);
         try {
-            const { ideShellStatus, hermesIntegrationStatus } = await import('../../hermes/bridge');
             const [shell, h] = await Promise.all([
                 ideShellStatus(),
                 hermesIntegrationStatus(),

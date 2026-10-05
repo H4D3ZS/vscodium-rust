@@ -308,11 +308,25 @@ console/IPC errors.
   explicit version, not just a bumped range). Live-boot-verified: the
   `Error Found version mismatched Tauri packages` warning that printed on
   every prior boot this session is gone.
-- Bundle/perf: address the `[INEFFECTIVE_DYNAMIC_IMPORT]` warnings from
-  `vite build` (a module imported both statically and dynamically defeats the
-  split — pick one per module: `ToastManager`, `memoryGovernor`, `aim-vfs`,
-  `mlStudio`, `hermes/bridge`, `PlanProceedCard`, `WalkthroughCard`,
-  `resolveEmulatorProject`). Consider manualChunks for the 4.4 MB monaco chunk.
+- ✅ **Mostly done.** `[INEFFECTIVE_DYNAMIC_IMPORT]` warnings: 7 → 2. Fixed
+  `ToastManager`/`memoryGovernor`/`aim-vfs`/`mlStudio`/`hermes/bridge`/
+  `resolveEmulatorProject` — each was already forced into an eager bundle by
+  a *different* static importer elsewhere, so the dynamic import achieved
+  zero splitting; converted each to a static import at its dynamic call site
+  (`src/agent.ts`, `src/App.tsx`, `src/commands.ts`,
+  `src/components/Workbench.tsx`, `src/components/IPhoneAcheronPanel.tsx`,
+  `src/components/pytorch/MlStudioPanels.tsx`,
+  `src/components/settings/panels.tsx`). Verified live-rebuild: warning count
+  dropped from 7 to 2, `vite build` still clean.
+  **Left as-is (flagged, not fixed):** `PlanProceedCard.tsx` /
+  `WalkthroughCard.tsx` — real `React.lazy()` components, not accidental
+  duplicate imports; the issue is a gate-check utility function living in the
+  same file as the component it's deciding whether to render, so
+  `ChatMessage.tsx` needs the file eagerly anyway. Fixing this needs a real
+  split (move `messageHasPlanGate`/`messageIsCompletion` into their own tiny
+  modules) — both files are 65/78 lines total, so the bundle-size win is
+  negligible; not worth the restructuring risk this pass.
+  Still open: manualChunks for the 4.4 MB monaco chunk.
 - Fix the `[PressResponder] without a pressable child` warning (a HeroUI/React
   Aria misuse somewhere in the tree — grep usages).
 - Reconcile dead duplicate `domain/workspace/test_runner_service.rs` vs the live

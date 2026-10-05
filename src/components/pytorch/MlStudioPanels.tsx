@@ -9,6 +9,7 @@ import {
     getMlModelGraph,
     getMlModelSummary,
     getMlPretrainedGallery,
+    getMlRunMetrics,
     listMlExperiments,
     loadMlPretrained,
     runMlBenchmark,
@@ -480,9 +481,7 @@ const ConfusionBlock: React.FC<{ root: string; runId: string | null }> = ({ root
     const [cm, setCm] = useState<{ labels: string[]; matrix: number[][] } | null>(null);
     useEffect(() => {
         if (!runId) return;
-        import('../../application/ml/mlStudio').then(({ getMlRunMetrics }) =>
-            getMlRunMetrics(root, runId).then((m) => setCm(m.confusion_matrix ?? null)).catch(() => setCm(null)),
-        );
+        getMlRunMetrics(root, runId).then((m) => setCm(m.confusion_matrix ?? null)).catch(() => setCm(null));
     }, [root, runId]);
     if (!cm?.matrix?.length) return null;
     const max = Math.max(...cm.matrix.flat(), 1);
