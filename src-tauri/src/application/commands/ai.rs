@@ -60,6 +60,13 @@ fn detect_provider(model: &str, preferred_provider: Option<&str>) -> (String, St
 const LEMONADE_ARGS_SMALL: &str = "-fa on -rea off -b 2048 -ub 2048";
 /// Mid-size weights: quantized KV cache to keep the window affordable.
 const LEMONADE_ARGS_MID: &str = "-fa on -ctk q8_0 -ctv q8_0 -rea off";
+/// Mid-size weights, 4-bit KV cache. Same shape as [`LEMONADE_ARGS_MID`] but
+/// `q4_0` instead of `q8_0`: on a dense 27B at a 64k window this measured
+/// **17.1 vs 11.1 tok/s** (1.55x) with no correctness difference — the q8_0 KV
+/// at that window costs more than it returns. Use when a measured arm says so;
+/// `MID` remains the default for unmeasured mid-size weights, since a smaller
+/// KV quant is the riskier guess on an unknown model.
+const LEMONADE_ARGS_MID_Q4: &str = "-fa on -ctk q4_0 -ctv q4_0 -rea off";
 /// Large weights that spill past 16GB VRAM: offload MoE expert layers to CPU.
 ///
 /// `-ncmoe 12`, not 8. Offloading MORE experts makes PREFILL FASTER, which is
@@ -647,7 +654,21 @@ pub fn lemonade_role_tuning(role: ModelRole, model: &str) -> (u32, &'static str,
 ///
 /// `-rea off` is REQUIRED on Qwen3.6: it is a reasoning model, and left on it
 /// spends the whole token budget inside `<think>`, which Lemonade's Anthropic
-/// adapter drops — the caller sees an empty response, not an error.
+/// adapter drops — the caller sees an empty response, not an error. The same
+/// holds for the Qwen3.8-27B arm below, which additionally ignores
+/// `--reasoning-budget 0` even under `--jinja` (verified live), so `-rea off`
+/// is the only lever that works on it.
+///
+/// # Units of `expected_tok_s` (read before adding an arm)
+/// It must be **wall-clock** `output_tokens / elapsed` as
+/// [`lemonade_probe_tok_s`] computes it — NOT llama.cpp's
+/// `timings.predicted_per_second`, which excludes prompt processing and HTTP
+/// and reads ~18% higher on a 27B here. [`lemonade_warm_check`] compares this
+/// field directly against a probe reading, so a decode-unit figure inflates
+/// the bad-load floor and reloads healthy models on noise. Measure on the
+/// probe's own path, and take the FIRST post-load reading (the warm check runs
+/// exactly there, and it is the coldest). See the Qwen3.8-27B arm for a
+/// worked example of both numbers side by side.
 pub fn lemonade_tuning(model: &str) -> (u32, &'static str, f32) {
     let m = model.to_lowercase();
 
@@ -673,6 +694,59 @@ pub fn lemonade_tuning(model: &str) -> (u32, &'static str, f32) {
     // smaller (15.8 vs 17.8 tok/s). Fallback only: it costs quality for no speed.
     if m.contains("qwen3.6-35b-a3b") && m.contains("q2_k") {
         return (65536, LEMONADE_ARGS_MID, 15.8);
+    }
+    // DEFAULT_LOCAL_MODEL. Measured live 2026-10-06 against Lemonade 11.9.0
+    // (vulkan llama-server, `--spec-type draft-mtp`), same prompt each run:
+    //
+    //   ctx    KV      reasoning   tok/s        content @ max_tokens=220
+    //   32768  q4_0    on          29.7         EMPTY  <- Lemonade's stored default
+    //   65536  q8_0    off         11.1         ok
+    //   65536  q4_0    off         17.1, 17.2   ok     <- this arm
+    //
+    // Two things this arm fixes, both verified by the table above:
+    //
+    // 1. **ctx 65536, not Lemonade's stored 32768.** 12.1 GB is under
+    //    LEMONADE_SAFE_GB so the size fallback already wanted 65536, but it
+    //    never reached the server while `/api/v1/params` was the only
+    //    mechanism (that endpoint 404s on 11.9.0 — see
+    //    `apply_lemonade_tuning`). At 32768 a request past the window fails
+    //    with `HTTP 400 "request (36059 tokens) exceeds the available context
+    //    size (32768 tokens)"` — reproduced directly, and an agent session
+    //    crosses 32k in a few turns.
+    //
+    // 2. **`-rea off` is load-bearing, not cosmetic.** This model is a
+    //    reasoning model whose template ignores `--reasoning-budget 0` even
+    //    with `--jinja` (both were present in the running process and it
+    //    reasoned anyway). Left on, it spends ~1000 tokens reasoning before
+    //    emitting anything, so a 220-token call returns `content: ""` with
+    //    `finish_reason: "length"` — a silent empty answer. The agent path
+    //    survives this (`thinking_handler.rs` promotes `reasoning_content`),
+    //    but every short-budget caller does not.
+    //
+    // q4_0 KV over MID's q8_0 purely on measurement: same correctness, 1.55x
+    // the throughput on this hardware. The 29.7 tok/s top row is NOT a
+    // tempting trade — it is the broken config, fast only because it answers
+    // with nothing.
+    //
+    // **The 14.5 is deliberately NOT the 17.1 from the table above, and the
+    // difference is a trap worth stating.** Those are two different metrics:
+    //
+    //   17.1  llama.cpp's own `timings.predicted_per_second` — pure decode.
+    //   14.5  what `lemonade_probe_tok_s` computes: `output_tokens / wall
+    //         clock`, so it also carries prompt processing and HTTP overhead.
+    //
+    // `expected_tps` is only ever consumed by `lemonade_warm_check`, which
+    // compares it against a `lemonade_probe_tok_s` reading — so an arm MUST be
+    // in probe units. Measured 5x on the probe's exact path (`/v1/messages`,
+    // max_tokens 80): 13.0, 14.8, 14.8, 14.6, 14.7. The 13.0 is the first
+    // call after a load, and the warm check always runs exactly there, so the
+    // floor has to clear the cold reading, not the steady one. 14.5 puts the
+    // 0.75 floor at ~10.9, a ~19% margin under cold. Filing the decode figure
+    // here instead put the floor at 12.8 against a cold 13.0 — a 1.5% margin
+    // that would have reloaded a perfectly good model on noise, which is the
+    // exact crying-wolf failure this field exists to avoid.
+    if m.contains("qwen3.8-27b") && m.contains("iq3_xxs") {
+        return (65536, LEMONADE_ARGS_MID_Q4, 14.5);
     }
 
     // Unknown model and no size to go on — assume mid-size, which is the only
@@ -782,6 +856,53 @@ async fn lemonade_resolved_tuning(
     }
 }
 
+/// Whether every flag we asked for actually landed in the args the server
+/// reports, tolerating merge and reordering.
+///
+/// Lemonade does **not** replace its stored `llamacpp_args` with ours — it
+/// merges them and emits the union in its own order. Asking for
+/// `"-fa on -ctk q4_0 -ctv q4_0 -rea off"` comes back as
+/// `"--min-p 0.05 … -ctk q4_0 -ctv q4_0 -fa on -rea off --spec-type draft-mtp …"`,
+/// so a plain `applied.contains(wanted)` is always false even on success
+/// (verified live — it produced a false "tuning did not land" verdict).
+///
+/// Checked per flag/value pair rather than per bare token, since a lone value
+/// like `on` or `q4_0` would otherwise match another flag's value and pass
+/// vacuously.
+fn lemonade_args_applied(wanted: &str, applied: &str) -> bool {
+    let tokens: Vec<&str> = wanted.split_whitespace().collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        let flag = tokens[i];
+        if !flag.starts_with('-') {
+            // A stray value with no preceding flag — nothing meaningful to
+            // assert about placement, so just require it appears somewhere.
+            if !applied.split_whitespace().any(|t| t == flag) {
+                return false;
+            }
+            i += 1;
+            continue;
+        }
+        match tokens.get(i + 1) {
+            // `-flag value`: require the pair adjacent, which Lemonade preserves.
+            Some(value) if !value.starts_with('-') => {
+                if !applied.contains(&format!("{flag} {value}")) {
+                    return false;
+                }
+                i += 2;
+            }
+            // Standalone switch.
+            _ => {
+                if !applied.split_whitespace().any(|t| t == flag) {
+                    return false;
+                }
+                i += 1;
+            }
+        }
+    }
+    true
+}
+
 /// `(ctx_size, llamacpp_args)` the named model is currently loaded under, from
 /// `GET /api/v1/health` → `all_models_loaded[].recipe_options`. `None` when the
 /// model isn't resident (so it needs loading regardless).
@@ -817,10 +938,30 @@ async fn lemonade_loaded_settings(
 }
 
 /// `POST /api/v1/load`. Loads can take minutes — the caller's client timeout covers it.
-async fn lemonade_load(client: &reqwest::Client, base: &str, model: &str) -> Result<(), String> {
+///
+/// `tuning` is `Some((ctx_size, llamacpp_args))` to apply that tuning **inline
+/// in the load body**, which is how current Lemonade (verified against 11.9.0)
+/// accepts per-load settings now that `/api/v1/params` is gone — see
+/// [`apply_lemonade_tuning`]. Older builds that don't know these fields ignore
+/// them and load with their stored config, which is why the caller verifies
+/// what actually landed rather than trusting this call's 200.
+async fn lemonade_load(
+    client: &reqwest::Client,
+    base: &str,
+    model: &str,
+    tuning: Option<(u32, &str)>,
+) -> Result<(), String> {
+    let body = match tuning {
+        Some((ctx, args)) => json!({
+            "model_name": model,
+            "ctx_size": ctx,
+            "llamacpp_args": args,
+        }),
+        None => json!({ "model_name": model }),
+    };
     match client
         .post(format!("{}/api/v1/load", base))
-        .json(&json!({ "model_name": model }))
+        .json(&body)
         .send()
         .await
     {
@@ -871,11 +1012,19 @@ async fn lemonade_probe_tok_s(client: &reqwest::Client, base: &str, model: &str)
 /// Skipped when `expected_tps` is 0.0 (an unmeasured model has no baseline to
 /// compare against, and crying wolf is worse than staying quiet). Reloads at
 /// most once, then reports whatever the second reading says.
+///
+/// `tuning` must carry whatever the caller loaded the model under, so the
+/// reload below reproduces it. Passing `None` here would reload under the
+/// server's *stored* config instead — which on current Lemonade silently
+/// reverts the inline tuning (e.g. the default model dropping back from a
+/// 65536 window to its stored 32768), turning a throughput rescue into a
+/// correctness regression.
 pub async fn lemonade_warm_check(
     client: &reqwest::Client,
     base: &str,
     model: &str,
     expected_tps: f32,
+    tuning: Option<(u32, &str)>,
 ) -> Option<f32> {
     if expected_tps <= 0.0 {
         return None;
@@ -897,7 +1046,7 @@ pub async fn lemonade_warm_check(
         "[lemonade] warm-up: {:.1} tok/s, expected ~{:.1} — BAD LOAD. Reloading {}...",
         first, expected_tps, model
     );
-    if let Err(e) = lemonade_load(client, base, model).await {
+    if let Err(e) = lemonade_load(client, base, model, tuning).await {
         eprintln!("[lemonade] reload after bad load failed: {}", e);
         return Some(first);
     }
@@ -955,15 +1104,30 @@ pub async fn apply_lemonade_tuning(base_url: &str, model: &str) -> f32 {
         }
     }
 
-    // Best-effort per the doc comment above: a server that doesn't expose
-    // `/api/v1/params` (older Lemonade build, or the endpoint moved) is not
-    // fatal — fall through and load untuned instead of leaving the model
-    // never-loaded. Previously this `return`ed here on any non-2xx/transport
-    // error, which silently skipped the `lemonade_load` call below entirely —
-    // the actual cause of the boot-time "Lemonade is up but <model> did not
-    // load" warning (`lemonade_ensure_ready` never got a load request sent).
+    // Two mechanisms, tried in order, because Lemonade moved this:
+    //
+    //  1. `POST /api/v1/params` — the global-config endpoint this function was
+    //     originally written against. **Gone as of Lemonade 11.9.0**, which
+    //     answers `404 {"type":"not_found","message":"The requested endpoint
+    //     does not exist"}` (verified live against 11.9.0).
+    //  2. `ctx_size` + `llamacpp_args` inline in the `/api/v1/load` body —
+    //     what current builds accept (also verified live on 11.9.0: a load
+    //     carrying them moved the running llama-server from `--ctx-size 32768`
+    //     to `65536` and applied `-ctk q4_0 -ctv q4_0 -fa on -rea off`).
+    //
+    // Sending (1) first keeps older builds working; (2) rides along on the
+    // load regardless, since a build that doesn't know those fields ignores
+    // them. Either way we do NOT infer success from which endpoint answered —
+    // see the post-load verification below, which reads back what the server
+    // actually loaded. That matters because guessing wrong in the optimistic
+    // direction is what produced the bug this replaced: the default model
+    // (`Qwen3.8-27B-GGUF-IQ3_XXS`, 12.1 GB -> wants 65536) silently kept
+    // Lemonade's stored `ctx_size=32768`, so any agent session crossing 32k
+    // got `HTTP 400 "request (N tokens) exceeds the available context size"`
+    // mid-run. (On older Lemonade the same overflow surfaced as the far worse
+    // silent empty-200 documented in `lemonade_tuning`; 11.9.0 at least
+    // returns a real 400.)
     let payload = json!({ "ctx_size": want_ctx, "llamacpp": { "args": want_args } });
-    let mut tuned = true;
     match client
         .post(format!("{}/api/v1/params", base))
         .timeout(std::time::Duration::from_secs(10))
@@ -973,37 +1137,63 @@ pub async fn apply_lemonade_tuning(base_url: &str, model: &str) -> f32 {
     {
         Ok(r) if r.status().is_success() => {}
         Ok(r) => {
-            eprintln!("[lemonade] config set failed: HTTP {} — loading {model} untuned", r.status());
-            tuned = false;
+            eprintln!(
+                "[lemonade] /api/v1/params unavailable (HTTP {}) — applying tuning inline on load",
+                r.status()
+            );
         }
         Err(e) => {
-            eprintln!("[lemonade] config set failed: {e} — loading {model} untuned");
-            tuned = false;
+            eprintln!("[lemonade] /api/v1/params unavailable ({e}) — applying tuning inline on load");
         }
     }
-    // Untuned: ctx_size/llamacpp.args never reached the server, so the tok/s
-    // this function was measured for does not apply — report unmeasured.
-    let expected_tps = if tuned { expected_tps } else { 0.0 };
 
-    if tuned {
-        eprintln!(
-            "[lemonade] {} -> ctx_size={} args=\"{}\" (was {}), reloading",
-            model,
-            want_ctx,
-            want_args,
-            current
-                .map(|(c, a)| format!("ctx_size={} args=\"{}\"", c, a))
-                .unwrap_or_else(|| "not loaded".to_string())
-        );
-    } else {
-        eprintln!("[lemonade] loading {model} (untuned — server params not applied)");
-    }
+    eprintln!(
+        "[lemonade] {} -> ctx_size={} args=\"{}\" (was {}), reloading",
+        model,
+        want_ctx,
+        want_args,
+        current
+            .map(|(c, a)| format!("ctx_size={} args=\"{}\"", c, a))
+            .unwrap_or_else(|| "not loaded".to_string())
+    );
 
     // Model loads can take minutes; the client timeout above covers it.
-    match lemonade_load(&client, base, model).await {
+    match lemonade_load(&client, base, model, Some((want_ctx, want_args))).await {
         Ok(()) => {
-            lemonade_warm_check(&client, base, model, expected_tps).await;
-            expected_tps
+            // Verify rather than assume. `expected_tps` is a *measured* figure
+            // for this exact (ctx, args) pair and is the baseline
+            // `lemonade_warm_check` compares against to detect a degraded
+            // load — so reporting it when the tuning did not actually land
+            // would make the warm check cry wolf against a config the model
+            // isn't running. Only claim it when the server confirms both.
+            let applied = lemonade_loaded_settings(&client, base, model).await;
+            let tuned_ok = applied
+                .as_ref()
+                .map(|(c, a)| *c == want_ctx && lemonade_args_applied(want_args, a))
+                .unwrap_or(false);
+            if !tuned_ok {
+                match applied {
+                    // Separate messages because the two failures differ in
+                    // severity: a short window hard-fails long sessions
+                    // (HTTP 400 past n_ctx), whereas missing perf flags only
+                    // cost throughput.
+                    Some((c, _)) if c != want_ctx => eprintln!(
+                        "[lemonade] WARNING: {model} loaded at ctx_size={c}, wanted {want_ctx}. \
+                         Sessions past {c} tokens will fail with HTTP 400 (context exceeded)."
+                    ),
+                    Some((_, a)) => eprintln!(
+                        "[lemonade] note: {model} is at the wanted ctx_size={want_ctx}, but not all \
+                         tuning flags landed (wanted \"{want_args}\", got \"{a}\") — correct, \
+                         possibly slower than the measured baseline."
+                    ),
+                    None => eprintln!(
+                        "[lemonade] note: could not read back {model}'s loaded settings — treating as unmeasured"
+                    ),
+                }
+            }
+            let effective_tps = if tuned_ok { expected_tps } else { 0.0 };
+            lemonade_warm_check(&client, base, model, effective_tps, Some((want_ctx, want_args))).await;
+            effective_tps
         }
         Err(e) => {
             eprintln!("[lemonade] {}", e);
@@ -2673,6 +2863,52 @@ mod lemonade_tuning_tests {
     const GEMMA_26B_Q2: &str = "gemma-4-26B-A4B-it-abliterated-GGUF-Q2_K";
     const GPT_OSS: &str = "GPT-OSS-Cybersecurity-20B-Merged-heretic-i1-GGUF-Q4_K_M";
 
+    /// Verbatim `llamacpp_args` Lemonade 11.9.0 reported back after being asked
+    /// for `LEMONADE_ARGS_MID_Q4` — our flags merged into its own, reordered.
+    /// Captured live on 2026-10-06, not hand-written.
+    const APPLIED_MERGED: &str = "--min-p 0.05 --reasoning-budget 0 --repeat-penalty 1.08 \
+--sleep-idle-seconds 60 --spec-ngram-simple-size-n 12 --temp 0.2 --top-k 20 --top-p 0.85 \
+-ctk q4_0 -ctv q4_0 -fa on -rea off --spec-type draft-mtp --parallel 1";
+
+    /// The default model must resolve to its measured arm, not the size
+    /// fallback — the fallback reports 0.0 expected tok/s, which disables the
+    /// warm check on the one model every default boot loads.
+    #[test]
+    fn default_local_model_hits_its_measured_arm() {
+        let (ctx, args, tps) = lemonade_tuning(crate::state::DEFAULT_LOCAL_MODEL);
+        assert_eq!(ctx, 65536, "a 32768 window hard-fails agent sessions past 32k");
+        assert_eq!(args, LEMONADE_ARGS_MID_Q4);
+        assert!(tps > 0.0, "measured arm must carry a real baseline");
+    }
+
+    /// Lemonade merges and reorders our flags into its stored args, so the
+    /// naive `applied.contains(wanted)` check reports failure on success.
+    #[test]
+    fn args_applied_tolerates_merge_and_reorder() {
+        assert!(
+            lemonade_args_applied(LEMONADE_ARGS_MID_Q4, APPLIED_MERGED),
+            "merged+reordered args should count as applied"
+        );
+        // The naive check this replaced; kept to document why it was wrong.
+        assert!(
+            !APPLIED_MERGED.contains(LEMONADE_ARGS_MID_Q4),
+            "contiguous-substring matching would have failed here"
+        );
+    }
+
+    #[test]
+    fn args_applied_rejects_missing_or_wrong_values() {
+        // `-rea off` absent entirely (reasoning left on — the empty-answer bug).
+        let no_rea = "-ctk q4_0 -ctv q4_0 -fa on --parallel 1";
+        assert!(!lemonade_args_applied(LEMONADE_ARGS_MID_Q4, no_rea));
+        // Right flags, wrong KV quant — must not pass as "applied".
+        let wrong_kv = "-ctk q8_0 -ctv q8_0 -fa on -rea off";
+        assert!(!lemonade_args_applied(LEMONADE_ARGS_MID_Q4, wrong_kv));
+        // A bare value must not satisfy its flag: `off` present but not `-rea off`.
+        let orphan_value = "-ctk q4_0 -ctv q4_0 -fa on --something off";
+        assert!(!lemonade_args_applied(LEMONADE_ARGS_MID_Q4, orphan_value));
+    }
+
     /// Lemonade's native-/api-compat `/api/tags` appends `:latest`; its native
     /// `/api/v1/models` and the Anthropic endpoint do not. A persisted tagged id
     /// must still resolve, or every request fails model validation.
@@ -2918,7 +3154,7 @@ mod lemonade_tuning_tests {
     #[tokio::test]
     async fn warm_check_skips_unmeasured_models() {
         let client = reqwest::Client::new();
-        let out = lemonade_warm_check(&client, "http://127.0.0.1:1", "whatever", 0.0).await;
+        let out = lemonade_warm_check(&client, "http://127.0.0.1:1", "whatever", 0.0, None).await;
         assert_eq!(out, None);
     }
 
