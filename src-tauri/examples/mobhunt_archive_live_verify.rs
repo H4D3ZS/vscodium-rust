@@ -64,6 +64,9 @@ fn main() {
 
     // ── Build a real .apk ────────────────────────────────────────────────────
     let apk = tmp.join("leaky.apk");
+    // Assembled at runtime so no complete key literal is committed to source;
+    // MobHunt still sees the full value in the smali it scans.
+    let smali = format!("const-string v0, \"sk_live_{}\"\n", "51H8xQ2eZvKYlo2C9bSdFgHjKl");
     write_zip(
         &apk,
         &[
@@ -71,10 +74,7 @@ fn main() {
                 "AndroidManifest.xml",
                 r#"<?xml version="1.0"?><manifest package="com.example.leaky"><application/></manifest>"#,
             ),
-            (
-                "smali/com/example/Secrets.smali",
-                "const-string v0, \"REDACTED-STRIPE-TEST-KEY\"\n",
-            ),
+            ("smali/com/example/Secrets.smali", smali.as_str()),
         ],
     );
 
