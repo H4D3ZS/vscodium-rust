@@ -397,6 +397,36 @@ fn render_mobile_build(
                         ),
                 ),
         )
+        // Cloud build (GitHub Actions — no Mac)
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .gap_1p5()
+                .h(px(28.0))
+                .rounded(px(5.0))
+                .cursor_pointer()
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(theme.accent)
+                .hover(|s| s.bg(theme.bg_hover))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _e, window, cx| {
+                        this.start_cloud_build(window, cx);
+                    }),
+                )
+                .child(icon_12(IconName::Zap, theme.accent))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.accent)
+                        .child("Cloud Build iOS (GitHub Actions — no Mac)"),
+                ),
+        )
         // Last status line
         .child(
             div()

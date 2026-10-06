@@ -974,6 +974,110 @@ impl HadesAppView {
         .detach();
     }
 
+    /// Build the detected iOS app on a GitHub Actions macOS runner (no Mac
+    /// needed), streaming progress into the Build panel and downloading the
+    /// resulting IPA to `dist/`. Runs on a dedicated thread with its own tokio
+    /// runtime so the UI stays responsive.
+    pub fn start_cloud_build(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use vscode_rust_app::domain::mobile::{cloudbuild, credentials::SecretStore, frameworks};
+        if self.state.mobile_build.is_building {
+            return;
+        }
+        let root = self.state.workspace_root.clone();
+        let framework = match frameworks::detect(&root) {
+            Some(p) => p.framework,
+            None => {
+                self.state
+                    .toast_manager
+                    .push_error("No mobile project detected in this folder");
+                cx.notify();
+                return;
+            }
+        };
+        let slug = match cloudbuild::origin_url(&root)
+            .ok()
+            .and_then(|u| cloudbuild::parse_remote_url(&u))
+        {
+            Some(s) => s,
+            None => {
+                self.state
+                    .toast_manager
+                    .push_error("Cloud build needs a GitHub 'origin' remote");
+                cx.notify();
+                return;
+            }
+        };
+        let token = SecretStore::default()
+            .load_github_token()
+            .ok()
+            .flatten()
+            .or_else(|| std::env::var("GITHUB_TOKEN").ok())
+            .filter(|t| !t.is_empty());
+        let token = match token {
+            Some(t) => t,
+            None => {
+                self.state.toast_manager.push_error(
+                    "No GitHub token — store one in credentials or set GITHUB_TOKEN",
+                );
+                cx.notify();
+                return;
+            }
+        };
+
+        self.state.mobile_build.is_building = true;
+        self.state.mobile_build.output.clear();
+        self.state.mobile_build.last_status = None;
+        self.state
+            .mobile_build
+            .push_line("☁ Cloud build starting…".to_string(), false);
+        cx.notify();
+
+        // (is_done, text) — is_done carries the final status line.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(bool, String)>();
+        std::thread::spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => {
+                    let _ = tx.send((true, format!("✗ runtime error: {e}")));
+                    return;
+                }
+            };
+            let tx_status = tx.clone();
+            let result = rt.block_on(cloudbuild::run_cloud_build(
+                &root,
+                framework,
+                slug,
+                token,
+                |line| {
+                    let _ = tx_status.send((false, line));
+                },
+            ));
+            let final_line = match result {
+                Ok(path) => format!("✓ Done — IPA at {}", path.display()),
+                Err(e) => format!("✗ {e}"),
+            };
+            let _ = tx.send((true, final_line));
+        });
+
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some((is_done, text)) = rx.recv().await {
+                let _ = this.update_in(cx, |app, _w, cx| {
+                    if is_done {
+                        app.state.mobile_build.is_building = false;
+                        app.state.mobile_build.last_status = Some(text);
+                    } else {
+                        app.state.mobile_build.push_line(text, false);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     /// Start or stop the Metro/Expo dev server for the detected project.
     pub fn toggle_mobile_dev_server(&mut self, cx: &mut Context<Self>) {
         use vscode_rust_app::domain::mobile::frameworks;
