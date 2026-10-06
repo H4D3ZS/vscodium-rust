@@ -171,9 +171,12 @@ cargo_check_output.txt
 vscodium-rust.exe
 vscodium-ip-panel.exe
 browser-agent.exe
+ios.exe
 ios.exe.bak
 *.msi
 *.wixpdb
+# WiX installer cabinets (build artifacts)
+*.cab
 vscodium-rust-v*.zip
 release-bundle/
 bundles/
