@@ -69,8 +69,7 @@ pub fn matches_pattern(path: &str, pattern: &str) -> bool {
         if sub.is_empty() {
             continue;
         }
-        if sub.starts_with('*') {
-            let ext = &sub[1..];
+        if let Some(ext) = sub.strip_prefix('*') {
             if norm_path.ends_with(ext) {
                 return true;
             }
@@ -247,37 +246,59 @@ impl SearchState {
     }
 
     fn replace_file_content(&self, file_path: &str) -> bool {
-        if let Ok(content) = std::fs::read_to_string(file_path) {
-            let new_content = if self.is_regex {
-                let mut b = regex::RegexBuilder::new(&self.query);
-                b.case_insensitive(!self.case_sensitive);
-                if let Ok(re) = b.build() {
-                    re.replace_all(&content, self.replace.as_str()).to_string()
-                } else {
-                    return false;
-                }
-            } else if self.case_sensitive {
-                content.replace(&self.query, &self.replace)
-            } else {
-                let mut result = String::new();
-                let mut last = 0;
-                let lower_content = content.to_lowercase();
-                let lower_query = self.query.to_lowercase();
-                while let Some(pos) = lower_content[last..].find(&lower_query) {
-                    let actual_pos = last + pos;
-                    result.push_str(&content[last..actual_pos]);
-                    result.push_str(&self.replace);
-                    last = actual_pos + self.query.len();
-                }
-                result.push_str(&content[last..]);
-                result
-            };
-
-            std::fs::write(file_path, new_content).is_ok()
-        } else {
-            false
-        }
+        replace_file_static(file_path, &self.params(), &self.replace)
     }
+
+    /// Rewrite each file in `files` (query→replace, honoring regex/case) and then
+    /// recompute the search — all off the UI thread. Returns the number of files
+    /// changed and the fresh search outcome to apply on the UI thread.
+    pub fn compute_replace(
+        root: &Path,
+        params: &SearchParams,
+        replace: &str,
+        files: &[String],
+    ) -> (usize, SearchOutcome) {
+        let mut changed = 0;
+        for file_path in files {
+            if replace_file_static(file_path, params, replace) {
+                changed += 1;
+            }
+        }
+        (changed, Self::compute_search(root, params))
+    }
+}
+
+/// File-rewrite half of a replace, free of `&self` so it can run on a background
+/// executor. Reads the file, applies the replacement, writes it back.
+fn replace_file_static(file_path: &str, params: &SearchParams, replace: &str) -> bool {
+    let Ok(content) = std::fs::read_to_string(file_path) else {
+        return false;
+    };
+    let new_content = if params.is_regex {
+        let mut b = regex::RegexBuilder::new(&params.query);
+        b.case_insensitive(!params.case_sensitive);
+        match b.build() {
+            Ok(re) => re.replace_all(&content, replace).to_string(),
+            Err(_) => return false,
+        }
+    } else if params.case_sensitive {
+        content.replace(&params.query, replace)
+    } else {
+        let mut result = String::new();
+        let mut last = 0;
+        let lower_content = content.to_lowercase();
+        let lower_query = params.query.to_lowercase();
+        while let Some(pos) = lower_content[last..].find(&lower_query) {
+            let actual_pos = last + pos;
+            result.push_str(&content[last..actual_pos]);
+            result.push_str(replace);
+            last = actual_pos + params.query.len();
+        }
+        result.push_str(&content[last..]);
+        result
+    };
+
+    std::fs::write(file_path, new_content).is_ok()
 }
 
 pub fn render_search_panel(
@@ -701,14 +722,47 @@ pub fn render_search_panel(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
+                                    cx.listener(|this, _event, window, cx| {
+                                        if this.search.query.is_empty()
+                                            || this.search.matches.is_empty()
+                                        {
+                                            return;
+                                        }
                                         let root = this.state.workspace_root.clone();
-                                        let count = this.search.replace_all(&root);
+                                        let params = this.search.params();
+                                        let replace = this.search.replace.clone();
+                                        let mut files: Vec<String> = this
+                                            .search
+                                            .matches
+                                            .iter()
+                                            .map(|m| m.file_path.clone())
+                                            .collect();
+                                        files.sort();
+                                        files.dedup();
+                                        this.search.is_searching = true;
                                         this.state.search = this.search.clone();
-                                        this.state.toast_manager.push_success(&format!(
-                                            "Replaced matches across {count} files"
-                                        ));
                                         cx.notify();
+                                        cx.spawn_in(window, async move |this, cx| {
+                                            let (count, outcome) = cx
+                                                .background_executor()
+                                                .spawn(async move {
+                                                    SearchState::compute_replace(
+                                                        &root, &params, &replace, &files,
+                                                    )
+                                                })
+                                                .await;
+                                            let _ = this.update_in(cx, |app, _w, cx| {
+                                                app.search.apply_search_results(outcome);
+                                                app.state.search = app.search.clone();
+                                                app.state.toast_manager.push_success(
+                                                    &format!(
+                                                        "Replaced matches across {count} files"
+                                                    ),
+                                                );
+                                                cx.notify();
+                                            });
+                                        })
+                                        .detach();
                                     }),
                                 )
                                 .child("Replace All"),
@@ -941,15 +995,52 @@ pub fn render_search_panel(
                                                 .text_color(theme.text_subtle)
                                                 .on_mouse_down(
                                                     MouseButton::Left,
-                                                    cx.listener(move |this, _e, _w, cx| {
+                                                    cx.listener(move |this, _e, window, cx| {
+                                                        if this.search.query.is_empty() {
+                                                            return;
+                                                        }
                                                         let root =
                                                             this.state.workspace_root.clone();
-                                                        this.search.replace_file(&fp, &root);
-                                                        this.state.search = this.search.clone();
-                                                        this.state
-                                                            .toast_manager
-                                                            .push_info("Replaced matches in file");
+                                                        let params = this.search.params();
+                                                        let replace =
+                                                            this.search.replace.clone();
+                                                        let files = vec![fp.clone()];
+                                                        this.search.is_searching = true;
+                                                        this.state.search =
+                                                            this.search.clone();
                                                         cx.notify();
+                                                        cx.spawn_in(
+                                                            window,
+                                                            async move |this, cx| {
+                                                                let (_n, outcome) = cx
+                                                                    .background_executor()
+                                                                    .spawn(async move {
+                                                                        SearchState::compute_replace(
+                                                                            &root, &params,
+                                                                            &replace, &files,
+                                                                        )
+                                                                    })
+                                                                    .await;
+                                                                let _ = this.update_in(
+                                                                    cx,
+                                                                    |app, _w, cx| {
+                                                                        app.search
+                                                                            .apply_search_results(
+                                                                                outcome,
+                                                                            );
+                                                                        app.state.search =
+                                                                            app.search.clone();
+                                                                        app.state
+                                                                            .toast_manager
+                                                                            .push_info(
+                                                                                "Replaced matches in file",
+                                                                            );
+                                                                        cx.notify();
+                                                                    },
+                                                                );
+                                                            },
+                                                        )
+                                                        .detach();
                                                     }),
                                                 )
                                                 .child("Replace")

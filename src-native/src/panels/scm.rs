@@ -74,6 +74,29 @@ pub fn git_cmd(root: &Path) -> Command {
     cmd
 }
 
+/// Turn a git command result into a human-readable status banner: prefer
+/// stdout, fall back to stderr, else the provided success default.
+pub fn git_banner(out: std::io::Result<std::process::Output>, default: &str) -> String {
+    match out {
+        Ok(o) => {
+            let msg = String::from_utf8_lossy(&o.stdout);
+            let msg = msg.trim();
+            if !msg.is_empty() {
+                msg.to_string()
+            } else {
+                let err = String::from_utf8_lossy(&o.stderr);
+                let err = err.trim();
+                if err.is_empty() {
+                    default.to_string()
+                } else {
+                    err.to_string()
+                }
+            }
+        }
+        Err(e) => format!("git failed: {e}"),
+    }
+}
+
 impl ScmState {
     pub fn refresh(&mut self, root: &Path) {
         self.is_refreshing = true;
@@ -372,6 +395,63 @@ impl ScmState {
 
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     }
+
+    /// Copy the git-derived fields from a freshly-computed snapshot onto this
+    /// state, leaving UI-only fields (commit_message, active_subtab,
+    /// expanded_diff_file, inline_diff_lines, is_generating_msg) untouched.
+    /// Used by the async refresh path so git I/O never runs on the UI thread.
+    pub fn apply_snapshot(&mut self, other: ScmState) {
+        self.branch = other.branch;
+        self.branches = other.branches;
+        self.changes = other.changes;
+        self.commits = other.commits;
+        self.git_graph = other.git_graph;
+        self.is_refreshing = false;
+    }
+}
+
+/// Run a git mutation off the UI thread, then recompute the SCM snapshot in the
+/// background and apply it on the UI thread. Keeps the window responsive while
+/// git I/O runs (pull/push hit the network and can take several seconds).
+///
+/// `op` runs on a background executor; it returns an optional status banner to
+/// surface as a toast. A `None` return (e.g. a plain refresh) shows no toast.
+pub fn scm_run_async(
+    view: &mut HadesAppView,
+    window: &mut Window,
+    cx: &mut Context<HadesAppView>,
+    op: impl FnOnce(&Path) -> Option<String> + Send + 'static,
+) {
+    let root = view.state.workspace_root.clone();
+    if root.as_os_str().is_empty() {
+        return;
+    }
+    view.state.scm.is_refreshing = true;
+    cx.notify();
+
+    cx.spawn_in(window, async move |this, cx| {
+        let (banner, snap) = cx
+            .background_executor()
+            .spawn(async move {
+                let banner = op(&root);
+                let mut snap = ScmState::default();
+                snap.refresh(&root);
+                (banner, snap)
+            })
+            .await;
+
+        let _ = this.update_in(cx, |this, _w, cx| {
+            this.state.scm.apply_snapshot(snap);
+            if let Some(b) = banner {
+                if !b.is_empty() {
+                    this.state.scm.status_banner = Some(b.clone());
+                    this.state.toast_manager.push_info(&b);
+                }
+            }
+            cx.notify();
+        });
+    })
+    .detach();
 }
 
 pub fn render_scm_panel(
@@ -464,11 +544,9 @@ pub fn render_scm_panel(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
+                                    cx.listener(|this, _event, window, cx| {
                                         this.state.scm.active_subtab = ScmViewTab::Graph;
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.git_graph.reload(&root);
-                                        cx.notify();
+                                        scm_run_async(this, window, cx, |_root| None);
                                     }),
                                 )
                                 .child("GIT GRAPH")
@@ -483,10 +561,8 @@ pub fn render_scm_panel(
                             .hover(|s| s.bg(theme.bg_hover))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(|this, _event, _window, cx| {
-                                    let root = this.state.workspace_root.clone();
-                                    this.state.scm.refresh(&root);
-                                    cx.notify();
+                                cx.listener(|this, _event, window, cx| {
+                                    scm_run_async(this, window, cx, |_root| None);
                                 }),
                             )
                             .child(icon_14(IconName::RefreshCw, theme.text_subtle)),
@@ -533,10 +609,11 @@ pub fn render_scm_panel(
                                 .text_color(theme.text_muted)
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.pull(&root);
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        scm_run_async(this, window, cx, |root| {
+                                            let out = git_cmd(root).args(["pull"]).output();
+                                            Some(git_banner(out, "Git pull complete"))
+                                        });
                                     }),
                                 )
                                 .child("Pull"),
@@ -552,10 +629,11 @@ pub fn render_scm_panel(
                                 .text_color(theme.text_muted)
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.push(&root);
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        scm_run_async(this, window, cx, |root| {
+                                            let out = git_cmd(root).args(["push"]).output();
+                                            Some(git_banner(out, "Git push complete"))
+                                        });
                                     }),
                                 )
                                 .child("Push"),
@@ -571,10 +649,11 @@ pub fn render_scm_panel(
                                 .text_color(theme.text_muted)
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.stash(&root);
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        scm_run_async(this, window, cx, |root| {
+                                            let out = git_cmd(root).args(["stash"]).output();
+                                            Some(git_banner(out, "Stashed working changes"))
+                                        });
                                     }),
                                 )
                                 .child("Stash"),
@@ -590,10 +669,11 @@ pub fn render_scm_panel(
                                 .text_color(theme.text_muted)
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.stash_pop(&root);
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        scm_run_async(this, window, cx, |root| {
+                                            let out = git_cmd(root).args(["stash", "pop"]).output();
+                                            Some(git_banner(out, "Popped stashed changes"))
+                                        });
                                     }),
                                 )
                                 .child("Pop"),
@@ -704,21 +784,25 @@ fn render_changes_tab(
                                 .hover(|s| s.bg(theme.accent_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        match this.state.scm.commit(&root) {
-                                            Ok(hash) => {
-                                                this.state
-                                                    .toast_manager
-                                                    .push_success(&format!("Committed: {}", hash));
-                                            }
-                                            Err(e) => {
-                                                this.state
-                                                    .toast_manager
-                                                    .push_error(&format!("Commit failed: {}", e));
-                                            }
+                                    cx.listener(|this, _event, window, cx| {
+                                        let msg =
+                                            this.state.scm.commit_message.trim().to_string();
+                                        if msg.is_empty() {
+                                            this.state.toast_manager.push_error(
+                                                "Commit message cannot be empty",
+                                            );
+                                            cx.notify();
+                                            return;
                                         }
-                                        cx.notify();
+                                        this.state.scm.commit_message.clear();
+                                        scm_run_async(this, window, cx, move |root| {
+                                            let _ =
+                                                git_cmd(root).args(["add", "-u"]).output();
+                                            let out = git_cmd(root)
+                                                .args(["commit", "-m", &msg])
+                                                .output();
+                                            Some(git_banner(out, "Commit created"))
+                                        });
                                     }),
                                 )
                                 .child(icon_12(IconName::Check, rgb(0xffffff)))
@@ -742,10 +826,12 @@ fn render_changes_tab(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.stage_all(&root);
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        scm_run_async(this, window, cx, |root| {
+                                            let _ =
+                                                git_cmd(root).args(["add", "-A"]).output();
+                                            None
+                                        });
                                     }),
                                 )
                                 .child(
@@ -867,17 +953,28 @@ fn render_changes_tab(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(
-                                                        move |this, _event, _window, cx| {
-                                                            let root =
-                                                                this.state.workspace_root.clone();
-                                                            if is_staged {
-                                                                this.state.scm
-                                                                    .unstage_file(&root, &p_stage);
-                                                            } else {
-                                                                this.state.scm
-                                                                    .stage_file(&root, &p_stage);
-                                                            }
-                                                            cx.notify();
+                                                        move |this, _event, window, cx| {
+                                                            let file = p_stage.clone();
+                                                            scm_run_async(
+                                                                this,
+                                                                window,
+                                                                cx,
+                                                                move |root| {
+                                                                    if is_staged {
+                                                                        let _ = git_cmd(root)
+                                                                            .args([
+                                                                                "reset", "HEAD",
+                                                                                &file,
+                                                                            ])
+                                                                            .output();
+                                                                    } else {
+                                                                        let _ = git_cmd(root)
+                                                                            .args(["add", &file])
+                                                                            .output();
+                                                                    }
+                                                                    None
+                                                                },
+                                                            );
                                                         },
                                                     ),
                                                 )
@@ -899,12 +996,22 @@ fn render_changes_tab(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(
-                                                        move |this, _event, _window, cx| {
-                                                            let root =
-                                                                this.state.workspace_root.clone();
-                                                            this.state.scm
-                                                                .discard_file(&root, &p_discard);
-                                                            cx.notify();
+                                                        move |this, _event, window, cx| {
+                                                            let file = p_discard.clone();
+                                                            scm_run_async(
+                                                                this,
+                                                                window,
+                                                                cx,
+                                                                move |root| {
+                                                                    let _ = git_cmd(root)
+                                                                        .args([
+                                                                            "checkout", "--",
+                                                                            &file,
+                                                                        ])
+                                                                        .output();
+                                                                    None
+                                                                },
+                                                            );
                                                         },
                                                     ),
                                                 )

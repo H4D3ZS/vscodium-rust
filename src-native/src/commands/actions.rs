@@ -292,15 +292,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         category: "Editor",
         shortcut: Some("Shift+Alt+F"),
         icon: IconName::Check,
-        handler: Arc::new(|view, _window, cx| {
-            if view.state.format_active_tab() {
-                view.state.toast_manager.push_success("Document formatted");
-            } else {
-                view.state
-                    .toast_manager
-                    .push_info("Formatting completed (no changes)");
-            }
-            cx.notify();
+        handler: Arc::new(|view, window, cx| {
+            view.format_active_tab_async(window, cx);
         }),
     });
 
@@ -334,9 +327,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         category: "Editor",
         shortcut: Some("Shift+F12"),
         icon: IconName::Search,
-        handler: Arc::new(|view, _window, cx| {
-            view.state.find_references_for_active_tab();
-            cx.notify();
+        handler: Arc::new(|view, window, cx| {
+            view.find_references_async(window, cx);
         }),
     });
 
@@ -599,8 +591,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         category: "Git",
         shortcut: None,
         icon: IconName::RefreshCw,
-        handler: Arc::new(|view, _window, cx| {
-            view.state.scm.refresh(&view.state.workspace_root);
+        handler: Arc::new(|view, window, cx| {
+            crate::panels::scm::scm_run_async(view, window, cx, |_root| None);
             view.state.status_message = "Git status refreshed".to_string();
             cx.notify();
         }),
@@ -875,13 +867,11 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         category: "Git",
         shortcut: None,
         icon: IconName::GitBranch,
-        handler: Arc::new(|view, _window, cx| {
+        handler: Arc::new(|view, window, cx| {
             view.state.set_activity(ActivityTab::SourceControl);
             view.state.left_sidebar_open = true;
             view.state.scm.active_subtab = crate::panels::scm::ScmViewTab::Graph;
-            let root = view.state.workspace_root.clone();
-            view.state.scm.git_graph.reload(&root);
-            cx.notify();
+            crate::panels::scm::scm_run_async(view, window, cx, |_root| None);
         }),
     });
 

@@ -67,12 +67,12 @@ impl HadesAppView {
         registry.register_primary(panels::BrowserPanel);
 
         registry.register_bottom(panels::TerminalPanel);
-        registry.register_bottom(panels::ProblemsPanel::default());
-        registry.register_bottom(panels::OutputPanel::default());
-        registry.register_bottom(panels::DebugConsolePanel::default());
+        registry.register_bottom(panels::ProblemsPanel);
+        registry.register_bottom(panels::OutputPanel);
+        registry.register_bottom(panels::DebugConsolePanel);
         registry.register_bottom(panels::LogcatPanel);
-        registry.register_bottom(panels::PortsPanel::default());
-        registry.register_bottom(panels::JobsPanel::default());
+        registry.register_bottom(panels::PortsPanel);
+        registry.register_bottom(panels::JobsPanel);
 
         registry.register_auxiliary(panels::ComposerTab);
         registry.register_auxiliary(panels::AgentStudioTab);
@@ -110,6 +110,27 @@ impl HadesAppView {
                 }
             }
         });
+
+        // Initial git status refresh, off the UI thread so startup never blocks
+        // on git subprocesses for the restored workspace.
+        if state.has_workspace {
+            let startup_root = state.workspace_root.clone();
+            cx.spawn_in(window, async move |this, cx| {
+                let snap = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let mut s = crate::panels::scm::ScmState::default();
+                        s.refresh(&startup_root);
+                        s
+                    })
+                    .await;
+                let _ = this.update_in(cx, |app, _w, cx| {
+                    app.state.scm.apply_snapshot(snap);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
 
         // Background Lemonade model poll: fires 2s after launch, with dynamic backoff
         // (30s when connected, 60s when disconnected) to prevent idle network churn.
@@ -366,7 +387,7 @@ impl HadesAppView {
             let word = tab.model.current_word_at_cursor();
             let pass = match typed {
                 None => word.len() >= 2,
-                Some('.') => word.len() >= 1,
+                Some('.') => !word.is_empty(),
                 Some(':') => word.len() >= 2,
                 Some(c) if c.is_alphanumeric() => word.len() >= 2,
                 _ => false,
@@ -459,6 +480,10 @@ impl HadesAppView {
         });
         cx.notify();
 
+        // Refresh git status off the UI thread so opening a large repo never
+        // blocks the window on git subprocesses.
+        crate::panels::scm::scm_run_async(self, window, cx, |_root| None);
+
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(160))
@@ -503,6 +528,9 @@ impl HadesAppView {
             ed.set_value(&content, window, cx);
         });
         cx.notify();
+
+        // Refresh git status off the UI thread (see open_workspace).
+        crate::panels::scm::scm_run_async(self, window, cx, |_root| None);
 
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
@@ -798,10 +826,54 @@ impl HadesAppView {
         cx.notify();
     }
 
-    pub fn save_active_file(&mut self, cx: &mut Context<Self>) {
+    pub fn save_active_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // When format-on-save is enabled, run the LSP/toolchain formatter off the
+        // UI thread (it can block up to ~2s on a slow server), apply the edits,
+        // then write — so the saved file is formatted without freezing the editor.
         if self.state.format_on_save {
-            self.state.format_active_tab();
+            let Some((path, content, tab_size)) = self.state.active_tab().map(|t| {
+                (
+                    std::path::PathBuf::from(&t.path),
+                    t.lines.join("\n"),
+                    t.model.tab_size,
+                )
+            }) else {
+                return;
+            };
+            let registry = self.state.vsx.language_services.clone();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let edits = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    registry.format_document(&path, &content, tab_size, true)
+                }))
+                .ok()
+                .flatten();
+                let _ = tx.send(edits);
+            });
+            cx.spawn_in(window, async move |this, cx| {
+                let edits = rx.await.ok().flatten();
+                let _ = this.update_in(cx, |app, _w, cx| {
+                    if let Some(edits) = edits {
+                        if !edits.is_empty() {
+                            if let Some(t) = app.state.active_tab_mut() {
+                                t.model.apply_text_edits(&edits);
+                                t.lines = t.model.buffer.lines().to_vec();
+                                t.refresh_line_tokens();
+                                t.dirty = true;
+                            }
+                        }
+                    }
+                    app.write_active_tab_to_disk(cx);
+                });
+            })
+            .detach();
+        } else {
+            self.write_active_tab_to_disk(cx);
         }
+    }
+
+    /// Write the active tab to disk and surface a success/error toast.
+    fn write_active_tab_to_disk(&mut self, cx: &mut Context<Self>) {
         if let Some(tab) = self.state.active_tab_mut() {
             let title = tab.title.clone();
             match tab.save_to_disk() {
@@ -820,8 +892,89 @@ impl HadesAppView {
         }
     }
 
-    pub fn save_current_file(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.save_active_file(cx);
+    pub fn save_current_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_active_file(window, cx);
+    }
+
+    /// Format the active tab via LSP/toolchain off the UI thread, then apply the
+    /// edits. Used by the explicit "Format Document" command and shortcut.
+    pub fn format_active_tab_async(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((path, content, tab_size)) = self.state.active_tab().map(|t| {
+            (
+                std::path::PathBuf::from(&t.path),
+                t.lines.join("\n"),
+                t.model.tab_size,
+            )
+        }) else {
+            return;
+        };
+        let registry = self.state.vsx.language_services.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let edits = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                registry.format_document(&path, &content, tab_size, true)
+            }))
+            .ok()
+            .flatten();
+            let _ = tx.send(edits);
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let edits = rx.await.ok().flatten();
+            let _ = this.update_in(cx, |app, _w, cx| {
+                if let Some(edits) = edits {
+                    if !edits.is_empty() {
+                        if let Some(t) = app.state.active_tab_mut() {
+                            t.model.apply_text_edits(&edits);
+                            t.lines = t.model.buffer.lines().to_vec();
+                            t.refresh_line_tokens();
+                            t.dirty = true;
+                            let title = t.title.clone();
+                            app.state.status_message = format!("Formatted {title}");
+                            cx.notify();
+                        }
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Find references for the symbol at the cursor off the UI thread, then open
+    /// the references panel with the results.
+    pub fn find_references_async(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((lines, path, word, row, col)) = self.state.references_query_for_active_tab()
+        else {
+            return;
+        };
+        if word.is_empty() {
+            self.state.status_message = "No symbol at cursor for references".to_string();
+            cx.notify();
+            return;
+        }
+        let registry = self.state.vsx.language_services.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let refs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                registry.find_references(&lines, &path, row, col)
+            }))
+            .unwrap_or_default();
+            let _ = tx.send(refs);
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let refs = rx.await.unwrap_or_default();
+            let _ = this.update_in(cx, |app, _w, cx| {
+                if !refs.is_empty() {
+                    let count = refs.len();
+                    app.state.references.open(word.clone(), refs, row, col);
+                    app.state.status_message =
+                        format!("Found {} reference(s) for '{}'", count, word);
+                } else {
+                    app.state.status_message = format!("No references found for '{}'", word);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Auto-save (afterDelay): save the active tab ~1s after it first became
@@ -1012,8 +1165,8 @@ impl HadesAppView {
         }
 
         // Shift+F5: Stop Debugging
-        if key == "f5" && shift && !alt {
-            if self.state.debug.is_debugging() {
+        if key == "f5" && shift && !alt
+            && self.state.debug.is_debugging() {
                 self.state.debug.stop_session();
                 self.state
                     .toast_manager
@@ -1021,7 +1174,6 @@ impl HadesAppView {
                 cx.notify();
                 return;
             }
-        }
 
         // F5: Start Debugging / Continue
         if key == "f5" && !alt && !shift {
@@ -1069,7 +1221,7 @@ impl HadesAppView {
                 let file = tab.path.clone();
                 let line = tab.cursor_row + 1;
                 let added = self.state.debug.toggle_breakpoint(&file, line);
-                let short_file = file.split(['/', '\\']).last().unwrap_or(&file);
+                let short_file = file.split(['/', '\\']).next_back().unwrap_or(&file);
                 let msg = if added {
                     format!("Breakpoint added at {}:{}", short_file, line)
                 } else {
@@ -1082,8 +1234,8 @@ impl HadesAppView {
         }
 
         // F10: Step Over
-        if key == "f10" {
-            if self.state.debug.is_debugging() {
+        if key == "f10"
+            && self.state.debug.is_debugging() {
                 if self.state.debug.adapter_attached {
                     self.state.debug.debug_output.push("[DAP] Stepped over line (F10).".to_string());
                     self.state.toast_manager.push_info("Debugger: Step Over (F10)");
@@ -1096,11 +1248,10 @@ impl HadesAppView {
                 cx.notify();
                 return;
             }
-        }
 
         // F11: Step Into (when not shift)
-        if key == "f11" && !shift {
-            if self.state.debug.is_debugging() {
+        if key == "f11" && !shift
+            && self.state.debug.is_debugging() {
                 if self.state.debug.adapter_attached {
                     self.state.debug.debug_output.push("[DAP] Stepped into frame (F11).".to_string());
                     self.state.toast_manager.push_info("Debugger: Step Into (F11)");
@@ -1113,7 +1264,6 @@ impl HadesAppView {
                 cx.notify();
                 return;
             }
-        }
 
         // Alt+Z: Toggle Word Wrap
         if alt && key == "z" {
@@ -1854,8 +2004,10 @@ impl HadesAppView {
                     return;
                 }
                 "h" => {
-                    // Ctrl+H: Show hover tooltip at cursor
-                    let hover_target = self.state.active_tab().map(|t| {
+                    // Ctrl+H: Show hover tooltip at cursor. The LSP round-trip
+                    // (up to an 800ms timeout) runs on a background thread so a
+                    // slow or hung language server never freezes the editor.
+                    let Some((lines, lang, row, col, path)) = self.state.active_tab().map(|t| {
                         (
                             t.lines.clone(),
                             t.model.language.clone(),
@@ -1863,19 +2015,29 @@ impl HadesAppView {
                             t.cursor_col,
                             std::path::PathBuf::from(&t.path),
                         )
+                    }) else {
+                        return;
+                    };
+                    let registry = self.state.vsx.language_services.clone();
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    std::thread::spawn(move || {
+                        let info = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            registry.provide_hover(&lines, &lang, row, col, Some(path.as_path()))
+                        }))
+                        .ok()
+                        .flatten();
+                        let _ = tx.send(info);
                     });
-                    if let Some((lines, lang, row, col, path)) = hover_target {
-                        let info = self.state.vsx.language_services.provide_hover(
-                            &lines,
-                            &lang,
-                            row,
-                            col,
-                            Some(&path),
-                        );
-                        self.state.hover_info = info;
-                        self.state.hover_row = row;
-                        cx.notify();
-                    }
+                    cx.spawn_in(window, async move |this, cx| {
+                        if let Ok(info) = rx.await {
+                            let _ = this.update_in(cx, |app, _w, cx| {
+                                app.state.hover_info = info;
+                                app.state.hover_row = row;
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .detach();
                     return;
                 }
                 "r" => {
@@ -2074,20 +2236,22 @@ impl HadesAppView {
         {
             match key {
                 "enter" if ctrl => {
-                    let root = self.state.workspace_root.clone();
-                    match self.state.scm.commit(&root) {
-                        Ok(hash) => {
-                            self.state
-                                .toast_manager
-                                .push_success(&format!("Committed: {}", hash));
-                        }
-                        Err(e) => {
-                            self.state
-                                .toast_manager
-                                .push_error(&format!("Commit failed: {}", e));
-                        }
+                    let msg = self.state.scm.commit_message.trim().to_string();
+                    if msg.is_empty() {
+                        self.state
+                            .toast_manager
+                            .push_error("Commit message cannot be empty");
+                        cx.notify();
+                        return;
                     }
-                    cx.notify();
+                    self.state.scm.commit_message.clear();
+                    crate::panels::scm::scm_run_async(self, window, cx, move |root| {
+                        let _ = crate::panels::scm::git_cmd(root).args(["add", "-u"]).output();
+                        let out = crate::panels::scm::git_cmd(root)
+                            .args(["commit", "-m", &msg])
+                            .output();
+                        Some(crate::panels::scm::git_banner(out, "Commit created"))
+                    });
                     return;
                 }
                 "backspace" => {
@@ -2204,16 +2368,9 @@ impl HadesAppView {
                     return;
                 }
 
-                // Shift+Alt+F: Format Document
+                // Shift+Alt+F: Format Document (runs off the UI thread)
                 if shift && alt && key.eq_ignore_ascii_case("f") {
-                    if self.state.format_active_tab() {
-                        self.state.toast_manager.push_success("Document formatted");
-                    } else {
-                        self.state
-                            .toast_manager
-                            .push_info("Formatting completed (no changes)");
-                    }
-                    cx.notify();
+                    self.format_active_tab_async(window, cx);
                     return;
                 }
 
@@ -2224,64 +2381,86 @@ impl HadesAppView {
                     return;
                 }
 
-                // Shift+F12: Find All References
+                // Shift+F12: Find All References (runs off the UI thread)
                 if shift && key == "f12" {
-                    self.state.find_references_for_active_tab();
-                    cx.notify();
+                    self.find_references_async(window, cx);
                     return;
                 }
 
-                // F12 Go-to-Definition (handled first without holding active_tab_mut)
+                // F12 Go-to-Definition. The LSP round-trip (up to a 1s timeout)
+                // runs on a background thread so a slow server never freezes the
+                // editor; navigation is applied back on the UI thread.
                 if key == "f12" && !shift {
-                    let target = self.state.active_tab().map(|t| {
-                        (
-                            t.lines.clone(),
-                            std::path::PathBuf::from(&t.path),
-                            t.path.clone(),
-                            t.cursor_row,
-                            t.cursor_col,
-                        )
+                    let Some((lines, path_buf, current_path, row, col)) =
+                        self.state.active_tab().map(|t| {
+                            (
+                                t.lines.clone(),
+                                std::path::PathBuf::from(&t.path),
+                                t.path.clone(),
+                                t.cursor_row,
+                                t.cursor_col,
+                            )
+                        })
+                    else {
+                        return;
+                    };
+                    let registry = self.state.vsx.language_services.clone();
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    std::thread::spawn(move || {
+                        let def = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            registry.find_definition(&lines, &path_buf, row, col)
+                        }))
+                        .ok()
+                        .flatten();
+                        let _ = tx.send(def);
                     });
-                    if let Some((lines, path_buf, current_path, row, col)) = target {
-                        if let Some(def) = self
-                            .state
-                            .vsx
-                            .language_services
-                            .find_definition(&lines, &path_buf, row, col)
-                        {
-                            let def_path = def.file_path.to_string_lossy().to_string();
-                            if def_path == current_path {
-                                if let Some(tab) = self.state.active_tab_mut() {
-                                    tab.cursor_row = def.row;
-                                    tab.cursor_col = def.col;
-                                    tab.model.set_cursor(def.row, def.col);
-                                    if def.row < tab.scroll_row || def.row >= tab.scroll_row + 45 {
-                                        tab.scroll_row = def.row.saturating_sub(10);
+                    cx.spawn_in(window, async move |this, cx| {
+                        let def = rx.await.ok().flatten();
+                        let _ = this.update_in(cx, |app, window, cx| {
+                            match def {
+                                Some(def) => {
+                                    let def_path = def.file_path.to_string_lossy().to_string();
+                                    if def_path == current_path {
+                                        if let Some(tab) = app.state.active_tab_mut() {
+                                            tab.cursor_row = def.row;
+                                            tab.cursor_col = def.col;
+                                            tab.model.set_cursor(def.row, def.col);
+                                            if def.row < tab.scroll_row
+                                                || def.row >= tab.scroll_row + 45
+                                            {
+                                                tab.scroll_row = def.row.saturating_sub(10);
+                                            }
+                                            app.state.toast_manager.push_success(&format!(
+                                                "Definition: line {}",
+                                                def.row + 1
+                                            ));
+                                        }
+                                    } else {
+                                        app.open_file(&def_path, window, cx);
+                                        if let Some(new_tab) = app.state.active_tab_mut() {
+                                            new_tab.cursor_row = def.row;
+                                            new_tab.cursor_col = def.col;
+                                            new_tab.model.set_cursor(def.row, def.col);
+                                            new_tab.scroll_row = def.row.saturating_sub(10);
+                                            app.state.toast_manager.push_success(&format!(
+                                                "Navigated to {}:{}",
+                                                def_path,
+                                                def.row + 1
+                                            ));
+                                        }
                                     }
-                                    self.state
-                                        .toast_manager
-                                        .push_success(&format!("Definition: line {}", def.row + 1));
                                 }
-                            } else {
-                                self.open_file(&def_path, window, cx);
-                                if let Some(new_tab) = self.state.active_tab_mut() {
-                                    new_tab.cursor_row = def.row;
-                                    new_tab.cursor_col = def.col;
-                                    new_tab.model.set_cursor(def.row, def.col);
-                                    new_tab.scroll_row = def.row.saturating_sub(10);
-                                    self.state.toast_manager.push_success(&format!(
-                                        "Navigated to {}:{}",
-                                        def_path,
-                                        def.row + 1
-                                    ));
+                                None => {
+                                    app.state
+                                        .toast_manager
+                                        .push_error("No definition found");
                                 }
                             }
-                        } else {
-                            self.state.toast_manager.push_error("No definition found");
-                        }
-                        cx.notify();
-                        return;
-                    }
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                    return;
                 }
 
                 if let Some(tab) = self.state.active_tab_mut() {

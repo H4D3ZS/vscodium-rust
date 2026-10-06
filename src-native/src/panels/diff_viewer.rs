@@ -452,11 +452,15 @@ pub fn render_diff_viewer(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
+                                    cx.listener(|this, _event, window, cx| {
                                         let root = this.state.workspace_root.clone();
                                         this.diff_viewer.revert_all(&root);
-                                        this.state.scm.refresh(&root);
-                                        cx.notify();
+                                        crate::panels::scm::scm_run_async(
+                                            this,
+                                            window,
+                                            cx,
+                                            |_root| None,
+                                        );
                                     }),
                                 )
                                 .child(crate::ui::icons::icon_12(
@@ -484,16 +488,22 @@ pub fn render_diff_viewer(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
+                                    cx.listener(|this, _event, window, cx| {
                                         let path = this.diff_viewer.file_path.clone();
-                                        let _ = crate::panels::scm::git_cmd(&root)
-                                            .args(["add", &path])
-                                            .status();
-                                        this.state.scm.refresh(&root);
-                                        let root_clone = root.clone();
+                                        let root_clone = this.state.workspace_root.clone();
                                         let path_clone = path.clone();
-                                        cx.spawn_in(_window, async move |this, cx| {
+                                        crate::panels::scm::scm_run_async(
+                                            this,
+                                            window,
+                                            cx,
+                                            move |root| {
+                                                let _ = crate::panels::scm::git_cmd(root)
+                                                    .args(["add", &path])
+                                                    .status();
+                                                None
+                                            },
+                                        );
+                                        cx.spawn_in(window, async move |this, cx| {
                                             let data = cx
                                                 .background_executor()
                                                 .spawn(async move {
@@ -509,7 +519,6 @@ pub fn render_diff_viewer(
                                             });
                                         })
                                         .detach();
-                                        cx.notify();
                                     }),
                                 )
                                 .child(crate::ui::icons::icon_12(
@@ -693,11 +702,10 @@ fn render_side_by_side_diff(
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |this, _event, _window, cx| {
+                            cx.listener(move |this, _event, window, cx| {
                                 let root = this.state.workspace_root.clone();
                                 this.diff_viewer.revert_hunk(h_idx, &root);
-                                this.state.scm.refresh(&root);
-                                cx.notify();
+                                crate::panels::scm::scm_run_async(this, window, cx, |_root| None);
                             }),
                         )
                         .child("↺")
@@ -872,11 +880,10 @@ fn render_unified_diff(
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |this, _event, _window, cx| {
+                            cx.listener(move |this, _event, window, cx| {
                                 let root = this.state.workspace_root.clone();
                                 this.diff_viewer.revert_hunk(h_idx, &root);
-                                this.state.scm.refresh(&root);
-                                cx.notify();
+                                crate::panels::scm::scm_run_async(this, window, cx, |_root| None);
                             }),
                         )
                         .child("Revert Hunk")

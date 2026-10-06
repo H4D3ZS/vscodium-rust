@@ -30,7 +30,7 @@ pub struct GitCommit {
     pub color_idx: usize,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct GitGraphState {
     pub commits: Vec<GitCommit>,
     pub selected_commit: Option<String>,
@@ -42,20 +42,6 @@ pub struct GitGraphState {
     pub error_message: Option<String>,
 }
 
-impl Default for GitGraphState {
-    fn default() -> Self {
-        Self {
-            commits: Vec::new(),
-            selected_commit: None,
-            selected_commit_info: None,
-            commit_diff: None,
-            diff_lines: Vec::new(),
-            filter_query: String::new(),
-            is_loading: false,
-            error_message: None,
-        }
-    }
-}
 
 impl GitGraphState {
     pub fn reload(&mut self, root: &Path) {
@@ -188,7 +174,7 @@ impl GitGraphState {
             // Check if this commit's hash is expected by any active lane
             let assigned_lane = if let Some(idx) = active_lanes.iter().position(|lane| {
                 lane.as_ref()
-                    .map_or(false, |h| h == &commit.hash || commit.hash.starts_with(h))
+                    .is_some_and(|h| h == &commit.hash || commit.hash.starts_with(h))
             }) {
                 active_lanes[idx] = None;
                 idx
@@ -354,10 +340,13 @@ pub fn render_git_graph(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
-                                        this.state.scm.git_graph.reload(&root);
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        crate::panels::scm::scm_run_async(
+                                            this,
+                                            window,
+                                            cx,
+                                            |_root| None,
+                                        );
                                     }),
                                 )
                                 .child(icon_14(IconName::RefreshCw, theme.text_subtle)),
