@@ -110,6 +110,8 @@ notify = "6.1"
 streaming-iterator = "0.1"
 rayon = "1.10"
 sha2 = "0.10"
+# ES256 JWT for the App Store Connect API (pure-Rust iOS cloud toolchain).
+jsonwebtoken = "9"
 tempfile = "3"
 hades-harness = { path = "../kortex/harness" }
 turbovec = { path = "../turbovec/turbovec" }

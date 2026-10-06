@@ -295,7 +295,7 @@ fn nvidia_smi_vram_mb() -> Option<f64> {
 /// `1.5b` are supported.
 pub fn model_param_billions(model: &str) -> Option<f64> {
     let m = model.to_lowercase();
-    for part in m.split(|c| c == ':' || c == '-' || c == '_' || c == '/') {
+    for part in m.split([':', '-', '_', '/']) {
         let digits: String = part.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
         let rest: String = part.chars().skip(digits.len()).collect();
         if rest.starts_with('b') && !digits.is_empty() {
@@ -752,6 +752,9 @@ mod tests {
 
     /// The Lemonade advisor replaced the the local backend env doctor: offload for
     /// llama.cpp is set with `-ngl` at server launch, not via env vars.
+    /// `lemonade_doctor` is a Tauri command, so this test only compiles when the
+    /// `tauri` feature (and thus the function) is present.
+    #[cfg(feature = "tauri")]
     #[test]
     fn lemonade_doctor_reports_offload_advice() {
         let v = lemonade_doctor(Some("qwen2.5-coder:7b".to_string()));

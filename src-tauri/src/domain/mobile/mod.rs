@@ -6,7 +6,9 @@
 //! gpui shell (`--no-default-features`). Tauri-agnostic modules compile always.
 
 // ── Tauri-independent mobile modules (compile in both shells) ────────────────
+pub mod appstore; // App Store Connect API (ES256 JWT) — pure Rust, no Mac/Go
 pub mod coredevice; // pure-Rust CoreDevice HEVC mirror core (RTP + HEVC) — no tauri
+pub mod frameworks; // x-platform detection + build/run model (Flutter/RN first) — no tauri
 pub mod ios_crosscompile; // cross-compile helpers — no tauri
 pub mod ios_package; // IPA packaging — no tauri
 pub mod ioscpy_bridge; // wire protocol — pure std::net, no tauri
