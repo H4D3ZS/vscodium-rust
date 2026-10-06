@@ -67,6 +67,12 @@ pub struct AneInferenceOptimizer {
     sim_kernel: std::sync::Mutex<Option<SimilarityKernel>>,
 }
 
+impl Default for AneInferenceOptimizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AneInferenceOptimizer {
     pub fn new() -> Self {
         let available = Self::check_ane_availability();

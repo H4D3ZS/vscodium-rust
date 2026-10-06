@@ -78,11 +78,8 @@ impl<'a> BitReader<'a> {
     /// Unsigned Exp-Golomb (`ue(v)`), ITU-T H.265 §9.2.
     fn read_ue(&mut self) -> Option<u64> {
         let mut leading_zeros = 0usize;
-        loop {
-            match self.read_bit()? {
-                0 => leading_zeros += 1,
-                _ => break,
-            }
+        while let 0 = self.read_bit()? {
+            leading_zeros += 1;
             if leading_zeros > 63 {
                 return None; // malformed — guard against runaway
             }

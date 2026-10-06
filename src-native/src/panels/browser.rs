@@ -147,7 +147,7 @@ impl BrowserPanelState {
                     .build();
                 let message = match rt {
                     Ok(rt) => {
-                        let _ = rt.block_on(async { backend.stop_sidecar().await });
+                        rt.block_on(async { backend.stop_sidecar().await });
                         "Browser closed".to_string()
                     }
                     Err(e) => format!("Runtime unavailable: {e}"),

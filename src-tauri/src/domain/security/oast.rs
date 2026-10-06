@@ -148,7 +148,7 @@ pub fn poll(token: Option<&str>) -> Vec<Interaction> {
     };
     q.iter()
         .rev()
-        .filter(|i| token.map_or(true, |t| i.token == t))
+        .filter(|i| token.is_none_or(|t| i.token == t))
         .cloned()
         .collect()
 }

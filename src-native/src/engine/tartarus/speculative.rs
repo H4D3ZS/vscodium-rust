@@ -110,7 +110,7 @@ impl SpeculativeVerifier {
             || self
                 .teacher_kind
                 .as_ref()
-                .map_or(false, |t| t.supports_native_mtp())
+                .is_some_and(|t| t.supports_native_mtp())
     }
 
     /// Indexes prompt tokens into the n-gram cache for fast repetition drafting.

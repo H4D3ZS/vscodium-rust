@@ -305,7 +305,7 @@ pub async fn run_campaign(opts: VegaScanOptions) -> Result<VegaScanResult, Strin
         }
     }
 
-    all_alerts.sort_by(|a, b| b.severity.cmp(&a.severity));
+    all_alerts.sort_by_key(|a| std::cmp::Reverse(a.severity));
 
     // Optional local-LLM second pass: triage each finding as CONFIRMED / LIKELY /
     // FALSE_POSITIVE so the operator can prioritise real bugs first. Bounded and

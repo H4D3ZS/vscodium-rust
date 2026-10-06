@@ -53,6 +53,12 @@ pub struct ApiRadarHunter {
     _branches: Vec<&'static str>,
 }
 
+impl Default for ApiRadarHunter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ApiRadarHunter {
     pub fn new() -> Self {
         Self {

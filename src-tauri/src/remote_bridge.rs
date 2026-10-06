@@ -235,6 +235,9 @@ fn token_from_request(req: &Request, expected: &str) -> bool {
 }
 
 #[allow(unused_assignments)]
+// The Err variant is tungstenite's own `http::Response`, fixed by the
+// `accept_hdr_async` callback contract — we can't box or shrink it here.
+#[allow(clippy::result_large_err)]
 async fn handle_conn(
     stream: tokio::net::TcpStream,
     token: String,

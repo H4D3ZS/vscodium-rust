@@ -32,12 +32,7 @@ fn resolve_vphone_root() -> Option<PathBuf> {
                 .join("Virtual-iPhone-Emulator"),
         );
     }
-    for c in candidates {
-        if c.is_dir() {
-            return Some(c);
-        }
-    }
-    None
+    candidates.into_iter().find(|c| c.is_dir())
 }
 
 fn toolchain_dir(root: &Path) -> PathBuf {

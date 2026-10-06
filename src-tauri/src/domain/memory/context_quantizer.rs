@@ -7,6 +7,12 @@ pub struct ContextQuantizer {
     boundaries: [f32; 15],
 }
 
+impl Default for ContextQuantizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ContextQuantizer {
     pub fn new() -> Self {
         // Lloyd-Max optimal centroids for N(0,1) with 16 levels (4-bit)
@@ -77,7 +83,7 @@ impl ContextQuantizer {
 
     /// Pack two 4-bit indices into one byte
     pub fn pack_indices(&self, indices: &[u8]) -> Vec<u8> {
-        let mut packed = Vec::with_capacity((indices.len() + 1) / 2);
+        let mut packed = Vec::with_capacity(indices.len().div_ceil(2));
         for chunk in indices.chunks(2) {
             let byte = if chunk.len() == 2 {
                 (chunk[0] << 4) | (chunk[1] & 0x0F)

@@ -127,9 +127,9 @@ fn apply_sgr(style: &mut AnsiStyle, params: &[u8]) {
                     }
                 }
             }
-            48 => {
+            48
                 // Background extended
-                if i + 1 < params.len() {
+                if i + 1 < params.len() => {
                     match params[i + 1] {
                         5 if i + 2 < params.len() => {
                             style.bg = Some(color_256(params[i + 2]));
@@ -147,7 +147,6 @@ fn apply_sgr(style: &mut AnsiStyle, params: &[u8]) {
                         }
                     }
                 }
-            }
             _ => {}
         }
         i += 1;

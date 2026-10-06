@@ -14,7 +14,7 @@ impl Sentient {
         // Try to find a pattern like ":30b", ":7b", ":72b", "30b-", "7b-" etc.
         let m = model.to_lowercase();
         // Look for number followed by 'b' (optionally preceded by ':' or '-')
-        let re_parts: Vec<&str> = m.split(|c| c == ':' || c == '-' || c == '_' || c == '/').collect();
+        let re_parts: Vec<&str> = m.split([':', '-', '_', '/']).collect();
         for part in re_parts {
             // Strip leading non-digits and trailing non-digits to extract e.g. "30b" → 30
             let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();

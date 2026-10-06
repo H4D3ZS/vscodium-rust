@@ -2,7 +2,7 @@ use ropey::Rope;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[cfg(feature = "tauri")]
@@ -51,7 +51,7 @@ use tauri::Manager;
 
 /// Windows blocks writes under `Program Files`; the MSI default launch cwd is
 /// often the install dir — use AppData instead.
-fn is_protected_install_path(path: &PathBuf) -> bool {
+fn is_protected_install_path(path: &Path) -> bool {
     let s = path.to_string_lossy().to_lowercase();
     #[cfg(windows)]
     {
@@ -94,7 +94,7 @@ fn is_dir_writable(path: &PathBuf) -> bool {
 }
 
 /// Startup workspace root: never use a read-only install directory.
-fn resolve_startup_root(config_dir: &PathBuf) -> PathBuf {
+fn resolve_startup_root(config_dir: &Path) -> PathBuf {
     let mut root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
 
     let mut check_path = root.clone();

@@ -174,11 +174,10 @@ impl SemanticCache {
                 continue;
             }
             let sim = cosine(&qv, &e.vec);
-            if sim >= self.cfg.sim_threshold && jaccard(&qtok, &e.tokens) >= self.cfg.jaccard_guard {
-                if best.map(|(_, s)| sim > s).unwrap_or(true) {
+            if sim >= self.cfg.sim_threshold && jaccard(&qtok, &e.tokens) >= self.cfg.jaccard_guard
+                && best.map(|(_, s)| sim > s).unwrap_or(true) {
                     best = Some((i, sim));
                 }
-            }
         }
         if let Some((i, _)) = best {
             let e = &mut entries[i];

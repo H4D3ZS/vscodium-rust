@@ -63,16 +63,13 @@ pub fn detect_root() -> Option<PathBuf> {
         }
     }
     let cwd = std::env::current_dir().ok()?;
-    for candidate in [
+    [
         cwd.join("FlutterSentinel"),
         cwd.clone(),
         cwd.join("..").join("FlutterSentinel"),
-    ] {
-        if candidate.join("package.json").is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    ]
+    .into_iter()
+    .find(|candidate| candidate.join("package.json").is_file())
 }
 
 impl SentinelSettings {

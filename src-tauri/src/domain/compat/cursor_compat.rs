@@ -88,10 +88,7 @@ impl CursorIgnoreSet {
         };
         let is_dir = path.is_dir();
         for gi in &self.matchers {
-            match gi.matched_path_or_any_parents(&rel, is_dir) {
-                ignore::Match::Ignore(_) => return true,
-                _ => {}
-            }
+            if let ignore::Match::Ignore(_) = gi.matched_path_or_any_parents(&rel, is_dir) { return true }
         }
         false
     }
@@ -291,7 +288,8 @@ pub fn load_cursor_rules(root: &Path) -> Result<Vec<CursorRule>> {
         scan_rules_dir(&rules_dir, &mut rules)?;
     }
     // Legacy single-file at repo root
-    for fname in [".cursorrules"] {
+    {
+        let fname = ".cursorrules";
         let p = root.join(fname);
         if p.is_file() {
             let content = fs::read_to_string(&p)?;

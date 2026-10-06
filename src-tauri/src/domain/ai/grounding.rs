@@ -207,7 +207,7 @@ pub fn extract_claims(text: &str) -> Vec<Claim> {
         // never the interior `:` that separates a `path:line` citation.
         let cleaned = word
             .trim_matches(|c: char| matches!(c, '`' | '"' | '\'' | '(' | ')' | '[' | ']'))
-            .trim_end_matches(|c: char| matches!(c, ',' | ';' | '!' | '?' | '.'));
+            .trim_end_matches([',', ';', '!', '?', '.']);
         if let Some((p, l)) = as_file_line(cleaned) {
             push(ClaimKind::FileLine, p, Some(l), word);
         } else if is_path_like(cleaned) {

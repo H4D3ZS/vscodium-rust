@@ -141,7 +141,7 @@ impl AnnIndex {
         let (scores, ids) = idx.search(&q, k);
         let map = self.id_to_chunk.lock().map_err(|e| e.to_string())?;
         let mut out = Vec::with_capacity(ids.len());
-        for (id, score) in ids.into_iter().zip(scores.into_iter()) {
+        for (id, score) in ids.into_iter().zip(scores) {
             if let Some(chunk) = map.get(&id) {
                 out.push((chunk.clone(), score));
             }
@@ -167,6 +167,10 @@ impl AnnIndex {
 
     pub fn len(&self) -> usize {
         self.index.lock().ok().map(|i| i.len()).unwrap_or(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 

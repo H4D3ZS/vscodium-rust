@@ -27,6 +27,12 @@ pub struct MemoryOptimizer {
     quantizer: ContextQuantizer,
 }
 
+impl Default for MemoryOptimizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MemoryOptimizer {
     pub fn new() -> Self {
         Self {

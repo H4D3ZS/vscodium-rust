@@ -23,6 +23,7 @@ pub struct DebugConsoleEntry {
 
 /// State for the Debug Console REPL panel.
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct DebugConsoleState {
     pub entries: Vec<DebugConsoleEntry>,
     pub input: String,
@@ -30,16 +31,6 @@ pub struct DebugConsoleState {
     pub history_cursor: Option<usize>,
 }
 
-impl Default for DebugConsoleState {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            input: String::new(),
-            history: Vec::new(),
-            history_cursor: None,
-        }
-    }
-}
 
 impl DebugConsoleState {
     pub fn log(&mut self, content: impl Into<String>) {

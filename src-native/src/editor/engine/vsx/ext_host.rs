@@ -586,10 +586,9 @@ impl ExtHostBridge {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string()
-        } else if let Some(s) = contents.as_str() {
-            s.to_string()
         } else {
-            return None;
+            let s = contents.as_str()?;
+            s.to_string()
         };
 
         if docs.is_empty() {

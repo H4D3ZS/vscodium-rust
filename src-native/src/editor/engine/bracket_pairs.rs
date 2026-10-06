@@ -192,10 +192,7 @@ pub fn compute_bracket_colorization(
             }
             // Check for closing brackets
             else if let Some(kind) = BracketKind::from_close(ch) {
-                let is_error = match depth_stack.last() {
-                    Some(&top) if top == kind => false,
-                    _ => true,
-                };
+                let is_error = !matches!(depth_stack.last(), Some(&top) if top == kind);
 
                 let current_depth = if !is_error {
                     depth_stack.pop();
@@ -219,7 +216,7 @@ pub fn compute_bracket_colorization(
             i += 1;
         }
 
-        if line_idx == start.saturating_sub(1).max(0) && !in_visible_range {
+        if line_idx == start.saturating_sub(1) && !in_visible_range {
             // Capture depth just before visible range starts
         }
         if line_idx == start && in_visible_range {

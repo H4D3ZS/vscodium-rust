@@ -334,7 +334,7 @@ pub fn list_trajectories(root: &Path) -> Vec<TrajectoryRecord> {
             }
         }
     }
-    out.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+    out.sort_by_key(|a| std::cmp::Reverse(a.started_at));
     out
 }
 

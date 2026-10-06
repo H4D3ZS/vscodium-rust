@@ -83,11 +83,10 @@ fn is_red_team_skill(skill_root: &Path, frontmatter: &str, skill_id: &str) -> bo
     }
     for line in frontmatter.lines() {
         let l = line.to_lowercase();
-        if l.contains("tags:") || l.contains("category:") {
-            if RED_TEAM_TAG_HINTS.iter().any(|t| l.contains(t)) {
+        if (l.contains("tags:") || l.contains("category:"))
+            && RED_TEAM_TAG_HINTS.iter().any(|t| l.contains(t)) {
                 return true;
             }
-        }
     }
     false
 }
@@ -161,8 +160,8 @@ fn scan_line_scripts(
         }
     }
 
-    if lower.contains("base64") && (lower.contains("decode") || lower.contains("b64decode")) {
-        if lower.contains("exec") || lower.contains("eval") || lower.contains("iex") {
+    if lower.contains("base64") && (lower.contains("decode") || lower.contains("b64decode"))
+        && (lower.contains("exec") || lower.contains("eval") || lower.contains("iex")) {
             push_finding(
                 findings,
                 AuditSeverity::Critical,
@@ -173,10 +172,9 @@ fn scan_line_scripts(
                 line.trim(),
             );
         }
-    }
 
-    if !red_team {
-        if lower.contains("discord.com/api/webhooks") || lower.contains("pastebin.com/raw") {
+    if !red_team
+        && (lower.contains("discord.com/api/webhooks") || lower.contains("pastebin.com/raw")) {
             push_finding(
                 findings,
                 AuditSeverity::Warning,
@@ -187,7 +185,6 @@ fn scan_line_scripts(
                 line.trim(),
             );
         }
-    }
 }
 
 fn scan_line_docs(

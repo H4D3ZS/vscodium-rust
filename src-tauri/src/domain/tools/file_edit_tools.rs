@@ -103,7 +103,7 @@ impl AiTools {
         }
 
         if !direct_apply {
-            let shadow = self.shadow_workspace.mirror_file(&full_path.strip_prefix(&root).unwrap_or(&full_path))?;
+            let shadow = self.shadow_workspace.mirror_file(full_path.strip_prefix(&root).unwrap_or(&full_path))?;
             std::fs::write(&shadow, &current)?;
         } else {
             std::fs::write(&full_path, &current)?;
@@ -233,20 +233,20 @@ fn apply_edit_fallback(file_text: &str, search: &str, replace: &str) -> Option<S
     if let Some(first) = search_lines.first() {
         if first.trim().is_empty() && search_lines.len() > 1 {
             let trimmed_search = search_lines[1..].join("\n");
-            if let Some(result) = try_whitespace_normalize(&file_text, &file_lines, &trimmed_search, replace) {
+            if let Some(result) = try_whitespace_normalize(file_text, &file_lines, &trimmed_search, replace) {
                 return Some(result);
             }
         }
     }
 
     // Level 3: Whitespace normalization — strip common leading whitespace
-    if let Some(result) = try_whitespace_normalize(&file_text, &file_lines, search, replace) {
+    if let Some(result) = try_whitespace_normalize(file_text, &file_lines, search, replace) {
         return Some(result);
     }
 
     // Level 4: `...` elision — split search on `...` lines, match each chunk
     if search.contains("...") {
-        if let Some(result) = try_elision_match(&file_text, &file_lines, search, replace) {
+        if let Some(result) = try_elision_match(file_text, &file_lines, search, replace) {
             return Some(result);
         }
     }

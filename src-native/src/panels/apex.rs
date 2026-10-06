@@ -72,6 +72,7 @@ impl Default for IntruderTabState {
 }
 
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct OastTabState {
     pub payloads: Vec<vscode_rust_app::oast::OastPayload>,
     pub expanded: Option<u64>,
@@ -79,16 +80,6 @@ pub struct OastTabState {
     pub error: String,
 }
 
-impl Default for OastTabState {
-    fn default() -> Self {
-        Self {
-            payloads: Vec::new(),
-            expanded: None,
-            copied: String::new(),
-            error: String::new(),
-        }
-    }
-}
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct IPhoneDeviceInfo {
@@ -535,7 +526,7 @@ pub fn run_frida_scan_background(target: String, kind_label: &'static str) {
 pub fn run_frida_script_background(target: String, preset_name: String, script: &'static str) {
     std::thread::spawn(move || {
         let script_path = std::env::temp_dir().join(format!("hades_preset_{}.js", preset_name.replace(' ', "_").to_lowercase()));
-        if let Err(e) = std::fs::write(&script_path, &script) {
+        if let Err(e) = std::fs::write(&script_path, script) {
             if let Ok(mut a) = get_apex_state().lock() {
                 a.jb_console.push(format!("[frida] cannot write preset script: {e}"));
             }
@@ -924,11 +915,9 @@ pub fn tail_device_syslog_background(udid: String) {
             if let Some(stdout) = child.stdout.take() {
                 use std::io::{BufRead, BufReader};
                 let reader = BufReader::new(stdout);
-                for line in reader.lines().take(50) {
-                    if let Ok(l) = line {
-                        if let Ok(mut a) = get_apex_state().lock() {
-                            a.jb_console.push(format!("[syslog] {l}"));
-                        }
+                for l in reader.lines().take(50).flatten() {
+                    if let Ok(mut a) = get_apex_state().lock() {
+                        a.jb_console.push(format!("[syslog] {l}"));
                     }
                 }
             }
@@ -1719,7 +1708,7 @@ pub fn audit_target_app_background(bundle_id: String) {
         if let Ok(mut a) = get_apex_state().lock() {
             a.bounty_audit_running = true;
             a.target_app = Some(bid.clone());
-            a.bounty_status_line = format!("[Phase 1/3] Querying go-ios for live app metadata on device...");
+            a.bounty_status_line = "[Phase 1/3] Querying go-ios for live app metadata on device...".to_string();
             a.jb_console.push(format!("[audit] ▶ Starting real security audit on '{bid}'"));
         }
 
@@ -1763,7 +1752,7 @@ pub fn audit_target_app_background(bundle_id: String) {
 
         // ── Phase 3: Run real audit_app_security on live OR cached metadata ──
         if let Ok(mut a) = get_apex_state().lock() {
-            a.bounty_status_line = format!("[Phase 2/3] Running jbops::audit_app_security analysis...");
+            a.bounty_status_line = "[Phase 2/3] Running jbops::audit_app_security analysis...".to_string();
         }
 
         // Build a JSON Value from live metadata OR from cached device_apps
@@ -2398,7 +2387,7 @@ pub fn capture_device_screenshot_background(udid: String) {
                             let frame_bytes = &data[start..start + end + 2];
                             if let Ok(dyn_img) = image::load_from_memory(frame_bytes) {
                                 let mut rgba = dyn_img.into_rgba8();
-                                for pixel in rgba.chunks_exact_mut(4) {
+                                for pixel in rgba.as_chunks_mut::<4>().0 {
                                     pixel.swap(0, 2);
                                 }
                                 let render_img = std::sync::Arc::new(RenderImage::new(
@@ -2434,7 +2423,7 @@ pub fn capture_device_screenshot_background(udid: String) {
                 if let Ok(bytes) = std::fs::read(&tmp_path) {
                     if let Ok(dyn_img) = image::load_from_memory(&bytes) {
                         let mut rgba = dyn_img.into_rgba8();
-                        for pixel in rgba.chunks_exact_mut(4) {
+                        for pixel in rgba.as_chunks_mut::<4>().0 {
                             pixel.swap(0, 2);
                         }
                         let render_img = std::sync::Arc::new(RenderImage::new(

@@ -1207,7 +1207,7 @@ fn render_monaco_line(
 
         let has_bracket = (span_start..span_end).any(|c| bracket_col_map.contains_key(&c));
         let has_inlay = (span_start..span_end).any(|c| inlays_by_col.contains_key(&c));
-        let has_ghost = ghost.map_or(false, |(g_col, _)| span_start <= g_col && g_col < span_end);
+        let has_ghost = ghost.is_some_and(|(g_col, _)| span_start <= g_col && g_col < span_end);
 
         let default_color = match span.token_type {
             TokenType::Keyword => theme.syn_keyword,

@@ -32,6 +32,7 @@ pub struct TestSuite {
 }
 
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct TestExplorerState {
     pub suites: Vec<TestSuite>,
     pub is_running: bool,
@@ -40,18 +41,6 @@ pub struct TestExplorerState {
     pub total_failed: usize,
 }
 
-impl Default for TestExplorerState {
-    fn default() -> Self {
-        // Suites are populated by real workspace discovery, never seeded.
-        Self {
-            suites: Vec::new(),
-            is_running: false,
-            filter_query: String::new(),
-            total_passed: 0,
-            total_failed: 0,
-        }
-    }
-}
 
 impl TestExplorerState {
     /// Blocking workspace walk + file scan; call on a background thread.
@@ -314,11 +303,11 @@ pub fn render_test_explorer_panel(
                         .text_color(if is_running { theme.accent } else { theme.text_subtle })
                         .child(if is_running {
                             "Running...".to_string()
-                        } else if passed_cnt + failed_cnt == 0 {
-                            "No results yet".to_string()
                         } else {
-                            let pct = (passed_cnt * 100) / (passed_cnt + failed_cnt);
-                            format!("{pct}% passing")
+                            match (passed_cnt * 100).checked_div(passed_cnt + failed_cnt) {
+                                Some(pct) => format!("{pct}% passing"),
+                                None => "No results yet".to_string(),
+                            }
                         })
                 )
         )

@@ -128,6 +128,8 @@ impl AiTools {
                 if let Ok(html) = resp.text().await {
                     let re = regex::Regex::new(r#"(?s)<a\s+class="result__url"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?<a\s+class="result__snippet"[^>]*>(.*?)</a>"#);
                     if let Ok(regex) = re {
+                        // Compile the HTML-tag stripper once, not per result row.
+                        let tag_re = regex::Regex::new(r"<[^>]*>").unwrap();
                         for cap in regex.captures_iter(&html).take(max_results) {
                             let raw_href = cap.get(1).map(|m| m.as_str()).unwrap_or("");
                             let title_raw = cap.get(2).map(|m| m.as_str()).unwrap_or("");
@@ -145,8 +147,8 @@ impl AiTools {
                                 raw_href.to_string()
                             };
 
-                            let clean_title = regex::Regex::new(r"<[^>]*>").unwrap().replace_all(title_raw, "").trim().to_string();
-                            let clean_snippet = regex::Regex::new(r"<[^>]*>").unwrap().replace_all(snippet_raw, "").trim().to_string();
+                            let clean_title = tag_re.replace_all(title_raw, "").trim().to_string();
+                            let clean_snippet = tag_re.replace_all(snippet_raw, "").trim().to_string();
 
                             // Derive domain name
                             let domain = url::Url::parse(&clean_url)
@@ -178,17 +180,19 @@ impl AiTools {
         }
 
         // 3. Fallback to stealth browser automation if citations are empty and browser daemon is ready
-        if citations.is_empty() {
-            if let Ok(_) = self.browser_state.ensure_started().await {
+        if citations.is_empty() && self.browser_state.ensure_started().await.is_ok() {
+            {
                 let search_url = format!("https://www.google.com/search?q={}", urlencoding::encode(trimmed_query));
-                if let Ok(_) = self.browser_state.cmd("navigate", json!({ "url": search_url }), 30).await {
+                if self.browser_state.cmd("navigate", json!({ "url": search_url }), 30).await.is_ok() {
                     if let Ok(content) = self.browser_state.cmd("content", json!({}), 15).await {
                         let html = content.get("html").and_then(|v| v.as_str()).unwrap_or("");
                         if let Ok(re) = regex::Regex::new(r#"<a\s+[^>]*?href="(https?://[^"]*)"[^>]*>(.*?)</a>"#) {
+                            // Compile the HTML-tag stripper once, not per match.
+                            let tag_re = regex::Regex::new(r"<[^>]*>").unwrap();
                             for cap in re.captures_iter(html) {
                                 if citations.len() >= max_results { break; }
                                 let href = cap.get(1).map(|m| m.as_str()).unwrap_or("");
-                                let text = cap.get(2).map(|m| regex::Regex::new(r"<[^>]*>").unwrap().replace_all(m.as_str(), "").to_string()).unwrap_or_default();
+                                let text = cap.get(2).map(|m| tag_re.replace_all(m.as_str(), "").to_string()).unwrap_or_default();
                                 if !href.is_empty() && !text.is_empty() && !href.contains("google.com") {
                                     let domain = url::Url::parse(href).ok().and_then(|u| u.host_str().map(|h| h.to_string())).unwrap_or_else(|| "web".to_string());
                                     let idx = citations.len() + 1;

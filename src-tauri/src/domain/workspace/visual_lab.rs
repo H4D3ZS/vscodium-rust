@@ -272,7 +272,7 @@ pub fn generate_neural_omni_graph(slots: Vec<crate::memory_store::SemanticSlot>)
             id: node_id.clone(),
             node_type: "neuralNode".to_string(),
             data: json!({
-                "label": slot.content.split('/').last().unwrap_or(&slot.content),
+                "label": slot.content.split('/').next_back().unwrap_or(&slot.content),
                 "category": slot.category,
                 "weight": weight,
                 "tags": slot.tags,

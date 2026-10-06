@@ -1279,7 +1279,7 @@ pub async fn dump_to_ipa(
     }
     let list = ssh_exec(
         local_port,
-        &format!("find /var/containers/Bundle/Application -name '*.app' -maxdepth 4 2>/dev/null"),
+        "find /var/containers/Bundle/Application -name '*.app' -maxdepth 4 2>/dev/null",
         20,
     )
     .await?;

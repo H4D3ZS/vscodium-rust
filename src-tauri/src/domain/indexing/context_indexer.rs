@@ -96,7 +96,7 @@ impl ContextIndexer {
                         if !pending_paths.is_empty() {
                             if let Some(deadline) = debounce_deadline {
                                 if tokio::time::Instant::now() >= deadline {
-                                    let paths: Vec<_> = pending_paths.drain(..).collect();
+                                    let paths: Vec<_> = std::mem::take(&mut pending_paths);
                                     debounce_deadline = None;
                                     let snapshot = ignore_set.read().ok().map(|g| g.clone());
                                     for path in paths {
@@ -471,12 +471,11 @@ impl ContextIndexer {
             }
         }
 
-        if extension == "md" {
-            if content.contains("# Learning") || content.contains("# Fix") {
+        if extension == "md"
+            && (content.contains("# Learning") || content.contains("# Fix")) {
                 category = "fix_lessons";
                 tags.push("discovery:lesson".to_string());
             }
-        }
 
         ms.store_slot(SemanticSlot {
             id: format!("{}:{}", category, relative_path),

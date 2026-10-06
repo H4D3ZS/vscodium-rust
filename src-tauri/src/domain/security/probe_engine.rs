@@ -277,6 +277,12 @@ pub struct ProbeEngine {
     semaphore: Arc<Semaphore>,
 }
 
+impl Default for ProbeEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProbeEngine {
     pub fn new() -> Self {
         Self {
@@ -389,7 +395,7 @@ async fn fire_single(
     let truncated = raw.len() > MAX_BODY;
     let body = String::from_utf8_lossy(if truncated { &raw[..MAX_BODY] } else { &raw }).to_string();
 
-    let error = if status < 200 || status >= 300 {
+    let error = if !(200..300).contains(&status) {
         Some(ApiError::classify(status, &body))
     } else {
         None

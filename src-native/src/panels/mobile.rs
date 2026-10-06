@@ -1932,7 +1932,7 @@ fn render_security_suite(
     let target_app = apex.target_app.clone().unwrap_or_else(|| "None".to_string());
     let audit_running = apex.bounty_audit_running;
     let status_line = apex.bounty_status_line.clone();
-    let console: Vec<String> = apex.jb_console.iter().cloned().collect::<Vec<_>>();
+    let console: Vec<String> = apex.jb_console.to_vec();
     let findings: Vec<crate::panels::apex::SecretFinding> = apex.findings.clone();
     let frida_ok = apex.frida_available;
     let go_ios_ok = apex.go_ios_available;
@@ -2573,7 +2573,7 @@ fn render_security_suite(
                             ]
                         } else {
                             findings.into_iter().map(|f| {
-                                let sev_clr = sev_color(&f.severity);
+                                let sev_clr = sev_color(f.severity);
                                 let rule_title = f.rule.clone();
                                 let file_loc = format!("{}:{}", f.file, f.line);
                                 let snippet_text = f.snippet.clone();

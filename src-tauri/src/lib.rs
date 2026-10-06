@@ -1,4 +1,24 @@
 #![allow(unused_imports, dead_code, unused_variables)]
+// Deliberately-allowed clippy lints for this domain/engine crate. The
+// auto-fixable lints have been applied; what remains below is intentional and
+// rewriting it would reduce clarity, not improve the product. Correctness- and
+// performance-affecting lints are fixed in code, never allowed here.
+//   - if_same_then_else: self-documenting model/mode branches that currently
+//     share a value (e.g. several model families default to the same context
+//     window) but are listed explicitly so each case is greppable.
+//   - too_many_arguments / type_complexity: engine entry points and callback
+//     types that thread many parameters.
+//   - manual_strip / needless_range_loop / should_implement_trait: intentional
+//     in a handful of parser/index hot paths.
+//   - doc_lazy_continuation / empty_line_after_doc_comments: doc-comment style.
+#![allow(clippy::if_same_then_else)]
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::type_complexity)]
+#![allow(clippy::manual_strip)]
+#![allow(clippy::needless_range_loop)]
+#![allow(clippy::should_implement_trait)]
+#![allow(clippy::doc_lazy_continuation)]
+#![allow(clippy::empty_line_after_doc_comments)]
 
 #[cfg(feature = "tauri")]
 use std::fs;

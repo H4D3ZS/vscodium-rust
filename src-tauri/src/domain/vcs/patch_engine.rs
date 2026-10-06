@@ -55,7 +55,7 @@ impl PatchEngine {
                 let mut replace_lines = Vec::new();
                 let mut in_replace = false;
 
-                while let Some(inner_line) = lines.next() {
+                for inner_line in lines.by_ref() {
                     let inner_trimmed = inner_line.trim();
                     if inner_trimmed == "=======" || inner_trimmed == "====" {
                         in_replace = true;

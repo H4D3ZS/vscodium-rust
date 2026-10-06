@@ -704,7 +704,7 @@ pub fn workspace_lsp_candidates(root: &Path) -> Vec<(BundledLspId, u8, &'static 
         scores.push((BundledLspId::Lua, 70, "Lua sources"));
     }
 
-    scores.sort_by(|a, b| b.1.cmp(&a.1));
+    scores.sort_by_key(|a| std::cmp::Reverse(a.1));
     scores.dedup_by(|a, b| a.0 == b.0);
     scores
 }
@@ -917,15 +917,15 @@ fn npm_packages(id: BundledLspId) -> Option<&'static [&'static str]> {
 
 /// `node_modules/.bin` leaf for the npm-installed server.
 fn npm_bin_leaf(id: BundledLspId) -> &'static str {
-    let base = match id {
+    
+    (match id {
         BundledLspId::TypeScript => "typescript-language-server",
         BundledLspId::Python => "pyright-langserver",
         BundledLspId::Bash => "bash-language-server",
         BundledLspId::WebMarkup => "vscode-html-language-server",
         BundledLspId::Php => "intelephense",
         _ => id.exe_leaf(),
-    };
-    base
+    }) as _
 }
 
 /// Install (or reuse) an npm-based language server into the IDE's cache dir and

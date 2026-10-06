@@ -242,6 +242,12 @@ pub struct BrowserState {
     active_headless: tokio::sync::Mutex<Option<bool>>,
 }
 
+impl Default for BrowserState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BrowserState {
     pub fn new() -> Self {
         Self {
@@ -324,8 +330,8 @@ fn strip_html(html: &str) -> String {
     let mut in_script_or_style = false;
     let mut tag_buffer = String::new();
     
-    let mut chars = html.chars().peekable();
-    while let Some(c) = chars.next() {
+    let chars = html.chars().peekable();
+    for c in chars {
         if c == '<' {
             in_tag = true;
             tag_buffer.clear();

@@ -211,13 +211,13 @@ fn module_install_dir(id: &str) -> PathBuf {
 fn have_executable(name: &str) -> bool {
     #[cfg(windows)]
     {
-        return Command::new("cmd")
+        Command::new("cmd")
             .args(["/C", "where", name])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
             .map(|s| s.success())
-            .unwrap_or(false);
+            .unwrap_or(false)
     }
     #[cfg(not(windows))]
     {
@@ -404,7 +404,7 @@ pub fn uninstall_module(id: String) -> Result<(), String> {
 
     if let Some(dir) = removed.install_dir {
         let path = PathBuf::from(dir);
-        if path.starts_with(&installed_root()) && path.exists() {
+        if path.starts_with(installed_root()) && path.exists() {
             let _ = fs::remove_dir_all(path);
         }
     }

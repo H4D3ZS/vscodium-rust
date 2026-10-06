@@ -144,7 +144,7 @@ pub fn scan_directory(root: &Path, max_files: usize) -> Result<ChunkScanSummary,
             !e.path().components().any(|c| {
                 c.as_os_str()
                     .to_str()
-                    .map(|n| skip_dir(n))
+                    .map(skip_dir)
                     .unwrap_or(false)
             })
         })

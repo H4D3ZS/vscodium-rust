@@ -47,7 +47,7 @@ impl NativePtySession {
             .map_err(|e| format!("Failed to open PTY: {e}"))?;
 
         let mut cmd = CommandBuilder::new(shell_cmd);
-        cmd.cwd(cwd.as_os_str().to_owned());
+        cmd.cwd(cwd.as_os_str());
 
         let lower = shell_cmd.to_lowercase();
         let is_bash = lower.contains("bash") || lower.ends_with("sh.exe") || shell_cmd == "sh";

@@ -270,10 +270,7 @@ fn stat_item(it: &Value) -> CanvasStatItem {
             other => as_string(other, "—"),
         },
         tone: as_tone(it.get("tone").or_else(|| it.get("color"))),
-        hint: match it.get("hint") {
-            Some(h) => Some(as_string(Some(h), "")),
-            None => None,
-        },
+        hint: it.get("hint").map(|h| as_string(Some(h), "")),
     }
 }
 
@@ -335,10 +332,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
                 }
             }
             rows.retain(|r| !r.is_empty());
-            let title = match raw.get("title") {
-                Some(t) => Some(as_string(Some(t), "")),
-                None => None,
-            };
+            let title = raw.get("title").map(|t| as_string(Some(t), ""));
             if columns.is_empty() || rows.is_empty() {
                 None
             } else {
@@ -375,10 +369,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
             let mut series: Vec<CanvasChartSeries> = as_array(raw.get("series"))
                 .iter()
                 .map(|s| CanvasChartSeries {
-                    name: match s.get("name") {
-                        Some(n) => Some(as_string(Some(n), "")),
-                        None => None,
-                    },
+                    name: s.get("name").map(|n| as_string(Some(n), "")),
                     values: as_array(
                         s.get("values")
                             .or_else(|| s.get("data"))
@@ -434,10 +425,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
                     .map(|i| i.to_string())
                     .collect();
             }
-            let title = match raw.get("title") {
-                Some(t) => Some(as_string(Some(t), "")),
-                None => None,
-            };
+            let title = raw.get("title").map(|t| as_string(Some(t), ""));
             Some(CanvasBlock::Chart {
                 chart,
                 title,
@@ -477,10 +465,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
                         .or_else(|| raw.get("level")),
                 )
                 .unwrap_or(CanvasTone::Info);
-                let title = match raw.get("title") {
-                    Some(t) => Some(as_string(Some(t), "")),
-                    None => None,
-                };
+                let title = raw.get("title").map(|t| as_string(Some(t), ""));
                 Some(CanvasBlock::Callout {
                     tone,
                     title,
@@ -507,10 +492,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
             if items.is_empty() {
                 None
             } else {
-                let title = match raw.get("title") {
-                    Some(t) => Some(as_string(Some(t), "")),
-                    None => None,
-                };
+                let title = raw.get("title").map(|t| as_string(Some(t), ""));
                 Some(CanvasBlock::Progress { title, items })
             }
         }
@@ -550,10 +532,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
             if items.is_empty() {
                 None
             } else {
-                let title = match raw.get("title") {
-                    Some(t) => Some(as_string(Some(t), "")),
-                    None => None,
-                };
+                let title = raw.get("title").map(|t| as_string(Some(t), ""));
                 Some(CanvasBlock::Todo { title, items })
             }
         }
@@ -593,10 +572,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
             if pairs.is_empty() {
                 None
             } else {
-                let title = match raw.get("title") {
-                    Some(t) => Some(as_string(Some(t), "")),
-                    None => None,
-                };
+                let title = raw.get("title").map(|t| as_string(Some(t), ""));
                 Some(CanvasBlock::Kv { title, pairs })
             }
         }
@@ -610,14 +586,8 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
             if content.is_empty() {
                 None
             } else {
-                let title = match raw.get("title") {
-                    Some(t) => Some(as_string(Some(t), "")),
-                    None => None,
-                };
-                let language = match raw.get("language") {
-                    Some(l) => Some(as_string(Some(l), "")),
-                    None => None,
-                };
+                let title = raw.get("title").map(|t| as_string(Some(t), ""));
+                let language = raw.get("language").map(|l| as_string(Some(l), ""));
                 Some(CanvasBlock::Code {
                     title,
                     language,
@@ -653,10 +623,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
                     } else {
                         None
                     };
-                    let detail = match it.get("detail").or_else(|| it.get("description")) {
-                        Some(d) => Some(as_string(Some(d), "")),
-                        None => None,
-                    };
+                    let detail = it.get("detail").or_else(|| it.get("description")).map(|d| as_string(Some(d), ""));
                     CanvasTimelineItem {
                         title: as_string(
                             it.get("title")
@@ -674,10 +641,7 @@ fn normalize_block(raw: &Value) -> Option<CanvasBlock> {
             if items.is_empty() {
                 None
             } else {
-                let title = match raw.get("title") {
-                    Some(t) => Some(as_string(Some(t), "")),
-                    None => None,
-                };
+                let title = raw.get("title").map(|t| as_string(Some(t), ""));
                 Some(CanvasBlock::Timeline { title, items })
             }
         }
@@ -699,9 +663,11 @@ pub fn normalize_canvas_spec(raw: &Value) -> Option<CanvasSpec> {
             obj = parsed;
         } else {
             let src = as_string(Some(&obj), "");
-            if let Some(start) = src.find("```") {
+            {
+                let start = src.find("```")?;
                 let rest = &src[start + 3..];
-                if let Some(end) = rest.find("```") {
+                {
+                    let end = rest.find("```")?;
                     let inner = &rest[..end];
                     let inner = inner.strip_prefix("json").unwrap_or(inner).trim_start();
                     if let Ok(parsed) = serde_json::from_str::<Value>(inner) {
@@ -709,11 +675,7 @@ pub fn normalize_canvas_spec(raw: &Value) -> Option<CanvasSpec> {
                     } else {
                         return None;
                     }
-                } else {
-                    return None;
                 }
-            } else {
-                return None;
             }
         }
     }

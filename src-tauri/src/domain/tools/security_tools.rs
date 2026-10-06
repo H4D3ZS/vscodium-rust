@@ -69,10 +69,12 @@ impl AiTools {
             if let Some(port) = port_val.as_u64() {
                 let addr = format!("{}:{}", target, port);
                 // Perform a synchronous connection attempt with timeout
-                if let Ok(_) = std::net::TcpStream::connect_timeout(
+                if std::net::TcpStream::connect_timeout(
                     &addr.parse().map_err(|_| anyhow!("Invalid addr"))?,
-                    std::time::Duration::from_millis(100)
-                ) {
+                    std::time::Duration::from_millis(100),
+                )
+                .is_ok()
+                {
                     open_ports.push(port);
                 }
             }
@@ -733,7 +735,7 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
                 ],
                 &findings,
                 &manual_review,
-                &*root,
+                &root,
             );
             if fs::write(&file, md).is_ok() {
                 report_path = file
@@ -907,7 +909,7 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
                     ],
                     &findings,
                     &[],
-                    &*root,
+                    &root,
                 )
             } else {
                 let dep_block = dep_notes.join("; ");
@@ -922,7 +924,7 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
                     ],
                     &findings,
                     &[],
-                    &*root,
+                    &root,
                 )
             };
             if fs::write(&file, md).is_ok() {
@@ -1482,11 +1484,10 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
             if k.contains("aws_") || k.contains("gcp_") || k.contains("azure_") {
                 return ("cloud_credential", "CRITICAL", Some("Cloud lateral movement: list buckets, enumerate IAM, escalate privileges."));
             }
-            if k.contains("domain") || k.contains("host") || k.contains("url") || k.contains("endpoint") {
-                if v.starts_with("http") || v.contains('.') {
+            if (k.contains("domain") || k.contains("host") || k.contains("url") || k.contains("endpoint"))
+                && (v.starts_with("http") || v.contains('.')) {
                     return ("endpoint", "MEDIUM", Some("Pivot target — enumerate via web_search / port scan / dirbust."));
                 }
-            }
             if k.contains("env") || k.contains("environment") {
                 if v.contains("prod") {
                     return ("env_flag_prod", "HIGH", Some("Confirms PRODUCTION runtime — blast radius is real users."));
@@ -1562,7 +1563,7 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
     pub(crate) async fn dev_cargo_diagnostics(&self, _args: Value) -> Result<Value> {
         let root = self.root_path.lock().await.clone();
         let output = std::process::Command::new("cargo")
-            .args(&["check", "--message-format=json"])
+            .args(["check", "--message-format=json"])
             .current_dir(&root)
             .output()?;
 

@@ -112,6 +112,8 @@ impl Crawl4AI {
             .ok().and_then(|u| u.host_str().map(|s| s.to_string()))
             .unwrap_or_default();
 
+        // Compile the link extractor once, not on every crawled page.
+        let link_re = Regex::new(r#"(?i)href="(https?://[^"]*)""#).unwrap();
         while let Some((url, depth)) = queue.pop_front() {
             if results.len() >= max_pages || depth > max_depth { continue; }
             let result = self.crawl(&url, options.clone()).await.unwrap_or_else(|e| CrawlResult {
@@ -121,7 +123,6 @@ impl Crawl4AI {
             });
             if depth < max_depth {
                 let html = &result.raw_html;
-                let link_re = Regex::new(r#"(?i)href="(https?://[^"]*)""#).unwrap();
                 for caps in link_re.captures_iter(html) {
                     if let Some(href) = caps.get(1) {
                         let href_str = href.as_str().to_string();

@@ -487,10 +487,8 @@ impl SentinelDb {
             let mut stmt =
                 conn.prepare("SELECT severity, COUNT(*) FROM findings GROUP BY severity")?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
-            for row in rows {
-                if let Ok((k, v)) = row {
-                    *sev.entry(k).or_insert(0) += v;
-                }
+            for (k, v) in rows.flatten() {
+                *sev.entry(k).or_insert(0) += v;
             }
         }
         Ok(json!({

@@ -5,7 +5,7 @@ pub struct ShellTranslator;
 impl ShellTranslator {
     pub fn find_sh_path() -> Option<String> {
         crate::ide_shell::resolve_sh_exe()
-            .or_else(|| crate::ide_shell::resolve_git_bash_exe())
+            .or_else(crate::ide_shell::resolve_git_bash_exe)
             .map(|p| p.to_string_lossy().to_string())
             .or_else(|| {
                 if cfg!(target_os = "windows") {

@@ -67,20 +67,17 @@ impl RightSidebarTab {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum EmulatorSubTab {
     Android,
     IPhone,
+    #[default]
     Device,
     Security,
     Toolchain,
     Gradle,
 }
 
-impl Default for EmulatorSubTab {
-    fn default() -> Self {
-        EmulatorSubTab::Device
-    }
-}
 
 impl RightSidebarTab {
     pub fn title(&self) -> &'static str {

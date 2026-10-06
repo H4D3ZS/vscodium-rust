@@ -20,6 +20,12 @@ pub struct GitCommitInfo {
 
 pub struct GitManager;
 
+impl Default for GitManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GitManager {
     pub fn new() -> Self {
         Self

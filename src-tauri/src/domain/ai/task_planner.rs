@@ -36,6 +36,12 @@ pub struct TaskPlanner {
     steps: tokio::sync::Mutex<Vec<TaskStep>>,
 }
 
+impl Default for TaskPlanner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TaskPlanner {
     pub fn new() -> Self {
         Self {

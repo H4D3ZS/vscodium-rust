@@ -14,6 +14,12 @@ pub struct ContextKeyRegistry {
     keys: Mutex<HashMap<String, ContextValue>>,
 }
 
+impl Default for ContextKeyRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ContextKeyRegistry {
     pub fn new() -> Self {
         let mut keys = HashMap::new();
@@ -39,8 +45,7 @@ impl ContextKeyRegistry {
     pub fn evaluate(&self, clause: &str) -> bool {
         let keys = self.keys.lock().unwrap();
         
-        if clause.starts_with('!') {
-            let key = &clause[1..];
+        if let Some(key) = clause.strip_prefix('!') {
             match keys.get(key) {
                 Some(ContextValue::Bool(b)) => !*b,
                 None => true, // !undefined is true

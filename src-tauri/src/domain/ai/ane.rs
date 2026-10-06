@@ -196,13 +196,13 @@ pub fn f32_to_f16(f: f32) -> u16 {
     let mut mant = bits & 0x7FFFFF;
 
     if expo <= -15 {
-        return sign as u16;
+        sign as u16
     } else if expo >= 16 {
-        return (sign | 0x7C00) as u16;
+        (sign | 0x7C00) as u16
     } else {
         expo += 15;
         mant >>= 13;
-        return (sign | ((expo << 10) as u32) | mant) as u16;
+        (sign | ((expo << 10) as u32) | mant) as u16
     }
 }
 

@@ -88,7 +88,7 @@ impl PosixPath {
             if trimmed == "/tmp" {
                 return temp;
             }
-            return temp.join(&trimmed[5..].replace('/', std::path::MAIN_SEPARATOR_STR));
+            return temp.join(trimmed[5..].replace('/', std::path::MAIN_SEPARATOR_STR));
         }
 
         // 4. /dev/null -> NUL on Windows

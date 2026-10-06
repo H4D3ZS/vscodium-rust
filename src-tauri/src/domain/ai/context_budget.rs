@@ -16,7 +16,7 @@ use super::engine::types::ChatMessage;
 /// hair under 4 chars/token and rounds up. Good to ±10%, which is what the
 /// `headroom` slack in [`ContextBudget`] is for.
 pub fn estimate_tokens(text: &str) -> usize {
-    (text.len() * 10 + 35) / 36
+    (text.len() * 10).div_ceil(36)
 }
 
 /// Wire cost of one message: content + tool-call JSON + per-message framing.

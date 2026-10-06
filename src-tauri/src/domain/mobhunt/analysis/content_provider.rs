@@ -28,6 +28,9 @@ fn get_path_traversal_regex() -> &'static Regex {
 pub fn audit_manifest_providers(manifest_content: &str, file_path: &str) -> Vec<Finding> {
     let mut findings = Vec::new();
     let provider_re = get_provider_tag_regex();
+    // Compile per-attribute extractors once, not on every provider match.
+    let name_re = Regex::new(r#"android:name="([^"]+)""#).ok();
+    let authorities_re = Regex::new(r#"android:authorities="([^"]+)""#).ok();
 
     for cap in provider_re.captures_iter(manifest_content) {
         let attrs = cap.get(1).map(|m| m.as_str()).unwrap_or("");
@@ -37,15 +40,15 @@ pub fn audit_manifest_providers(manifest_content: &str, file_path: &str) -> Vec<
         let grant_uri_perms = attrs.contains(r#"android:grantUriPermissions="true""#);
 
         // Extract name & authorities
-        let name = Regex::new(r#"android:name="([^"]+)""#)
-            .ok()
+        let name = name_re
+            .as_ref()
             .and_then(|re| re.captures(attrs).map(|c| c.get(1).unwrap().as_str().to_string()))
             .unwrap_or_else(|| "UnknownProvider".to_string());
 
-        let authorities = Regex::new(r#"android:authorities="([^"]+)""#)
-            .ok()
+        let authorities = authorities_re
+            .as_ref()
             .and_then(|re| re.captures(attrs).map(|c| c.get(1).unwrap().as_str().to_string()))
-            .unwrap_or_else(|| "".to_string());
+            .unwrap_or_default();
 
         if is_exported && !has_perm {
             let mut f = Finding::new(

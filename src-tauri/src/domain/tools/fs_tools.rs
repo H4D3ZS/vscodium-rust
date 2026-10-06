@@ -464,7 +464,7 @@ impl AiTools {
         }
 
         let ignore = crate::cursor_compat::CursorIgnoreSet::load(
-            &*root,
+            &root,
             crate::cursor_compat::IgnoreScope::AiAccess,
         );
 
@@ -1316,7 +1316,7 @@ impl AiTools {
             if let Some(pos) = line.find(ext) {
                 // Find the start of the path
                 let before = &line[..pos + ext.len()];
-                if let Some(start) = before.rfind(|c: char| c == ' ' || c == '(' || c == '"' || c == '\'' || c == '`') {
+                if let Some(start) = before.rfind([' ', '(', '"', '\'', '`']) {
                     let path = &line[start + 1..pos + ext.len()];
                     if path.contains('/') || path.contains('\\') {
                         return Some(path.to_string());
@@ -1871,8 +1871,7 @@ impl AiTools {
         let mut symbols = Vec::new();
         for slot in slots {
             for tag in slot.tags {
-                if tag.starts_with("symbol:") {
-                    let sym_name = &tag[7..];
+                if let Some(sym_name) = tag.strip_prefix("symbol:") {
                     if pattern.is_empty() || sym_name.to_lowercase().contains(&pattern) {
                         symbols.push(json!({
                             "name": sym_name,

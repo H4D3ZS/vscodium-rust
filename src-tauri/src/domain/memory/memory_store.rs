@@ -118,6 +118,12 @@ pub struct MemoryStore {
     pub project_metadata: Arc<RwLock<HashMap<String, Value>>>,
 }
 
+impl Default for MemoryStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MemoryStore {
     pub fn new() -> Self {
         let is_dirty = Arc::new(AtomicBool::new(false));
@@ -691,7 +697,7 @@ impl MemoryStore {
     pub async fn query_related_entities(&self, id: &str) -> Vec<String> {
         let lock = self.entities.read().await;
         let mut related = Vec::new();
-        for (_tag, ids) in lock.iter() {
+        for ids in lock.values() {
             if ids.contains(&id.to_string()) {
                 related.extend(ids.clone());
             }
@@ -1008,7 +1014,7 @@ impl MemoryStore {
             };
             scored.push((score, entry));
         }
-        scored.sort_by(|a, b| b.0.cmp(&a.0));
+        scored.sort_by_key(|a| std::cmp::Reverse(a.0));
         scored.into_iter().take(limit).map(|(_, s)| s).collect::<Vec<_>>().join("\n")
     }
 
@@ -1017,7 +1023,7 @@ impl MemoryStore {
         let tags = {
             let mut t = vec![format!("iter_{}", iteration)];
             for f in &files_written {
-                t.push(f.split('/').last().unwrap_or(f).to_string());
+                t.push(f.split('/').next_back().unwrap_or(f).to_string());
             }
             t
         };
@@ -1043,7 +1049,7 @@ impl MemoryStore {
             content: brief,
             tags: vec![
                 operation.to_string(),
-                file_path.split('/').last().unwrap_or(file_path).to_string(),
+                file_path.split('/').next_back().unwrap_or(file_path).to_string(),
             ],
             metadata: None,
             timestamp: std::time::SystemTime::now()

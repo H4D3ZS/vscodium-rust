@@ -210,7 +210,7 @@ fn compute_myers_diff(a: &[String], b: &[String]) -> Vec<EditOp> {
 
     let max_d = n + m;
     let offset = max_d as isize;
-    let mut v = vec![0usize; (2 * max_d + 1) as usize];
+    let mut v = vec![0usize; 2 * max_d + 1];
     let mut trace: Vec<Vec<usize>> = Vec::new();
 
     let mut found = false;

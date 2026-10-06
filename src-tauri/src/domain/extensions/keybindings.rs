@@ -14,21 +14,28 @@ pub struct KeybindingRegistry {
     bindings: Vec<Keybinding>,
 }
 
+impl Default for KeybindingRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KeybindingRegistry {
     pub fn new() -> Self {
         // Initial default bindings for parity
-        let mut bindings = Vec::new();
-        bindings.push(Keybinding {
-            key: "ctrl+b".to_string(),
-            command: "workbench.action.toggleSidebar".to_string(),
-            when: None,
-        });
-        bindings.push(Keybinding {
-            key: "ctrl+s".to_string(),
-            command: "editor.action.save".to_string(),
-            when: Some("editorFocus".to_string()),
-        });
-        
+        let bindings = vec![
+            Keybinding {
+                key: "ctrl+b".to_string(),
+                command: "workbench.action.toggleSidebar".to_string(),
+                when: None,
+            },
+            Keybinding {
+                key: "ctrl+s".to_string(),
+                command: "editor.action.save".to_string(),
+                when: Some("editorFocus".to_string()),
+            },
+        ];
+
         Self { bindings }
     }
 

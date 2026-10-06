@@ -116,7 +116,7 @@ pub fn render_thought_process_hud(
         .right(px(24.0))
         .w(px(350.0))
         .max_h(px(400.0))
-        .bg(rgba(0x0a0f1dF2))
+        .bg(rgba(0x0a0f1df2))
         .border_1()
         .border_color(rgba(0xa855f750))
         .rounded(px(14.0))

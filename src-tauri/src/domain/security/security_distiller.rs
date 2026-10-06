@@ -155,7 +155,7 @@ impl SecurityDistiller {
             .output()
             .map_err(|e| format!("Failed to execute semgrep: {}. Is it installed?", e))?;
 
-        if !output.status.success() && output.stderr.len() > 0 {
+        if !output.status.success() && !output.stderr.is_empty() {
              return Err(String::from_utf8_lossy(&output.stderr).to_string());
         }
 

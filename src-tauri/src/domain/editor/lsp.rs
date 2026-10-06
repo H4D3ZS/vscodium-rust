@@ -19,6 +19,12 @@ pub struct LspClient {
     pub pending_requests: PendingRequests,
 }
 
+impl Default for LspClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LspClient {
     pub fn new() -> Self {
         Self::with_diagnostics(Arc::new(RwLock::new(HashMap::new())))

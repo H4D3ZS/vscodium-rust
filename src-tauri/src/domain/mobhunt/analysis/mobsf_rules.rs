@@ -156,7 +156,7 @@ pub fn scan_mobsf_rules(file_path: &str, content: &str, target_platform: Platfor
                         cvss: CvssData {
                             score: rule.cvss,
                             severity: rule.severity,
-                            vector: format!("CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"),
+                            vector: "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N".to_string(),
                             exploitability: 2.5,
                             impact: 4.0,
                         },

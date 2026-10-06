@@ -1018,7 +1018,7 @@ fn render_pie_chart(
                     .flex()
                     .flex_row()
                     .justify_between()
-                    .child(render_donut(theme, &palette, &series, total))
+                    .child(render_donut(theme, &palette, series, total))
                     .child(div().flex().flex_col().gap_1().children(
                         series.iter().enumerate().take(n).map(|(i, s)| {
                             let (dot, _) = palette_tone(&palette, i);

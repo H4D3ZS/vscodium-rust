@@ -202,7 +202,7 @@ impl McpRegistry {
     ) -> Result<Value> {
         let servers = self.servers.read().await;
 
-        for (_server_name, server) in servers.iter() {
+        for server in servers.values() {
             let tools_result = server
                 .call("list_tools", Value::Object(Default::default()))
                 .await;
@@ -272,7 +272,7 @@ impl McpRegistry {
     pub async fn list_servers_status(&self) -> Vec<Value> {
         let servers = self.servers.read().await;
         let mut status_list = Vec::new();
-        for (name, _) in servers.iter() {
+        for name in servers.keys() {
             status_list.push(serde_json::json!({
                 "name": name,
                 "status": "connected"

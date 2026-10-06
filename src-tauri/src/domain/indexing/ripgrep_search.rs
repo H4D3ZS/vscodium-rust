@@ -41,7 +41,7 @@ pub fn ripgrep_search(q: RipgrepQuery<'_>) -> Result<Vec<SearchResult>, String> 
     if pattern.is_empty() {
         return Err("empty search pattern".into());
     }
-    let max = q.max_results.max(1).min(5000);
+    let max = q.max_results.clamp(1, 5000);
 
     if !tgrep_disabled() {
         if let Some(hits) = super::tgrep_search::try_tgrep(&q, max) {

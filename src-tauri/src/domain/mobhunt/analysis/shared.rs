@@ -175,11 +175,9 @@ pub fn extract_endpoints(content: &str) -> Vec<String> {
                 && !url.contains("w3.org")
                 && !url.contains("apple.com")
                 && !url.contains("schema.org")
-            {
-                if !endpoints.contains(&url) {
+                && !endpoints.contains(&url) {
                     endpoints.push(url);
                 }
-            }
         }
     }
     endpoints

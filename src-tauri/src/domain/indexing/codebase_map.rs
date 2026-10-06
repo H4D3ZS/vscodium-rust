@@ -187,8 +187,8 @@ fn tree_signature(root: &Path) -> String {
     for (p, mt, sz) in &items {
         h.update(p.as_bytes());
         h.update(b"\0");
-        h.update(&mt.to_le_bytes());
-        h.update(&sz.to_le_bytes());
+        h.update(mt.to_le_bytes());
+        h.update(sz.to_le_bytes());
     }
     format!("{:x}", h.finalize())
 }

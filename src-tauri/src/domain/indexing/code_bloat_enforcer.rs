@@ -52,6 +52,12 @@ pub struct IndexedSymbol {
     pub line_range: (usize, usize),
 }
 
+impl Default for CodeBloatEnforcer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CodeBloatEnforcer {
     pub fn new() -> Self {
         Self {

@@ -68,7 +68,7 @@ impl Sentient {
              if let Some((prov, m)) = p.split_once(':') {
                  (prov.to_string(), m.to_string())
              } else {
-                 (p, model_override.unwrap_or_else(|| "".to_string()))
+                 (p, model_override.unwrap_or_default())
              }
         } else if let Ok(p) = std::env::var("AI_PROVIDER") {
              // Environment variable override

@@ -115,7 +115,7 @@ pub fn render_markdown(
 /// Parse heading level and text: "## Foo" → Some((2, "Foo"))
 fn parse_heading(line: &str) -> Option<(usize, &str)> {
     let level = line.chars().take_while(|c| *c == '#').count();
-    if level >= 1 && level <= 6 {
+    if (1..=6).contains(&level) {
         let text = line[level..].trim();
         if !text.is_empty() {
             return Some((level, text));
@@ -388,7 +388,7 @@ fn render_inline_text(text: &str, theme: &Theme, cx: &mut Context<HadesAppView>)
                 // Italic
                 flush_text(&mut buf, theme, &mut spans);
                 let mut italic_text = String::new();
-                while let Some(next) = chars.next() {
+                for next in chars.by_ref() {
                     if next == '*' {
                         break;
                     }
@@ -408,7 +408,7 @@ fn render_inline_text(text: &str, theme: &Theme, cx: &mut Context<HadesAppView>)
                 flush_text(&mut buf, theme, &mut spans);
                 let mut link_text = String::new();
                 let mut found_close = false;
-                while let Some(next) = chars.next() {
+                for next in chars.by_ref() {
                     if next == ']' {
                         found_close = true;
                         break;
@@ -418,7 +418,7 @@ fn render_inline_text(text: &str, theme: &Theme, cx: &mut Context<HadesAppView>)
                 if found_close && chars.peek() == Some(&'(') {
                     chars.next(); // consume (
                     let mut url = String::new();
-                    while let Some(next) = chars.next() {
+                    for next in chars.by_ref() {
                         if next == ')' {
                             break;
                         }

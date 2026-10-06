@@ -356,7 +356,7 @@ impl VectorIndexer {
             .filter(|e| {
                 e.file_type().is_file() &&
                 !ignore_set.is_ignored(e.path()) &&
-                e.path().extension().map_or(false, |ext| {
+                e.path().extension().is_some_and(|ext| {
                     extensions.contains(&ext.to_str().unwrap_or(""))
                 })
             })
@@ -942,11 +942,11 @@ impl VectorIndexer {
     }
 
     fn parse_embedding_blob(blob: &[u8]) -> Option<Vec<f32>> {
-        if blob.len() < 4 || blob.len() % 4 != 0 {
+        if blob.len() < 4 || !blob.len().is_multiple_of(4) {
             return None;
         }
         Some(
-            blob.chunks_exact(4)
+            blob.as_chunks::<4>().0.iter()
                 .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
                 .collect(),
         )

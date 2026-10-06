@@ -903,7 +903,7 @@ pub fn render_debug_panel(
                                                 this.state.debug.toggle_breakpoint(&file, line);
                                                 this.state.toast_manager.push_success(&format!(
                                                     "Breakpoint toggled at {}:{}",
-                                                    file.split(['/', '\\']).last().unwrap_or(&file),
+                                                    file.split(['/', '\\']).next_back().unwrap_or(&file),
                                                     line
                                                 ));
                                                 cx.notify();
@@ -932,7 +932,7 @@ pub fn render_debug_panel(
                                     let is_enabled = bp.enabled;
                                     let short_file = bp_file
                                         .split(['/', '\\'])
-                                        .last()
+                                        .next_back()
                                         .unwrap_or(&bp_file)
                                         .to_string();
 

@@ -23,7 +23,7 @@ pub fn parse_logcat_line(raw: &str) -> LogcatEntry {
         (
             Some(parts[4].to_string()),
             parts.get(5).map(|t| t.trim_end_matches(':').to_string()),
-            raw.splitn(2, ": ").nth(1).unwrap_or(raw).to_string(),
+            raw.split_once(": ").map(|x| x.1).unwrap_or(raw).to_string(),
         )
     } else {
         (None, None, raw.to_string())
@@ -189,6 +189,7 @@ impl LogcatSession {
 }
 
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct LogcatState {
     pub entries: Vec<LogcatEntry>,
     pub filter: String,
@@ -199,19 +200,6 @@ pub struct LogcatState {
     pub devices_loaded: bool,
 }
 
-impl Default for LogcatState {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            filter: String::new(),
-            running: false,
-            devices: Vec::new(),
-            device: String::new(),
-            session: None,
-            devices_loaded: false,
-        }
-    }
-}
 
 pub fn filter_matches(filter: &str, entry: &LogcatEntry) -> bool {
     let f = filter.trim();

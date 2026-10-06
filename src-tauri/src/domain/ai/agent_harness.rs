@@ -102,7 +102,7 @@ pub fn phase_thinking_prompt(iteration: usize, has_failures: bool) -> String {
         );
     }
 
-    if iteration % 5 == 0 {
+    if iteration.is_multiple_of(5) {
         return format!(
             "### [ITERATION {} — REFLECTION]\n\
              Step back and assess:\n\
@@ -334,7 +334,7 @@ mod tests {
 /// Compress old tool results for small models: keep only the last N full
 /// results and summarize older ones into one-liners. This prevents the
 /// conversation history from overwhelming a 16K context window.
-pub fn compress_old_tool_results(messages: &mut Vec<ChatMessage>, keep_recent: usize) {
+pub fn compress_old_tool_results(messages: &mut [ChatMessage], keep_recent: usize) {
     let tool_indices: Vec<usize> = messages
         .iter()
         .enumerate()

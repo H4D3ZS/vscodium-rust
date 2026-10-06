@@ -27,7 +27,7 @@ impl DeltaDebuggingMinimizer {
         let mut granularity = 2;
 
         while current.len() >= 2 && granularity <= current.len() {
-            let chunk_size = (current.len() + granularity - 1) / granularity;
+            let chunk_size = current.len().div_ceil(granularity);
             let mut reduced = false;
 
             // Try removing each chunk one by one

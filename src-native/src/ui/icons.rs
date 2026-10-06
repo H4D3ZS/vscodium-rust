@@ -37,7 +37,7 @@ pub fn get_app_icon() -> std::sync::Arc<RenderImage> {
             let bytes = include_bytes!("../../app_icon.png");
             let dyn_img = image::load_from_memory(bytes).expect("failed to decode app_icon.png");
             let mut rgba = dyn_img.into_rgba8();
-            for pixel in rgba.chunks_exact_mut(4) {
+            for pixel in rgba.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
             }
             std::sync::Arc::new(RenderImage::new(

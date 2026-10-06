@@ -2375,12 +2375,11 @@ impl Sentient {
                 }
                 // Ensure max_tokens is always set for local inference to prevent
                 // infinite generation loops.
-                if is_local_inference {
-                    if base.get("max_tokens").is_none() {
+                if is_local_inference
+                    && base.get("max_tokens").is_none() {
                         let cap = if is_chat_mode { 2048 } else { 4096 };
                         base["max_tokens"] = json!(cap);
                     }
-                }
                 base
             };
 
@@ -4011,7 +4010,7 @@ impl Sentient {
                     // Track this call for stuck-loop detection (Cursor-style).
                     // We fingerprint name + args; if the model issues the same
                     // call 3 times in a row, we'll inject a nudge after the loop.
-                    let fingerprint = format!("{}::{}", tool_name, tool_args_json.to_string());
+                    let fingerprint = format!("{}::{}", tool_name, tool_args_json);
                     recent_tool_calls.push(fingerprint);
                     if recent_tool_calls.len() > 8 { recent_tool_calls.remove(0); }
                     tools_run_this_turn += 1;
@@ -4806,8 +4805,8 @@ impl Sentient {
                     && (stream_stalled
                         || final_text.contains("```")
                         || self.yolo_mode.load(Ordering::SeqCst));
-                if turn_is_agentic {
-                    if !final_text.trim().is_empty() && !final_text.contains("MISSION_ACCOMPLISHED") {
+                if turn_is_agentic
+                    && !final_text.trim().is_empty() && !final_text.contains("MISSION_ACCOMPLISHED") {
                         no_tool_content_turns += 1;
                         if !force_text_tool_protocol {
                             force_text_tool_protocol = true;
@@ -4840,7 +4839,6 @@ impl Sentient {
                         });
                         continue;
                     }
-                }
 
                 // Stall guard: a thinking model can spin for dozens of turns emitting
                 // only reasoning (no content, no tools, no completion keyword). Detect

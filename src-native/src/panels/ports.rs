@@ -25,6 +25,7 @@ pub struct ForwardedPort {
 
 /// State for the Ports management panel.
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct PortsState {
     pub listening_ports: Vec<PortInfo>,
     pub forwarded_ports: Vec<ForwardedPort>,
@@ -34,18 +35,6 @@ pub struct PortsState {
     pub is_refreshing: bool,
 }
 
-impl Default for PortsState {
-    fn default() -> Self {
-        Self {
-            listening_ports: Vec::new(),
-            forwarded_ports: Vec::new(),
-            custom_port_input: String::new(),
-            filter_query: String::new(),
-            last_status: None,
-            is_refreshing: false,
-        }
-    }
-}
 
 /// Parse output of `netstat -ano -p tcp` (Windows) or `ss -ltn` / `netstat -ltn` (Unix).
 pub fn parse_netstat_output(raw: &str) -> Vec<PortInfo> {
@@ -69,11 +58,9 @@ pub fn parse_netstat_output(raw: &str) -> Vec<PortInfo> {
 
         // Windows netstat: TCP  0.0.0.0:3000  0.0.0.0:0  LISTENING  12345
         // Unix ss:         LISTEN 0 128  127.0.0.1:3000  0.0.0.0:*
-        let proto = if parts[0].eq_ignore_ascii_case("tcp") {
-            "TCP"
-        } else {
-            "TCP"
-        };
+        // Only listening sockets reach here (see the "listen" filter above), and
+        // only TCP sockets listen, so the protocol is always TCP.
+        let proto = "TCP";
 
         let local_addr = if parts[0].eq_ignore_ascii_case("tcp") {
             parts.get(1).copied().unwrap_or("")

@@ -300,7 +300,7 @@ fn install_one_skill(
         return Err("Could not derive skill id".into());
     }
 
-    let report = audit_skill_tree(&skill_root, &id);
+    let report = audit_skill_tree(skill_root, &id);
     if report.blocked && !force {
         return Err(format!(
             "Install blocked: {} critical finding(s). Set force=true to override after manual review.",
@@ -311,7 +311,7 @@ fn install_one_skill(
     fs::create_dir_all(installed_dir()).map_err(|e| e.to_string())?;
     let dest = installed_dir().join(&id);
     remove_dir_all(&dest)?;
-    copy_dir_all(&skill_root, &dest)?;
+    copy_dir_all(skill_root, &dest)?;
 
     let final_report = audit_skill_tree(&dest, &id);
     let record = record_from_audit(

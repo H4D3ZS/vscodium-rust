@@ -7,6 +7,12 @@ pub struct PanelRegistry {
     pub auxiliary_tabs: Vec<Arc<dyn AuxiliaryTab>>,
 }
 
+impl Default for PanelRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PanelRegistry {
     pub fn new() -> Self {
         Self {

@@ -149,7 +149,7 @@ fn detect_anomalies(hits: &[IntruderHit]) -> Vec<usize> {
         .filter(|h| {
             h.grep_match
                 || h.error.is_some()
-                || modal.map_or(false, |m| (h.status, h.length) != m)
+                || modal.is_some_and(|m| (h.status, h.length) != m)
         })
         .map(|h| h.index)
         .collect()

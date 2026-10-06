@@ -350,7 +350,7 @@ impl SentinelEngine {
                 sev = top["severity"].as_str().unwrap_or("info").to_string();
             }
         }
-        let mut row = db::MobileAssetRow {
+        let row = db::MobileAssetRow {
             app_name: analysis
                 .get("app_name")
                 .and_then(|v| v.as_str())
@@ -390,7 +390,7 @@ impl SentinelEngine {
             .db()
             .lock()
             .unwrap()
-            .create_mobile_asset(&mut row)
+            .create_mobile_asset(&row)
             .map_err(|e| anyhow!("{e}"))?;
         Ok(json!({
             "method": result.get("method"),

@@ -294,6 +294,7 @@ pub fn parse_launch_json(raw: &str) -> Vec<VsCodeLaunchConfig> {
 
 /// State of the Run & Debug configuration manager.
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct RunConfigsState {
     pub tasks: Vec<VsCodeTask>,
     pub launch_configs: Vec<VsCodeLaunchConfig>,
@@ -309,20 +310,6 @@ pub struct RunConfigsState {
     pub launch_configs_are_generated: bool,
 }
 
-impl Default for RunConfigsState {
-    fn default() -> Self {
-        Self {
-            tasks: Vec::new(),
-            launch_configs: Vec::new(),
-            selected_launch_index: 0,
-            is_tasks_collapsed: false,
-            is_launch_collapsed: false,
-            last_status: None,
-            tasks_are_generated: false,
-            launch_configs_are_generated: false,
-        }
-    }
-}
 
 impl RunConfigsState {
     pub fn new(workspace_root: &Path) -> Self {

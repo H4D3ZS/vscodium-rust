@@ -36,6 +36,12 @@ pub struct PerformanceMonitor {
     inference_history: tokio::sync::Mutex<Vec<InferenceStats>>,
 }
 
+impl Default for PerformanceMonitor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PerformanceMonitor {
     pub fn new() -> Self {
         Self {

@@ -254,7 +254,7 @@ pub(crate) fn local_should_infer_scheme(s: &str) -> bool {
     if labels.len() < 2 {
         return false;
     }
-    labels.last().map_or(false, |tld| tld.len() >= 2)
+    labels.last().is_some_and(|tld| tld.len() >= 2)
 }
 
 pub(crate) fn local_looks_like_loopback_or_lan(lower: &str) -> bool {
