@@ -1,0 +1,66 @@
+name: Native IDE CI
+
+# The quality gate for the shipping product (the gpui IDE in src-native) and the
+# engine lib in the config it consumes. Runs on PRs so the warning-free + green
+# state is actually protected, plus a secret scan so no key reaches the remote.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  native-ide:
+    name: gpui IDE — clippy + tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-native -> target
+
+      # The product must stay warning-free and green.
+      - name: Clippy (native product)
+        working-directory: src-native
+        run: cargo clippy --lib -p vscodium-rust -- -D warnings
+
+      - name: Tests (native product)
+        working-directory: src-native
+        run: cargo test --lib
+
+      # The engine lib, exactly as the gpui product consumes it (no Tauri).
+      - name: Clippy (engine lib, no-default-features)
+        working-directory: src-tauri
+        run: cargo clippy --lib --no-default-features -- -D warnings
+
+      - name: Tests (engine lib, no-default-features)
+        working-directory: src-tauri
+        run: cargo test --lib --no-default-features
+
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
