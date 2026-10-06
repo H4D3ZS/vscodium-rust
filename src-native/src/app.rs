@@ -30,6 +30,8 @@ pub struct HadesAppView {
     completion_in_flight: bool,
     completion_pending: bool,
     search_gen: u64,
+    /// Long-running Metro/Expo dev server for the mobile Build panel, if started.
+    pub mobile_dev_server: Option<vscode_rust_app::domain::mobile::frameworks::DevServer>,
 }
 
 impl HadesAppView {
@@ -104,6 +106,7 @@ impl HadesAppView {
 
                 if this.update_in(cx, |app, _window, cx| {
                     app.poll_auto_save(cx);
+                    app.poll_mobile_dev_server();
                     cx.notify();
                 }).is_err() {
                     return;
@@ -247,6 +250,7 @@ impl HadesAppView {
             completion_in_flight: false,
             completion_pending: false,
             search_gen: 0,
+            mobile_dev_server: None,
         }
     }
 
@@ -894,6 +898,133 @@ impl HadesAppView {
 
     pub fn save_current_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_active_file(window, cx);
+    }
+
+    /// Build (or build+run) the detected cross-platform mobile project for the
+    /// selected platform/profile, streaming output live into the Build panel.
+    /// The build runs on a worker thread so the UI never blocks.
+    pub fn start_mobile_build(
+        &mut self,
+        run_on_device: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use vscode_rust_app::domain::mobile::frameworks::{self, Platform, Profile};
+        if self.state.mobile_build.is_building {
+            return;
+        }
+        if !self.state.has_workspace || self.state.mobile_build.detected.is_none() {
+            self.state.toast_manager.push_error(
+                "No Flutter / React Native / KMP / Xamarin / Cordova project detected here",
+            );
+            cx.notify();
+            return;
+        }
+        let root = self.state.workspace_root.clone();
+        let platform = if self.state.mobile_build.target_ios {
+            Platform::Ios
+        } else {
+            Platform::Android
+        };
+        let profile = if self.state.mobile_build.release {
+            Profile::Release
+        } else {
+            Profile::Debug
+        };
+
+        self.state.mobile_build.is_building = true;
+        self.state.mobile_build.output.clear();
+        self.state.mobile_build.last_status = None;
+        cx.notify();
+
+        // (is_done, text, is_stderr) — is_done carries the terminal status line.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(bool, String, bool)>();
+        std::thread::spawn(move || {
+            let tx_lines = tx.clone();
+            let result = if run_on_device {
+                frameworks::run(&root, platform, |line, is_err| {
+                    let _ = tx_lines.send((false, line.to_string(), is_err));
+                })
+            } else {
+                frameworks::build(&root, platform, profile, |line, is_err| {
+                    let _ = tx_lines.send((false, line.to_string(), is_err));
+                })
+            };
+            let status = match result {
+                Ok(s) if s.success() => "✓ finished successfully".to_string(),
+                Ok(s) => format!("✗ exited with code {}", s.code().unwrap_or(-1)),
+                Err(e) => format!("✗ {e}"),
+            };
+            let _ = tx.send((true, status, false));
+        });
+
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some((is_done, text, is_err)) = rx.recv().await {
+                let _ = this.update_in(cx, |app, _w, cx| {
+                    if is_done {
+                        app.state.mobile_build.is_building = false;
+                        app.state.mobile_build.last_status = Some(text);
+                    } else {
+                        app.state.mobile_build.push_line(text, is_err);
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Start or stop the Metro/Expo dev server for the detected project.
+    pub fn toggle_mobile_dev_server(&mut self, cx: &mut Context<Self>) {
+        use vscode_rust_app::domain::mobile::frameworks;
+        if let Some(mut ds) = self.mobile_dev_server.take() {
+            let _ = ds.stop();
+            self.state.mobile_build.dev_server_running = false;
+            self.state
+                .mobile_build
+                .push_line("[dev server stopped]".to_string(), false);
+            cx.notify();
+            return;
+        }
+        let root = self.state.workspace_root.clone();
+        match frameworks::start_dev_server(&root) {
+            Ok(Some(ds)) => {
+                self.state
+                    .mobile_build
+                    .push_line(format!("[dev server] {}", ds.label()), false);
+                self.state.mobile_build.dev_server_running = true;
+                self.mobile_dev_server = Some(ds);
+            }
+            Ok(None) => self.state.toast_manager.push_info(
+                "This framework has no separate dev server (Flutter hot reload runs inside `flutter run`)",
+            ),
+            Err(e) => self.state.toast_manager.push_error(&format!("{e}")),
+        }
+        cx.notify();
+    }
+
+    /// Drain dev-server output into the Build panel and drop the handle if the
+    /// server exited. Called from the tick loop.
+    fn poll_mobile_dev_server(&mut self) {
+        let lines = match &self.mobile_dev_server {
+            Some(ds) => ds.poll_lines(),
+            None => return,
+        };
+        for (line, is_err) in lines {
+            self.state.mobile_build.push_line(line, is_err);
+        }
+        let exited = self
+            .mobile_dev_server
+            .as_mut()
+            .map(|ds| !ds.is_running())
+            .unwrap_or(false);
+        if exited {
+            self.mobile_dev_server = None;
+            self.state.mobile_build.dev_server_running = false;
+            self.state
+                .mobile_build
+                .push_line("[dev server exited]".to_string(), false);
+        }
     }
 
     /// Format the active tab via LSP/toolchain off the UI thread, then apply the

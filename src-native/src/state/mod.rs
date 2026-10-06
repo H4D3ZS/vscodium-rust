@@ -253,6 +253,38 @@ fn default_bottom_tab() -> BottomPanelTab {
     BottomPanelTab::Terminal
 }
 
+/// State for the cross-platform mobile build/run panel. Build output and status
+/// are plain data (Clone-safe); the long-running dev-server handle lives on the
+/// view, not here.
+#[derive(Clone, Debug, Default)]
+pub struct MobileBuildState {
+    /// Display name of the framework detected in the current workspace, if any.
+    pub detected: Option<String>,
+    /// Target platform toggle (true = iOS, false = Android).
+    pub target_ios: bool,
+    /// Build profile toggle (true = release, false = debug).
+    pub release: bool,
+    /// A build/run is currently streaming.
+    pub is_building: bool,
+    /// Streamed output lines: `(text, is_stderr)`, capped to the most recent.
+    pub output: Vec<(String, bool)>,
+    /// Final status line from the last build/run.
+    pub last_status: Option<String>,
+    /// A Metro/Expo dev server is running (handle held on the view).
+    pub dev_server_running: bool,
+}
+
+impl MobileBuildState {
+    /// Append a line, keeping only the most recent 1000.
+    pub fn push_line(&mut self, text: String, is_stderr: bool) {
+        self.output.push((text, is_stderr));
+        let overflow = self.output.len().saturating_sub(1000);
+        if overflow > 0 {
+            self.output.drain(0..overflow);
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct HadesNativeState {
     pub services: Option<AppServices>,
@@ -274,6 +306,7 @@ pub struct HadesNativeState {
     pub active_right_tab: RightSidebarTab,
     pub active_bottom_tab: BottomPanelTab,
     pub active_emulator_subtab: EmulatorSubTab,
+    pub mobile_build: MobileBuildState,
     pub focused_panel: FocusedPanel,
 
     // Editor tabs & buffer state
@@ -1199,6 +1232,7 @@ impl HadesNativeState {
             active_right_tab: RightSidebarTab::AgentChat,
             active_bottom_tab: BottomPanelTab::Terminal,
             active_emulator_subtab: EmulatorSubTab::Device,
+            mobile_build: MobileBuildState::default(),
             focused_panel: FocusedPanel::Editor,
             tabs: Vec::new(),
             active_tab_idx: None,
@@ -1473,6 +1507,22 @@ impl HadesNativeState {
         FileNode::populate_tree(dir, out, depth_limit);
     }
 
+    /// Detect which cross-platform mobile framework the current workspace is,
+    /// for the mobile Build panel. Cheap (reads a few manifest files).
+    pub fn refresh_mobile_framework(&mut self) {
+        self.mobile_build.detected = if self.has_workspace {
+            vscode_rust_app::domain::mobile::frameworks::detect(&self.workspace_root).map(|p| {
+                let fw = p.framework.display_name();
+                match p.app_name {
+                    Some(name) => format!("{fw} · {name}"),
+                    None => fw.to_string(),
+                }
+            })
+        } else {
+            None
+        };
+    }
+
     pub fn refresh_file_tree(&mut self) {
         if !self.has_workspace || !self.workspace_root.is_dir() {
             self.file_tree.clear();
@@ -1512,6 +1562,7 @@ impl HadesNativeState {
             // while opening a workspace.
             self.run_configs.reload(&path);
             self.refresh_canvases();
+            self.refresh_mobile_framework();
 
             // Re-instantiate LSP Manager for the new workspace root
             self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(path.clone())));

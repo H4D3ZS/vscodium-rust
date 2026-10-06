@@ -76,6 +76,8 @@ pub enum EmulatorSubTab {
     Security,
     Toolchain,
     Gradle,
+    /// Cross-platform build/run (Flutter, React Native, …).
+    Build,
 }
 
 
