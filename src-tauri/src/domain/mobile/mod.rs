@@ -7,6 +7,7 @@
 
 // ── Tauri-independent mobile modules (compile in both shells) ────────────────
 pub mod appstore; // App Store Connect API (ES256 JWT) — pure Rust, no Mac/Go
+pub mod cloudbuild; // cloud iOS build via GitHub Actions (no Mac) — pure Rust, no tauri
 pub mod coredevice; // pure-Rust CoreDevice HEVC mirror core (RTP + HEVC) — no tauri
 pub mod credentials; // OS-native secure secret storage (ASC key, GitHub token) — no tauri
 pub mod frameworks; // x-platform detection + build/run model (Flutter/RN first) — no tauri
