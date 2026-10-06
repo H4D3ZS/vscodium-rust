@@ -199,7 +199,7 @@ impl AttachmentManager {
 
         let status = res.status();
         let body = res.text().await.map_err(|e| e.to_string())?;
-        println!("[DEBUG] Backend response status: {}, body truncate: {}", status, if body.len() > 100 { &body[..100] } else { &body });
+        println!("[DEBUG] Backend response status: {}, body truncate: {}", status, body.chars().take(100).collect::<String>());
 
         if !status.is_success() {
             return Err(format!("Backend error ({}): {}", status, body));

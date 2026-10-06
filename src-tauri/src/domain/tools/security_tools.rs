@@ -182,11 +182,16 @@ impl AiTools {
     }
 
     pub(crate) fn redact_secret(s: &str) -> String {
-        let len = s.len();
-        if len <= 12 {
-            return format!("{}…(redacted)", &s[..s.len().min(3)]);
+        // Operate on chars, not byte offsets: secrets can contain multi-byte
+        // characters and byte slicing would panic on a non-char-boundary.
+        let chars: Vec<char> = s.chars().collect();
+        if chars.len() <= 12 {
+            let head: String = chars.iter().take(3).collect();
+            return format!("{head}…(redacted)");
         }
-        format!("{}…{}  ({} chars)", &s[..4], &s[len - 4..], len)
+        let head: String = chars.iter().take(4).collect();
+        let tail: String = chars[chars.len() - 4..].iter().collect();
+        format!("{head}…{tail}  ({} chars)", chars.len())
     }
 
     /// Deep multi-pass security audit. Orchestrates the existing fast passes

@@ -47,8 +47,13 @@ impl SecretVerifier {
 
     /// Non-destructively verify a secret against official read-only metadata endpoints
     pub async fn verify(&self, secret_type: &str, secret_value: &str) -> SecretVerificationResult {
-        let masked = if secret_value.len() > 10 {
-            format!("{}...{}", &secret_value[..6], &secret_value[secret_value.len() - 4..])
+        // Char-safe masking: slicing &str by byte offset panics on multi-byte
+        // characters, which arbitrary scanned secrets can contain.
+        let chars: Vec<char> = secret_value.chars().collect();
+        let masked = if chars.len() > 10 {
+            let prefix: String = chars.iter().take(6).collect();
+            let suffix: String = chars[chars.len() - 4..].iter().collect();
+            format!("{prefix}...{suffix}")
         } else {
             "***".to_string()
         };
@@ -195,7 +200,7 @@ impl SecretVerifier {
                         is_valid: true,
                         access_level: "exposed".to_string(),
                         details: if !is_empty {
-                            format!("CRITICAL: Realtime Database allows public unauthenticated reads! Sample: {}", &text[..text.len().min(120)])
+                            format!("CRITICAL: Realtime Database allows public unauthenticated reads! Sample: {}", text.chars().take(120).collect::<String>())
                         } else {
                             "Publicly accessible Realtime Database, but root is currently empty.".to_string()
                         },

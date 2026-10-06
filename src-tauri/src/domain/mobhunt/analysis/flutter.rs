@@ -31,9 +31,9 @@ pub fn audit_flutter_binary(file_path: &Path, bytes: &[u8]) -> FlutterAuditResul
 
         if let Some(ref hash) = engine_hash {
             findings.push(Finding {
-                id: format!("FLUTTER-ENG-{}", &hash[..8]),
+                id: format!("FLUTTER-ENG-{}", hash.chars().take(8).collect::<String>()),
                 rule_id: "FLUTTER-ENG-HASH".to_string(),
-                title: format!("Flutter Engine Hash Identified ({})", &hash[..8]),
+                title: format!("Flutter Engine Hash Identified ({})", hash.chars().take(8).collect::<String>()),
                 vuln_class: "MASVS-PLATFORM-1".to_string(),
                 severity: Severity::Info,
                 platform: Platform::CrossPlatform,

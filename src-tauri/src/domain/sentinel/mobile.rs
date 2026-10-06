@@ -512,10 +512,10 @@ fn sev_rank(v: &Value) -> usize {
 }
 
 fn redact(s: &str) -> String {
-    if s.len() <= 8 {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= 8 {
         return "****".to_string();
     }
-    let chars: Vec<char> = s.chars().collect();
     format!(
         "{}...{}",
         chars[..4].iter().collect::<String>(),

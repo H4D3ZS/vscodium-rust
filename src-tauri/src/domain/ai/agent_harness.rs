@@ -362,7 +362,7 @@ pub fn compress_old_tool_results(messages: &mut [ChatMessage], keep_recent: usiz
                 continue; // already small
             }
             let first_line = text.lines().next().unwrap_or("");
-            let head = &first_line[..first_line.len().min(120)];
+            let head: String = first_line.chars().take(120).collect();
             let summary = if recallable {
                 let id = crate::kortex_harness::turn_stash::next_id();
                 crate::kortex_harness::turn_stash::put(&id, text);

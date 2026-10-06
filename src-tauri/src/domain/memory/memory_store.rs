@@ -808,7 +808,7 @@ impl MemoryStore {
                 "\n[{}] {}: {}\n",
                 slot.category,
                 slot.tags.join(", "),
-                if content.len() > 800 { format!("{}...", &content[..800]) } else { content }
+                if content.chars().count() > 800 { format!("{}...", content.chars().take(800).collect::<String>()) } else { content }
             ));
         }
 
@@ -925,7 +925,7 @@ impl MemoryStore {
         for (cat, items) in &categories {
             summary.push_str(&format!("\n#### {} ({} items):\n", cat, items.len()));
             for item in items.iter().rev().take(5) {
-                let preview = &item.content[..item.content.len().min(150)];
+                let preview: String = item.content.chars().take(150).collect();
                 summary.push_str(&format!("- [{}] {}\n", item.tags.join(","), preview));
             }
         }

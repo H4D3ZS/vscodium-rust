@@ -3183,7 +3183,7 @@ impl HadesAppView {
 
 pub fn app_main() {
     std::panic::set_hook(Box::new(|info| {
-        let backtrace = std::backtrace::Backtrace::capture();
+        let backtrace = std::backtrace::Backtrace::force_capture();
         let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
             *s
         } else if let Some(s) = info.payload().downcast_ref::<String>() {

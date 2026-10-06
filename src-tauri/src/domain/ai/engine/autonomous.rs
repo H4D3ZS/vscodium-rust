@@ -4379,7 +4379,7 @@ impl Sentient {
                                 if text.len() > 200 {
                                     let first = text.lines().next().unwrap_or("");
                                     msg.content = Some(MessageContent::Text(
-                                        format!("[tool result — {} chars] {}…", text.len(), &first[..first.len().min(100)])
+                                        format!("[tool result — {} chars] {}…", text.len(), truncate_bytes(first, 100))
                                     ));
                                 }
                             }

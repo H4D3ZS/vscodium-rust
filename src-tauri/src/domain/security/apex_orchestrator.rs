@@ -524,7 +524,7 @@ impl ApexOrchestrator {
             "Review this {} module at {} and recommend architecture improvements:\n```\n{}\n```",
             language,
             file_owned,
-            &code_owned[..code_owned.len().min(4000)]
+            code_owned.chars().take(4000).collect::<String>()
         );
         let arch_handle = tokio::spawn(async move { arch_self.architect_design(&arch_desc).await });
 

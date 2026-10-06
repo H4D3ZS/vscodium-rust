@@ -342,7 +342,7 @@ impl AiTools {
             return Err(anyhow!(
                 "str_replace failed: old_str not found in {}.\nFirst 200 chars of file:\n{}",
                 path_str,
-                &content[..content.len().min(200)]
+                content.chars().take(200).collect::<String>()
             ));
         }
 
