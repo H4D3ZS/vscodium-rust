@@ -562,56 +562,70 @@ impl BottomPanelTab for LogcatPanel {
                             ),
                     ),
             )
-            .child(
-                div()
-                    .id("logcat_scroll")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .p_2()
-                    .gap_0p5()
-                    .children({
-                        let visible: Vec<gpui_kit::gpui::AnyElement> = logcat
-                            .entries
-                            .iter()
-                            .filter(|e| filter_matches(&logcat.filter, e))
-                            .map(|entry| {
-                                let (color, opacity) = match entry.level.as_deref() {
-                                    Some("E") => (theme.status_red, 1.0),
-                                    Some("W") => (theme.status_yellow, 1.0),
-                                    _ => (theme.text_primary, 0.85),
-                                };
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_start()
-                                    .text_xs()
-                                    .font_family("Consolas")
-                                    .text_color(color)
-                                    .opacity(opacity)
-                                    .child(div().flex_1().child(entry.raw.clone()))
-                                    .into_any_element()
-                            })
-                            .collect();
-                        if visible.is_empty() {
-                            vec![div()
-                                .p_4()
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(if logcat.running {
-                                    "Waiting for logcat output…"
-                                } else if logcat.devices.is_empty() {
-                                    "No adb devices connected. Connect a device or start an emulator, then press Refresh."
-                                } else {
-                                    "No log lines match the current filter."
-                                })
-                                .into_any_element()]
+            .child({
+                // Virtualized: only visible rows are built (logcat can hold 2000
+                // lines and streams fast). Filter once to get the visible index
+                // set; uniform_list renders the current range by index.
+                let filtered: Vec<usize> = logcat
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| filter_matches(&logcat.filter, e))
+                    .map(|(i, _)| i)
+                    .collect();
+                if filtered.is_empty() {
+                    div()
+                        .id("logcat_scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .p_4()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child(if logcat.running {
+                            "Waiting for logcat output…"
+                        } else if logcat.devices.is_empty() {
+                            "No adb devices connected. Connect a device or start an emulator, then press Refresh."
                         } else {
-                            visible
-                        }
-                    }),
-            )
+                            "No log lines match the current filter."
+                        })
+                        .into_any_element()
+                } else {
+                    let (red, yellow, primary) =
+                        (theme.status_red, theme.status_yellow, theme.text_primary);
+                    uniform_list(
+                        "logcat_list",
+                        filtered.len(),
+                        cx.processor(move |view, range: std::ops::Range<usize>, _window, _cx| {
+                            let entries = &view.state.logcat.entries;
+                            range
+                                .filter_map(|vi| {
+                                    let entry = entries.get(*filtered.get(vi)?)?;
+                                    let (color, opacity) = match entry.level.as_deref() {
+                                        Some("E") => (red, 1.0),
+                                        Some("W") => (yellow, 1.0),
+                                        _ => (primary, 0.85),
+                                    };
+                                    Some(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_start()
+                                            .h(px(18.0))
+                                            .overflow_hidden()
+                                            .text_xs()
+                                            .font_family("Consolas")
+                                            .text_color(color)
+                                            .opacity(opacity)
+                                            .child(div().flex_1().child(entry.raw.clone())),
+                                    )
+                                })
+                                .collect()
+                        }),
+                    )
+                    .flex_1()
+                    .into_any_element()
+                }
+            })
             .into_any_element()
     }
 }

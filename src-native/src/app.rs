@@ -94,20 +94,30 @@ impl HadesAppView {
         // Adaptive tick loop: 60fps (16ms) during active agent reasoning or streaming;
         // drops to low-power cadence (250ms) when idle to eliminate GPU/CPU battery drain.
         let _tick_task = cx.spawn_in(window, async move |this, cx| {
+            // Idle heartbeat: when nothing is streaming/changing, re-render at
+            // most ~1/s (idle_ticks) instead of 4/s, so the GPU/CPU stay quiet.
+            // Any missed update still appears within ~1s; active work renders
+            // immediately. Probing drives the 250ms cadence, not 60fps.
+            let mut idle_ticks: u32 = 0;
             loop {
-                let is_active = this.update_in(cx, |app, _window, _cx| {
-                    app.state.is_agent_thinking
-                        || app.state.reasoning_active
-                        || app.state.inference_health.probing
+                let is_streaming = this.update_in(cx, |app, _window, _cx| {
+                    app.state.is_agent_thinking || app.state.reasoning_active
                 }).unwrap_or(false);
 
-                let delay_ms = if is_active { 16 } else { 250 };
+                let delay_ms = if is_streaming { 16 } else { 250 };
                 cx.background_executor().timer(std::time::Duration::from_millis(delay_ms)).await;
 
                 if this.update_in(cx, |app, _window, cx| {
                     app.poll_auto_save(cx);
-                    app.poll_mobile_dev_server();
-                    cx.notify();
+                    let changed = app.poll_mobile_dev_server();
+                    let active = app.state.is_agent_thinking
+                        || app.state.reasoning_active
+                        || app.state.inference_health.probing;
+                    idle_ticks = idle_ticks.wrapping_add(1);
+                    if active || changed || idle_ticks >= 4 {
+                        idle_ticks = 0;
+                        cx.notify();
+                    }
                 }).is_err() {
                     return;
                 }
@@ -1108,12 +1118,14 @@ impl HadesAppView {
     }
 
     /// Drain dev-server output into the Build panel and drop the handle if the
-    /// server exited. Called from the tick loop.
-    fn poll_mobile_dev_server(&mut self) {
+    /// server exited. Returns whether anything changed (for the tick loop to
+    /// decide if a re-render is needed). Called from the tick loop.
+    fn poll_mobile_dev_server(&mut self) -> bool {
         let lines = match &self.mobile_dev_server {
             Some(ds) => ds.poll_lines(),
-            None => return,
+            None => return false,
         };
+        let mut changed = !lines.is_empty();
         for (line, is_err) in lines {
             self.state.mobile_build.push_line(line, is_err);
         }
@@ -1128,7 +1140,9 @@ impl HadesAppView {
             self.state
                 .mobile_build
                 .push_line("[dev server exited]".to_string(), false);
+            changed = true;
         }
+        changed
     }
 
     /// Format the active tab via LSP/toolchain off the UI thread, then apply the
