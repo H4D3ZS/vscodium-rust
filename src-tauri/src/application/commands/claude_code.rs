@@ -133,7 +133,7 @@ fn check_resume_fits(
          Code's ~{}-token overhead that needs ~{} against a {}-token window (over by \
          ~{}). Resuming would return an empty response with no error and hang. \
          Start a new session, or /compact this one first — usable history is ~{} tokens.",
-        &session_id[..session_id.len().min(8)],
+        session_id.chars().take(8).collect::<String>(),
         history,
         AGENT_OVERHEAD_TOKENS,
         needed,

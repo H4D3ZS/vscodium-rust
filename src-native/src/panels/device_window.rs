@@ -290,7 +290,12 @@ impl Render for DeviceWindowView {
                                             .text_color(theme.text_muted)
                                             .child(if has_device {
                                                 let udid_short = if dev_udid.len() > 16 {
-                                                    format!("{}...{}", &dev_udid[..8], &dev_udid[dev_udid.len()-6..])
+                                                    {
+                                                        let c: Vec<char> = dev_udid.chars().collect();
+                                                        let head: String = c.iter().take(8).collect();
+                                                        let tail: String = c[c.len().saturating_sub(6)..].iter().collect();
+                                                        format!("{head}...{tail}")
+                                                    }
                                                 } else {
                                                     dev_udid.clone()
                                                 };

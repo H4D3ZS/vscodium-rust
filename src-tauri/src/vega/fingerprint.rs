@@ -29,7 +29,7 @@ impl ResponseFingerprint {
 
         // Common error / success markers (case-insensitive scan of first 4 KiB).
         let head = response.body.to_ascii_lowercase();
-        let head = if head.len() > 4096 { &head[..4096] } else { &head };
+        let head: String = head.chars().take(4096).collect();
         for marker in [
             "sql syntax",
             "mysql",

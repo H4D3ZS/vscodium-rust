@@ -1092,7 +1092,7 @@ fn render_ai_models_section(
                                                 .child({
                                                     // truncate long model names to 28 chars
                                                     let m = selected_model.as_str();
-                                                    if m.len() > 28 { format!("{}…", &m[..27]) } else { m.to_string() }
+                                                    if m.chars().count() > 28 { format!("{}…", m.chars().take(27).collect::<String>()) } else { m.to_string() }
                                                 }),
                                         )
                                         .child(ui_icon(IconName::ChevronDown, 9.0, theme.text_subtle)),

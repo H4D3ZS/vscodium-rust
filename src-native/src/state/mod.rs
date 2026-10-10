@@ -4034,7 +4034,7 @@ impl HadesNativeState {
         }
 
         let badge_name = if query_term.len() > 28 {
-            format!("{}...", &query_term[..28])
+            format!("{}...", query_term.chars().take(28).collect::<String>())
         } else {
             query_term.to_string()
         };
@@ -4126,7 +4126,7 @@ impl HadesNativeState {
             if let Some(tab) = self.active_tab() {
                 let path = tab.path.clone();
                 let snippet = tab.content();
-                let head = if snippet.len() > 2000 { &snippet[..2000] } else { &snippet };
+                let head: String = snippet.chars().take(2000).collect();
                 context_preamble.push_str(&format!(
                     "\n\n[Vision Grounding: Focused Editor File: {}]\n```\n{}\n```\n",
                     path, head

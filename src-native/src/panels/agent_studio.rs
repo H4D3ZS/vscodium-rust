@@ -494,7 +494,7 @@ fn render_history_panel(
                                     .last()
                                     .map(|m| {
                                         if m.text.len() > 70 {
-                                            format!("{}...", &m.text[..70])
+                                            format!("{}...", m.text.chars().take(70).collect::<String>())
                                         } else {
                                             m.text.clone()
                                         }
