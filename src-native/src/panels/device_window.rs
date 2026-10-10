@@ -163,7 +163,7 @@ impl Render for DeviceWindowView {
             wda_dump,
             go_ios_ready,
         ) = {
-            let a = get_apex_state().lock().unwrap();
+            let a = get_apex_state().lock().unwrap_or_else(|e| e.into_inner());
             let dev = a.connected_devices.first().cloned();
             let logs: Vec<String> = a.jb_console.iter().rev().take(50).cloned().collect();
             (

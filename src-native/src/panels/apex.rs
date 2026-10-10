@@ -3060,7 +3060,7 @@ fn correlation_engine() -> &'static std::sync::Mutex<vscode_rust_app::domain::co
 fn sync_correlation_from_sources() -> usize {
     use vscode_rust_app::domain::correlation::{NetworkEvent, StaticFinding, StaticKind};
 
-    let mut engine = correlation_engine().lock().unwrap();
+    let mut engine = correlation_engine().lock().unwrap_or_else(|e| e.into_inner());
     let before = engine.findings().len();
 
     if let Ok(apex) = get_apex_state().lock() {
@@ -3193,7 +3193,7 @@ fn fingerprint_stat_card(label: &'static str, count: usize, theme: &crate::theme
 }
 
 fn render_correlation_tab(theme: &crate::theme::Theme, cx: &mut Context<HadesAppView>) -> impl IntoElement {
-    let findings = correlation_engine().lock().unwrap().findings();
+    let findings = correlation_engine().lock().unwrap_or_else(|e| e.into_inner()).findings();
 
     div()
         .flex()

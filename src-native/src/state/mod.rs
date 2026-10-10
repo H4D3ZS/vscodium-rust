@@ -3889,7 +3889,7 @@ impl HadesNativeState {
 
                 let duration_ms = t0.elapsed().as_millis() as u64;
 
-                crate::domain::terminal::WARP_EVENT_QUEUE.lock().unwrap().push(
+                crate::domain::terminal::WARP_EVENT_QUEUE.lock().unwrap_or_else(|e| e.into_inner()).push(
                     crate::domain::terminal::WarpBlockUpdate {
                         id: block_id_clone,
                         duration_ms,
@@ -4257,14 +4257,14 @@ impl HadesNativeState {
             }
         }
 
-        let streamed_content = turn.lock().unwrap().streamed_content.clone();
-        let streamed_thoughts = turn.lock().unwrap().streamed_thoughts.clone();
-        let tool_calls = turn.lock().unwrap().tool_calls.clone();
-        let live_tokens_count = turn.lock().unwrap().live_tokens_count.clone();
-        let live_tokens_per_sec = turn.lock().unwrap().live_tokens_per_sec.clone();
-        let live_elapsed_secs = turn.lock().unwrap().live_elapsed_secs.clone();
-        let live_mtp_rate = turn.lock().unwrap().live_mtp_rate.clone();
-        let final_metrics = turn.lock().unwrap().final_metrics.clone();
+        let streamed_content = turn.lock().unwrap_or_else(|e| e.into_inner()).streamed_content.clone();
+        let streamed_thoughts = turn.lock().unwrap_or_else(|e| e.into_inner()).streamed_thoughts.clone();
+        let tool_calls = turn.lock().unwrap_or_else(|e| e.into_inner()).tool_calls.clone();
+        let live_tokens_count = turn.lock().unwrap_or_else(|e| e.into_inner()).live_tokens_count.clone();
+        let live_tokens_per_sec = turn.lock().unwrap_or_else(|e| e.into_inner()).live_tokens_per_sec.clone();
+        let live_elapsed_secs = turn.lock().unwrap_or_else(|e| e.into_inner()).live_elapsed_secs.clone();
+        let live_mtp_rate = turn.lock().unwrap_or_else(|e| e.into_inner()).live_mtp_rate.clone();
+        let final_metrics = turn.lock().unwrap_or_else(|e| e.into_inner()).final_metrics.clone();
 
         let in_thinking = Arc::new(std::sync::atomic::AtomicBool::new(false));
 

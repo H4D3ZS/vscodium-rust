@@ -239,27 +239,27 @@ mod tests {
         let mut turn = AiTurnState::default();
 
         // Simulate active stream and metrics
-        *turn.streamed_content.lock().unwrap() = "partial answer".to_string();
-        *turn.streamed_thoughts.lock().unwrap() = "planning step".to_string();
-        turn.tool_calls.lock().unwrap().push(ChatToolCall {
+        *turn.streamed_content.lock().unwrap_or_else(|e| e.into_inner()) = "partial answer".to_string();
+        *turn.streamed_thoughts.lock().unwrap_or_else(|e| e.into_inner()) = "planning step".to_string();
+        turn.tool_calls.lock().unwrap_or_else(|e| e.into_inner()).push(ChatToolCall {
             name: "fs_read".to_string(),
             args: "{}".to_string(),
             output: None,
             completed: false,
             duration_ms: None,
         });
-        *turn.live_tokens_count.lock().unwrap() = 128;
-        *turn.live_tokens_per_sec.lock().unwrap() = 42.5;
+        *turn.live_tokens_count.lock().unwrap_or_else(|e| e.into_inner()) = 128;
+        *turn.live_tokens_per_sec.lock().unwrap_or_else(|e| e.into_inner()) = 42.5;
 
         // Reset
         turn.reset();
 
         assert!(turn.is_running);
-        assert!(turn.streamed_content.lock().unwrap().is_empty());
-        assert!(turn.streamed_thoughts.lock().unwrap().is_empty());
-        assert!(turn.tool_calls.lock().unwrap().is_empty());
-        assert_eq!(*turn.live_tokens_count.lock().unwrap(), 0);
-        assert_eq!(*turn.live_tokens_per_sec.lock().unwrap(), 0.0);
+        assert!(turn.streamed_content.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
+        assert!(turn.streamed_thoughts.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
+        assert!(turn.tool_calls.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
+        assert_eq!(*turn.live_tokens_count.lock().unwrap_or_else(|e| e.into_inner()), 0);
+        assert_eq!(*turn.live_tokens_per_sec.lock().unwrap_or_else(|e| e.into_inner()), 0.0);
     }
 
     #[test]

@@ -978,7 +978,7 @@ pub fn render_physical_device_mirror(
     let theme = &state.theme;
 
     let (connected_dev, is_scanning, mirror_active, last_touch, fg_app) = {
-        let a = get_apex_state().lock().unwrap();
+        let a = get_apex_state().lock().unwrap_or_else(|e| e.into_inner());
         let dev = a.connected_devices.first().cloned();
         (
             dev,
@@ -2205,7 +2205,7 @@ fn render_security_suite(
     };
 
     let theme = &state.theme;
-    let apex = get_apex_state().lock().unwrap();
+    let apex = get_apex_state().lock().unwrap_or_else(|e| e.into_inner());
 
     let connected = !apex.connected_devices.is_empty();
     let device_name = apex.connected_devices.first().map(|d| d.name.as_str()).unwrap_or("No device").to_string();
