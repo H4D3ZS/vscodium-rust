@@ -245,3 +245,11 @@ LICENSE.rtf
 /binaries/
 .wix/
 .reference/
+
+# Vendored-submodule build/binary artifacts (not source)
+kortex/ROCmFPX/
+kortex/prism-*
+kortex/**/target/
+turbovec/**/target/
+tgrep/**/target/
+*.dll

@@ -1,0 +1,44 @@
+[package]
+name = "tgrep-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Trigram index library for fast full-text search on large codebases"
+keywords = ["trigram", "search", "index", "grep", "full-text"]
+categories = ["text-processing", "algorithms"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+blake3 = { workspace = true }
+memmap2 = "0.9"
+memchr = "2"
+regex = "1"
+regex-syntax = "0.8"
+fancy-regex = "0.14"
+rayon = "1"
+ignore = "0.4"
+globset = "0.4.18"
+encoding_rs = "0.8"
+
+[dev-dependencies]
+criterion = "0.5"
+tempfile = "3"
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus"] }
+
+[[bench]]
+name = "trigram_extraction"
+harness = false
+
+[[bench]]
+name = "query_execution"
+harness = false
+
+[[bench]]
+name = "index_build"
+harness = false
