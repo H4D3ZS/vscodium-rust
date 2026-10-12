@@ -13,7 +13,7 @@ Two companion documents, both still accurate:
 ## Verify in one minute
 
 ```bash
-cd src-tauri  && cargo test --lib --no-default-features   # 1071 pass, 2 ignored
+cd src-tauri  && cargo test --lib --no-default-features   # 1077 pass, 2 ignored
 cd src-native && cargo test --tests                       # 165 pass, 2 ignored
 cd src-tauri  && cargo check --lib --no-default-features   # clean
 cd src-native && cargo check --all-targets                 # clean, 1 known warning
@@ -110,18 +110,37 @@ The old reader loop locked a mutex and cloned a `String` **per character**.
 
 ## Open
 
-1. **Run it on Windows.** It compiles for `x86_64` and `aarch64` Windows and the
-   portability audit found one platform API in the whole subsystem (already
-   `#[cfg(unix)]`-guarded), but it has never executed there. Commands are in
-   `TERMINAL-HANDOFF.md`; read `terminal::profile` output first.
-2. **Confirm the window fix visually.** `app.rs` now passes a transparent
-   `TitlebarOptions` instead of `titlebar: None` — `None` drops
-   `NSWindowStyleMask::Titled`, taking fullscreen and resize with it. It
-   compiles; nobody has watched it run.
-3. **Brace expansion** (`{1..3}`) is unimplemented; it prints literally, which
-   is correct POSIX `sh` but differs from bash.
-4. One test flake seen once in roughly a dozen full runs, never reproduced.
+1. **Run it on Windows.** Still the real gap: it has never executed there. All
+   four targets type-check clean from macOS —
+
+   ```bash
+   cd src-tauri && for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc \
+       x86_64-unknown-linux-gnu; do
+     cargo check --lib --no-default-features --target $t
+   done
+   ```
+
+   — and the portability audit found one platform API in the whole subsystem,
+   already `#[cfg(unix)]`-guarded. But a clean cross-check is not a run.
+   Commands are in `TERMINAL-HANDOFF.md`; read `terminal::profile` output first.
+2. One test flake seen once in roughly a dozen full runs, never reproduced.
    Suspect a temp-directory collision between parallel tests if it returns.
+
+## Closed since the last pass
+
+- **The window fix is confirmed.** `./src-native/target/debug/vscodium-rust`
+  launches with its traffic lights drawn, which is the thing `titlebar: None`
+  used to remove: dropping `NSWindowStyleMask::Titled` takes the close /
+  minimise / zoom buttons, and fullscreen and resize with them. Driving
+  fullscreen from a script needs an Accessibility grant this machine has not
+  given `osascript`, so that part is still eyes-only.
+- **Brace expansion** (`shell::brace`): `{a,b}`, `{1..9}`, `{1..9..2}`,
+  `{a..e}`, nesting, descending ranges, bash's zero padding. Runs before every
+  other expansion, on unquoted literal text only, so `x='{a,b}'; echo $x` and
+  `echo '{a,b}'` both keep their braces. Anything that is not a group — `{a}`,
+  `{}`, `{1..}`, `{ab..e}`, a zero step, an unbalanced brace — is left exactly
+  as written.
+- **Dead CI files.** `.github/workflows/*` removed; the repo is on GitLab.
 
 ## Housekeeping
 
