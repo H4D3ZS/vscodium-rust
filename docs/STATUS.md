@@ -13,7 +13,7 @@ Two companion documents, both still accurate:
 ## Verify in one minute
 
 ```bash
-cd src-tauri  && cargo test --lib --no-default-features   # 1070 pass, 2 ignored
+cd src-tauri  && cargo test --lib --no-default-features   # 1071 pass, 2 ignored
 cd src-native && cargo test --tests                       # 165 pass, 2 ignored
 cd src-tauri  && cargo check --lib --no-default-features   # clean
 cd src-native && cargo check --all-targets                 # clean, 1 known warning
@@ -79,7 +79,12 @@ Each was live before this work:
    reading, so two toasts in the same tick shared one.
 5. Glob used `starts_with('/')` to detect an absolute path, which never matches
    `C:\foo` — Windows absolute patterns resolved against the wrong directory.
-6. iOS simulators were invisible to the shell build: `ios_simulator` is gated
+6. A quoted run and the unquoted text beside it shared one `Part::Lit`, so
+   `'a'*` and `\a*` never globbed — one `quoted` flag covered the whole part
+   and marked the `*` literal. Fixing the lexer then exposed the other half:
+   `glob_paths` stripped the quoted-character marker before matching, so a
+   quoted `a'*'` globbed live. The marker now becomes a pattern escape instead.
+7. iOS simulators were invisible to the shell build: `ios_simulator` is gated
    `#[cfg(feature = "tauri")]`, so the panel could not see the 11 simulators
    installed. `sim_devices` is the tauri-free half.
 
@@ -113,12 +118,9 @@ The old reader loop locked a mutex and cloned a `String` **per character**.
    `TitlebarOptions` instead of `titlebar: None` — `None` drops
    `NSWindowStyleMask::Titled`, taking fullscreen and resize with it. It
    compiles; nobody has watched it run.
-3. **Dead CI files.** `.github/workflows/*` (four files) predate this work and
-   never run, because the repo is on GitLab. Pipelines are not wanted, so they
-   can be deleted.
-4. **Brace expansion** (`{1..3}`) is unimplemented; it prints literally, which
+3. **Brace expansion** (`{1..3}`) is unimplemented; it prints literally, which
    is correct POSIX `sh` but differs from bash.
-5. One test flake seen once in roughly a dozen full runs, never reproduced.
+4. One test flake seen once in roughly a dozen full runs, never reproduced.
    Suspect a temp-directory collision between parallel tests if it returns.
 
 ## Housekeeping

@@ -185,6 +185,22 @@ struct Lexer<'a> {
 }
 
 /// Characters that end an unquoted word.
+/// Append `ch` to the pending literal, flushing it first when the quoting
+/// state changes. A `Part::Lit` carries one `quoted` flag for all of its text,
+/// and that flag decides whether glob metacharacters are live — so `'a'*` and
+/// `\a*` have to end their quoted run before the `*` joins the word, or the
+/// `*` is taken literally.
+fn push_lit(parts: &mut Vec<Part>, lit: &mut String, lit_quoted: &mut bool, ch: char, quoted: bool) {
+    if !lit.is_empty() && *lit_quoted != quoted {
+        parts.push(Part::Lit {
+            text: std::mem::take(lit),
+            quoted: *lit_quoted,
+        });
+    }
+    *lit_quoted = quoted;
+    lit.push(ch);
+}
+
 fn is_word_end(c: u8) -> bool {
     matches!(
         c,
@@ -752,18 +768,23 @@ impl<'a> Lexer<'a> {
                         // A backslash-newline inside a word disappears.
                         Some(b'\n') => {}
                         Some(e) => {
-                            lit.push(e as char);
-                            lit_quoted = true;
+                            push_lit(&mut parts, &mut lit, &mut lit_quoted, e as char, true);
                         }
                         None => {
-                            lit.push('\\');
+                            push_lit(&mut parts, &mut lit, &mut lit_quoted, '\\', false);
                         }
                     }
                 }
                 b'\'' => {
                     // Single quotes: everything is literal, including `$`.
                     self.pos += 1;
-                    lit_quoted = true;
+                    // Flush what came before, so quoting is per-part.
+                    if !lit.is_empty() {
+                        parts.push(Part::Lit {
+                            text: std::mem::take(&mut lit),
+                            quoted: lit_quoted,
+                        });
+                    }
                     loop {
                         match self.peek() {
                             Some(b'\'') => {
@@ -778,6 +799,12 @@ impl<'a> Lexer<'a> {
                             None => return self.err("unterminated single quote"),
                         }
                     }
+                    // Always emitted, so `''` survives as an empty argument.
+                    parts.push(Part::Lit {
+                        text: std::mem::take(&mut lit),
+                        quoted: true,
+                    });
+                    lit_quoted = false;
                 }
                 b'"' => {
                     self.pos += 1;
@@ -792,7 +819,6 @@ impl<'a> Lexer<'a> {
                     // survive as an empty argument, but `"$x"` must not drag a
                     // trailing empty part along with it.
                     let parts_before = parts.len();
-                    lit_quoted = true;
                     loop {
                         match self.peek() {
                             Some(b'"') => {
@@ -881,7 +907,7 @@ impl<'a> Lexer<'a> {
                 }
                 _ => {
                     if let Some(ch) = self.take_utf8() {
-                        lit.push(ch);
+                        push_lit(&mut parts, &mut lit, &mut lit_quoted, ch, false);
                     }
                 }
             }

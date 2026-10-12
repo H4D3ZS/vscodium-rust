@@ -110,7 +110,7 @@ pub fn expand_word(word: &Word, env: &mut dyn ShellEnv) -> Result<Vec<String>, E
     let fields = expand_fields(word, env, true)?;
     let mut out = Vec::new();
     for f in fields {
-        if f.globbable && pattern::has_metacharacters(&f.text) {
+        if f.globbable && has_live_metacharacters(&f.text) {
             let matched = glob_paths(&f.text, env);
             if matched.is_empty() {
                 // POSIX: a pattern that matches nothing is left as written.
@@ -162,6 +162,46 @@ fn unescape(s: &str) -> String {
         }
     }
     out
+}
+
+/// Turn the internal quoted-character marker into a pattern-level `\` escape.
+///
+/// `unescape` drops the marker outright, which is right for a literal path and
+/// wrong for a pattern: it is how `a'*'` came to glob, because the `*` the user
+/// quoted was handed to the matcher live.
+fn marker_to_pattern(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1}' => {
+                if let Some(next) = chars.next() {
+                    out.push('\\');
+                    out.push(next);
+                }
+            }
+            // A backslash of its own would read as an escape in the pattern.
+            '\\' => out.push_str("\\\\"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Metacharacters that are still live. A marked one was quoted, so it is
+/// literal and does not make the word a pattern at all.
+fn has_live_metacharacters(s: &str) -> bool {
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1}' => {
+                chars.next();
+            }
+            '*' | '?' | '[' => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Protect a metacharacter that came from quoted text, so globbing skips it.
@@ -566,7 +606,7 @@ fn glob_paths(pattern_text: &str, env: &dyn ShellEnv) -> Vec<String> {
         let unescaped = unescape(comp);
         let mut next: Vec<PathBuf> = Vec::new();
 
-        if !pattern::has_metacharacters(comp) {
+        if !has_live_metacharacters(comp) {
             // A literal component: just descend.
             for dir in &current {
                 let candidate = dir.join(&unescaped);
@@ -578,6 +618,8 @@ fn glob_paths(pattern_text: &str, env: &dyn ShellEnv) -> Vec<String> {
             continue;
         }
 
+        // The matcher gets the escaped form: a quoted `*` has to stay literal.
+        let component_pattern = marker_to_pattern(comp);
         for dir in &current {
             let Ok(entries) = std::fs::read_dir(dir) else {
                 continue;
@@ -585,7 +627,7 @@ fn glob_paths(pattern_text: &str, env: &dyn ShellEnv) -> Vec<String> {
             let mut here: Vec<PathBuf> = Vec::new();
             for e in entries.filter_map(Result::ok) {
                 let name = e.file_name().to_string_lossy().into_owned();
-                if pattern::matches(&unescaped, &name, true) {
+                if pattern::matches(&component_pattern, &name, true) {
                     here.push(e.path());
                 }
             }
@@ -901,6 +943,28 @@ mod tests {
         assert_eq!(args_of(r#"ls "*.rs""#, &mut env), ["ls", "*.rs"]);
         assert_eq!(args_of("ls '*.rs'", &mut env), ["ls", "*.rs"]);
         assert_eq!(args_of(r"ls \*.rs", &mut env), ["ls", "*.rs"]);
+    }
+
+    #[test]
+    fn a_partly_quoted_word_still_globs_on_its_unquoted_half() {
+        // The quoted run has to end where the quoting ends. A single `Part::Lit`
+        // covering `a` + `*` would mark the `*` quoted and kill the glob.
+        let dir = std::env::temp_dir().join(format!("vrsh-glob3-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["a.rs", "ab.rs", "b.rs"] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        let mut env = TestEnv::new();
+        env.cwd = dir.clone();
+
+        assert_eq!(args_of("ls 'a'*", &mut env), ["ls", "a.rs", "ab.rs"]);
+        assert_eq!(args_of(r"ls \a*", &mut env), ["ls", "a.rs", "ab.rs"]);
+        // And the other way round: quoting the metacharacter still disables it.
+        assert_eq!(args_of("ls a'*'", &mut env), ["ls", "a*"]);
+        // An empty single-quoted word survives as an empty argument.
+        assert_eq!(args_of("ls ''", &mut env), ["ls", ""]);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

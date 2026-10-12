@@ -21,7 +21,10 @@ pub fn matches(pattern: &str, text: &str, period_special: bool) -> bool {
 
     // A leading period is only matched by a literal period.
     if period_special && t.first() == Some(&'.') {
-        let starts_literal = matches!(p.first(), Some('.'));
+        // `\.` counts: a quoted dot is still a literal dot, which is how
+        // `'.'*` reaches the dotfiles it names.
+        let starts_literal =
+            matches!(p.first(), Some('.')) || (p.first(), p.get(1)) == (Some(&'\\'), Some(&'.'));
         if !starts_literal {
             return false;
         }
