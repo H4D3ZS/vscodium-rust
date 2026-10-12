@@ -74,9 +74,9 @@ pub fn get_adb_cmd() -> Command {
 }
 
 pub fn adb_exists() -> bool {
-    adb_path().exists() || which::which("adb").is_ok()
+    adb_path().exists() || crate::domain::services::runtime_env::which("adb").is_ok()
 }
 
 pub fn emulator_exists() -> bool {
-    emulator_path().exists() || which::which("emulator").is_ok()
+    emulator_path().exists() || crate::domain::services::runtime_env::which("emulator").is_ok()
 }

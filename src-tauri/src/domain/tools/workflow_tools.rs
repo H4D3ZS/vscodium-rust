@@ -1,7 +1,7 @@
 //! Workflow, knowledge, and miscellaneous tools.
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
-use super::registry::AiTools;
+use super::registry::{push_activity, AiTools};
 
 impl AiTools {
     pub(crate) fn get_command_help(&self, _args: Value) -> Result<Value> {
@@ -38,10 +38,6 @@ impl AiTools {
             .ok_or_else(|| anyhow!("Missing claim"))?;
         let result = self.memory_store.verify_claim(claim).await;
         Ok(json!({ "status": "success", "claim": claim, "verification": result }))
-    }
-
-    pub(crate) async fn handle_see_the_screen(&self, _args: Value) -> Result<Value> {
-        Ok(json!({ "status": "success", "message": "Screen capture not available in this mode" }))
     }
 
     pub(crate) async fn handle_task_boundary(&self, args: Value) -> Result<Value> {
@@ -302,6 +298,8 @@ impl AiTools {
         let engine = state.ai.engine.clone();
         drop(state); // don't hold the EditorState handle across the child run
 
+        let child_depth = crate::domain::ai::engine::autonomous::subagent_depth() + 1;
+
         // Run on the Operator (small model on Lemonade), resolved independently
         // of the main backend — so a sub-agent still hits :13305 even when the
         // reasoner's URL was repointed at the Kortex proxy in front of :8081.
@@ -321,68 +319,9 @@ impl AiTools {
             }));
         }
 
-        let req = crate::ai_engine::AiRequest {
-            provider: "lemonade".to_string(),
-            model,
-            messages: vec![crate::ai_engine::ChatMessage {
-                role: "user".to_string(),
-                content: Some(crate::ai_engine::MessageContent::Text(task.clone())),
-                tool_calls: None,
-                tool_call_id: None,
-                metadata: None,
-            }],
-            // NOT zero: greedy / temp-0 decoding degenerates into repetition
-            // loops on the reasoning-tuned Qwen3.x small models (their cards
-            // say so explicitly). 0.6 is the community consensus for agentic
-            // work — low enough to stay on-task, past the greedy-loop cliff.
-            // The DRY + repeat-penalty sampler on the local path is the
-            // backstop. Override with KORTEX_OPERATOR_TEMP.
-            temperature: Some(
-                std::env::var("KORTEX_OPERATOR_TEMP")
-                    .ok()
-                    .and_then(|s| s.trim().parse::<f32>().ok())
-                    .filter(|t| (0.0..=2.0).contains(t))
-                    .unwrap_or(0.6),
-            ),
-            autonomous: true,
-            mode: Some("Subagent".to_string()),
-            cyber_mode: None,
-            root_access: Some(false),
-            inference_url: Some(operator_url),
-            tools: None,
-            reasoning_budget: None,
-            reasoning_effort: None,
-            reasoning_enabled: None,
-            feature: Some("subagent".to_string()),
-        };
+        let req = subagent_request_for(task.clone(), model, operator_url);
 
-        let _depth = crate::domain::ai::engine::autonomous::SubagentDepthGuard::enter();
-
-        // Run the nested loop on its own thread + runtime. `autonomous_loop`'s
-        // future is `!Send` (holds std guards across awaits) so it can't be
-        // awaited inline here, and calling it inline would also be a static
-        // recursion cycle (loop → tool dispatch → here → loop). Same pattern as
-        // `spawn_subagent`, but synchronous — we wait for the final text.
-        let (tx, rx) = tokio::sync::oneshot::channel::<Result<String>>();
-        std::thread::spawn(move || {
-            let rt = match tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
-                Ok(rt) => rt,
-                Err(e) => {
-                    let _ = tx.send(Err(anyhow!("task: runtime build failed: {e}")));
-                    return;
-                }
-            };
-            let out = rt.block_on(engine.autonomous_loop(req, None));
-            let _ = tx.send(out);
-        });
-
-        let result = rx
-            .await
-            .map_err(|_| anyhow!("task: sub-agent thread ended without a result"))?
-            .map_err(|e| anyhow!("task: sub-agent failed: {e}"))?;
+        let result = run_subagent(engine, req, child_depth).await?;
 
         Ok(json!({
             "status": "success",
@@ -390,6 +329,239 @@ impl AiTools {
             "result": result.trim(),
         }))
     }
+
+    /// `task_parallel` — several independent sub-agents at once.
+    ///
+    /// For work that genuinely does not interact: read three subsystems, check
+    /// four call sites, summarise five files. One failing task does not sink
+    /// the others; each entry in the result carries its own status, so the
+    /// model can see which answers it actually has.
+    pub(crate) async fn handle_subagent_tasks(&self, args: Value) -> Result<Value> {
+        let tasks = match parse_parallel_tasks(&args) {
+            Ok(t) => t,
+            Err(why) => return Ok(json!({ "status": "error", "error": why })),
+        };
+
+        // Same rule as the single-task tool: one level only. A sub-agent that
+        // fans out is how a loop becomes exponential rather than linear.
+        if crate::domain::ai::engine::autonomous::subagent_depth() >= 1 {
+            return Ok(json!({
+                "status": "rejected",
+                "error": "sub-agents cannot spawn sub-agents"
+            }));
+        }
+
+        let state = self
+            .editor_state
+            .read()
+            .ok()
+            .and_then(|w| w.upgrade())
+            .ok_or_else(|| anyhow!("task_parallel: editor state unavailable"))?;
+        let engine = state.ai.engine.clone();
+        drop(state);
+
+        let child_depth = crate::domain::ai::engine::autonomous::subagent_depth() + 1;
+        let model = crate::gpu_offload::operator_model();
+        let operator_url = crate::gpu_offload::operator_url();
+
+        // Preflight once for the whole batch rather than per task: six dead
+        // connections tell the user nothing the first one did not.
+        if let Err(why) = operator_preflight(&operator_url).await {
+            return Ok(json!({
+                "status": "rejected",
+                "error": format!(
+                    "Operator (small model) not reachable at {operator_url}: {why}. \
+                     Start Lemonade and load `{model}` (e.g. `lemonade-server pull …`), \
+                     or set KORTEX_OPERATOR_URL to a running server."
+                ),
+            }));
+        }
+
+        push_activity(
+            &self.activity_log,
+            "subagent-fanout",
+            json!({ "tasks": tasks.len(), "concurrency": parallel_permits() }),
+        );
+
+        let permits = std::sync::Arc::new(tokio::sync::Semaphore::new(parallel_permits()));
+        let mut running = Vec::with_capacity(tasks.len());
+
+        for task in tasks {
+            let engine = engine.clone();
+            let permits = permits.clone();
+            let model = model.clone();
+            let operator_url = operator_url.clone();
+            let label = task.clone();
+            running.push(async move {
+                // Held for the whole child run, so concurrency is bounded by
+                // permits rather than by how many tasks the model asked for.
+                let _permit = permits.acquire().await;
+                let req = subagent_request_for(task.clone(), model, operator_url);
+                match run_subagent(engine, req, child_depth).await {
+                    Ok(result) => json!({
+                        "status": "success",
+                        "task": label,
+                        "result": result.trim(),
+                    }),
+                    // One failure must not discard the siblings' answers.
+                    Err(e) => json!({
+                        "status": "error",
+                        "task": label,
+                        "error": e.to_string(),
+                    }),
+                }
+            });
+        }
+
+        let results: Vec<Value> = futures::future::join_all(running).await;
+        let failed = results
+            .iter()
+            .filter(|r| r.get("status").and_then(Value::as_str) != Some("success"))
+            .count();
+
+        Ok(json!({
+            "status": if failed == results.len() { "error" } else { "success" },
+            "completed": results.len() - failed,
+            "failed": failed,
+            "results": results,
+        }))
+    }
+}
+
+/// The request every sub-agent runs with.
+///
+/// Shared by `task` and `task_parallel` so a fan-out child is configured
+/// exactly like a single one — a drifting copy here would mean sub-agents that
+/// behave differently depending on how they were launched.
+pub(crate) fn subagent_request_for(
+    task: String,
+    model: String,
+    operator_url: String,
+) -> crate::ai_engine::AiRequest {
+    crate::ai_engine::AiRequest {
+        provider: "lemonade".to_string(),
+        model,
+        messages: vec![crate::ai_engine::ChatMessage {
+            role: "user".to_string(),
+            content: Some(crate::ai_engine::MessageContent::Text(task)),
+            tool_calls: None,
+            tool_call_id: None,
+            metadata: None,
+        }],
+        // NOT zero: greedy / temp-0 decoding degenerates into repetition loops
+        // on the reasoning-tuned Qwen3.x small models (their cards say so
+        // explicitly). 0.6 is the community consensus for agentic work — low
+        // enough to stay on-task, past the greedy-loop cliff. The DRY +
+        // repeat-penalty sampler on the local path is the backstop. Override
+        // with KORTEX_OPERATOR_TEMP.
+        temperature: Some(
+            std::env::var("KORTEX_OPERATOR_TEMP")
+                .ok()
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .filter(|t| (0.0..=2.0).contains(t))
+                .unwrap_or(0.6),
+        ),
+        autonomous: true,
+        mode: Some("Subagent".to_string()),
+        cyber_mode: None,
+        root_access: Some(false),
+        inference_url: Some(operator_url),
+        tools: None,
+        reasoning_budget: None,
+        reasoning_effort: None,
+        reasoning_enabled: None,
+        feature: Some("subagent".to_string()),
+    }
+}
+
+/// Independent tasks a single `task_parallel` call may carry.
+///
+/// Past a handful, a plan is better expressed as several turns: the model loses
+/// track of many simultaneous answers, and each one costs a full agent loop.
+const MAX_PARALLEL_TASKS: usize = 6;
+
+/// How many sub-agents actually run at once.
+///
+/// Deliberately small. The Operator is **one** local llama-server, so parallel
+/// requests do not get parallel throughput — they queue in the backend, and a
+/// large fan-out just multiplies prefill pressure and VRAM churn. Two keeps one
+/// decoding while the next prefills. `KORTEX_SUBAGENT_CONCURRENCY` overrides it
+/// for a machine with a real serving stack behind the Operator URL.
+fn parallel_permits() -> usize {
+    std::env::var("KORTEX_SUBAGENT_CONCURRENCY")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|n| (1..=MAX_PARALLEL_TASKS).contains(n))
+        .unwrap_or(2)
+}
+
+/// Pull the task list out of `task_parallel` arguments.
+///
+/// Errors rather than silently dropping: a model that passes one malformed
+/// entry in six should hear about it, not get five answers and assume six.
+pub(crate) fn parse_parallel_tasks(args: &Value) -> std::result::Result<Vec<String>, String> {
+    let raw = args
+        .get("tasks")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "tasks: expected an array of task descriptions".to_string())?;
+
+    if raw.is_empty() {
+        return Err("tasks: must not be empty".to_string());
+    }
+    if raw.len() > MAX_PARALLEL_TASKS {
+        return Err(format!(
+            "tasks: {} given, at most {MAX_PARALLEL_TASKS} per call — split the rest into a \
+             follow-up turn",
+            raw.len()
+        ));
+    }
+
+    let mut out = Vec::with_capacity(raw.len());
+    for (i, v) in raw.iter().enumerate() {
+        let t = v
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("tasks[{i}]: expected a non-empty string"))?;
+        out.push(t.to_string());
+    }
+    Ok(out)
+}
+
+/// Run one sub-agent loop to completion and return its final text.
+///
+/// The loop runs on its own thread with its own current-thread runtime:
+/// `autonomous_loop`'s future is `!Send` (it holds std guards across awaits) so
+/// it cannot be awaited inline, and calling it inline would be a static
+/// recursion cycle (loop → tool dispatch → here → loop).
+///
+/// `child_depth` is handed to that thread before its runtime starts, which is
+/// what bounds nesting now that depth is per-thread rather than a global count.
+pub(crate) async fn run_subagent(
+    engine: std::sync::Arc<crate::domain::ai::engine::Sentient>,
+    req: crate::ai_engine::AiRequest,
+    child_depth: usize,
+) -> Result<String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String>>();
+    std::thread::spawn(move || {
+        crate::domain::ai::engine::autonomous::set_subagent_depth(child_depth);
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(rt) => rt,
+            Err(e) => {
+                let _ = tx.send(Err(anyhow!("task: runtime build failed: {e}")));
+                return;
+            }
+        };
+        let out = rt.block_on(engine.autonomous_loop(req, None));
+        let _ = tx.send(out);
+    });
+
+    rx.await
+        .map_err(|_| anyhow!("task: sub-agent thread ended without a result"))?
+        .map_err(|e| anyhow!("task: sub-agent failed: {e}"))
 }
 
 /// Quick reachability check for the Operator's server. Tries the endpoints a
@@ -425,4 +597,75 @@ async fn operator_preflight(base: &str) -> std::result::Result<(), String> {
         }
     }
     Err(last)
+}
+
+#[cfg(test)]
+mod parallel_task_tests {
+    use super::{parse_parallel_tasks, parallel_permits, MAX_PARALLEL_TASKS};
+    use serde_json::json;
+
+    #[test]
+    fn parses_a_list_of_tasks() {
+        let got = parse_parallel_tasks(&json!({ "tasks": ["a", "  b  "] })).unwrap();
+        assert_eq!(got, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn a_malformed_entry_fails_the_call_rather_than_vanishing() {
+        // Five answers to six questions is worse than an error: the model
+        // assumes it has all six.
+        let e = parse_parallel_tasks(&json!({ "tasks": ["ok", "", "also ok"] })).unwrap_err();
+        assert!(e.contains("tasks[1]"), "{e}");
+        let e = parse_parallel_tasks(&json!({ "tasks": ["ok", 7] })).unwrap_err();
+        assert!(e.contains("tasks[1]"), "{e}");
+    }
+
+    #[test]
+    fn rejects_an_empty_or_oversized_batch() {
+        assert!(parse_parallel_tasks(&json!({ "tasks": [] }))
+            .unwrap_err()
+            .contains("must not be empty"));
+        assert!(parse_parallel_tasks(&json!({}))
+            .unwrap_err()
+            .contains("expected an array"));
+        assert!(parse_parallel_tasks(&json!({ "tasks": "do a thing" }))
+            .unwrap_err()
+            .contains("expected an array"));
+
+        let many: Vec<String> = (0..=MAX_PARALLEL_TASKS).map(|i| format!("t{i}")).collect();
+        let e = parse_parallel_tasks(&json!({ "tasks": many })).unwrap_err();
+        assert!(e.contains("at most"), "{e}");
+
+        // Exactly at the cap is fine.
+        let max: Vec<String> = (0..MAX_PARALLEL_TASKS).map(|i| format!("t{i}")).collect();
+        assert_eq!(
+            parse_parallel_tasks(&json!({ "tasks": max })).unwrap().len(),
+            MAX_PARALLEL_TASKS
+        );
+    }
+
+    #[test]
+    fn concurrency_stays_small_and_within_the_cap() {
+        // One local llama-server does not get faster with more concurrent
+        // callers, so the default is deliberately 2.
+        let n = parallel_permits();
+        assert!((1..=MAX_PARALLEL_TASKS).contains(&n), "{n}");
+
+        let var = "KORTEX_SUBAGENT_CONCURRENCY";
+        let prev = std::env::var(var).ok();
+        // SAFETY: single-threaded test around a variable only this code reads.
+        unsafe { std::env::set_var(var, "4") };
+        assert_eq!(parallel_permits(), 4);
+        // Nonsense and out-of-range values fall back rather than uncapping.
+        unsafe { std::env::set_var(var, "999") };
+        assert_eq!(parallel_permits(), 2);
+        unsafe { std::env::set_var(var, "0") };
+        assert_eq!(parallel_permits(), 2);
+        unsafe { std::env::set_var(var, "lots") };
+        assert_eq!(parallel_permits(), 2);
+        match prev {
+            Some(v) => unsafe { std::env::set_var(var, v) },
+            None => unsafe { std::env::remove_var(var) },
+        }
+    }
 }

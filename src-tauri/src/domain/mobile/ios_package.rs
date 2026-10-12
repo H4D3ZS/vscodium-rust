@@ -100,7 +100,7 @@ fn find_signer(name: &str) -> Option<PathBuf> {
     if let Some(p) = super::iphone_device::find_bundled_tool(&[name]) {
         return Some(p);
     }
-    which::which(name).ok()
+    crate::domain::services::runtime_env::which(name).ok()
 }
 
 /// Build `Payload/<App>.app`, sign it, zip to `.ipa`.

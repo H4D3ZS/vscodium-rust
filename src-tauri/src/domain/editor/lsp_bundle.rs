@@ -327,7 +327,7 @@ fn resolve_jre_java(roots: &[PathBuf]) -> Option<PathBuf> {
             return Some(nested);
         }
     }
-    which::which("java").ok()
+    crate::domain::services::runtime_env::which("java").ok()
 }
 
 fn resolve_jdtls_launcher(roots: &[PathBuf]) -> Option<PathBuf> {
@@ -424,7 +424,7 @@ pub fn resolve_launch(
 
     // PATH fallback (dev machines with global installs — VS Code / SDK PATH)
     for name in id.path_fallbacks() {
-        if let Ok(cmd) = which::which(name) {
+        if let Ok(cmd) = crate::domain::services::runtime_env::which(name) {
             let p = cmd.to_string_lossy().to_string();
             if let Some((command, args)) = launch_for_path(id, Path::new(&p)) {
                 return Some(ResolvedLaunch {
@@ -491,7 +491,7 @@ fn resolve_swift_launch(roots: &[PathBuf]) -> Option<ResolvedLaunch> {
     }
     #[cfg(target_os = "macos")]
     {
-        if which::which("sourcekit-lsp").is_ok() {
+        if crate::domain::services::runtime_env::which("sourcekit-lsp").is_ok() {
             return Some(ResolvedLaunch {
                 id: BundledLspId::Swift.as_str().to_string(),
                 command: "xcrun".into(),
@@ -500,7 +500,7 @@ fn resolve_swift_launch(roots: &[PathBuf]) -> Option<ResolvedLaunch> {
             });
         }
     }
-    which::which("sourcekit-lsp").ok().map(|p| ResolvedLaunch {
+    crate::domain::services::runtime_env::which("sourcekit-lsp").ok().map(|p| ResolvedLaunch {
         id: BundledLspId::Swift.as_str().to_string(),
         command: p.to_string_lossy().to_string(),
         args: vec![],
@@ -806,7 +806,7 @@ pub async fn ensure_gopls(config_dir: &Path) -> Result<PathBuf, String> {
     }
     fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
 
-    let go = which::which("go").map_err(|_| {
+    let go = crate::domain::services::runtime_env::which("go").map_err(|_| {
         "gopls requires a Go toolchain. Install Go (https://go.dev/dl) and reopen the workspace, \
          or install gopls yourself: `go install golang.org/x/tools/gopls@latest`"
             .to_string()
@@ -945,7 +945,7 @@ pub async fn ensure_npm_lsp(id: BundledLspId, config_dir: &Path) -> Result<PathB
         return Ok(hit.clone());
     }
 
-    let npm = which::which("npm").map_err(|_| {
+    let npm = crate::domain::services::runtime_env::which("npm").map_err(|_| {
         format!(
             "{} needs npm to install. Install Node.js (https://nodejs.org) and reopen the workspace, \
              or put the server on PATH yourself.",

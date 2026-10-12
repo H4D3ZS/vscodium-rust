@@ -1,4 +1,5 @@
 use crate::app_state::{HadesNativeState, RightSidebarTab};
+use crate::state::TextFieldCapture;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
@@ -212,6 +213,7 @@ pub fn render_right_sidebar_panel(
                             (RightSidebarTab::Mobile, "DEVICES"),
                             (RightSidebarTab::Kortex, "KORTEX"),
                             (RightSidebarTab::VectorSearch, "VECTOR"),
+                            (RightSidebarTab::Trajectory, "TRAJECTORY"),
                             (RightSidebarTab::History, "HISTORY"),
                         ].into_iter().map(|(tab, label)| {
                             let is_sel = if tab == RightSidebarTab::Mobile {
@@ -345,6 +347,7 @@ pub fn render_right_sidebar_panel(
                     RightSidebarTab::Mobile => crate::panels::render_mobile_panel(state, cx).into_any_element(),
                     RightSidebarTab::Kortex => crate::panels::render_kortex_panel(state, cx).into_any_element(),
                     RightSidebarTab::VectorSearch => crate::panels::vector_search::render_vector_search_panel(state, cx).into_any_element(),
+                    RightSidebarTab::Trajectory => crate::panels::trajectory::render_trajectory_panel(state, cx).into_any_element(),
                     RightSidebarTab::History => render_history_panel(state, cx).into_any_element(),
                     RightSidebarTab::Specs => crate::panels::render_specs_panel(state, cx).into_any_element(),
                     RightSidebarTab::Rules => crate::panels::render_rules_panel(state, cx).into_any_element(),
@@ -388,34 +391,244 @@ fn render_history_panel(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child("Click any session to restore chat in panel."),
+                                .child("Saved across restarts. Click one to reopen it."),
                         ),
                 )
                 .child(
                     div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(4.0))
-                        .cursor_pointer()
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        // Archived conversations stay on disk; this is the only
+                        // way back to them.
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(if state.show_archived_chats { theme.bg_active } else { theme.bg_raised })
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.show_archived_chats = !this.state.show_archived_chats;
+                                        cx.notify();
+                                    }),
+                                )
+                                .text_xs()
+                                .text_color(theme.text_primary)
+                                .child(if state.show_archived_chats { "Hide archived" } else { "Show archived" }),
+                        )
+                        // Months of real work can sit in ~/.claude; the
+                        // alternative to reading it is losing it.
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.import_claude_sessions();
+                                        cx.notify();
+                                    }),
+                                )
+                                .text_xs()
+                                .text_color(theme.text_primary)
+                                .child("Import Claude Code"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(theme.accent)
+                                .hover(|s| s.opacity(0.85))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.create_agent_thread();
+                                        this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                        cx.notify();
+                                    }),
+                                )
+                                .text_xs()
+                                .text_color(theme.text_on_accent)
+                                .child("New chat"),
+                        ),
+                ),
+        )
+        // ── Search across every saved conversation ──
+        //
+        // The thread list answers "resume what I was doing"; this answers "find
+        // the conversation where I fixed that thing", which is the one you
+        // remember by a phrase from its middle, not by its auto-generated title.
+        .child({
+            let capturing = state.text_capture == TextFieldCapture::HistorySearch;
+            let query = state.history_query.clone();
+            let has_query = !query.trim().is_empty();
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .px_2()
+                .py_1p5()
+                .rounded(px(6.0))
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(if capturing { theme.border_focus } else { theme.border_subtle })
+                .cursor_pointer()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _e, _w, cx| {
+                        this.state.text_capture = TextFieldCapture::HistorySearch;
+                        cx.notify();
+                    }),
+                )
+                .child(icon_12(IconName::Search, theme.text_subtle))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_xs()
+                        .text_color(if has_query { theme.text_primary } else { theme.text_subtle })
+                        .child(if has_query {
+                            query.clone()
+                        } else {
+                            "Search all conversations…".to_string()
+                        }),
+                )
+                .children(has_query.then(|| {
+                    div()
+                        .p_0p5()
+                        .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _event, _window, cx| {
-                                this.state.create_agent_thread();
-                                this.state.active_right_tab = RightSidebarTab::AgentChat;
+                            cx.listener(|this, _e, _w, cx| {
+                                this.state.history_query.clear();
                                 cx.notify();
                             }),
                         )
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .child("Archive current"),
-                ),
-        )
-        // Sessions list
-        .child(
+                        .child(icon_12(IconName::X, theme.text_subtle))
+                }))
+        })
+        // Search hits, when there is a query. Shown instead of the recency
+        // list rather than beside it: two lists of conversations in one panel
+        // is a guessing game about which one you are looking at.
+        .children({
+            let q = state.history_query.trim();
+            (!q.is_empty()).then(|| {
+                let hits = vscode_rust_app::domain::shell::task_index::search(
+                    &state.agent_threads,
+                    &vscode_rust_app::domain::shell::task_index::Query {
+                        text: q.to_string(),
+                        include_archived: state.show_archived_chats,
+                        limit: 40,
+                        ..Default::default()
+                    },
+                );
+                let empty = hits.is_empty();
+                div()
+                    .id("agent_studio_history_search_results")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .gap_2()
+                    .overflow_y_scroll()
+                    .children(hits.into_iter().map(|hit| {
+                        // Reopening is by id: a hit's position in the search
+                        // result has nothing to do with its index in the list.
+                        let id = hit.thread_id.clone();
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .p_2p5()
+                            .rounded(px(8.0))
+                            .cursor_pointer()
+                            .bg(theme.bg_raised)
+                            .border_1()
+                            .border_color(theme.border_subtle)
+                            .opacity(if hit.archived { 0.6 } else { 1.0 })
+                            .hover(|s| s.bg(theme.bg_hover))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _e, _w, cx| {
+                                    if this.state.select_agent_thread_by_id(&id) {
+                                        this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_1()
+                                            .children(hit.pinned.then(|| icon_12(IconName::Pin, theme.accent)))
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(theme.text_primary)
+                                                    .child(hit.title.clone()),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.text_subtle)
+                                            .child(crate::state::chat_store::relative_age(hit.updated_at)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_muted)
+                                    .child(hit.snippet.clone()),
+                            )
+                            .children(hit.archived.then(|| {
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_subtle)
+                                    .child("archived")
+                            }))
+                    }))
+                    .children(empty.then(|| {
+                        div()
+                            .p_4()
+                            .text_xs()
+                            .text_color(theme.text_muted)
+                            .child(if state.show_archived_chats {
+                                "No conversation mentions that."
+                            } else {
+                                "No conversation mentions that. Archived ones are excluded — \
+                                 use \"Show archived\" to include them."
+                            })
+                    }))
+            })
+        })
+        // Recency list, hidden while a search is active.
+        .children((state.history_query.trim().is_empty()).then(|| 
             div()
                 .id("agent_studio_history_sessions_scroll")
                 .flex()
@@ -423,25 +636,47 @@ fn render_history_panel(
                 .flex_1()
                 .gap_2()
                 .overflow_y_scroll()
-                .children(state.agent_threads.iter().enumerate().map(|(idx, thread)| {
+                .children(state.visible_threads().into_iter().map(|(idx, thread)| {
                     let is_current = idx == state.active_thread_idx;
+                    let pinned = thread.pinned;
+                    let archived = thread.archived;
+                    let age = crate::state::chat_store::relative_age(thread.updated_at);
+                    let preview = thread
+                        .messages
+                        .last()
+                        .map(|m| {
+                            let line = m.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                            if line.chars().count() > 70 {
+                                format!("{}…", line.chars().take(70).collect::<String>())
+                            } else {
+                                line.to_string()
+                            }
+                        })
+                        .filter(|p| !p.is_empty())
+                        .unwrap_or_else(|| "Fresh session ready for prompt".to_string());
+                    let msg_count = thread.messages.len();
+                    let title = thread.title.clone();
+
+                    // A small square action that does not also open the thread.
+                    let action = |icon: IconName, on: bool| {
+                        div()
+                            .p_0p5()
+                            .rounded(px(3.0))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(theme.bg_hover))
+                            .child(icon_12(icon, if on { theme.accent } else { theme.text_subtle }))
+                    };
+
                     div()
                         .flex()
                         .flex_col()
                         .p_2p5()
                         .rounded(px(8.0))
                         .cursor_pointer()
-                        .bg(if is_current {
-                            rgba(0x007acc18)
-                        } else {
-                            theme.bg_raised
-                        })
+                        .bg(if is_current { rgba(0x007acc18) } else { theme.bg_raised })
                         .border_1()
-                        .border_color(if is_current {
-                            rgba(0x007acc55)
-                        } else {
-                            theme.border_subtle
-                        })
+                        .border_color(if is_current { rgba(0x007acc55) } else { theme.border_subtle })
+                        .opacity(if archived { 0.55 } else { 1.0 })
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(
                             MouseButton::Left,
@@ -459,10 +694,18 @@ fn render_history_panel(
                                 .justify_between()
                                 .child(
                                     div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme.text_primary)
-                                        .child(thread.title.clone()),
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_1()
+                                        .children(pinned.then(|| icon_12(IconName::Pin, theme.accent)))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(theme.text_primary)
+                                                .child(title),
+                                        ),
                                 )
                                 .child(
                                     div()
@@ -483,29 +726,45 @@ fn render_history_panel(
                                             div()
                                                 .text_xs()
                                                 .text_color(theme.text_subtle)
-                                                .child(format!("{} msgs", thread.messages.len())),
-                                        ),
+                                                .child(if age.is_empty() {
+                                                    format!("{msg_count} msgs")
+                                                } else {
+                                                    format!("{msg_count} msgs · {age}")
+                                                }),
+                                        )
+                                        .child(action(IconName::Pin, pinned).on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.toggle_pin_thread(idx);
+                                                cx.notify();
+                                            }),
+                                        ))
+                                        .child(action(IconName::Package, archived).on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.toggle_archive_thread(idx);
+                                                cx.notify();
+                                            }),
+                                        ))
+                                        .child(action(IconName::Download, false).on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.export_thread(idx);
+                                                cx.notify();
+                                            }),
+                                        ))
+                                        .child(action(IconName::Trash, false).on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.close_agent_thread(idx);
+                                                cx.notify();
+                                            }),
+                                        )),
                                 ),
                         )
-                        .child(
-                            div().text_xs().text_color(theme.text_muted).mt_1().child(
-                                thread
-                                    .messages
-                                    .last()
-                                    .map(|m| {
-                                        if m.text.len() > 70 {
-                                            format!("{}...", m.text.chars().take(70).collect::<String>())
-                                        } else {
-                                            m.text.clone()
-                                        }
-                                    })
-                                    .unwrap_or_else(|| {
-                                        "Fresh session ready for prompt".to_string()
-                                    }),
-                            ),
-                        )
-                })),
-        )
+                        .child(div().text_xs().text_color(theme.text_muted).mt_1().child(preview))
+                }))
+        ))
 }
 
 fn render_agent_studio_workflows(
@@ -775,6 +1034,127 @@ fn render_studio_agents(
         .flex()
         .flex_col()
         .gap_2()
+        // ── Agent profiles: model + mode + sampling + approval, in one click ──
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .p_2()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("PROFILES"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .py_0p5()
+                                .rounded(px(4.0))
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .text_xs()
+                                .text_color(theme.text_primary)
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _e, _w, cx| {
+                                        // Captures whatever is set right now,
+                                        // which is how people actually build a
+                                        // profile: tune, then keep it.
+                                        this.state.save_profile_from_current("Custom");
+                                        cx.notify();
+                                    }),
+                                )
+                                .child("Save current"),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_1()
+                        .children(state.agent_profiles.iter().map(|p| {
+                            let name = p.name.clone();
+                            let del_name = p.name.clone();
+                            let active = state.active_profile == p.name;
+                            let builtin = p.builtin;
+                            // Compact shape of the profile, so picking one is
+                            // an informed click rather than a guess.
+                            let tip = format!("{} · {:.1}", p.mode, p.temperature);
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_0p5()
+                                .rounded(px(5.0))
+                                .bg(if active { theme.accent } else { theme.bg_raised })
+                                .border_1()
+                                .border_color(if active { theme.accent } else { theme.border_subtle })
+                                .text_xs()
+                                .text_color(if active { theme.text_on_accent } else { theme.text_primary })
+                                .cursor_pointer()
+                                .hover(|s| s.bg(if active { theme.accent } else { theme.bg_hover }))
+                                .child(
+                                    div()
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.apply_agent_profile(&name);
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(p.name.clone()),
+                                )
+                                .children(p.auto_approve.then(|| {
+                                    // Unattended tool use is worth flagging on
+                                    // the chip itself, not just in the tooltip.
+                                    icon_12(IconName::Zap, if active { theme.text_on_accent } else { theme.status_yellow })
+                                }))
+                                .children((!builtin).then(|| {
+                                    div()
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _e, _w, cx| {
+                                                this.state.delete_agent_profile(&del_name);
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(icon_12(
+                                            IconName::X,
+                                            if active { theme.text_on_accent } else { theme.text_subtle },
+                                        ))
+                                }))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(if active {
+                                            theme.text_on_accent
+                                        } else {
+                                            theme.text_subtle
+                                        })
+                                        .child(tip),
+                                )
+                        })),
+                ),
+        )
         .child(
             div()
                 .flex()

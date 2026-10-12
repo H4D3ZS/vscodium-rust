@@ -823,7 +823,7 @@ fn queue_proposal(
 pub fn claude_code_available() -> bool {
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let (exe, _) = super::terminal::resolve_claude_launch(&root);
-    exe != "claude" || which::which("claude").is_ok()
+    exe != "claude" || crate::domain::services::runtime_env::resolve_tool(&["claude"], None).is_some()
 }
 
 

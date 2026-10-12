@@ -3,6 +3,7 @@
 //! (`AiTools`), impl blocks distributed across submodules.
 
 pub mod browser_tools;
+pub mod cua_tools;
 pub mod dispatch;
 pub mod file_edit_tools;
 pub mod fs_tools;
@@ -18,6 +19,7 @@ pub mod terminal_tools;
 pub mod web_edit;
 pub mod web_tools;
 pub mod websearch;
+pub mod workflow_runner;
 pub mod workflow_tools;
 
 pub use registry::{AiTools, ToolDefinition};

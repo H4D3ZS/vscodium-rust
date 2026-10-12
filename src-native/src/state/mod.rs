@@ -1,8 +1,11 @@
-pub mod agent;
+pub use vscode_rust_app::domain::shell::agent;
+pub mod agent_profiles;
+pub use vscode_rust_app::domain::shell::chat_store;
 pub mod editor;
 pub mod file_tree;
 pub mod hooks;
 pub mod specs;
+pub use vscode_rust_app::domain::shell::usage_stats;
 
 pub use agent::*;
 pub use editor::*;
@@ -16,6 +19,7 @@ use crate::ui::inline_edit::InlineEditState;
 use crate::ui::toast::ToastManager;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use vscode_rust_app::domain::workspace::doc_preview;
 use vscode_rust_app::services::AppServices;
 
 pub use crate::domain::canvas::*;
@@ -41,6 +45,11 @@ pub struct EditorPreferences {
     pub sticky_scroll: bool,
     pub format_on_save: bool,
     pub inlay_hints: bool,
+    /// Build Studio bridge endpoint. The API key is deliberately not stored
+    /// here: settings.json is plain text, so the key lives only in memory for
+    /// the session (or in the BUILD_BRIDGE_TOKEN env var).
+    #[serde(default)]
+    pub build_bridge_url: String,
     #[serde(default = "default_theme")]
     pub theme: String,
     #[serde(default = "default_font_size")]
@@ -105,6 +114,22 @@ pub enum TextFieldCapture {
     OutlineFilter,
     ProblemsFilter,
     TerminalFilter,
+    TrajectoryFilter,
+    RemoteHost,
+    RemoteUser,
+    RemotePort,
+    RemotePath,
+    RemoteCommand,
+    BuildBridgeUrl,
+    BuildBridgeKey,
+    BuildPrompt,
+    /// Display name for the attached/selected vphone guest.
+    VphoneLabel,
+    /// Full-text search across saved conversations.
+    HistorySearch,
+    AutomationName,
+    AutomationPrompt,
+    AutomationSchedule,
 }
 
 impl AutoSaveMode {
@@ -174,6 +199,7 @@ impl Default for EditorPreferences {
             require_plan_approval: default_require_plan_approval(),
             apex_engine_models: std::collections::HashMap::new(),
             show_welcome_on_startup: default_show_welcome(),
+            build_bridge_url: String::new(),
         }
     }
 }
@@ -379,6 +405,67 @@ pub struct HadesNativeState {
     pub ai_turn: Arc<Mutex<AiTurnState>>,
     pub agent_threads: Vec<AgentThread>,
     pub active_thread_idx: usize,
+    /// Conversation history has unsaved changes. A streaming answer mutates the
+    /// transcript on every token, so the write is debounced rather than
+    /// immediate (see `flush_chats_if_due`).
+    pub chats_dirty: bool,
+    pub chats_saved_at: Option<std::time::Instant>,
+    /// Local usage tally — turns, tokens, tool calls, time, per model. There is
+    /// no quota to count against here; this is what the machine actually did.
+    pub usage: usage_stats::UsageStats,
+    /// Last Computer Use probe result, shown in its panel. Cached because
+    /// reading the display opens an input connection, which can raise an OS
+    /// permission prompt — not something to do from a render tick.
+    pub cua_probe: Option<String>,
+    /// Search text for the conversation history. Empty means "list by recency",
+    /// which is what the panel showed before search existed.
+    pub history_query: String,
+    /// Scheduled agent runs. Loaded from disk at startup; the render tick asks
+    /// which are due.
+    pub automations: Vec<vscode_rust_app::domain::services::automation::Automation>,
+    /// Draft fields for the automations panel.
+    pub automation_draft_name: String,
+    pub automation_draft_prompt: String,
+    pub automation_draft_schedule: String,
+    /// Last error from the draft, shown inline rather than as a toast that
+    /// disappears before it is read.
+    pub automation_draft_error: Option<String>,
+    /// Throttles the due-check. Scanning the list every 16ms to compare unix
+    /// seconds is pure waste.
+    pub automation_checked_at: Option<std::time::Instant>,
+    /// Show archived conversations in the thread list.
+    pub show_archived_chats: bool,
+    /// Newer release the last `/update` found, if any — drives the status-bar
+    /// chip. `None` means "not checked" or "up to date"; the chip is absent
+    /// either way, so nothing claims a check that never ran.
+    pub update_available: Option<String>,
+    pub update_url: Option<String>,
+    /// Freehand whiteboard, persisted with the workspace.
+    pub whiteboard: vscode_rust_app::domain::workspace::whiteboard::Board,
+    pub whiteboard_color: u32,
+    pub whiteboard_width: f32,
+    /// A stroke is in progress, so pointer movement extends it.
+    pub whiteboard_drawing: bool,
+    /// Display name for the vphone guest, mirrored into the panel's slot so
+    /// the shared text-capture mechanism can edit it.
+    pub vphone_label: String,
+    /// Saved agent profiles (built-ins plus the user's own).
+    pub agent_profiles: Vec<agent_profiles::AgentProfile>,
+    /// Name of the profile currently applied.
+    pub active_profile: String,
+    /// Highlighted row in the slash-command palette.
+    pub slash_selected: usize,
+    /// Model edits awaiting review, newest last.
+    pub proposals: Vec<crate::panels::proposals::EditProposal>,
+    /// Build Studio fields (bridge endpoint, key, prompt).
+    pub build_studio: crate::panels::build_studio::BuildStudioFields,
+    /// Remote-over-SSH connection fields (results live in the panel's slot).
+    pub remote: crate::panels::remote::RemoteState,
+    /// Trajectory panel: substring filter over the execution timeline.
+    pub trajectory_filter: String,
+    pub trajectory_failures_only: bool,
+    /// Row indices whose detail (tool args/output, reasoning) is expanded.
+    pub trajectory_expanded: std::collections::HashSet<usize>,
     pub is_yolo_mode: bool,
     pub is_continuous_mode: bool,
     pub model_picker_open: bool,
@@ -434,6 +521,12 @@ pub struct HadesNativeState {
     pub terminal_lines: Vec<String>,
     pub terminal_input: String,
     pub terminal_active_prompt: String,
+    /// The visible screen with its colours, straight from the emulator.
+    ///
+    /// The renderer used to re-parse escape codes out of the text, which only
+    /// worked because nothing interpreted them first. Now the emulator owns
+    /// that, so the styles have to come from its cells instead.
+    pub terminal_spans: Vec<Vec<crate::terminal_pty::TextRun>>,
     pub pty: Option<Arc<crate::terminal_pty::NativePtySession>>,
     pub terminal_sessions: Vec<Arc<crate::terminal_pty::NativePtySession>>,
     pub active_terminal_idx: usize,
@@ -507,7 +600,7 @@ pub struct HadesNativeState {
     pub hover_row: usize,
 
     // Open VSX & Extensions Subsystem
-    pub vsx: crate::editor::engine::vsx::manager::VsxManager,
+    pub vsx: crate::editor::vsx::manager::VsxManager,
     pub extensions_category: usize,
 
     // Standalone Pure Rust LSP Engine
@@ -1043,6 +1136,8 @@ impl HadesNativeState {
             t.messages.clear();
         }
         self.active_thread_idx = 0;
+        // Empty threads are dropped on save, so this also empties chats.json.
+        self.flush_chats_now();
         let note = if removed == 0 {
             "Conversation cache cleared (no .aim memory files found).".to_string()
         } else {
@@ -1166,6 +1261,7 @@ impl HadesNativeState {
             title: "Chat 1".to_string(),
             created_at: "Just now".to_string(),
             messages: active_messages.clone(),
+            ..Default::default()
         };
 
         let terminal_lines: Vec<String> = Vec::new();
@@ -1297,6 +1393,34 @@ impl HadesNativeState {
             ai_turn: Arc::new(Mutex::new(AiTurnState::default())),
             agent_threads: vec![initial_thread],
             active_thread_idx: 0,
+            chats_dirty: false,
+            chats_saved_at: None,
+            usage: usage_stats::UsageStats::default(),
+            cua_probe: None,
+            history_query: String::new(),
+            automations: Vec::new(),
+            automation_draft_name: String::new(),
+            automation_draft_prompt: String::new(),
+            automation_draft_schedule: String::from("daily 09:00"),
+            automation_draft_error: None,
+            automation_checked_at: None,
+            show_archived_chats: false,
+            update_available: None,
+            update_url: None,
+            whiteboard: Default::default(),
+            whiteboard_color: 0xe6e7e9,
+            whiteboard_width: 0.009,
+            whiteboard_drawing: false,
+            vphone_label: String::new(),
+            agent_profiles: agent_profiles::builtins(),
+            active_profile: String::new(),
+            slash_selected: 0,
+            proposals: Vec::new(),
+            build_studio: crate::panels::build_studio::BuildStudioFields::default(),
+            remote: crate::panels::remote::RemoteState::default(),
+            trajectory_filter: String::new(),
+            trajectory_failures_only: false,
+            trajectory_expanded: std::collections::HashSet::new(),
             is_yolo_mode: true,
             is_continuous_mode: false,
             model_picker_open: false,
@@ -1346,6 +1470,7 @@ impl HadesNativeState {
             terminal_lines,
             terminal_input: String::new(),
             terminal_active_prompt: String::new(),
+            terminal_spans: Vec::new(),
             pty,
             terminal_sessions,
             active_terminal_idx: 0,
@@ -1424,7 +1549,7 @@ impl HadesNativeState {
                 let extensions_dir = dirs::home_dir()
                     .map(|h| h.join(".vscodium-rust").join("extensions"))
                     .unwrap_or_else(|| root.join("extensions"));
-                crate::editor::engine::vsx::manager::VsxManager::new(extensions_dir)
+                crate::editor::vsx::manager::VsxManager::new(extensions_dir)
             },
             extensions_category: 0,
             lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone()))),
@@ -1443,6 +1568,12 @@ impl HadesNativeState {
         // never blocks the UI thread on git subprocesses.
 
         state.load_preferences();
+        state.load_chats();
+        state.load_usage();
+        state.load_automations();
+        state.load_whiteboard();
+        state.agent_profiles =
+            agent_profiles::load(&agent_profiles::profiles_path(state.session_dir.as_deref()));
         let mut opened_initial_file = false;
         if let Some(ref p) = initial_path {
             if p.is_file() {
@@ -1779,7 +1910,14 @@ impl HadesNativeState {
             let config_dir = dirs::config_dir()
                 .unwrap_or_else(|| PathBuf::from("."))
                 .join("vscodium-rust");
-            self.services = Some(AppServices::init(config_dir));
+            let services = AppServices::init(config_dir);
+            // Engine events reach the native UI through this sink; without it
+            // every `EditorState::emit` is dropped (tool permission prompts,
+            // propose-edit, notifications…).
+            if let Ok(mut slot) = services.state.event_sink.write() {
+                *slot = Some(crate::engine_events::sink());
+            }
+            self.services = Some(services);
             // Point the freshly-created engine at the currently open workspace so
             // the AI root + per-project .aim memory match the folder on screen
             // from the very first prompt (lazy init — no heavy work at startup).
@@ -1883,31 +2021,529 @@ impl HadesNativeState {
         }
     }
 
+    // ── Conversation history ────────────────────────────────────────────────
+
+    fn chats_path(&self) -> std::path::PathBuf {
+        chat_store::history_path(self.session_dir.as_deref())
+    }
+
+    /// Restore conversations from disk. The in-memory placeholder thread is
+    /// kept only when there is no history to show.
+    pub fn load_chats(&mut self) {
+        let threads = chat_store::load(&self.chats_path());
+        if threads.is_empty() {
+            return;
+        }
+        self.agent_threads = threads;
+        // Resume the most recent live conversation; archived ones stay put.
+        let idx = self
+            .agent_threads
+            .iter()
+            .position(|t| !t.archived)
+            .unwrap_or(0);
+        self.active_thread_idx = idx;
+        self.chat_messages = self.agent_threads[idx].messages.clone();
+    }
+
+    /// Copy the live transcript into the active thread and stamp it. Call after
+    /// any change to `chat_messages`.
+    pub fn sync_active_thread(&mut self) {
+        let messages = self.chat_messages.clone();
+        let workspace = (self.has_workspace && self.workspace_root.is_dir())
+            .then(|| self.workspace_root.clone());
+        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
+            t.messages = messages;
+            t.updated_at = chat_store::now_secs();
+            if t.workspace.is_none() {
+                t.workspace = workspace;
+            }
+            t.retitle_from_first_message();
+        }
+        self.chats_dirty = true;
+    }
+
+    /// Write history if it changed and the last write was long enough ago.
+    /// Driven by the render tick, so a streaming turn costs one write every
+    /// couple of seconds instead of one per token.
+    pub fn flush_chats_if_due(&mut self) {
+        if !self.chats_dirty {
+            return;
+        }
+        let due = self
+            .chats_saved_at
+            .map(|t| t.elapsed() >= std::time::Duration::from_secs(2))
+            .unwrap_or(true);
+        if due {
+            self.flush_chats_now();
+        }
+    }
+
+    pub fn flush_chats_now(&mut self) {
+        chat_store::save(&self.chats_path(), &self.agent_threads);
+        self.chats_dirty = false;
+        self.chats_saved_at = Some(std::time::Instant::now());
+    }
+
+    /// Pull in every Claude Code session on this machine.
+    ///
+    /// Idempotent: a session already imported is refreshed in place, keeping
+    /// whatever the user pinned or archived, so pressing this twice does not
+    /// double the history.
+    pub fn import_claude_sessions(&mut self) {
+        let report = vscode_rust_app::domain::shell::claude_import::import_from_home(
+            &mut self.agent_threads,
+        );
+        if report.imported == 0 && report.replaced == 0 {
+            self.toast_manager
+                .push_info("No Claude Code sessions found under ~/.claude/projects");
+            return;
+        }
+        chat_store::sort(&mut self.agent_threads);
+        self.flush_chats_now();
+        let mut msg = format!("Imported {} conversation(s)", report.imported);
+        if report.replaced > 0 {
+            msg.push_str(&format!(", refreshed {}", report.replaced));
+        }
+        if report.unreadable > 0 {
+            msg.push_str(&format!(", {} unreadable", report.unreadable));
+        }
+        self.toast_manager.push_success(&msg);
+    }
+
+    // ── Workflows ───────────────────────────────────────────────────────────
+
+    /// Ask the agent to run a saved workflow.
+    ///
+    /// Named explicitly rather than described in prose: a model told to "run
+    /// the review workflow" may paraphrase the steps itself instead of calling
+    /// the tool, which skips the per-step record entirely.
+    pub fn run_workflow(&mut self, name: &str) {
+        if self.is_agent_thinking {
+            self.toast_manager
+                .push_warning("A turn is already running — wait for it to finish");
+            return;
+        }
+        let prompt = format!(
+            "Use the run_workflow tool with workflow=\"{name}\". Report each step's result."
+        );
+        if self.send_ai_prompt(&prompt) {
+            self.active_right_tab = RightSidebarTab::AgentChat;
+            self.toast_manager
+                .push_info(&format!("Running workflow \"{name}\""));
+        }
+    }
+
+    /// Recent workflow runs, newest first. Read from the same file the engine
+    /// appends to after each run.
+    pub fn workflow_runs(&self) -> Vec<vscode_rust_app::domain::services::workflow::Run> {
+        let path = vscode_rust_app::domain::services::workflow::runs_path(None);
+        let mut runs = vscode_rust_app::domain::services::workflow::load_runs(&path);
+        runs.reverse();
+        runs
+    }
+
+    // ── Automations ─────────────────────────────────────────────────────────
+
+    fn automations_path(&self) -> std::path::PathBuf {
+        vscode_rust_app::domain::services::automation::automations_path(self.session_dir.as_deref())
+    }
+
+    pub fn load_automations(&mut self) {
+        self.automations =
+            vscode_rust_app::domain::services::automation::load(&self.automations_path());
+    }
+
+    pub fn save_automations(&self) {
+        vscode_rust_app::domain::services::automation::save(
+            &self.automations_path(),
+            &self.automations,
+        );
+    }
+
+    /// Add the draft as an automation. Returns the error to show inline when
+    /// the schedule or the fields do not make sense — a scheduled run is not
+    /// something to create from a half-filled form.
+    pub fn add_automation_from_draft(&mut self) -> Result<(), String> {
+        use vscode_rust_app::domain::services::automation::{Automation, Schedule};
+
+        let name = self.automation_draft_name.trim();
+        let prompt = self.automation_draft_prompt.trim();
+        if name.is_empty() {
+            return Err("Give it a name.".to_string());
+        }
+        if prompt.is_empty() {
+            return Err("Say what the agent should do.".to_string());
+        }
+        let schedule = Schedule::parse(&self.automation_draft_schedule)?;
+
+        let now = chat_store::now_secs();
+        let mut a = Automation::new(name, prompt, schedule, now);
+        // Scope to the open project when there is one: a standing instruction
+        // about this repo should not run against whatever is open later.
+        if self.has_workspace && self.workspace_root.is_dir() {
+            a.workspace = Some(self.workspace_root.clone());
+        }
+        self.automations.push(a);
+        self.save_automations();
+        self.automation_draft_name.clear();
+        self.automation_draft_prompt.clear();
+        self.automation_draft_error = None;
+        Ok(())
+    }
+
+    pub fn toggle_automation(&mut self, id: &str) {
+        if let Some(a) = self.automations.iter_mut().find(|a| a.id == id) {
+            a.enabled = !a.enabled;
+            self.save_automations();
+        }
+    }
+
+    pub fn remove_automation(&mut self, id: &str) {
+        self.automations.retain(|a| a.id != id);
+        self.save_automations();
+    }
+
+    /// Ids of automations due now, at most one per check.
+    ///
+    /// One at a time on purpose: they share a single local model, and firing
+    /// three standing instructions at once would queue three agent loops behind
+    /// each other while the user is trying to work.
+    pub fn due_automation(&mut self) -> Option<String> {
+        // Only worth checking a few times a minute.
+        let due_for_check = self
+            .automation_checked_at
+            .map(|t| t.elapsed() >= std::time::Duration::from_secs(20))
+            .unwrap_or(true);
+        if !due_for_check || self.automations.is_empty() {
+            return None;
+        }
+        self.automation_checked_at = Some(std::time::Instant::now());
+
+        // Never start one on top of a turn the user is waiting for.
+        if self.is_agent_thinking {
+            return None;
+        }
+
+        let now = chat_store::now_secs();
+        let id = vscode_rust_app::domain::services::automation::due_now(&self.automations, now)
+            .first()
+            .map(|a| a.id.clone())?;
+        // Stamp before running: a run that crashes must not re-fire in a loop.
+        if let Some(a) = self.automations.iter_mut().find(|a| a.id == id) {
+            a.mark_ran(now);
+        }
+        self.save_automations();
+        Some(id)
+    }
+
+    /// Start the due automation's run, if any. Returns its name so the caller
+    /// can say what fired.
+    ///
+    /// Each run gets its **own** conversation: appending a scheduled run to
+    /// whatever the user last had open would interleave machine-initiated work
+    /// with theirs and poison that thread's context.
+    pub fn run_due_automation(&mut self) -> Option<String> {
+        let id = self.due_automation()?;
+        let (name, prompt) = self
+            .automations
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| (a.name.clone(), a.prompt.clone()))?;
+
+        self.create_agent_thread();
+        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
+            t.title = format!("Automation: {name}");
+        }
+        if self.send_ai_prompt(&prompt) {
+            self.toast_manager
+                .push_info(&format!("Automation \"{name}\" started"));
+            Some(name)
+        } else {
+            None
+        }
+    }
+
+    // ── Usage tally ─────────────────────────────────────────────────────────
+
+    fn usage_path(&self) -> std::path::PathBuf {
+        usage_stats::usage_path(self.session_dir.as_deref())
+    }
+
+    pub fn load_usage(&mut self) {
+        self.usage = usage_stats::load(&self.usage_path());
+    }
+
+    /// Written on each completed turn rather than per token, so this needs no
+    /// debounce of its own — a turn is seconds apart at best.
+    pub fn save_usage(&self) {
+        usage_stats::save(&self.usage_path(), &self.usage);
+    }
+
+    pub fn reset_usage(&mut self) {
+        self.usage.clear();
+        self.save_usage();
+    }
+
+    /// Threads to draw, newest first, pinned on top. Scoped to the current
+    /// workspace when one is open — a conversation about another project is
+    /// noise here — plus anything not tagged with a workspace yet.
+    pub fn visible_threads(&self) -> Vec<(usize, &AgentThread)> {
+        let root = (self.has_workspace && self.workspace_root.is_dir())
+            .then(|| self.workspace_root.clone());
+        let mut rows: Vec<(usize, &AgentThread)> = self
+            .agent_threads
+            .iter()
+            .enumerate()
+            .filter(|(idx, t)| {
+                if t.archived && !self.show_archived_chats {
+                    // The active conversation stays visible even if archived,
+                    // so the list can never disagree with the open transcript.
+                    return *idx == self.active_thread_idx;
+                }
+                match (&root, &t.workspace) {
+                    (Some(root), Some(ws)) => ws == root,
+                    _ => true,
+                }
+            })
+            .collect();
+        rows.sort_by(|(_, a), (_, b)| {
+            b.pinned.cmp(&a.pinned).then(b.updated_at.cmp(&a.updated_at))
+        });
+        rows
+    }
+
+    /// Write a conversation to `~/Downloads/<title>.md` (or the home dir) and
+    /// report where it went.
+    pub fn export_thread(&mut self, idx: usize) {
+        let Some(thread) = self.agent_threads.get(idx).cloned() else {
+            return;
+        };
+        let md = chat_store::to_markdown(&thread);
+        let stem: String = thread
+            .title
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+            .collect();
+        let stem = stem.trim_matches('-').to_string();
+        let name = if stem.is_empty() { "conversation".to_string() } else { stem };
+        let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from("."));
+        let path = dir.join(format!("{name}.md"));
+        match std::fs::write(&path, md) {
+            Ok(()) => self
+                .toast_manager
+                .push_success(&format!("Exported to {}", path.display())),
+            Err(e) => self.toast_manager.push_error(&format!("Export failed: {e}")),
+        }
+    }
+
+    // ── Whiteboard ──────────────────────────────────────────────────────────
+
+    fn whiteboard_path(&self) -> PathBuf {
+        // Per workspace: a board belongs to the project it was drawn for.
+        let dir = if self.has_workspace && self.workspace_root.is_dir() {
+            self.workspace_root.join(".vscodium")
+        } else {
+            dirs::home_dir().unwrap_or_default().join(".vscodium-rust")
+        };
+        dir.join("whiteboard.json")
+    }
+
+    pub fn whiteboard_begin(&mut self, p: vscode_rust_app::domain::workspace::whiteboard::Point) {
+        let (c, w) = (self.whiteboard_color, self.whiteboard_width);
+        self.whiteboard.begin(c, w, p);
+        self.whiteboard_drawing = true;
+    }
+
+    pub fn whiteboard_end(&mut self) {
+        if !self.whiteboard_drawing {
+            return;
+        }
+        self.whiteboard.end();
+        self.whiteboard_drawing = false;
+        // Save per stroke rather than per point: cheap, and a crash loses at
+        // most the stroke in progress.
+        let _ = self.whiteboard.save(&self.whiteboard_path());
+    }
+
+    pub fn whiteboard_undo(&mut self) {
+        if self.whiteboard.undo() {
+            let _ = self.whiteboard.save(&self.whiteboard_path());
+        }
+    }
+
+    pub fn whiteboard_clear(&mut self) {
+        self.whiteboard.clear();
+        let _ = self.whiteboard.save(&self.whiteboard_path());
+    }
+
+    pub fn load_whiteboard(&mut self) {
+        self.whiteboard =
+            vscode_rust_app::domain::workspace::whiteboard::Board::load(&self.whiteboard_path());
+    }
+
+    // ── Agent profiles ──────────────────────────────────────────────────────
+
+    fn profiles_path(&self) -> PathBuf {
+        agent_profiles::profiles_path(self.session_dir.as_deref())
+    }
+
+    /// Apply a saved profile to the live agent settings.
+    pub fn apply_agent_profile(&mut self, name: &str) {
+        let Some(p) = self.agent_profiles.iter().find(|p| p.name == name).cloned() else {
+            return;
+        };
+        self.agent_mode = p.mode.clone();
+        if !p.model.is_empty() {
+            self.agent_model = p.model.clone();
+        }
+        self.agent_temperature = p.temperature;
+        self.agent_reasoning_effort = p.reasoning_effort.clone();
+        self.is_yolo_mode = p.auto_approve;
+        self.active_profile = p.name.clone();
+        let approval = if p.auto_approve { "auto-approve ON" } else { "tools will ask" };
+        self.toast_manager
+            .push_info(&format!("Profile \"{}\" · {} · {approval}", p.name, p.mode));
+    }
+
+    /// Capture the current settings as a new profile.
+    pub fn save_profile_from_current(&mut self, base_name: &str) {
+        let name = agent_profiles::unique_name(&self.agent_profiles, base_name);
+        let profile = agent_profiles::AgentProfile {
+            name: name.clone(),
+            model: self.agent_model.clone(),
+            mode: self.agent_mode.clone(),
+            temperature: self.agent_temperature,
+            reasoning_effort: self.agent_reasoning_effort.clone(),
+            auto_approve: self.is_yolo_mode,
+            instructions: String::new(),
+            builtin: false,
+        };
+        self.agent_profiles.push(profile);
+        agent_profiles::save(&self.profiles_path(), &self.agent_profiles);
+        self.active_profile = name.clone();
+        self.toast_manager.push_success(&format!("Saved profile \"{name}\""));
+    }
+
+    /// Delete a user profile. Built-ins are kept — they are the floor.
+    pub fn delete_agent_profile(&mut self, name: &str) {
+        let Some(idx) = self.agent_profiles.iter().position(|p| p.name == name) else {
+            return;
+        };
+        if self.agent_profiles[idx].builtin {
+            self.toast_manager
+                .push_warning("Built-in profiles can be edited but not deleted");
+            return;
+        }
+        self.agent_profiles.remove(idx);
+        if self.active_profile == name {
+            self.active_profile.clear();
+        }
+        agent_profiles::save(&self.profiles_path(), &self.agent_profiles);
+    }
+
+    /// Write a portable settings bundle. Credentials are left out by the
+    /// engine, so the file is safe to commit or hand to a colleague.
+    pub fn export_settings_bundle(&mut self) {
+        use vscode_rust_app::domain::workspace::settings_bundle as sb;
+        let config_dir = dirs::home_dir()
+            .map(|h| h.join(".vscodium-rust"))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let dest = sb::default_bundle_path();
+        match sb::write(&config_dir, &dest, "vscodium-rust") {
+            Ok(count) => self.toast_manager.push_success(&format!(
+                "Exported {count} settings file(s) to {}",
+                dest.display()
+            )),
+            Err(e) => self.toast_manager.push_error(&format!("Export failed: {e}")),
+        }
+    }
+
+    /// Apply a settings bundle, keeping a `.bak` of whatever it replaces.
+    ///
+    /// The picker blocks, so it runs on a worker thread; the apply is quick and
+    /// happens there too, with the outcome reported through the engine log.
+    pub fn import_settings_bundle(&mut self) {
+        use vscode_rust_app::domain::workspace::settings_bundle as sb;
+        let config_dir = dirs::home_dir()
+            .map(|h| h.join(".vscodium-rust"))
+            .unwrap_or_else(|| PathBuf::from("."));
+        self.toast_manager
+            .push_info("Choose a settings bundle — a restart applies everything");
+        std::thread::spawn(move || {
+            let Some(src) = rfd::FileDialog::new()
+                .set_title("Import settings bundle")
+                .add_filter("Settings bundle", &["json"])
+                .pick_file()
+            else {
+                return;
+            };
+            let outcome = sb::read(&src).and_then(|bundle| sb::import(&config_dir, &bundle));
+            // The toast manager belongs to the UI thread, so the result goes
+            // through the engine event queue the tick already drains.
+            crate::engine_events::notify(match outcome {
+                Ok(files) => format!("Imported {} settings file(s); restart to apply", files.len()),
+                Err(e) => format!("Import failed: {e}"),
+            });
+        });
+    }
+
+    pub fn toggle_pin_thread(&mut self, idx: usize) {
+        if let Some(t) = self.agent_threads.get_mut(idx) {
+            t.pinned = !t.pinned;
+            self.chats_dirty = true;
+            self.flush_chats_now();
+        }
+    }
+
+    pub fn toggle_archive_thread(&mut self, idx: usize) {
+        if let Some(t) = self.agent_threads.get_mut(idx) {
+            t.archived = !t.archived;
+            self.chats_dirty = true;
+            self.flush_chats_now();
+        }
+    }
+
     pub fn create_agent_thread(&mut self) {
         // Save current messages to active thread before creating new one
-        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
-            t.messages = self.chat_messages.clone();
-        }
+        self.sync_active_thread();
 
         let count = self.agent_threads.len() + 1;
         let thread = AgentThread {
-            id: format!("thread-{count}"),
+            id: format!("thread-{}", chat_store::now_secs()),
             title: format!("New Conversation {count}"),
             created_at: chrono::Local::now().format("%H:%M:%S").to_string(),
-            messages: Vec::new(),
+            updated_at: chat_store::now_secs(),
+            workspace: (self.has_workspace && self.workspace_root.is_dir())
+                .then(|| self.workspace_root.clone()),
+            ..Default::default()
         };
         self.agent_threads.push(thread);
         self.active_thread_idx = self.agent_threads.len() - 1;
         self.chat_messages.clear();
+        self.flush_chats_now();
     }
 
     pub fn select_agent_thread(&mut self, idx: usize) {
         if idx < self.agent_threads.len() {
-            if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
-                t.messages = self.chat_messages.clone();
-            }
+            self.sync_active_thread();
             self.active_thread_idx = idx;
             self.chat_messages = self.agent_threads[idx].messages.clone();
+            self.flush_chats_now();
+        }
+    }
+
+    /// Open a thread by its id. Returns false when no thread has that id.
+    ///
+    /// Search results are ranked, so a hit's position says nothing about its
+    /// index in `agent_threads` — selecting by position would open whichever
+    /// conversation happened to sit there.
+    pub fn select_agent_thread_by_id(&mut self, id: &str) -> bool {
+        match self.agent_threads.iter().position(|t| t.id == id) {
+            Some(idx) => {
+                self.select_agent_thread(idx);
+                true
+            }
+            None => false,
         }
     }
 
@@ -1925,6 +2561,7 @@ impl HadesNativeState {
             self.chat_messages.clear();
             self.active_thread_idx = 0;
             self.status_message = "Chat history cleared.".to_string();
+            self.flush_chats_now();
             return;
         }
         let was_active = idx == self.active_thread_idx;
@@ -1937,6 +2574,7 @@ impl HadesNativeState {
         } else if idx < self.active_thread_idx {
             self.active_thread_idx -= 1;
         }
+        self.flush_chats_now();
     }
 
     pub fn sync_terminal_lines(&mut self) {
@@ -1957,17 +2595,21 @@ impl HadesNativeState {
             }
         }
 
-        // 2. Drain classic PTY lines
+        // 2. Take the emulator's view of the screen.
+        //
+        // The emulator owns the scrollback, so this replaces rather than
+        // appends: appending drained lines was how the same output arrived
+        // twice whenever a program redrew a line in place.
         if let Some(pty) = self.active_pty() {
-            if let Ok(mut pty_lines) = pty.lines.lock() {
-                if !pty_lines.is_empty() {
-                    self.terminal_lines.append(&mut *pty_lines);
-                    if self.terminal_lines.len() > 2000 {
-                        let excess = self.terminal_lines.len() - 2000;
-                        self.terminal_lines.drain(0..excess);
-                    }
+            let lines = pty.poll_lines();
+            if !lines.is_empty() || !self.terminal_lines.is_empty() {
+                self.terminal_lines = lines;
+                if self.terminal_lines.len() > 2000 {
+                    let excess = self.terminal_lines.len() - 2000;
+                    self.terminal_lines.drain(0..excess);
                 }
             }
+            self.terminal_spans = pty.screen_spans();
             if let Ok(prompt) = pty.active_prompt.lock() {
                 self.terminal_active_prompt = prompt.clone();
             }
@@ -2113,6 +2755,213 @@ impl HadesNativeState {
         self.workspace_trust_dismissed = true;
     }
 
+    /// Drain engine events and act on the ones the shell handles. Called from
+    /// the render tick, so it must stay allocation-light and never block.
+    pub fn poll_engine_events(&mut self) -> bool {
+        let events = crate::engine_events::drain();
+        if events.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for (event, payload) in events {
+            match event.as_str() {
+                "tool_permission_request" => {
+                    let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    let tool = payload.get("tool").and_then(|v| v.as_str()).unwrap_or("tool").to_string();
+                    let level = payload
+                        .get("level")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("dangerous")
+                        .to_string();
+                    // Pretty-print so a shell command or patch is readable in
+                    // the dialog rather than one long escaped line.
+                    let args = payload
+                        .get("args")
+                        .map(|a| serde_json::to_string_pretty(a).unwrap_or_else(|_| a.to_string()))
+                        .unwrap_or_default();
+                    if id.is_empty() {
+                        continue;
+                    }
+                    // Auto-approve answers immediately instead of letting the
+                    // engine's 60s timeout decide.
+                    if self.is_yolo_mode {
+                        self.resolve_engine_permission(&id, true);
+                    } else {
+                        self.request_tool_permission(id, tool, args, level);
+                    }
+                    changed = true;
+                }
+                "update-available" => {
+                    self.update_available = payload
+                        .get("latest")
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    self.update_url =
+                        payload.get("url").and_then(|v| v.as_str()).map(String::from);
+                    changed = true;
+                }
+                "user-notification" => {
+                    if let Some(msg) = payload.get("message").and_then(|v| v.as_str()) {
+                        self.toast_manager.push_info(msg);
+                        changed = true;
+                    }
+                }
+                // The engine emits this throughout a turn; only the terminal
+                // one carries final totals, so the intermediate ones would
+                // double-count.
+                "inference-progress" => {
+                    let complete = payload
+                        .get("status")
+                        .and_then(|v| v.as_str())
+                        .is_some_and(|s| s == "complete");
+                    if complete {
+                        let tokens = payload
+                            .get("total_tokens")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let secs = payload
+                            .get("elapsed_secs")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let model = self.kortex_selected_model.clone();
+                        self.usage.record_turn(&model, tokens, secs);
+                        self.save_usage();
+                        changed = true;
+                    }
+                }
+                "ai-tool-call" => {
+                    let model = self.kortex_selected_model.clone();
+                    self.usage.record_tool_call(&model);
+                    changed = true;
+                }
+                _ => {}
+            }
+        }
+        changed
+    }
+
+    /// Drain the engine's proposal queue into the review list. Separate from
+    /// `poll_engine_events` because the engine exposes this one as a pollable
+    /// buffer rather than an event.
+    pub fn poll_edit_proposals(&mut self) -> bool {
+        let Some(services) = self.services.as_ref() else {
+            return false;
+        };
+        let incoming: Vec<serde_json::Value> = {
+            let Ok(mut q) = services.state.ai.engine.pending_proposals.lock() else {
+                return false;
+            };
+            if q.is_empty() {
+                return false;
+            }
+            std::mem::take(&mut *q)
+        };
+        let mut changed = false;
+        for raw in incoming {
+            if let Some(proposal) = crate::panels::proposals::EditProposal::from_json(&raw) {
+                // A second proposal for the same file supersedes the first;
+                // applying both in order would reapply stale content.
+                if let Some(existing) = self.proposals.iter_mut().find(|p| p.path == proposal.path) {
+                    *existing = proposal;
+                } else {
+                    self.proposals.push(proposal);
+                }
+                changed = true;
+            }
+        }
+        if changed {
+            let n = self.proposals.len();
+            self.toast_manager
+                .push_info(&format!("{n} edit(s) awaiting review — see Pending Edits"));
+        }
+        changed
+    }
+
+    /// Write a proposal to disk and reload any open tab for it.
+    pub fn apply_proposal(&mut self, idx: usize) {
+        if idx >= self.proposals.len() {
+            return;
+        }
+        let proposal = self.proposals.remove(idx);
+        let path = self.resolve_workspace_path(&proposal.path);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::write(&path, &proposal.new_content) {
+            Ok(()) => {
+                self.reload_tab_from_disk(&path);
+                self.toast_manager
+                    .push_success(&format!("Applied edit to {}", proposal.path));
+            }
+            Err(e) => {
+                // Put it back: a failed write must not lose the proposal.
+                self.proposals.insert(idx.min(self.proposals.len()), proposal);
+                self.toast_manager.push_error(&format!("Write failed: {e}"));
+            }
+        }
+    }
+
+    pub fn apply_all_proposals(&mut self) {
+        while !self.proposals.is_empty() {
+            let before = self.proposals.len();
+            self.apply_proposal(0);
+            // A proposal that failed to write is re-inserted; stop rather than
+            // spinning on it forever.
+            if self.proposals.len() >= before {
+                break;
+            }
+        }
+    }
+
+    /// Resolve a possibly-relative proposal path against the workspace.
+    pub fn resolve_workspace_path(&self, path: &str) -> PathBuf {
+        let p = PathBuf::from(path);
+        if p.is_absolute() {
+            p
+        } else {
+            self.workspace_root.join(p)
+        }
+    }
+
+    /// Replace an open tab's buffer with what is now on disk.
+    fn reload_tab_from_disk(&mut self, path: &Path) {
+        let target = path.to_string_lossy().to_string();
+        let Ok(content) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let tab_size = self.default_tab_size;
+        for tab in self.tabs.iter_mut().chain(self.secondary_tabs.iter_mut()) {
+            if tab.path == target {
+                let title = tab.title.clone();
+                let pinned = tab.is_pinned;
+                let mut fresh = OpenTab::new(target.clone(), title, content.clone());
+                fresh.model.tab_size = tab_size;
+                fresh.is_pinned = pinned;
+                *tab = fresh;
+            }
+        }
+        self.sync_lsp_for_active_tab();
+    }
+
+    /// Hand the engine its answer. The engine parks a oneshot sender per
+    /// request id and blocks the tool call on it; dropping the sender without
+    /// sending is what made every prompt deny after a 60s stall.
+    fn resolve_engine_permission(&mut self, id: &str, allow: bool) {
+        let Some(services) = self.services.as_ref() else {
+            return;
+        };
+        let sender = services
+            .state
+            .services
+            .tool_permissions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
+        if let Some(tx) = sender {
+            let _ = tx.send(allow);
+        }
+    }
+
     pub fn request_tool_permission(
         &mut self,
         id: String,
@@ -2131,8 +2980,9 @@ impl HadesNativeState {
         });
     }
 
-    pub fn respond_tool_permission(&mut self, _id: &str, allow: bool) {
+    pub fn respond_tool_permission(&mut self, id: &str, allow: bool) {
         self.pending_tool_permission = None;
+        self.resolve_engine_permission(id, allow);
         if allow {
             self.status_message = "Tool execution permitted.".to_string();
         } else {
@@ -2583,20 +3433,24 @@ impl HadesNativeState {
     }
 
     pub fn poll_ai_turn(&mut self) {
+        // Both locks are released before touching `self`, so persisting the
+        // finished turn cannot borrow `self` while a guard is still alive.
+        let mut finished = None;
+        let mut running = self.is_agent_thinking;
         if let Ok(t) = self.ai_turn.try_lock() {
-            self.is_agent_thinking = t.is_running;
+            running = t.is_running;
             if let Ok(mut fin) = t.finished_turn.try_lock() {
-                if let Some(mut msg) = fin.take() {
-                    if let Some(start) = self.thinking_start_instant.take() {
-                        msg.thought_duration_ms = Some(start.elapsed().as_millis() as u64);
-                    }
-                    self.chat_messages.push(msg);
-                    self.is_agent_thinking = false;
-                    if let Some(thread) = self.agent_threads.get_mut(self.active_thread_idx) {
-                        thread.messages = self.chat_messages.clone();
-                    }
-                }
+                finished = fin.take();
             }
+        }
+        self.is_agent_thinking = running;
+        if let Some(mut msg) = finished {
+            if let Some(start) = self.thinking_start_instant.take() {
+                msg.thought_duration_ms = Some(start.elapsed().as_millis() as u64);
+            }
+            self.chat_messages.push(msg);
+            self.is_agent_thinking = false;
+            self.sync_active_thread();
         }
     }
 
@@ -2815,13 +3669,22 @@ impl HadesNativeState {
             return;
         }
 
+        let title = resolved
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+
+        // Images and Office containers are not text; opening one used to fail
+        // with "stream did not contain valid UTF-8" and no preview at all.
+        let kind = doc_preview::classify(&resolved);
+        if kind != doc_preview::PreviewKind::Text {
+            self.open_preview_tab(&resolved, resolved_str, title, kind);
+            return;
+        }
+
         match std::fs::read_to_string(&resolved) {
             Ok(content) => {
-                let title = resolved
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
                 let mut tab = OpenTab::new(resolved_str, title, content);
                 tab.model.tab_size = self.default_tab_size;
                 self.tabs.push(tab);
@@ -2830,10 +3693,88 @@ impl HadesNativeState {
                 self.save_session();
             }
             Err(e) => {
-                self.toast_manager
-                    .push_error(&format!("Cannot open {}: {}", path, e));
+                // An unknown extension can still be binary; sniff before
+                // reporting a UTF-8 error the user cannot act on.
+                let head = std::fs::File::open(&resolved)
+                    .ok()
+                    .and_then(|mut f| {
+                        use std::io::Read;
+                        let mut buf = vec![0u8; 512];
+                        f.read(&mut buf).ok().map(|n| {
+                            buf.truncate(n);
+                            buf
+                        })
+                    })
+                    .unwrap_or_default();
+                let sniffed = doc_preview::classify_bytes(&head);
+                if sniffed != doc_preview::PreviewKind::Text {
+                    self.open_preview_tab(&resolved, resolved_str, title, sniffed);
+                } else {
+                    self.toast_manager
+                        .push_error(&format!("Cannot open {}: {}", path, e));
+                }
             }
         }
+    }
+
+    /// Open a tab for a file the text editor cannot hold: decode an image,
+    /// extract an Office container's text, or explain why neither is possible.
+    fn open_preview_tab(
+        &mut self,
+        resolved: &Path,
+        resolved_str: String,
+        title: String,
+        kind: doc_preview::PreviewKind,
+    ) {
+        use doc_preview::PreviewKind;
+
+        let (content, preview) = match kind {
+            PreviewKind::Image => match decode_image_file(resolved) {
+                Ok((img, w, h)) => (
+                    format!("{title} — {w}×{h}"),
+                    Some(TabPreview::Image(img, w, h)),
+                ),
+                Err(e) => (
+                    format!("{title}\n\nCould not decode this image: {e}"),
+                    Some(TabPreview::Unviewable { note: e }),
+                ),
+            },
+            PreviewKind::Office(office) => {
+                match std::fs::read(resolved)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| doc_preview::extract_office_text(&bytes, office))
+                {
+                    Ok(text) => (text, Some(TabPreview::Document { kind: office.label().to_string() })),
+                    Err(e) => (
+                        format!("{title}\n\n{} could not be read: {e}", office.label()),
+                        Some(TabPreview::Unviewable { note: e }),
+                    ),
+                }
+            }
+            PreviewKind::External(label) => {
+                let note = format!("{label} files open in your system viewer.");
+                (
+                    format!("{title}\n\n{note}"),
+                    Some(TabPreview::Unviewable { note }),
+                )
+            }
+            PreviewKind::Binary | PreviewKind::Text => {
+                let size = std::fs::metadata(resolved).map(|m| m.len()).unwrap_or(0);
+                let note = format!("Binary file · {size} bytes");
+                (
+                    format!("{title}\n\n{note}"),
+                    Some(TabPreview::Unviewable { note }),
+                )
+            }
+        };
+
+        let mut tab = OpenTab::new(resolved_str, title, content);
+        tab.model.tab_size = self.default_tab_size;
+        tab.markdown_reader_mode = false;
+        tab.preview = preview;
+        self.tabs.push(tab);
+        self.active_tab_idx = Some(self.tabs.len() - 1);
+        self.save_session();
     }
 
     pub fn open_settings_tab(&mut self) {
@@ -3275,6 +4216,7 @@ impl HadesNativeState {
                     .active_tab()
                     .map(|t| t.model.wrap.enabled)
                     .unwrap_or(true),
+                build_bridge_url: self.build_studio.bridge_url.clone(),
                 minimap: self.minimap.enabled,
                 bracket_pairs: self.bracket_pairs.colorization_enabled,
                 indent_guides: self.bracket_pairs.indent_guides.enabled,
@@ -3345,6 +4287,9 @@ impl HadesNativeState {
                     self.require_plan_approval = prefs.require_plan_approval;
                     self.apex_engine_models = prefs.apex_engine_models;
                     self.show_welcome_on_startup = prefs.show_welcome_on_startup;
+                    if !prefs.build_bridge_url.is_empty() {
+                        self.build_studio.bridge_url = prefs.build_bridge_url.clone();
+                    }
                     for tab in &mut self.tabs {
                         tab.model.tab_size = prefs.tab_size;
                         tab.model.wrap.enabled = prefs.word_wrap;
@@ -4070,6 +5015,7 @@ impl HadesNativeState {
         let mut user_msg = ChatMessage::user(trimmed.to_string());
         user_msg.timestamp = now.clone();
         self.chat_messages.push(user_msg);
+        self.sync_active_thread();
 
         self.composer_input.clear();
         self.is_agent_thinking = true;
@@ -4077,6 +5023,22 @@ impl HadesNativeState {
 
         // 2. Scan for @file mentions and resolve content
         let mut context_preamble = String::new();
+
+        // 2·0. The active agent profile's instructions lead the preamble, so a
+        // "review only" profile really constrains the turn rather than being a
+        // label on a settings page.
+        if let Some(profile) = self
+            .agent_profiles
+            .iter()
+            .find(|p| p.name == self.active_profile)
+            .filter(|p| !p.instructions.trim().is_empty())
+        {
+            context_preamble.push_str(&format!(
+                "[agent profile: {}]\n{}\n\n",
+                profile.name,
+                profile.instructions.trim()
+            ));
+        }
 
         // 2a. Perplexity Live Research & Fact Grounding (triggered by @Web, @Perplexity, @Wiki, @Search)
         let is_web_research = trimmed.contains("@Web")
@@ -5077,6 +6039,20 @@ impl HadesNativeState {
             TextFieldCapture::ProblemsFilter => &mut self.problems.search_query,
             TextFieldCapture::KeybindingsFilter => &mut self.keybindings.filter_query,
             TextFieldCapture::TerminalFilter => &mut self.terminal_filter_query,
+            TextFieldCapture::TrajectoryFilter => &mut self.trajectory_filter,
+            TextFieldCapture::RemoteHost => &mut self.remote.host,
+            TextFieldCapture::RemoteUser => &mut self.remote.user,
+            TextFieldCapture::RemotePort => &mut self.remote.port,
+            TextFieldCapture::RemotePath => &mut self.remote.remote_path,
+            TextFieldCapture::RemoteCommand => &mut self.remote.command,
+            TextFieldCapture::BuildBridgeUrl => &mut self.build_studio.bridge_url,
+            TextFieldCapture::BuildBridgeKey => &mut self.build_studio.api_key,
+            TextFieldCapture::BuildPrompt => &mut self.build_studio.prompt,
+            TextFieldCapture::HistorySearch => &mut self.history_query,
+            TextFieldCapture::AutomationName => &mut self.automation_draft_name,
+            TextFieldCapture::AutomationPrompt => &mut self.automation_draft_prompt,
+            TextFieldCapture::AutomationSchedule => &mut self.automation_draft_schedule,
+            TextFieldCapture::VphoneLabel => &mut self.vphone_label,
             TextFieldCapture::None => return false,
         };
         match key {
@@ -5266,6 +6242,115 @@ mod tests {
         OpenTab, OpenTabSession, RightSidebarTab, WorkspaceSession,
     };
 
+    /// A scheduled run is not something to create from a half-filled form, so
+    /// the draft validates before anything is persisted.
+    #[test]
+    fn an_automation_draft_is_validated_before_it_is_saved() {
+        use vscode_rust_app::domain::services::automation::Schedule;
+        let mut state = HadesNativeState::new();
+        // Point persistence at a temp dir so the test never touches the real
+        // automations file.
+        let dir = std::env::temp_dir().join(format!("auto-draft-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        state.session_dir = Some(dir.clone());
+        state.automations.clear();
+
+        // Nothing filled in.
+        state.automation_draft_name.clear();
+        state.automation_draft_prompt.clear();
+        assert!(state.add_automation_from_draft().unwrap_err().contains("name"));
+
+        state.automation_draft_name = "digest".into();
+        assert!(state
+            .add_automation_from_draft()
+            .unwrap_err()
+            .to_lowercase()
+            .contains("what the agent should do"));
+
+        state.automation_draft_prompt = "summarise the day".into();
+        state.automation_draft_schedule = "whenever".into();
+        assert!(state.add_automation_from_draft().is_err(), "bad schedule");
+        assert!(state.automations.is_empty(), "nothing was saved");
+
+        // A valid draft lands and clears the form.
+        state.automation_draft_schedule = "daily 09:00".into();
+        state.add_automation_from_draft().unwrap();
+        assert_eq!(state.automations.len(), 1);
+        assert_eq!(state.automations[0].name, "digest");
+        assert_eq!(
+            state.automations[0].schedule,
+            Schedule::DailyAt { hour: 9, minute: 0 }
+        );
+        assert!(state.automation_draft_name.is_empty(), "form was cleared");
+
+        // Round-trips through disk.
+        state.automations.clear();
+        state.load_automations();
+        assert_eq!(state.automations.len(), 1);
+
+        let id = state.automations[0].id.clone();
+        state.toggle_automation(&id);
+        assert!(!state.automations[0].enabled);
+        state.remove_automation(&id);
+        assert!(state.automations.is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Nothing may start a scheduled run on top of a turn the user is waiting
+    /// for, and a fired automation must not immediately re-fire.
+    #[test]
+    fn a_due_automation_fires_once_and_never_during_a_live_turn() {
+        use vscode_rust_app::domain::services::automation::{Automation, Schedule};
+        let mut state = HadesNativeState::new();
+        let dir = std::env::temp_dir().join(format!("auto-due-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        state.session_dir = Some(dir.clone());
+
+        let long_ago = crate::state::chat_store::now_secs() - 86_400;
+        state.automations = vec![Automation::new(
+            "digest",
+            "summarise",
+            Schedule::EveryMinutes { minutes: 30 },
+            long_ago,
+        )];
+
+        // Busy: no scheduled run may barge in.
+        state.is_agent_thinking = true;
+        state.automation_checked_at = None;
+        assert!(state.due_automation().is_none());
+
+        // Idle: it fires, exactly once — the run is stamped before it starts so
+        // a crashing automation cannot loop.
+        state.is_agent_thinking = false;
+        state.automation_checked_at = None;
+        let fired = state.due_automation();
+        assert!(fired.is_some(), "should have fired");
+        state.automation_checked_at = None;
+        assert!(state.due_automation().is_none(), "must not re-fire");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Search hits are ranked, so reopening one has to go by id — selecting by
+    /// position would open whichever conversation happened to sit there.
+    #[test]
+    fn a_conversation_is_reopened_by_id_not_by_position() {
+        let mut state = HadesNativeState::new();
+        state.agent_threads.clear();
+        for (i, title) in ["first", "second", "third"].iter().enumerate() {
+            state.create_agent_thread();
+            if let Some(t) = state.agent_threads.last_mut() {
+                t.title = (*title).into();
+                t.id = format!("id-{i}");
+            }
+        }
+        let target = "id-1".to_string();
+        assert!(state.select_agent_thread_by_id(&target));
+        assert_eq!(state.agent_threads[state.active_thread_idx].id, target);
+        assert!(!state.select_agent_thread_by_id("id-does-not-exist"));
+    }
+
     #[test]
     fn test_welcome_on_startup_preference_round_trips() {
         // Serialize + parse only: no HadesNativeState::new(), so this test never
@@ -5417,6 +6502,7 @@ mod tests {
             title: id.to_string(),
             created_at: String::new(),
             messages: texts.iter().map(|t| ChatMessage::user(*t)).collect(),
+            ..Default::default()
         };
         state.agent_threads.push(thread("a", &["a1", "a2"]));
         state.agent_threads.push(thread("b", &["b1", "b2"]));
@@ -5869,7 +6955,11 @@ mod tests {
         assert_eq!(state.run_configs.last_status.as_ref().unwrap().0, "build");
     }
 
+    /// Asserts the host port scan returns at least one listening port, which
+    /// is a fact about the machine, not the code — it is empty in a sandbox or
+    /// a container. Run with `cargo test -- --ignored` where a scan works.
     #[test]
+    #[ignore = "requires a host port scan that returns at least one listening port"]
     fn test_ports_state_and_bottom_tab_lifecycle() {
         let mut state = HadesNativeState::new();
         // Lazy init keeps startup fast; refresh scans listening ports
@@ -6142,7 +7232,11 @@ mod tests {
         }
     }
 
+    /// Asserts `tartarus_0.5b_reflex_merged-Q8_0.gguf` is present on disk.
+    /// That is a model download, not a code property. Run with
+    /// `cargo test -- --ignored` on a machine that has the weights.
     #[test]
+    #[ignore = "requires the tartarus 0.5b gguf to be present on disk"]
     fn test_tartarus_model_resolution_and_file_location() {
         let variants = [
             "Tartarus",
@@ -6561,3 +7655,24 @@ mod tests {
     }
 }
 
+
+
+/// Decode an image file into a GPU-ready frame.
+///
+/// `RenderImage` wants BGRA while every decoder hands back RGBA, hence the
+/// channel swap — the same one `ui::icons::get_app_icon` does.
+fn decode_image_file(
+    path: &Path,
+) -> Result<(std::sync::Arc<gpui_kit::gpui::RenderImage>, u32, u32), String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let decoded = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
+    let mut rgba = decoded.into_rgba8();
+    let (w, h) = (rgba.width(), rgba.height());
+    for px in rgba.as_chunks_mut::<4>().0 {
+        px.swap(0, 2);
+    }
+    let img = std::sync::Arc::new(gpui_kit::gpui::RenderImage::new(
+        smallvec::SmallVec::from_elem(image::Frame::new(rgba), 1),
+    ));
+    Ok((img, w, h))
+}

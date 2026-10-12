@@ -162,7 +162,7 @@ fn resolve_git_exe() -> Option<PathBuf> {
             }
         }
     }
-    which::which("git").ok()
+    crate::domain::services::runtime_env::which("git").ok()
 }
 
 fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {

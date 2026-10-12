@@ -15,6 +15,26 @@ pub enum ActivityTab {
     PyTorchStudio,
     VisionGrounding,
     ExternalBrowser,
+    /// Remote development over SSH.
+    Remote,
+    /// Disk-usage treemap of the workspace.
+    DiskMap,
+    /// Prompt → app via the build bridge.
+    BuildStudio,
+    /// Test Explorer.
+    Tests,
+    /// MCP server catalog.
+    McpStore,
+    /// Symbol outline for the active file.
+    Outline,
+    /// Keybinding editor.
+    Keybindings,
+    /// Freehand whiteboard.
+    Whiteboard,
+    /// Computer Use: arm, disarm, and watch what the agent does to the machine.
+    ComputerUse,
+    /// Scheduled agent runs.
+    Automations,
     Settings,
 }
 
@@ -34,6 +54,16 @@ impl ActivityTab {
             ActivityTab::PyTorchStudio => "pytorch",
             ActivityTab::VisionGrounding => "vision",
             ActivityTab::ExternalBrowser => "browser",
+            ActivityTab::Remote => "remote",
+            ActivityTab::DiskMap => "treemap",
+            ActivityTab::BuildStudio => "build_studio",
+            ActivityTab::Tests => "test_explorer",
+            ActivityTab::McpStore => "mcp_store",
+            ActivityTab::Outline => "outline",
+            ActivityTab::Keybindings => "keybindings",
+            ActivityTab::Whiteboard => "whiteboard",
+            ActivityTab::ComputerUse => "computer_use",
+            ActivityTab::Automations => "automations",
             ActivityTab::Settings => "settings",
         }
     }
@@ -49,6 +79,8 @@ pub enum RightSidebarTab {
     Mobile,
     History,
     VectorSearch,
+    /// What the model actually did, step by step.
+    Trajectory,
 }
 
 impl RightSidebarTab {
@@ -62,6 +94,7 @@ impl RightSidebarTab {
             RightSidebarTab::Mobile => "mobile",
             RightSidebarTab::History => "history",
             RightSidebarTab::VectorSearch => "vector_search",
+            RightSidebarTab::Trajectory => "trajectory",
         }
     }
 }
@@ -71,6 +104,8 @@ impl RightSidebarTab {
 pub enum EmulatorSubTab {
     Android,
     IPhone,
+    /// Real iOS guest via vphone-cli (Virtualization.framework, Apple Silicon).
+    Vphone,
     #[default]
     Device,
     Security,
@@ -92,6 +127,7 @@ impl RightSidebarTab {
             RightSidebarTab::Mobile => "Mobile",
             RightSidebarTab::History => "History",
             RightSidebarTab::VectorSearch => "Vector Search",
+            RightSidebarTab::Trajectory => "Trajectory",
         }
     }
 }
@@ -105,6 +141,10 @@ pub enum BottomPanelTab {
     Problems,
     Ports,
     Jobs,
+    /// Model edits awaiting review.
+    Proposals,
+    /// Raw engine → UI events.
+    EngineLog,
 }
 
 impl BottomPanelTab {
@@ -117,6 +157,8 @@ impl BottomPanelTab {
             BottomPanelTab::Problems => "problems",
             BottomPanelTab::Ports => "ports",
             BottomPanelTab::Jobs => "jobs",
+            BottomPanelTab::Proposals => "proposals",
+            BottomPanelTab::EngineLog => "engine_log",
         }
     }
 }

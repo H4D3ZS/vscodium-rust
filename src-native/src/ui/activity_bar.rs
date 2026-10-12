@@ -57,6 +57,57 @@ pub fn render_activity_bar(
             IconName::Flame,
             "PyTorch ML Studio",
         ),
+        (
+            ActivityTab::Remote,
+            IconName::Server,
+            "Remote over SSH: mirror a host's tree and work on it locally",
+        ),
+        (
+            ActivityTab::BuildStudio,
+            IconName::Sparkles,
+            "Build Studio: describe an app, get a live preview",
+        ),
+        (
+            ActivityTab::DiskMap,
+            IconName::LayoutTemplate,
+            "Disk map: what is taking up this workspace",
+        ),
+        // These panels were registered but had no way in before.
+        (
+            ActivityTab::Tests,
+            IconName::ListChecks,
+            "Test Explorer: discover and run tests",
+        ),
+        (
+            ActivityTab::McpStore,
+            IconName::Server,
+            "MCP servers: catalog, install, configure",
+        ),
+        (
+            ActivityTab::Outline,
+            IconName::ListTree,
+            "Outline: symbols in the active file",
+        ),
+        (
+            ActivityTab::Keybindings,
+            IconName::Keyboard,
+            "Keyboard shortcuts",
+        ),
+        (
+            ActivityTab::Whiteboard,
+            IconName::Palette,
+            "Whiteboard: sketch alongside the code",
+        ),
+        (
+            ActivityTab::ComputerUse,
+            IconName::Crosshair,
+            "Computer Use: let the agent see the screen and drive input",
+        ),
+        (
+            ActivityTab::Automations,
+            IconName::Clock,
+            "Automations: standing instructions that run on a schedule",
+        ),
     ];
 
     div()

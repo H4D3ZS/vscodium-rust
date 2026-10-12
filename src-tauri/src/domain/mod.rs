@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod compat;
 pub mod correlation;
+pub mod cua;
 pub mod editor;
 pub mod extensions;
 pub mod fingerprint;
@@ -14,7 +15,9 @@ pub mod mobhunt;
 pub mod safe_io;
 pub mod security;
 pub mod sentinel;
+pub mod terminal;
 pub mod services;
+pub mod shell;
 pub mod skills;
 pub mod tools;
 pub mod types;

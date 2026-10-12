@@ -1,6 +1,6 @@
 use crate::app_state::HadesNativeState;
-use crate::editor::engine::vsx::manager::{ExtensionStatus, MarketplaceEntry};
-use crate::editor::engine::vsx::manifest::ExtensionManifest;
+use crate::editor::vsx::manager::{ExtensionStatus, MarketplaceEntry};
+use crate::editor::vsx::manifest::ExtensionManifest;
 use crate::theme::Theme;
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
@@ -32,19 +32,23 @@ pub fn render_extensions_panel(
 
     // Real MCP servers come from the MCP store (loaded from mcp_config.json).
     let mcp_servers = &state.mcp_store.installed_servers;
-    // Real agent skills: workspace workflow definitions discovered from disk.
-    let hermes_skills = state.workspace_workflows();
+    // Two different things that were conflated: workspace workflow markdown,
+    // and the actual skill catalog that gets injected into the system prompt.
+    let workflows = state.workspace_workflows();
+    let skills = vscode_rust_app::domain::extensions::hermes_skills::catalog();
 
     let marketplace_count = state.vsx.marketplace_results.len();
     let installed_count = state.vsx.installed.len();
     let mcp_count = mcp_servers.len();
-    let skills_count = hermes_skills.len();
+    let workflow_count = workflows.len();
+    let skills_count = skills.len();
 
     let categories = [
         format!("Marketplace ({marketplace_count})"),
         format!("Installed ({installed_count})"),
         format!("MCP Servers ({mcp_count})"),
-        format!("Hermes Skills ({skills_count})"),
+        format!("Workflows ({workflow_count})"),
+        format!("Agent Skills ({skills_count})"),
     ];
 
     let quick_tags = [
@@ -143,7 +147,7 @@ pub fn render_extensions_panel(
                                     let q = query.clone();
                                     cx.spawn_in(window, async move |this, cx| {
                                         let res = cx.background_executor().spawn(async move {
-                                            crate::editor::engine::vsx::manager::fetch_marketplace_raw(&q)
+                                            crate::editor::vsx::manager::fetch_marketplace_raw(&q)
                                         }).await;
                                         let _ = this.update_in(cx, |this, _w, cx| {
                                             match res {
@@ -247,7 +251,7 @@ pub fn render_extensions_panel(
                                         cx.spawn_in(window, async move |this, cx| {
                                             let query = q.clone();
                                             let res = cx.background_executor().spawn(async move {
-                                                crate::editor::engine::vsx::manager::fetch_marketplace_raw(&query)
+                                                crate::editor::vsx::manager::fetch_marketplace_raw(&query)
                                             }).await;
                                             let _ = this.update_in(cx, |this, _w, cx| {
                                                 match res {
@@ -318,7 +322,7 @@ pub fn render_extensions_panel(
                                             cx.notify();
                                             cx.spawn_in(window, async move |this, cx| {
                                                 let res = cx.background_executor().spawn(async move {
-                                                    crate::editor::engine::vsx::manager::fetch_marketplace_raw(&tq_for_search)
+                                                    crate::editor::vsx::manager::fetch_marketplace_raw(&tq_for_search)
                                                 }).await;
                                                 let _ = this.update_in(cx, |this, _w, cx| {
                                                     match res {
@@ -405,7 +409,8 @@ pub fn render_extensions_panel(
                     0 => render_marketplace_category(state, theme, cx).into_any_element(),
                     1 => render_installed_category(state, theme, cx).into_any_element(),
                     2 => render_mcp_category(mcp_servers, theme).into_any_element(),
-                    3 => render_hermes_category(&hermes_skills, theme).into_any_element(),
+                    3 => render_hermes_category(&workflows, state.workflow_runs(), theme, cx).into_any_element(),
+                    4 => render_skills_category(&skills, theme).into_any_element(),
                     _ => div().into_any_element(),
                 }),
         )
@@ -651,7 +656,7 @@ fn render_marketplace_card(
                                     cx.notify();
                                     cx.spawn_in(window, async move |this, cx| {
                                         let res = cx.background_executor().spawn(async move {
-                                            crate::editor::engine::vsx::manager::download_and_extract_vsix(
+                                            crate::editor::vsx::manager::download_and_extract_vsix(
                                                 &pub_for_dl,
                                                 &name_for_dl,
                                                 &ver_for_dl,
@@ -1082,10 +1087,94 @@ fn render_mcp_category(
         }))
 }
 
-/// Category 3: Hermes Agent Skills
+/// Category 4: the real skill catalog — every `SKILL.md` the agent can load by
+/// name, grouped by where it came from. This is what `build_skills_catalog_for_prompt`
+/// puts in front of the model, so seeing it here is how a user finds out a skill
+/// is or is not reachable.
+fn render_skills_category(
+    skills: &[vscode_rust_app::domain::extensions::hermes_skills::IntegratedSkill],
+    theme: &Theme,
+) -> impl IntoElement {
+    use std::collections::BTreeMap;
+    let mut by_source: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+    for s in skills {
+        by_source.entry(s.source.as_str()).or_default().push(s);
+    }
+    let is_empty = skills.is_empty();
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .children(by_source.into_iter().map(|(source, items)| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .px_1()
+                        .child(icon_12(IconName::Sparkles, theme.status_yellow))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.status_yellow)
+                                .child(format!("{} ({})", source.to_uppercase(), items.len())),
+                        ),
+                )
+                .children(items.into_iter().map(|s| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .p_2()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_card)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .gap_1()
+                        .hover(|st| st.border_color(theme.border_focus))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.text_primary)
+                                .child(s.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(if s.description.is_empty() {
+                                    // No description means the model gets a
+                                    // name with no hint of when to use it.
+                                    "No description — add one to its frontmatter".to_string()
+                                } else {
+                                    s.description.clone()
+                                }),
+                        )
+                }))
+        }))
+        .children(is_empty.then(|| {
+            div()
+                .p_4()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("No skills found. Bundled skills live in bundles/hermes-skills/skills; \
+                        per-workspace ones in .claude/skills or .agent/skills.")
+        }))
+}
+
+/// Category 3: workspace workflow markdown (not skills — see above).
 fn render_hermes_category(
     hermes_skills: &[(String, String, usize)],
+    recent_runs: Vec<vscode_rust_app::domain::services::workflow::Run>,
     theme: &Theme,
+    cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let is_empty = hermes_skills.is_empty();
     div()
@@ -1160,14 +1249,96 @@ fn render_hermes_category(
                                 ),
                         )
                         .child(div().text_xs().text_color(theme.text_muted).child(desc.clone()))
+                        // Listed-but-unrunnable was the gap: these files were
+                        // discovered and counted, and nothing ever executed one.
+                        .child({
+                            let wf = name.clone();
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .mt_1()
+                                .px_2()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .cursor_pointer()
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _e, _w, cx| {
+                                        this.state.run_workflow(&wf);
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_12(IconName::Play, theme.accent))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.text_primary)
+                                        .child("Run"),
+                                )
+                        })
                 }),
         )
+        // What previous runs did, so a workflow is not a black box.
+        .children({
+            let runs = recent_runs;
+            (!runs.is_empty()).then(|| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .mt_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme.text_subtle)
+                            .child("RECENT RUNS"),
+                    )
+                    .children(runs.into_iter().take(8).map(|r| {
+                        let (done, total) = r.progress();
+                        let failed = r.failed();
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(3.0))
+                            .bg(theme.bg_card)
+                            .border_l_2()
+                            .border_color(if failed { theme.status_red } else { theme.status_green })
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_primary)
+                                    .child(r.workflow.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_subtle)
+                                    .child(format!(
+                                        "{done}/{total} steps{}",
+                                        if failed { " · failed" } else { "" }
+                                    )),
+                            )
+                    }))
+            })
+        })
         .children(is_empty.then(|| {
             div()
                 .p_4()
                 .text_xs()
                 .text_color(theme.text_muted)
-                .child("No workflow skills discovered. Add markdown workflows under .agents/workflows.")
+                .child("No workflows discovered. Add markdown workflows under .agents/workflows.")
         }))
 }
 

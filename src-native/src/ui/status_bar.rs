@@ -261,6 +261,37 @@ pub fn render_status_bar(
                         .child(ui_icon(IconName::Radio, 10.0, color))
                         .child(div().text_color(color).child(label_for_click))
                 })
+                // Update available — only after a `/update` check, and only
+                // when the feed actually reported something newer. Nothing
+                // here phones home on its own: a local-first IDE should not
+                // make network calls the user did not ask for.
+                .children(state.update_available.clone().map(|latest| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .cursor_pointer()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(rgba(0x22c55e22))
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                if let Some(url) = this.state.update_url.clone() {
+                                    this.state.toast_manager.push_info(&url);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .child(ui_icon(IconName::Download, 10.0, theme.status_green))
+                        .child(
+                            div()
+                                .text_color(theme.status_green)
+                                .child(format!("{latest} available")),
+                        )
+                }))
                 // Security / Trust
                 .child(
                     div()

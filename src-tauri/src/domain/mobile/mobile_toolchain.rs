@@ -80,7 +80,7 @@ pub fn resolve_mobile_toolchain_paths() -> Result<Value, String> {
             #[cfg(not(windows))]
             { t.join("install_doctor.sh").to_string_lossy().to_string() }
         }),
-        "flutter_on_path": which::which("flutter").is_ok(),
+        "flutter_on_path": crate::domain::services::runtime_env::which("flutter").is_ok(),
         "altstore_hint": "Install AltServer separately (AGPL). Use Deploy IPA once .ipa is built.",
     }))
 }

@@ -104,7 +104,6 @@ aim-proxy = { path = "../kortex/aim-proxy", optional = true }
 daemon = { path = "../kortex/daemon", optional = true }
 candle-core = { version = "=0.7.1", optional = true }
 half = { version = "2.3", default-features = false, features = ["num-traits", "rand_distr"], optional = true }
-which = "6.0"
 diffy = "0.3"
 notify = "6.1"
 streaming-iterator = "0.1"
@@ -122,6 +121,7 @@ tokio-tungstenite = "0.20"
 futures-util = "0.3"
 bytes = "1"
 lazy_static = "1.5.0"
+enigo = "0.6.1"
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

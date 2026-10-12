@@ -264,7 +264,7 @@ fn resolve_adb(exe: &str) -> std::process::Command {
             }
         }
     }
-    if let Ok(p) = which::which("adb") {
+    if let Ok(p) = crate::domain::services::runtime_env::which("adb") {
         return std::process::Command::new(p);
     }
     std::process::Command::new(exe)

@@ -77,13 +77,13 @@ pub fn ensure_idalib_activated(ida_dir: &str) -> Result<()> {
 }
 
 fn resolve_python_console_script(name: &str) -> Result<String> {
-    if let Ok(p) = which::which(name) {
+    // `resolve_tool` searches the login shell's PATH and tries the platform's
+    // executable extensions, so a pyenv or uv shim is visible even when the IDE
+    // was launched from the Dock rather than a terminal.
+    if let Some(p) = crate::domain::services::runtime_env::resolve_tool(&[name], None) {
         return Ok(p.to_string_lossy().to_string());
     }
     if cfg!(windows) {
-        if let Ok(p) = which::which(format!("{name}.exe")) {
-            return Ok(p.to_string_lossy().to_string());
-        }
         for base in python_scripts_dirs() {
             let exe = base.join(format!("{name}.exe"));
             if exe.exists() {
@@ -150,13 +150,15 @@ fn pip_install_package(py: &str, spec: &str) -> Result<()> {
 }
 
 fn prepend_path_env(env: &mut std::collections::HashMap<String, String>, dir: &str) {
-    let base = std::env::var("PATH").unwrap_or_default();
-    let merged = if base.is_empty() {
-        dir.to_string()
-    } else {
-        format!("{dir};{base}")
-    };
-    env.insert("PATH".to_string(), merged);
+    // This used to join with a literal `;`, which is only the separator on
+    // Windows: on macOS and Linux it produced `dir;/usr/bin:/bin`, so the
+    // prepended directory was never found. It also started from this process's
+    // `PATH` rather than the login shell's.
+    let base = crate::domain::services::runtime_env::augmented_path();
+    env.insert(
+        "PATH".to_string(),
+        crate::domain::services::runtime_env::prepend_path(Some(&base), &[dir]),
+    );
 }
 
 pub fn is_official_ida_mcp_launcher(command: &str, args: &[String]) -> bool {
@@ -322,10 +324,9 @@ pub fn resolve_executable(name: &str) -> Result<String> {
             "python" => vec!["python.exe".to_string(), "python".to_string()],
             _ => vec![name.to_string(), format!("{name}.exe")],
         };
-        for c in &candidates {
-            if let Ok(p) = which::which(c) {
-                return Ok(p.to_string_lossy().to_string());
-            }
+        let refs: Vec<&str> = candidates.iter().map(String::as_str).collect();
+        if let Some(p) = crate::domain::services::runtime_env::resolve_tool(&refs, None) {
+            return Ok(p.to_string_lossy().to_string());
         }
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
             for sub in [
@@ -344,7 +345,7 @@ pub fn resolve_executable(name: &str) -> Result<String> {
                 }
             }
         }
-    } else if let Ok(p) = which::which(name) {
+    } else if let Some(p) = crate::domain::services::runtime_env::resolve_tool(&[name], None) {
         return Ok(p.to_string_lossy().to_string());
     }
     Err(anyhow!(

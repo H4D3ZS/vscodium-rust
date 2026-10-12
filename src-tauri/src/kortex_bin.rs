@@ -40,14 +40,12 @@ pub fn find_kortex_tool(names: &[&str]) -> Option<PathBuf> {
         }
     }
 
-    // 3. PATH.
-    for n in names {
-        if let Ok(p) = which::which(exe_name(n)) {
-            return Some(p);
-        }
-    }
-
-    None
+    // 3. The real PATH — the login shell's, not the one a Dock launch handed
+    //    this process. Shared resolver, so a tool found anywhere in the app is
+    //    found here too.
+    let owned: Vec<String> = names.iter().map(|n| exe_name(n)).collect();
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    crate::domain::services::runtime_env::resolve_tool(&refs, None)
 }
 
 /// Resolve the aim-index binary (catalog builder).

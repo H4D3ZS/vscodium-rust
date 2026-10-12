@@ -111,6 +111,8 @@ fn build_sim_host(target: &Path) {
 }
 
 fn main() {
+    // Declared unconditionally so the gate is a known cfg either way.
+    println!("cargo::rustc-check-cfg=cfg(ane_bridge)");
     // Use CARGO_CFG_* (the *target* triple) instead of cfg!() (the *host*) so
     // cross-builds — e.g. building x86_64-apple-darwin from an M-series Mac —
     // resolve link flags correctly.
@@ -133,6 +135,8 @@ fn main() {
         if target_arch == "aarch64" && Path::new("libane_bridge.dylib").exists() {
             println!("cargo:rustc-link-search=native=.");
             println!("cargo:rustc-link-lib=dylib=ane_bridge");
+            // ane.rs compiles its FFI only when the symbols are really linked.
+            println!("cargo:rustc-cfg=ane_bridge");
         } else {
             println!(
                 "cargo:warning=ane_bridge link skipped (target_arch={target_arch}) — ANE is Apple Silicon-only; local-backend fallback active"

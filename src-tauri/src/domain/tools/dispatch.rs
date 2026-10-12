@@ -215,6 +215,9 @@ impl AiTools {
 
             // Advanced Agentic Operations
             "spawn_subagent" => self.spawn_subagent(arguments).await,
+            // Several independent sub-agents at once, bounded by permits.
+            "task_parallel" | "tasks" => self.handle_subagent_tasks(arguments).await,
+            "run_workflow" | "workflow" => self.handle_run_workflow(arguments).await,
             "explore_repository" => self.explore_repository(arguments).await,
             "browser_subagent" => AiTools::browser_subagent(Arc::new(self.clone()), arguments).await,
             "perplexity_ask" => self.perplexity_ask_tool(arguments).await,
@@ -229,7 +232,10 @@ impl AiTools {
             "save_knowledge_brief" => self.handle_save_knowledge_brief(arguments).await,
             "verify_claim" => self.verify_claim_tool(arguments).await,
 
-            "see_the_screen" => self.handle_see_the_screen(arguments).await,
+            // Computer Use. Both names land in the same gated path; the old
+            // `handle_see_the_screen` stub returned "not available in this mode".
+            "computer_use" | "computer" | "cua" => self.handle_computer_use(arguments).await,
+            "see_the_screen" => self.handle_see_the_screen_cua(arguments).await,
 
             // System & Multimedia
             "generate_image" => self.generate_image(arguments).await,

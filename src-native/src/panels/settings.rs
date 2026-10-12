@@ -236,6 +236,67 @@ pub fn render_settings_page_view(
                         .text_color(inf_badge_color)
                         .child(ui_icon(IconName::Cpu, 11.0, inf_badge_color))
                         .child(inf_badge),
+                )
+                // Settings portability: one JSON bundle you move yourself.
+                // Credentials are excluded when it is built, not scrubbed after.
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(5.0))
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .cursor_pointer()
+                                .hover(|st| st.bg(theme.bg_hover))
+                                .text_xs()
+                                .text_color(theme.text_primary)
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _e, _w, cx| {
+                                        this.state.export_settings_bundle();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(ui_icon(IconName::Download, 11.0, theme.text_subtle))
+                                .child("Export"),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(5.0))
+                                .bg(theme.bg_raised)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .cursor_pointer()
+                                .hover(|st| st.bg(theme.bg_hover))
+                                .text_xs()
+                                .text_color(theme.text_primary)
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _e, _w, cx| {
+                                        this.state.import_settings_bundle();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(ui_icon(IconName::Package, 11.0, theme.text_subtle))
+                                .child("Import"),
+                        ),
                 ),
         )
         // ── 2. Settings Body (2-Column: Sidebar + Content Pane) ──

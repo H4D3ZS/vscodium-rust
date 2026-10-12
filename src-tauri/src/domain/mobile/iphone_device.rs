@@ -221,7 +221,7 @@ pub fn resolve_go_ios() -> Option<PathBuf> {
         return Some(p);
     }
 
-    which::which("ios").ok().or_else(|| which::which("go-ios").ok())
+    crate::domain::services::runtime_env::which("ios").ok().or_else(|| crate::domain::services::runtime_env::which("go-ios").ok())
 }
 
 fn go_ios_or_err() -> Result<PathBuf, String> {
@@ -350,7 +350,7 @@ pub async fn iphone_list_devices() -> Result<Vec<IPhoneDevice>, String> {
     // (WiFi-paired) devices that go-ios/usbmux may not surface. Tag any not
     // already seen as "network". Requires the device to have been paired over
     // USB once with "Sync over Wi-Fi" enabled — an iOS constraint.
-    if let Some(idid) = find_bundled_tool(&["idevice_id"]).or_else(|| which::which("idevice_id").ok()) {
+    if let Some(idid) = find_bundled_tool(&["idevice_id"]).or_else(|| crate::domain::services::runtime_env::which("idevice_id").ok()) {
         let mut cmd = tokio::process::Command::new(idid);
         cmd.arg("-n").hidden_sidecar();
         if let Ok(out) = cmd.output().await {

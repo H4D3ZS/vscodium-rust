@@ -988,7 +988,7 @@ async fn ml_studio_train_remote(
     let port = worker.port.to_string();
 
     // Sync project ML folder to remote worker
-    if which::which("rsync").is_ok() {
+    if crate::domain::services::runtime_env::which("rsync").is_ok() {
         let mut cmd = hidden_command("rsync");
         cmd.args([
             "-az",

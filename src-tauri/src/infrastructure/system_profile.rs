@@ -82,3 +82,38 @@ mod tests {
         assert_eq!(a.threshold_gb, LITE_RAM_THRESHOLD_GB);
     }
 }
+
+/// Free space in GB on the volume that holds `path`.
+///
+/// Picks the mount point with the longest matching prefix, which is how a
+/// nested mount (a separate `/home`, an external disk under `/Volumes/x`) is
+/// attributed to the right volume instead of to `/`.
+pub fn volume_free_gb(path: &std::path::Path) -> Option<u64> {
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let mut best: Option<(usize, u64)> = None;
+    for disk in disks.list() {
+        let mount = disk.mount_point();
+        if path.starts_with(mount) {
+            let depth = mount.components().count();
+            if best.map(|(d, _)| depth > d).unwrap_or(true) {
+                best = Some((depth, disk.available_space()));
+            }
+        }
+    }
+    best.map(|(_, bytes)| bytes / (1024 * 1024 * 1024))
+}
+
+#[cfg(test)]
+mod volume_tests {
+    use super::*;
+
+    #[test]
+    fn free_space_resolves_for_a_real_path_and_is_none_for_nonsense() {
+        // The temp dir always exists on a mounted volume.
+        let got = volume_free_gb(&std::env::temp_dir());
+        assert!(got.is_some(), "no volume matched the temp dir");
+
+        // A path under no mount point yields None rather than guessing.
+        assert_eq!(volume_free_gb(std::path::Path::new("relative/not/mounted")), None);
+    }
+}

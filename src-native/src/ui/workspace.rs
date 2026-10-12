@@ -764,6 +764,8 @@ fn render_center_area(
                     if tab.is_settings || tab.path == "hades://settings" {
                         crate::panels::settings::render_settings_page_view(state, cx)
                             .into_any_element()
+                    } else if tab.preview.is_some() {
+                        render_file_preview(state, cx).into_any_element()
                     } else if tab.path.starts_with("canvas://") {
                         render_canvas_view(state, cx).into_any_element()
                     } else if is_md && tab.markdown_reader_mode {
@@ -785,6 +787,108 @@ fn render_center_area(
         )
         // Collapsible Bottom Panel (Interactive Terminal, Diagnostics, Problems, Output)
         .children((state.bottom_panel_open).then(|| render_bottom_panel(state, registry, cx)))
+}
+
+
+/// Editor area for a tab that is not editable text: an image, or the text
+/// recovered from a document container. Read-only by construction — the tab's
+/// buffer holds extracted text, not the file's bytes.
+fn render_file_preview(
+    state: &HadesNativeState,
+    _cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    use crate::state::editor::TabPreview;
+
+    let theme = &state.theme;
+    let tab = state.active_tab();
+    let banner = |label: String, detail: String| {
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_1p5()
+            .bg(theme.bg_titlebar)
+            .border_b_1()
+            .border_color(theme.border_subtle)
+            .child(
+                div()
+                    .px_1p5()
+                    .rounded(px(3.0))
+                    .bg(rgba(0xffffff0a))
+                    .text_xs()
+                    .text_color(theme.text_subtle)
+                    .child(label),
+            )
+            .child(div().text_xs().text_color(theme.text_muted).child(detail))
+    };
+
+    let mut root = div().flex().flex_col().size_full().bg(theme.bg_editor);
+
+    match tab.and_then(|t| t.preview.as_ref()) {
+        Some(TabPreview::Image(frame, w, h)) => {
+            root = root
+                .child(banner("IMAGE".to_string(), format!("{w} × {h} px · read-only")))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .items_center()
+                        .justify_center()
+                        .p_4()
+                        // Contain, so a large image is scaled down rather than
+                        // clipped, and a small one is not blown up.
+                        .child(
+                            img(frame.clone())
+                                .max_w_full()
+                                .max_h_full()
+                                .object_fit(ObjectFit::Contain),
+                        ),
+                );
+        }
+        Some(TabPreview::Document { kind }) => {
+            let text = tab.map(|t| t.lines.join("\n")).unwrap_or_default();
+            root = root
+                .child(banner(
+                    "DOCUMENT".to_string(),
+                    format!("{kind} · text extracted, read-only"),
+                ))
+                .child(
+                    div()
+                        .id("file_preview_doc_scroll")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .p_4()
+                        .overflow_y_scroll()
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .child(text),
+                );
+        }
+        Some(TabPreview::Unviewable { note }) => {
+            let path = tab.map(|t| t.path.clone()).unwrap_or_default();
+            root = root
+                .child(banner("PREVIEW".to_string(), "not available".to_string()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .gap_2()
+                        .child(div().text_sm().text_color(theme.text_primary).child(note.clone()))
+                        .child(div().text_xs().text_color(theme.text_subtle).child(path)),
+                );
+        }
+        None => {}
+    }
+
+    root
 }
 
 fn render_markdown_side_by_side(
@@ -1470,6 +1574,12 @@ fn render_bottom_panel(
                                         }
                                         "jobs" => this.state.set_bottom_tab(
                                             crate::domain::layout::BottomPanelTab::Jobs,
+                                        ),
+                                        "proposals" => this.state.set_bottom_tab(
+                                            crate::domain::layout::BottomPanelTab::Proposals,
+                                        ),
+                                        "engine_log" => this.state.set_bottom_tab(
+                                            crate::domain::layout::BottomPanelTab::EngineLog,
                                         ),
                                         _ => {}
                                     }

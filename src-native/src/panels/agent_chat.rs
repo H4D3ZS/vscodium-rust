@@ -165,6 +165,64 @@ pub fn render_agent_chat_body(
                 .children((state.mode_picker_open).then(|| {
                     render_mode_switcher(state, cx).into_any_element()
                 }))
+                // Slash-command palette: `/` as the first character of the
+                // prompt. Enter runs the highlighted row (see app.rs), ↑/↓ move.
+                .children(crate::panels::slash::query(&state.composer_input).map(|q| {
+                    let hits = crate::panels::slash::matches(q);
+                    let selected = state.slash_selected.min(hits.len().saturating_sub(1));
+                    div()
+                        .flex()
+                        .flex_col()
+                        .p_1p5()
+                        .rounded(px(6.0))
+                        .bg(theme.bg_raised)
+                        .border_1()
+                        .border_color(theme.border_focus)
+                        .children(hits.iter().enumerate().map(|(i, cmd)| {
+                            let action = cmd.action;
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1p5()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(if i == selected { theme.bg_active } else { theme.bg_raised })
+                                .hover(|st| st.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _e, _w, cx| {
+                                        this.state.run_slash_command(action);
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child(format!("/{}", cmd.name)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_xs()
+                                        .text_color(theme.text_muted)
+                                        .child(cmd.summary),
+                                )
+                        }))
+                        .children(hits.is_empty().then(|| {
+                            div()
+                                .px_2()
+                                .py_1()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child("no matching command")
+                        }))
+                        .into_any_element()
+                }))
                 // @mention autocomplete popup
                 .children(
                     (state
@@ -1158,15 +1216,7 @@ fn render_quick_action_row(
         .child(ui_icon(IconName::ArrowRight, 10.0, theme.text_muted))
 }
 
-pub fn format_thought_label(duration_ms: Option<u64>, is_streaming: bool) -> String {
-    if is_streaming {
-        "Thinking...".to_string()
-    } else if let Some(ms) = duration_ms {
-        format!("Thought for {:.1}s", ms as f64 / 1000.0)
-    } else {
-        "Thought process".to_string()
-    }
-}
+pub use crate::state::agent::format_thought_label;
 
 /// Collapsible Thinking Block directly matching ComposerThinkingBlock.tsx
 fn render_composer_thinking_block(
@@ -1302,6 +1352,33 @@ fn local_model_display_name(stem: &str) -> String {
 }
 
 /// Floating Model Picker Dropdown matching ModelPicker.tsx
+
+/// Capability chips for a model row — context window, tool calling, vision,
+/// PDF. Sourced from the ported upstream provider catalog
+/// (`domain::services::provider_catalog`), so the numbers match what the
+/// provider actually accepts instead of being guessed from the model name.
+fn model_capability_chips(model_id: &str) -> Vec<String> {
+    use vscode_rust_app::domain::services::provider_catalog as pc;
+    let caps = pc::capabilities_for(model_id);
+    let mut chips = Vec::new();
+    if let Some(ctx) = caps.context_window {
+        chips.push(format!("{} ctx", pc::format_context_window(ctx)));
+    }
+    if caps.supports_tool_call {
+        chips.push("tools".to_string());
+    }
+    if caps.supports_image {
+        chips.push("vision".to_string());
+    }
+    if caps.supports_pdf {
+        chips.push("pdf".to_string());
+    }
+    if caps.supports_native_web_search {
+        chips.push("web".to_string());
+    }
+    chips
+}
+
 fn render_model_picker(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
@@ -1419,6 +1496,22 @@ fn render_model_picker(
                                     .text_color(badge_color)
                                     .child(provider_label),
                             ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .children(model_capability_chips(model_id).into_iter().map(|chip| {
+                                div()
+                                    .px_1p5()
+                                    .rounded(px(3.0))
+                                    .bg(rgba(0xffffff08))
+                                    .text_xs()
+                                    .text_color(theme.text_subtle)
+                                    .child(chip)
+                            })),
                     ),
             )
     };
@@ -2336,8 +2429,22 @@ fn render_chat_message(
                 cx,
             ).into_any_element()
         }))
-        // Tool Execution Cards
+        // Tool Execution Cards. Status comes from the call itself: a card that
+        // always said "Done" in green hid denials, failures and calls still in
+        // flight — the trajectory panel and this card now agree.
         .children(msg.tool_calls.iter().map(|tc| {
+            let failed = tc
+                .output
+                .as_deref()
+                .map(crate::panels::trajectory::output_looks_like_failure)
+                .unwrap_or(false);
+            let (status_color, status_icon, status_label) = if failed {
+                (theme.status_red, IconName::CircleX, "Failed")
+            } else if tc.completed {
+                (theme.status_green, IconName::Check, "Done")
+            } else {
+                (theme.status_yellow, IconName::CircleDot, "Running")
+            };
             div()
                 .flex()
                 .flex_col()
@@ -2345,7 +2452,7 @@ fn render_chat_message(
                 .rounded(px(4.0))
                 .bg(theme.bg_raised)
                 .border_1()
-                .border_color(theme.border_subtle)
+                .border_color(if failed { rgba(0xef444455) } else { theme.border_subtle })
                 .text_xs()
                 .gap_1()
                 .child(
@@ -2360,17 +2467,24 @@ fn render_chat_message(
                                 .items_center()
                                 .gap_1p5()
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.status_green)
-                                .child(ui_icon(IconName::Terminal, 12.0, theme.status_green))
-                                .child(format!("Executed: {}", tc.name)),
+                                .text_color(status_color)
+                                .child(ui_icon(IconName::Terminal, 12.0, status_color))
+                                .child(format!("{}: {}", if tc.completed { "Executed" } else { "Running" }, tc.name)),
                         )
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .child(icon_12(IconName::Check, theme.status_green))
-                                .child(div().text_color(theme.status_green).child("Done")),
+                                .children(tc.duration_ms.map(|ms| {
+                                    div().text_color(theme.text_subtle).child(if ms >= 1000 {
+                                        format!("{:.1}s", ms as f64 / 1000.0)
+                                    } else {
+                                        format!("{ms}ms")
+                                    })
+                                }))
+                                .child(icon_12(status_icon, status_color))
+                                .child(div().text_color(status_color).child(status_label)),
                         ),
                 )
                 .children(

@@ -157,13 +157,13 @@ pub fn lemonade_server_exe() -> Option<std::path::PathBuf> {
         }
     }
 
-    // Check system PATH via `which`
-    for binary_name in ["lemonade-server", "LemonadeServer", "lemonade_server", "lemonade"] {
-        if let Ok(p) = which::which(binary_name) {
-            if p.is_file() {
-                return Some(p);
-            }
-        }
+    // The real PATH. A Homebrew `lemonade-server` is invisible to a
+    // Dock-launched app without the login-shell environment.
+    if let Some(p) = crate::domain::services::runtime_env::resolve_tool(
+        &["lemonade-server", "LemonadeServer", "lemonade_server", "lemonade"],
+        Some("LEMONADE_BIN"),
+    ) {
+        return Some(p);
     }
 
     #[cfg(windows)]

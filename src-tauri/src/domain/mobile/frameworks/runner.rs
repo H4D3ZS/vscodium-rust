@@ -35,7 +35,7 @@ pub fn resolve_program(program: &str, cwd: &Path) -> PathBuf {
         let name = if cfg!(windows) { "gradlew.bat" } else { "gradlew" };
         return cwd.join(name);
     }
-    which::which(program).unwrap_or_else(|_| PathBuf::from(program))
+    crate::domain::services::runtime_env::which(program).unwrap_or_else(|_| PathBuf::from(program))
 }
 
 fn command_for(spec: &CommandSpec, cwd: &Path) -> Command {

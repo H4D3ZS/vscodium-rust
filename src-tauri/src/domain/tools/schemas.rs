@@ -63,6 +63,21 @@ impl AiTools {
                obj_schema(&["id"], json!({ "id": str_prop("The recall id") }))),
             td("task", "Delegate a self-contained sub-task to a bounded sub-agent. It runs its own tool loop in isolation (fresh context, tight step cap, no root access) and returns only its final answer — use it to keep large searches or side-quests out of the main context. Cannot be nested.",
                obj_schema(&["task"], json!({ "task": str_prop("A complete, self-contained description of what the sub-agent should do and what to report back") }))),
+            td("task_parallel",
+               "Delegate several INDEPENDENT sub-tasks at once, each to its own bounded \
+                sub-agent, and get all their answers back together. Use when the tasks do not \
+                depend on each other — reading three subsystems, checking four call sites, \
+                summarising five files. Each result carries its own status, so one failure does \
+                not lose the others. At most 6 per call; they cannot be nested. For work where \
+                one step's output feeds the next, use `task` in sequence instead.",
+               obj_schema(&["tasks"], json!({
+                   "tasks": json!({
+                       "type": "array",
+                       "items": { "type": "string" },
+                       "description": "Self-contained task descriptions, each saying what to do \
+                                       and what to report back"
+                   })
+               }))),
             // ── File Operations ──
             td("view_file", "Read the content of a file",
                obj_schema(&["path"], json!({ "path": str_prop("Relative path to the file") }))),
@@ -469,6 +484,40 @@ impl AiTools {
                obj_schema(&[], json!({}))),
 
             // ── Agentic ──
+            // ── Computer Use ──
+            td("computer_use",
+               "See the screen and drive the mouse and keyboard. Actions: screenshot, \
+                screen_size, cursor, move, click, double_click, right_click, drag, scroll, \
+                type, key. Coordinates are screen pixels from the top-left; take a \
+                screenshot first and read screen_size, since the capture may be scaled. \
+                Disabled by default and every call asks the user for permission.",
+               obj_schema(&["action"], json!({
+                   "action": str_prop("screenshot | screen_size | cursor | move | click | \
+                                       double_click | right_click | drag | scroll | type | key"),
+                   "x": int_prop("Target X in screen pixels (with y)"),
+                   "y": int_prop("Target Y in screen pixels (with x)"),
+                   "to_x": int_prop("Drag destination X (with to_y)"),
+                   "to_y": int_prop("Drag destination Y (with to_x)"),
+                   "button": opt_str("left | middle | right (default left)"),
+                   "count": int_default("Clicks, 1..=3", 1),
+                   "amount": int_prop("Scroll lines; negative scrolls up/left"),
+                   "axis": opt_str("vertical (default) | horizontal"),
+                   "text": opt_str("Text to type"),
+                   "modifiers": json!({
+                       "type": "array",
+                       "items": { "type": "string" },
+                       "description": "Held while the key is pressed, e.g. [\"ctrl\",\"shift\"]"
+                   }),
+                   "key": opt_str("Key name, e.g. Return, Escape, F5, a — or a combo like ctrl+s")
+               }))),
+            td("run_workflow",
+               "Run a saved workflow from .agents/workflows/<name>.md. Bullets run in order, \
+                one sub-agent each; bullets under a `## Parallel` heading run together. Returns \
+                each step's result. Stops at the first failure, because later steps assume the \
+                earlier ones happened.",
+               obj_schema(&["workflow"], json!({
+                   "workflow": str_prop("Workflow name, without the .md extension")
+               }))),
             td("spawn_subagent", "Spawn a sub-agent for a task.",
                obj_schema(&["task"], json!({ "task": str_prop("Task description") }))),
             td("browser_subagent", "Spawn a browser sub-agent.",

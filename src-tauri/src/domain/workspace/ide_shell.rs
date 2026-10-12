@@ -274,7 +274,8 @@ pub fn resolve_rg_exe() -> Option<PathBuf> {
             }
         }
     }
-    which::which("rg").ok().or_else(|| which::which("rg.exe").ok())
+    // `resolve_tool` already tries the platform's executable extensions.
+    crate::domain::services::runtime_env::resolve_tool(&["rg"], Some("RIPGREP_PATH"))
 }
 
 fn tgrep_exe_name() -> &'static str {
@@ -395,7 +396,7 @@ pub fn resolve_tgrep_exe() -> Option<PathBuf> {
             return Some(bundled);
         }
     }
-    which::which("tgrep").ok().or_else(|| which::which("tgrep.exe").ok())
+    crate::domain::services::runtime_env::which("tgrep").ok().or_else(|| crate::domain::services::runtime_env::which("tgrep.exe").ok())
 }
 
 /// Resolve Git Bash executable for agent + IDE terminal.
@@ -431,10 +432,10 @@ pub fn resolve_git_bash_exe() -> Option<PathBuf> {
         }
     }
 
-    if let Ok(path) = which::which("bash.exe") {
+    if let Ok(path) = crate::domain::services::runtime_env::which("bash.exe") {
         return Some(path);
     }
-    if let Ok(path) = which::which("bash") {
+    if let Ok(path) = crate::domain::services::runtime_env::which("bash") {
         return Some(path);
     }
     None
@@ -454,7 +455,7 @@ pub fn resolve_sh_exe() -> Option<PathBuf> {
             return Some(cand);
         }
     }
-    which::which("sh.exe").ok().or_else(|| which::which("sh").ok())
+    crate::domain::services::runtime_env::which("sh.exe").ok().or_else(|| crate::domain::services::runtime_env::which("sh").ok())
 }
 
 /// Extra PATH dirs so `grep`, `git`, `curl`, etc. work in Git Bash sessions.
@@ -498,7 +499,10 @@ pub fn augmented_path_for_git_bash() -> Option<String> {
     if extras.is_empty() {
         return None;
     }
-    let base = std::env::var("PATH").unwrap_or_default();
+    // Windows-only path (git_bash_path_extensions is empty elsewhere), so `;`
+    // is the correct separator. The base is the resolved PATH, not this
+    // process's.
+    let base = crate::domain::services::runtime_env::augmented_path();
     Some(format!("{};{}", extras.join(";"), base))
 }
 

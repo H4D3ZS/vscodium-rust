@@ -602,7 +602,7 @@ impl McpStoreState {
                     McpEnvField {
                         key: "ANDROID_HOME".to_string(),
                         label: "Android SDK Root".to_string(),
-                        placeholder: "C:\\Users\\hades\\AppData\\Local\\Android\\Sdk".to_string(),
+                        placeholder: "%LOCALAPPDATA%\\Android\\Sdk  ·  ~/Library/Android/sdk".to_string(),
                         secret: false,
                     },
                     McpEnvField {

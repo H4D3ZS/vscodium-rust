@@ -33,7 +33,14 @@ pub fn classify_tool(name: &str) -> ToolLevel {
     match name {
         // Destructive / irreversible — shell execution, deletions, git history changes
         "remove_item" | "run_command" | "ghost_test" | "terminal_send_data" | "git_commit"
-        | "git_push" | "git_reset" | "spawn_subagent" | "browser_subagent" => ToolLevel::Dangerous,
+        | "git_push" | "git_reset" | "spawn_subagent" | "browser_subagent"
+        // Computer Use drives the real mouse and keyboard: one approved click
+        // can approve anything else on this machine.
+        | "computer_use" | "computer" | "cua" | "see_the_screen"
+        // A fan-out runs several agent loops with their own tool access.
+        | "task_parallel" | "tasks"
+        // A workflow is a saved sequence of those same agent loops.
+        | "run_workflow" | "workflow" => ToolLevel::Dangerous,
 
         // Write operations
         "write_to_file"
@@ -199,8 +206,43 @@ impl ToolInvoker {
             .yolo_flag
             .load(std::sync::atomic::Ordering::Relaxed);
 
+        // A live Computer Use grant answers for its own tools, so a user who
+        // allowed "50 actions for 5 minutes in this window" is not asked fifty
+        // times. Narrower than YOLO in every direction: one tool family, a
+        // count, a deadline, optionally one rectangle — and it expires itself.
+        let cua_decision = matches!(name, "computer_use" | "computer" | "cua" | "see_the_screen")
+            .then(|| {
+                crate::domain::cua::CuaAction::from_json(&arguments)
+                    .ok()
+                    .map(|a| crate::domain::cua::permission::decide(&a))
+            })
+            .flatten();
+        match cua_decision {
+            // Refused by the grant's own terms. Returned without a dialog on
+            // purpose: an agent must not be able to widen a narrow grant by
+            // asking again until the user clicks allow.
+            Some(crate::domain::cua::permission::Decision::Deny(why)) => {
+                return Ok(serde_json::json!({
+                    "status": "denied",
+                    "message": format!("Computer Use: {why}"),
+                }));
+            }
+            Some(crate::domain::cua::permission::Decision::Allow) => {
+                crate::domain::cua::permission::consume();
+            }
+            _ => {}
+        }
+        let covered_by_cua_grant = matches!(
+            cua_decision,
+            Some(crate::domain::cua::permission::Decision::Allow)
+        );
+
         // For dangerous tools (and yolo is off): emit permission request and wait for response
-        if matches!(level, ToolLevel::Dangerous) && !yolo && !skip_permission.unwrap_or(false) {
+        if matches!(level, ToolLevel::Dangerous)
+            && !yolo
+            && !covered_by_cua_grant
+            && !skip_permission.unwrap_or(false)
+        {
             if let Some(senders) = permission_senders {
                 let tool_id = format!(
                     "{}-{}",

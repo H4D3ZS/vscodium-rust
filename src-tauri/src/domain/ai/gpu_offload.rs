@@ -265,7 +265,7 @@ pub fn detect_vram_gb() -> Option<f64> {
     }
     #[cfg(target_os = "macos")]
     {
-        let ram = get().total_ram_gb;
+        let ram = system_profile::get().total_ram_gb;
         if ram > 0.0 {
             // Unified memory: macOS lets the GPU use a large fraction of RAM.
             return Some(ram * 0.70);

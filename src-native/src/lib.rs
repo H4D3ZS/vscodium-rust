@@ -1,4 +1,8 @@
-#![recursion_limit = "256"]
+// 256 was enough until the panel modules grew their own `#[cfg(test)]`
+// blocks: expanding `#[test]` in a crate this size exceeds it, and the limit
+// is a compile-time guard rather than a runtime cost. Set well clear of the
+// current need so adding another test module does not move it again.
+#![recursion_limit = "4096"]
 // Deliberately-allowed clippy lints. These are idiomatic for a large GPU UI /
 // editor codebase and rewriting them adds risk without improving the product;
 // all correctness- and performance-affecting lints are fixed, not allowed.

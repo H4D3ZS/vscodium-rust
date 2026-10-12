@@ -31,7 +31,7 @@ pub struct Toast {
 impl Toast {
     pub fn info(message: &str) -> Self {
         Self {
-            id: rand_id(),
+            id: next_id(),
             message: message.to_string(),
             severity: ToastSeverity::Info,
             created_at: std::time::Instant::now(),
@@ -41,7 +41,7 @@ impl Toast {
 
     pub fn success(message: &str) -> Self {
         Self {
-            id: rand_id(),
+            id: next_id(),
             message: message.to_string(),
             severity: ToastSeverity::Success,
             created_at: std::time::Instant::now(),
@@ -51,7 +51,7 @@ impl Toast {
 
     pub fn warning(message: &str) -> Self {
         Self {
-            id: rand_id(),
+            id: next_id(),
             message: message.to_string(),
             severity: ToastSeverity::Warning,
             created_at: std::time::Instant::now(),
@@ -61,7 +61,7 @@ impl Toast {
 
     pub fn error(message: &str) -> Self {
         Self {
-            id: rand_id(),
+            id: next_id(),
             message: message.to_string(),
             severity: ToastSeverity::Error,
             created_at: std::time::Instant::now(),
@@ -74,11 +74,15 @@ impl Toast {
     }
 }
 
-fn rand_id() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos() as u64
+/// Process-unique toast id.
+///
+/// This used to be a wall-clock nanosecond reading, which is *not* unique: two
+/// toasts pushed in the same tick got the same id, and `dismiss` removes by id
+/// — so dismissing one wiped every toast that shared its timestamp. An engine
+/// event burst pushes several at once, so that was reachable in normal use.
+fn next_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Toast manager state.

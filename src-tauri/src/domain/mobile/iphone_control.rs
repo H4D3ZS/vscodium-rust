@@ -302,8 +302,8 @@ fn find_free_signer(cfg: &SigningConfig) -> Option<PathBuf> {
         return Some(p);
     }
     // 3. PATH lookup.
-    which::which("Sideloadly").ok()
-        .or_else(|| which::which("AltServer").ok())
+    crate::domain::services::runtime_env::which("Sideloadly").ok()
+        .or_else(|| crate::domain::services::runtime_env::which("AltServer").ok())
 }
 
 /// Download WDA via go-ios and repackage into a Sideloadly-ready .ipa.

@@ -3,6 +3,7 @@ pub mod commands;
 pub mod domain;
 pub mod editor;
 pub mod engine;
+pub mod engine_events;
 pub mod panels;
 pub mod state;
 pub mod terminal_ansi;
@@ -67,6 +68,12 @@ impl HadesAppView {
         registry.register_primary(panels::KeybindingsPanel);
         registry.register_primary(panels::CanvasesPanel);
         registry.register_primary(panels::BrowserPanel);
+        registry.register_primary(panels::RemotePanel);
+        registry.register_primary(panels::TreemapPanel);
+        registry.register_primary(panels::BuildStudioPanel);
+        registry.register_primary(panels::WhiteboardPanel);
+        registry.register_primary(panels::ComputerUsePanel);
+        registry.register_primary(panels::AutomationsPanel);
 
         registry.register_bottom(panels::TerminalPanel);
         registry.register_bottom(panels::ProblemsPanel);
@@ -75,6 +82,8 @@ impl HadesAppView {
         registry.register_bottom(panels::LogcatPanel);
         registry.register_bottom(panels::PortsPanel);
         registry.register_bottom(panels::JobsPanel);
+        registry.register_bottom(panels::ProposalsPanel);
+        registry.register_bottom(panels::EngineLogPanel);
 
         registry.register_auxiliary(panels::ComposerTab);
         registry.register_auxiliary(panels::AgentStudioTab);
@@ -101,7 +110,11 @@ impl HadesAppView {
             let mut idle_ticks: u32 = 0;
             loop {
                 let is_streaming = this.update_in(cx, |app, _window, _cx| {
-                    app.state.is_agent_thinking || app.state.reasoning_active
+                    app.state.is_agent_thinking
+                        || app.state.reasoning_active
+                        // A vphone guest screen is a live video surface; the
+                        // 250ms idle cadence would show it at 4fps.
+                        || crate::panels::vphone::ui().streaming
                 }).unwrap_or(false);
 
                 let delay_ms = if is_streaming { 16 } else { 250 };
@@ -109,8 +122,24 @@ impl HadesAppView {
 
                 if this.update_in(cx, |app, _window, cx| {
                     app.poll_auto_save(cx);
+                    app.state.flush_chats_if_due();
+                    // Host resources refresh on the idle cadence only — the
+                    // sample walks the process table, so 4/s would be rude.
+                    if idle_ticks % 20 == 0 && app.state.inference_health.visible {
+                        crate::ui::inference_health::sample_host_resources(
+                            app.state.workspace_or_home(),
+                        );
+                    }
+                    let engine_event = app.state.poll_engine_events()
+                        | app.state.poll_edit_proposals();
+                    // Scheduled runs. Self-throttled to a few checks a minute
+                    // and skipped entirely while a turn is in flight, so this
+                    // costs nothing on an idle tick.
+                    let automation_started = app.state.run_due_automation().is_some();
                     let changed = app.poll_mobile_dev_server();
-                    let active = app.state.is_agent_thinking
+                    let active = engine_event
+                        || automation_started
+                        || app.state.is_agent_thinking
                         || app.state.reasoning_active
                         || app.state.inference_health.probing;
                     idle_ticks = idle_ticks.wrapping_add(1);
@@ -169,13 +198,26 @@ impl HadesAppView {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 std::thread::spawn(move || {
                     let res = std::panic::catch_unwind(|| {
-                        crate::ui::InferenceHealthState::fetch_models_blocking(&endpoint_clone)
+                        let models = crate::ui::InferenceHealthState::fetch_models_blocking(
+                            &endpoint_clone,
+                        );
+                        // Same thread, same probe cycle: the readiness checks
+                        // need the health endpoint as well as the model list.
+                        let health = crate::ui::InferenceHealthState::fetch_health_blocking(
+                            &endpoint_clone,
+                        );
+                        (models, health)
                     })
-                    .unwrap_or_else(|_| Err("Panic caught during inference probe".to_string()));
+                    .unwrap_or_else(|_| {
+                        (Err("Panic caught during inference probe".to_string()), None)
+                    });
                     let _ = tx.send(res);
                 });
 
-                let result = rx.await.unwrap_or_else(|_| Err("Probe thread dropped".to_string()));
+                let (result, health) = rx
+                    .await
+                    .unwrap_or_else(|_| (Err("Probe thread dropped".to_string()), None));
+                let probe_error = result.as_ref().err().cloned();
 
                 let is_connected = this.update_in(cx, |app, _w, cx| {
                     // Real hardware capacity + active backend identity for this probe cycle.
@@ -234,6 +276,16 @@ impl HadesAppView {
                             false
                         }
                     };
+                    // Judge the setup from what this cycle found, so the panel
+                    // can say "context is 4096, reload with 32k" instead of
+                    // just "disconnected".
+                    let workspace_open = app.state.has_workspace;
+                    app.state.inference_health.update_readiness(
+                        connected,
+                        probe_error,
+                        health,
+                        workspace_open,
+                    );
                     cx.notify();
                     connected
                 }).unwrap_or(false);
@@ -840,7 +892,40 @@ impl HadesAppView {
         cx.notify();
     }
 
+    /// Show a pending model edit in the diff viewer without touching the file.
+    ///
+    /// The baseline is what is really on disk rather than the proposal's own
+    /// `old_content`, which can be stale if the file moved on since.
+    pub fn open_proposal_diff(&mut self, idx: usize) {
+        let Some(p) = self.state.proposals.get(idx).cloned() else {
+            return;
+        };
+        let path = self.state.resolve_workspace_path(&p.path);
+        let base = std::fs::read_to_string(&path).unwrap_or(p.old_content);
+        self.diff_viewer.open_buffer_diff(
+            "On disk",
+            &base,
+            "Proposed",
+            &p.new_content,
+            &path.to_string_lossy(),
+        );
+    }
+
     pub fn save_active_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A preview tab holds text we extracted from a container (docx, xlsx,
+        // pptx) or a placeholder for an image. Writing that buffer back would
+        // replace the real file with its own summary, so saving is refused
+        // rather than silently destroying the document.
+        if let Some(tab) = self.state.active_tab() {
+            if tab.preview.is_some() {
+                let name = tab.title.clone();
+                self.state
+                    .toast_manager
+                    .push_warning(&format!("{name} is a read-only preview — not saved"));
+                return;
+            }
+        }
+
         // When format-on-save is enabled, run the LSP/toolchain formatter off the
         // UI thread (it can block up to ~2s on a slow server), apply the edits,
         // then write — so the saved file is formatted without freezing the editor.
@@ -2529,7 +2614,7 @@ impl HadesAppView {
                     let q = query.clone();
                     cx.spawn_in(window, async move |this, cx| {
                         let res = cx.background_executor().spawn(async move {
-                            crate::editor::engine::vsx::manager::fetch_marketplace_raw(&q)
+                            crate::editor::vsx::manager::fetch_marketplace_raw(&q)
                         }).await;
                         let _ = this.update_in(cx, |this, _w, cx| {
                             match res {
@@ -3085,6 +3170,21 @@ impl HadesAppView {
                             // Quick clear or highlight
                             cx.notify();
                         }
+                        "up" | "down" if crate::panels::slash::query(&self.state.composer_input).is_some() => {
+                            let hits = crate::panels::slash::matches(
+                                crate::panels::slash::query(&self.state.composer_input).unwrap_or(""),
+                            )
+                            .len();
+                            if hits > 0 {
+                                let cur = self.state.slash_selected.min(hits - 1);
+                                self.state.slash_selected = if key == "up" {
+                                    (cur + hits - 1) % hits
+                                } else {
+                                    (cur + 1) % hits
+                                };
+                            }
+                            cx.notify();
+                        }
                         "u" if ctrl => {
                             self.state.composer_input.clear();
                             cx.notify();
@@ -3094,9 +3194,15 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "enter" => {
-                            if !self.state.composer_input.trim().is_empty() {
-                                let prompt = self.state.composer_input.clone();
-                                self.state.send_ai_prompt(&prompt);
+                            // A slash command runs instead of being sent to the
+                            // model; the highlighted entry wins when the
+                            // palette is open, otherwise an exact name does.
+                            let typed = self.state.composer_input.clone();
+                            if let Some(action) = self.state.slash_selection(&typed) {
+                                self.state.run_slash_command(action);
+                                cx.notify();
+                            } else if !typed.trim().is_empty() {
+                                self.state.send_ai_prompt(&typed);
                                 cx.notify();
                             }
                         }
@@ -3256,7 +3362,20 @@ pub fn app_main() {
             cx.open_window(
                 WindowOptions {
                     window_bounds,
-                    titlebar: None,
+                    // A transparent titlebar, not `None`.
+                    //
+                    // `None` asks for a window with no titlebar at all, which
+                    // on macOS drops `NSWindowStyleMask::Titled` — and with it
+                    // the green fullscreen button and the native resize edges.
+                    // The app draws its own chrome on top; keeping the frame
+                    // transparent gives it the same look while leaving
+                    // fullscreen, resize and window snapping working.
+                    titlebar: Some(TitlebarOptions {
+                        appears_transparent: true,
+                        // Clear of the custom chrome the app draws.
+                        traffic_light_position: Some(point(px(12.0), px(12.0))),
+                        ..Default::default()
+                    }),
                     is_movable: true,
                     is_resizable: true,
                     window_min_size: Some(size(px(800.0), px(600.0))),

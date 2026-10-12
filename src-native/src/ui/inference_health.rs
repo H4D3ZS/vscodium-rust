@@ -43,6 +43,12 @@ pub struct InferenceHealthState {
     pub kv_cache_pct: f32,
     pub probing: bool,
     pub models: Vec<InferenceModelInfo>,
+    /// Setup findings from the last probe — see `domain::services::readiness`.
+    pub readiness: Vec<vscode_rust_app::domain::services::readiness::Check>,
+    /// `last_use` from the previous health poll. The tool-call deadlock is only
+    /// identifiable as "busy *and* this value has not moved", so one sample is
+    /// not enough.
+    pub last_use_seen: Option<String>,
 }
 
 impl Default for InferenceHealthState {
@@ -59,6 +65,8 @@ impl Default for InferenceHealthState {
             kv_cache_pct: 0.0,
             probing: false,
             models: Vec::new(),
+            readiness: Vec::new(),
+            last_use_seen: None,
         }
     }
 }
@@ -235,6 +243,70 @@ impl InferenceHealthState {
     pub fn refresh_probe(&mut self) {
         self.probing = true;
         self.status = InferenceStatus::Checking;
+    }
+
+    /// `(is_busy, last_use)` from the health endpoint, when it has one.
+    ///
+    /// Blocking and short: called from the same worker that fetches the model
+    /// list, never from a render tick.
+    pub fn fetch_health_blocking(endpoint: &str) -> Option<(bool, Option<String>)> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(3))
+            .build()
+            .ok()?;
+        let root = endpoint.trim_end_matches('/');
+        for path in ["/api/v1/health", "/health"] {
+            if let Ok(resp) = client.get(format!("{root}{path}")).send() {
+                if let Ok(body) = resp.json::<serde_json::Value>() {
+                    let is_busy = body
+                        .get("is_busy")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    // `last_use` is a timestamp whose shape varies by build, so
+                    // it is compared as text rather than parsed.
+                    let last_use = body
+                        .get("last_use")
+                        .map(|v| v.to_string())
+                        .filter(|s| s != "null");
+                    return Some((is_busy, last_use));
+                }
+            }
+        }
+        None
+    }
+
+    /// Re-run the setup checks from what the probe found.
+    pub fn update_readiness(
+        &mut self,
+        reachable: bool,
+        error: Option<String>,
+        health: Option<(bool, Option<String>)>,
+        workspace_open: bool,
+    ) {
+        use vscode_rust_app::domain::services::readiness::{evaluate, Facts};
+
+        let (is_busy, last_use) = match health {
+            Some((b, l)) => (Some(b), l),
+            None => (None, None),
+        };
+        // Frozen only counts when there *was* a previous sample to compare to,
+        // or the very first poll of a busy server would look wedged.
+        let frozen = match (&self.last_use_seen, &last_use) {
+            (Some(prev), Some(now)) => prev == now,
+            _ => false,
+        };
+        self.last_use_seen = last_use;
+
+        self.readiness = evaluate(&Facts {
+            endpoint: self.endpoint.clone(),
+            server_reachable: Some(reachable),
+            error,
+            models: self.models.iter().map(|m| m.id.clone()).collect(),
+            context_length: self.active_model().map(|m| m.context_length),
+            is_busy,
+            last_use_unchanged_while_busy: frozen,
+            workspace_open,
+        });
     }
 }
 
@@ -702,12 +774,260 @@ fn render_footer_actions(theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
         )
 }
 
+
+/// Host resources: this process, system RAM, and free space on the workspace
+/// volume. Ported from upstream's resource manager, which is the half of
+/// "can this machine run this model" that VRAM alone does not answer.
+#[derive(Clone, Copy, Default)]
+pub struct HostResources {
+    pub process_mb: u64,
+    pub cpu_pct: f32,
+    pub ram_used_gb: u64,
+    pub ram_total_gb: u64,
+    pub disk_free_gb: Option<u64>,
+}
+
+fn resources_slot() -> &'static std::sync::RwLock<HostResources> {
+    static R: std::sync::OnceLock<std::sync::RwLock<HostResources>> = std::sync::OnceLock::new();
+    R.get_or_init(|| std::sync::RwLock::new(HostResources::default()))
+}
+
+pub fn host_resources() -> HostResources {
+    resources_slot().read().map(|r| *r).unwrap_or_default()
+}
+
+/// Sample host resources off the UI thread. Cheap but not free (sysinfo walks
+/// the process table), so the caller rate-limits it.
+pub fn sample_host_resources(workspace: std::path::PathBuf) {
+    static SAMPLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if SAMPLING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    vscode_rust_app::event_sink::spawn_detached(async move {
+        let monitor = vscode_rust_app::infrastructure::performance::PerformanceMonitor::new();
+        if let Some(stats) = monitor.get_stats().await {
+            let disk = vscode_rust_app::system_profile::volume_free_gb(&workspace);
+            if let Ok(mut slot) = resources_slot().write() {
+                *slot = HostResources {
+                    process_mb: stats.memory_mb,
+                    cpu_pct: stats.cpu_usage,
+                    ram_used_gb: stats.total_ram_gb.saturating_sub(stats.available_ram_gb),
+                    ram_total_gb: stats.total_ram_gb,
+                    disk_free_gb: disk,
+                };
+            }
+        }
+        SAMPLING.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
+/// Setup findings, worst first, each with what to do about it.
+///
+/// This is the panel that answers "why did my first turn fail" — most often a
+/// server started with the default 4096-token context, which otherwise shows up
+/// as a confusing error mid-turn rather than as a setup problem. Hidden when
+/// everything passes, so a working install is not nagged.
+fn render_readiness_section(
+    theme: &Theme,
+    health: &InferenceHealthState,
+) -> Option<impl IntoElement> {
+    use vscode_rust_app::domain::services::readiness::{ready, summary, Status};
+
+    let checks = &health.readiness;
+    if checks.is_empty() || ready(checks) && checks.iter().all(|c| c.status == Status::Ok) {
+        return None;
+    }
+
+    let color = |s: Status| match s {
+        Status::Ok => rgb(0x22c55e),
+        Status::Warn => rgb(0xf59e0b),
+        Status::Fail => rgb(0xef4444),
+    };
+
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(if ready(checks) { theme.text_subtle } else { color(Status::Fail) })
+                    .child(format!("SETUP — {}", summary(checks))),
+            )
+            .children(
+                checks
+                    .iter()
+                    // Passing checks are noise next to a failing one.
+                    .filter(|c| c.status != Status::Ok)
+                    .map(|c| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .px_2()
+                            .py_1p5()
+                            .rounded(px(4.0))
+                            .bg(theme.bg_card)
+                            .border_l_2()
+                            .border_color(color(c.status))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme.text_primary)
+                                    .child(c.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_muted)
+                                    .child(c.detail.clone()),
+                            )
+                            .children((!c.remedy.is_empty()).then(|| {
+                                div()
+                                    .text_xs()
+                                    .text_color(color(c.status))
+                                    .child(c.remedy.clone())
+                            }))
+                    }),
+            ),
+    )
+}
+
+/// One row of label/value chips, as both the host-resource row and the usage
+/// row draw them.
+fn stat_chip_row(theme: &Theme, pairs: Vec<(&'static str, String)>) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .px_2p5()
+        .py_1p5()
+        .rounded(px(6.0))
+        .bg(theme.bg_card)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .children(pairs.into_iter().map(|(label, value)| {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(div().text_xs().text_color(theme.text_subtle).child(label))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child(value),
+                )
+        }))
+}
+
+/// Local usage, in place of upstream's plan quota: there is no cap to show, so
+/// this shows what the hardware actually did. Hidden until the first turn —
+/// a row of zeroes teaches the reader nothing.
+fn render_usage_section(
+    theme: &Theme,
+    usage: &crate::state::usage_stats::UsageStats,
+) -> Option<impl IntoElement> {
+    use crate::state::usage_stats::{human_count, human_dur};
+
+    if usage.is_empty() {
+        return None;
+    }
+    let total = usage.total();
+    let chips = stat_chip_row(
+        theme,
+        vec![
+            ("Turns", human_count(total.turns)),
+            ("Tokens out", human_count(total.tokens_out)),
+            ("Tools", human_count(total.tool_calls)),
+            ("Time", human_dur(total.wall_secs)),
+            ("tok/s", format!("{:.0}", total.tokens_per_sec())),
+        ],
+    );
+
+    // Busiest few only: this panel is 400px wide and the tally is unbounded.
+    let per_model: Vec<_> = usage
+        .by_volume()
+        .into_iter()
+        .take(3)
+        .map(|(name, u)| {
+            let label = name.to_string();
+            let detail = format!(
+                "{} turns · {} tok · {}",
+                human_count(u.turns),
+                human_count(u.tokens_out),
+                human_dur(u.wall_secs)
+            );
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .truncate()
+                        .child(label),
+                )
+                .child(div().text_xs().text_color(theme.text_subtle).child(detail))
+        })
+        .collect();
+
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.text_subtle)
+                    .child("Local usage"),
+            )
+            .child(chips)
+            .children(per_model),
+    )
+}
+
 pub fn render_inference_health_dashboard(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
     let health = &state.inference_health;
+    // Refreshed by the render tick; drawn from the last sample so the panel
+    // never blocks on sysinfo.
+    let res = host_resources();
+    let resource_row = stat_chip_row(
+        theme,
+        vec![
+            ("IDE", format!("{} MB", res.process_mb)),
+            ("CPU", format!("{:.0}%", res.cpu_pct)),
+            (
+                "RAM",
+                if res.ram_total_gb > 0 {
+                    format!("{} / {} GB", res.ram_used_gb, res.ram_total_gb)
+                } else {
+                    "—".to_string()
+                },
+            ),
+            (
+                "Disk free",
+                res.disk_free_gb
+                    .map(|gb| format!("{gb} GB"))
+                    .unwrap_or_else(|| "—".to_string()),
+            ),
+        ],
+    );
 
     div()
         .absolute()
@@ -727,6 +1047,9 @@ pub fn render_inference_health_dashboard(
         .text_color(theme.text_primary)
         .child(render_header(theme, health, cx))
         .child(render_status_metrics(theme, health))
+        .children(render_readiness_section(theme, health))
+        .child(resource_row)
+        .children(render_usage_section(theme, &state.usage))
         .child(render_models_section(theme, health, cx))
         .child(render_footer_actions(theme, cx))
 }

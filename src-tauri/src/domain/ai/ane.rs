@@ -1,15 +1,25 @@
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+//! Apple Neural Engine bridge.
+//!
+//! Gated on the `ane_bridge` cfg, which `build.rs` sets only when it actually
+//! links `libane_bridge.dylib`. Gating on the architecture instead was wrong in
+//! one direction that matters: on an Apple Silicon machine *without* the
+//! prebuilt dylib present, the FFI declarations were compiled while nothing
+//! provided the symbols, so every binary that links this crate (notably the
+//! test harness) failed at link time. Now the stub is used whenever the bridge
+//! is absent, whatever the host.
+
+#[cfg(ane_bridge)]
 use std::ffi::{c_void, CString};
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 use std::os::raw::{c_char, c_int};
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 #[repr(C)]
 pub struct ANEKernelHandle {
     _unused: [u8; 0],
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 extern "C" {
     pub fn ane_bridge_init() -> c_int;
     pub fn ane_bridge_compile(
@@ -42,7 +52,7 @@ extern "C" {
 // NOTE the double brace `({{` — dict literals wrap entries in an outer brace;
 // a single `({` is rejected by ANECCompile with InvalidMILProgram.
 // Verbatim from the proven-working ANE/training/test_dynamic_matmul.m.
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 const MIL_HDR: &str = r#"program(1.3)
 [buildInfo = dict<string, string>({{"coremlc-component-MIL", "3510.2.1"}, {"coremlc-version", "3505.4.1"}, {"coremltools-component-milinternal", ""}, {"coremltools-version", "9.0"}})]
 {
@@ -55,15 +65,15 @@ pub const HD: usize = 64;
 pub const SEQ: usize = 256;
 pub const NLAYERS: usize = 12;
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 pub struct AneEngine {
     handle: *mut ANEKernelHandle,
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(ane_bridge))]
 pub struct AneEngine {}
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 impl AneEngine {
     pub fn new(
         mil: &str,
@@ -164,7 +174,7 @@ impl AneEngine {
     }
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(ane_bridge))]
 impl AneEngine {
     pub fn new(
         _mil: &str,
@@ -230,7 +240,7 @@ pub fn f16_to_f32(h: u16) -> f32 {
     f32::from_bits((sign << 16) | (f_expo << 23) | (mant << 13))
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(ane_bridge)]
 impl Drop for AneEngine {
     fn drop(&mut self) {
         unsafe {

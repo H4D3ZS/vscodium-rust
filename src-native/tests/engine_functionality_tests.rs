@@ -21,7 +21,7 @@ use vscodium_rust::editor::engine::lsp::{
     parse_document_symbols, parse_text_edits, parse_workspace_edit, path_to_uri, uri_to_path,
     SymbolKind,
 };
-use vscodium_rust::editor::engine::vsx::VsxManager;
+use vscodium_rust::editor::vsx::VsxManager;
 use vscodium_rust::panels::debug::DebugSessionStatus;
 use vscodium_rust::panels::debug_console::{ConsoleEntryKind, DebugConsoleState};
 use vscodium_rust::panels::git_graph::GitGraphState;

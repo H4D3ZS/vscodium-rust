@@ -117,24 +117,13 @@ pub fn tool_catalog() -> BTreeMap<&'static str, &'static [&'static str]> {
     m
 }
 
+/// Is this tool installed?
+///
+/// Goes through the shared resolver rather than `sh -c "command -v"`: that
+/// inherited the GUI process's `PATH`, so every Homebrew-installed tool
+/// reported as missing, and it spawned a shell per tool in the catalog.
 fn which(cmd: &str) -> bool {
-    #[cfg(unix)]
-    {
-        std::process::Command::new("sh")
-            .arg("-c")
-            .arg(format!("command -v {} >/dev/null 2>&1", cmd))
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-    #[cfg(windows)]
-    {
-        std::process::Command::new("where")
-            .arg(cmd)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
+    crate::domain::services::runtime_env::resolve_tool(&[cmd], None).is_some()
 }
 
 /// Probe PATH for curated offensive tools; returns structured JSON for the agent.

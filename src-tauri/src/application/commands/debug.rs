@@ -3,10 +3,9 @@ use serde_json::Value;
 
 /// First binary on PATH from `names`, or `None`.
 fn first_on_path(names: &[&str]) -> Option<String> {
-    names
-        .iter()
-        .find_map(|n| which::which(n).ok())
-        .map(|p| p.to_string_lossy().to_string())
+    // Debug adapters are almost always installed by a language toolchain
+    // (npm, pip, rustup), none of which are on a GUI app's inherited PATH.
+    crate::domain::services::runtime_env::resolve_tool(names, None).map(|p| p.to_string_lossy().to_string())
 }
 
 /// Resolve `(adapter_binary, adapter_args)` for a `launch.json` config. Honors

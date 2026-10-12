@@ -103,6 +103,7 @@ pub fn render_mobile_panel(
                 .children(
                     [
                         (EmulatorSubTab::Device, "iPhone (USB)", IconName::Smartphone),
+                        (EmulatorSubTab::Vphone, "vPhone (VM)", IconName::Smartphone),
                         (EmulatorSubTab::Build, "Build", IconName::Play),
                         (EmulatorSubTab::Security, "Security", IconName::Shield),
                         (EmulatorSubTab::Toolchain, "Toolchain", IconName::Terminal),
@@ -167,6 +168,7 @@ pub fn render_mobile_panel(
                 .min_h(px(0.0))
                 .overflow_y_scroll()
                 .child(match active_subtab {
+                    EmulatorSubTab::Vphone => crate::panels::vphone::render_vphone(state, cx).into_any_element(),
                     EmulatorSubTab::Android => render_android_emulator(state, cx).into_any_element(),
                     EmulatorSubTab::IPhone | EmulatorSubTab::Device => render_physical_device_mirror(state, cx).into_any_element(),
                     EmulatorSubTab::Security => render_security_suite(state, cx).into_any_element(),
@@ -908,6 +910,12 @@ fn render_physical_iphone_xr_chassis(
                     )
             } else {
                 // GENUINE OFFLINE DISCONNECTED OLED DISPLAY
+                //
+                // "No device" used to mean only "no USB cable", which read as
+                // broken on a Mac with Xcode installed and simulators running.
+                // The simulator list lives in the engine's `sim_devices`,
+                // which is deliberately Tauri-free so this build can see it.
+                let sims = vscode_rust_app::domain::mobile::sim_devices::list();
                 div()
                     .flex()
                     .flex_col()
@@ -944,8 +952,34 @@ fn render_physical_iphone_xr_chassis(
                                     .text_xs()
                                     .text_color(theme.text_subtle)
                                     .text_center()
-                                    .child("Connect iPhone via USB cable to mirror")
+                                    .child(if sims.is_empty() {
+                                        "Connect iPhone via USB cable to mirror".to_string()
+                                    } else {
+                                        // There is no physical device, but the
+                                        // machine has simulators — saying only
+                                        // "connect a cable" was why this looked
+                                        // broken on a Mac with Xcode installed.
+                                        format!(
+                                            "No USB device. {} simulator(s) available:",
+                                            sims.len()
+                                        )
+                                    })
                             )
+                            .children(sims.iter().take(4).map(|d| {
+                                div()
+                                    .text_xs()
+                                    .text_color(if d.booted {
+                                        rgb(0x4ade80)
+                                    } else {
+                                        theme.text_subtle
+                                    })
+                                    .child(format!(
+                                        "{}  {}{}",
+                                        d.name,
+                                        d.runtime,
+                                        if d.booted { "  (booted)" } else { "" }
+                                    ))
+                            }))
                     )
                     .child(
                         div()

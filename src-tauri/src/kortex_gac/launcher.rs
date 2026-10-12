@@ -472,10 +472,10 @@ pub fn resolve_server_binary(explicit: Option<&Path>) -> Result<PathBuf> {
         }
     }
 
-    if let Ok(p) = which::which("llama-server") {
+    if let Ok(p) = crate::domain::services::runtime_env::which("llama-server") {
         return Ok(p);
     }
-    if let Ok(p) = which::which("llama-server.exe") {
+    if let Ok(p) = crate::domain::services::runtime_env::which("llama-server.exe") {
         return Ok(p);
     }
     Err(anyhow!(

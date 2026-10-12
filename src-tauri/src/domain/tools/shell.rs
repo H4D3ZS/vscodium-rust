@@ -19,7 +19,8 @@ impl ShellTranslator {
                             return Some(path.to_string());
                         }
                     }
-                    which::which("sh").ok().map(|p| p.to_string_lossy().to_string())
+                    crate::domain::services::runtime_env::resolve_tool(&["sh", "bash"], None)
+                        .map(|p| p.to_string_lossy().to_string())
                 } else {
                     None
                 }

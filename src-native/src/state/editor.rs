@@ -3,6 +3,30 @@
 use crate::editor::engine::tokenizer::{LexerState, Tokenizer};
 use crate::editor::engine::MonacoModel;
 
+/// A tab showing something other than editable text.
+#[derive(Clone)]
+pub enum TabPreview {
+    /// Decoded image, ready to blit, with its pixel size.
+    Image(std::sync::Arc<gpui_kit::gpui::RenderImage>, u32, u32),
+    /// Text recovered from a container the editor cannot edit (docx, xlsx,
+    /// pptx). The tab holds the extracted text and must not write it back.
+    Document { kind: String },
+    /// Nothing to show in-process; `note` says why.
+    Unviewable { note: String },
+}
+
+// Hand-written because `RenderImage` is a GPU handle with no Debug, and
+// `OpenTab` derives Debug.
+impl std::fmt::Debug for TabPreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TabPreview::Image(_, w, h) => write!(f, "Image({w}x{h})"),
+            TabPreview::Document { kind } => write!(f, "Document({kind})"),
+            TabPreview::Unviewable { note } => write!(f, "Unviewable({note})"),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct OpenTab {
     pub path: String,
@@ -21,6 +45,9 @@ pub struct OpenTab {
     pub model: MonacoModel,
     pub markdown_reader_mode: bool,
     pub is_settings: bool,
+    /// Set for non-text files; the editor area renders these instead of the
+    /// text buffer, and saving is refused.
+    pub preview: Option<TabPreview>,
 }
 
 impl OpenTab {
@@ -100,6 +127,7 @@ impl OpenTab {
             model,
             markdown_reader_mode: is_markdown,
             is_settings: false,
+            preview: None,
         }
     }
 

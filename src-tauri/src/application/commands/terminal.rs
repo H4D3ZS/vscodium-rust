@@ -19,25 +19,15 @@ fn sanitize_no_nul(s: &str) -> String {
     s.split('\0').next().unwrap_or("").trim().to_string()
 }
 
-/// Return true if `exe` is launchable: an existing absolute/relative path, or a
-/// bare name found on PATH (trying the raw name and, on Windows, `.exe`).
+/// Return true if `exe` is launchable: an existing path, or a bare name found
+/// on the real `PATH`.
+///
+/// Goes through the shared resolver. Reading this process's `PATH` meant a
+/// Dock-launched IDE could not find a Homebrew `zsh` or `fish` and refused to
+/// open a terminal with it; the resolver also checks the executable bit, which
+/// `exists()` did not.
 fn exe_is_resolvable(exe: &str) -> bool {
-    let p = std::path::Path::new(exe);
-    if p.components().count() > 1 || p.is_absolute() {
-        return p.exists();
-    }
-    if let Ok(path_var) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            if dir.join(exe).exists() {
-                return true;
-            }
-            #[cfg(windows)]
-            if !exe.to_lowercase().ends_with(".exe") && dir.join(format!("{exe}.exe")).exists() {
-                return true;
-            }
-        }
-    }
-    false
+    crate::domain::services::runtime_env::resolve_tool(&[exe], None).is_some()
 }
 
 /// On Windows, a missing exe does NOT make ConPTY's spawn fail — it returns Ok

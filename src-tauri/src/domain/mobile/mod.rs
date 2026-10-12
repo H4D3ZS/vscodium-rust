@@ -15,6 +15,7 @@ pub mod ios_crosscompile; // cross-compile helpers — no tauri
 pub mod ios_package; // IPA packaging — no tauri
 pub mod ioscpy_bridge; // wire protocol — pure std::net, no tauri
 pub mod mobile_toolchain;
+pub mod vphone_cli; // vphone-cli / Virtualization.framework iOS guests — no tauri
 pub mod wda_client; // WDA HTTP client — pure reqwest, no tauri // tool detection — no tauri
 
 // ── Tauri-dependent mobile modules (AppHandle, Emitter, broadcast channels) ──
@@ -30,6 +31,8 @@ pub mod ios_sim_embed;
 pub mod ios_sim_native;
 #[cfg(feature = "tauri")]
 pub mod ios_simulator;
+/// Listing simulators without Tauri, so the native shell can see them.
+pub mod sim_devices;
 #[cfg(feature = "tauri")]
 pub mod ios_stream;
 #[cfg(feature = "tauri")]

@@ -94,7 +94,7 @@ fn bundled_node_exe(config_dir: &Path) -> Option<PathBuf> {
             }
         }
     }
-    which::which("node").ok()
+    crate::domain::services::runtime_env::which("node").ok()
 }
 
 fn npm_cmd_for(node: &Path) -> PathBuf {
@@ -147,7 +147,7 @@ pub fn resolve_user_launch(rec: &UserLspRecord) -> Option<ResolvedLaunch> {
         return None;
     }
     let cmd_path = PathBuf::from(&rec.command);
-    if !cmd_path.is_file() && which::which(&rec.command).is_err() {
+    if !cmd_path.is_file() && crate::domain::services::runtime_env::which(&rec.command).is_err() {
         return None;
     }
     let (command, args) = if cmd_path.extension().and_then(|e| e.to_str()) == Some("cmd") {
@@ -192,7 +192,7 @@ pub fn install_from_path(
     id_hint: Option<&str>,
 ) -> Result<UserLspRecord, String> {
     let cmd_path = PathBuf::from(&command);
-    if !cmd_path.is_file() && which::which(&command).is_err() {
+    if !cmd_path.is_file() && crate::domain::services::runtime_env::which(&command).is_err() {
         return Err(format!("Command not found: {command}"));
     }
     let id = slugify(id_hint.as_deref().unwrap_or(&name));
@@ -235,7 +235,7 @@ pub fn install_from_preset(
 
 fn install_preset_from_path(preset: &LspPreset) -> Result<UserLspRecord, String> {
     for cmd in &preset.path_commands {
-        if let Ok(found) = which::which(cmd) {
+        if let Ok(found) = crate::domain::services::runtime_env::which(cmd) {
             let id = slugify(&preset.id);
             let record = UserLspRecord {
                 id: id.clone(),
@@ -345,7 +345,7 @@ pub fn scan_path_imports() -> Vec<Value> {
             continue;
         }
         for cmd in &preset.path_commands {
-            if let Ok(found) = which::which(cmd) {
+            if let Ok(found) = crate::domain::services::runtime_env::which(cmd) {
                 out.push(json!({
                     "presetId": preset.id,
                     "name": preset.name,

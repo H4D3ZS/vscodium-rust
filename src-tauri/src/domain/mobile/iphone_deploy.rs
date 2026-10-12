@@ -50,9 +50,10 @@ fn proxy_children() -> &'static Mutex<Vec<Child>> {
 /// if set to a full path, wins outright (e.g. `ZSIGN_PATH`).
 fn resolve_bin(names: &[&str], env_override: Option<&str>) -> Option<PathBuf> {
     if let Some(var) = env_override {
-        if let Ok(p) = std::env::var(var) {
-            let path = PathBuf::from(p);
-            if path.exists() {
+        if let Some(path) = std::env::var(var).ok().map(PathBuf::from) {
+            // `exists()` was not enough: a directory or a non-executable file
+            // at that path used to win and then fail at spawn time.
+            if path.is_file() {
                 return Some(path);
             }
         }
@@ -80,12 +81,9 @@ fn resolve_bin(names: &[&str], env_override: Option<&str>) -> Option<PathBuf> {
             }
         }
     }
-    for n in names {
-        if let Ok(p) = which::which(n) {
-            return Some(p);
-        }
-    }
-    None
+    // Then the real PATH — the login shell's, not the one a Dock launch gave
+    // this process.
+    crate::domain::services::runtime_env::resolve_tool(names, None)
 }
 
 fn zsign_path() -> Option<PathBuf> {
@@ -122,8 +120,8 @@ pub fn iphone_deploy_preflight() -> DeployPreflight {
     let zsign = zsign_path();
     let proxy = ideviceiproxy_path();
     let idid = idevice_id_path();
-    let flutter = which::which("flutter").ok();
-    let npx = which::which("npx").ok();
+    let flutter = crate::domain::services::runtime_env::which("flutter").ok();
+    let npx = crate::domain::services::runtime_env::which("npx").ok();
 
     let mut notes = Vec::new();
     if go_ios.is_none() {
@@ -304,7 +302,7 @@ pub async fn iphone_deploy(app: AppHandle, config: DeployConfig) -> Result<Deplo
     if !skip_build {
         match config.framework.as_str() {
             "flutter" => {
-                let flutter = which::which("flutter")
+                let flutter = crate::domain::services::runtime_env::which("flutter")
                     .map_err(|_| "flutter not on PATH".to_string())?;
                 run_streamed(
                     &app, "build", &flutter,
@@ -313,7 +311,7 @@ pub async fn iphone_deploy(app: AppHandle, config: DeployConfig) -> Result<Deplo
                 ).await?;
             }
             "react-native" => {
-                let npx = which::which("npx").map_err(|_| "npx not on PATH".to_string())?;
+                let npx = crate::domain::services::runtime_env::which("npx").map_err(|_| "npx not on PATH".to_string())?;
                 run_streamed(
                     &app, "build", &npx,
                     &["react-native".into(), "build-ios".into(), "--mode".into(), "Debug".into()],

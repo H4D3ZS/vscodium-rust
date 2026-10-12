@@ -126,7 +126,9 @@ fn rust_ios_target_installed() -> bool {
 }
 
 fn which(bin: &str) -> Option<PathBuf> {
-    which::which(bin).ok()
+    // Not the `which` crate: it searches this process's `PATH`, which for a
+    // Dock-launched app is launchd's four entries — no Homebrew clang, no lld.
+    crate::domain::services::runtime_env::resolve_tool(&[bin], None)
 }
 
 /// Report every prerequisite and exactly what to do about the missing ones.

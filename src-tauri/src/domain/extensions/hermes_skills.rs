@@ -182,7 +182,16 @@ pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
             };
             let (meta, _) = parse_frontmatter(&content);
             let id = skill_id_from_path(path, &root, source);
-            if !seen.insert(id.clone()) {
+            // Dedup on the file, not on the id. `hermes_skills_roots` contains
+            // overlapping roots on purpose (`mobile-security-skills` and
+            // `mobile-security-skills/skills`), and an id is relative to its
+            // root — so the same SKILL.md yielded two different ids and every
+            // skill under the nested root was listed twice in the prompt.
+            let key = std::fs::canonicalize(path)
+                .unwrap_or_else(|_| path.to_path_buf())
+                .to_string_lossy()
+                .to_string();
+            if !seen.insert(key) {
                 continue;
             }
             let name = meta
@@ -203,6 +212,14 @@ pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
     }
     skills.sort_by(|a, b| a.id.cmp(&b.id));
     skills
+}
+
+/// The skill catalog, as the agent sees it. Cached after the first call and
+/// invalidated by `invalidate_skill_cache`, so a render tick can call it —
+/// `scan_integrated_skills` walks several directory trees and must not run per
+/// frame.
+pub fn catalog() -> Vec<IntegratedSkill> {
+    cached_skills()
 }
 
 fn cached_skills() -> Vec<IntegratedSkill> {
@@ -331,4 +348,107 @@ pub fn hermes_integration_status() -> Result<Value, String> {
         "spec": "https://agentskills.io/",
         "marketplace": "https://www.skills.sh/",
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Frontmatter is what the model sees in the catalog, so the shapes real
+    /// `SKILL.md` files use have to parse. Deliberately not asserting that any
+    /// particular file exists on disk: a test demanding a file in the workspace
+    /// root is exactly how `jbops` ended up permanently red on non-Windows
+    /// hosts.
+    #[test]
+    fn frontmatter_parses_the_shapes_real_skills_use() {
+        let (meta, body) = parse_frontmatter(
+            "---\nname: app-builder\ndescription: \"Use when building an app\"\n---\n\n# App Builder\n\nBody.",
+        );
+        assert_eq!(meta.get("name").unwrap(), "app-builder");
+        // Surrounding quotes are stripped; the description is prose for the model.
+        assert_eq!(meta.get("description").unwrap(), "Use when building an app");
+        assert!(body.starts_with("# App Builder"), "{body:?}");
+
+        // Keys are case-insensitive, and a value may contain colons.
+        let (meta, _) = parse_frontmatter("---\nName: X\nwhen_to_use: a: b\n---\nbody");
+        assert_eq!(meta.get("name").unwrap(), "X");
+        assert_eq!(meta.get("when_to_use").unwrap(), "a: b");
+    }
+
+    #[test]
+    fn a_file_without_frontmatter_is_all_body() {
+        let (meta, body) = parse_frontmatter("# Just markdown\n\ntext");
+        assert!(meta.is_empty());
+        assert_eq!(body, "# Just markdown\n\ntext");
+
+        // An unterminated block is not treated as frontmatter either, rather
+        // than swallowing the whole file as metadata.
+        let (meta, body) = parse_frontmatter("---\nname: x\nstill going");
+        assert!(meta.is_empty(), "{meta:?}");
+        assert!(body.contains("still going"));
+    }
+
+    /// The bundled skills ship *in this repo*, so losing them is a real
+    /// regression — unlike a test that demands a tool be installed on the host.
+    /// If someone moves `bundles/hermes-skills/`, the catalog silently drops
+    /// them and the agent stops being able to load them by name.
+    #[test]
+    fn the_repo_bundled_skills_are_discoverable() {
+        let roots = hermes_skills_roots();
+        let bundled = roots.iter().any(|(p, tag)| {
+            *tag == "bundled" && p.ends_with("bundles/hermes-skills/skills")
+        });
+        assert!(bundled, "bundled skills root not found among {roots:?}");
+
+        let names: Vec<String> = scan_integrated_skills()
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        // Note `corporate`: that skill's frontmatter declares a name that
+        // differs from its directory, and the catalog follows the frontmatter.
+        for expected in [
+            "app-builder",
+            "architecture-patterns",
+            "corporate",
+            "flutter-expert",
+        ] {
+            assert!(
+                names.iter().any(|n| n == expected),
+                "{expected} missing from {names:?}"
+            );
+        }
+    }
+
+    /// Overlapping roots must not double-list a skill: the catalog goes into
+    /// every prompt, so a duplicate costs tokens on every single turn and gives
+    /// the model two entries for one skill.
+    #[test]
+    fn overlapping_roots_do_not_list_a_skill_twice() {
+        let all = scan_integrated_skills();
+        let mut by_path: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for s in &all {
+            *by_path.entry(s.path.as_str()).or_default() += 1;
+        }
+        let dupes: Vec<_> = by_path.iter().filter(|(_, n)| **n > 1).collect();
+        assert!(dupes.is_empty(), "same file listed more than once: {dupes:?}");
+    }
+
+    #[test]
+    fn the_skill_id_is_its_path_under_the_root() {
+        let root = Path::new("/r/skills");
+        assert_eq!(
+            skill_id_from_path(Path::new("/r/skills/app-builder/SKILL.md"), root, "bundled"),
+            "app-builder"
+        );
+        // Nested skills keep their namespace, so two roots cannot collide.
+        assert_eq!(
+            skill_id_from_path(Path::new("/r/skills/mobile/ios-attack/SKILL.md"), root, "bundled"),
+            "mobile/ios-attack"
+        );
+        // A store install is identified by its own directory name only.
+        assert_eq!(
+            skill_id_from_path(Path::new("/elsewhere/my-skill/SKILL.md"), root, "skill-store"),
+            "my-skill"
+        );
+    }
 }

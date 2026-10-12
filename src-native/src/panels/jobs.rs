@@ -4,108 +4,8 @@ use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
-/// Execution status of a background task or process.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JobStatus {
-    Running,
-    Completed,
-    Failed,
-    Cancelled,
-}
-
-impl JobStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            JobStatus::Running => "Running",
-            JobStatus::Completed => "Completed",
-            JobStatus::Failed => "Failed",
-            JobStatus::Cancelled => "Cancelled",
-        }
-    }
-}
-
-/// A monitored background process, compiler pass, or agent action.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BackgroundJob {
-    pub id: String,
-    pub name: String,
-    pub description: String,
-    pub progress: u8, // 0..=100
-    pub status: JobStatus,
-    pub started_at: String,
-    pub cancellable: bool,
-}
-
-/// State for the Background Jobs monitor panel.
-#[derive(Clone, Debug)]
-pub struct JobsState {
-    pub jobs: Vec<BackgroundJob>,
-    pub next_id: usize,
-}
-
-impl Default for JobsState {
-    fn default() -> Self {
-        Self {
-            jobs: Vec::new(),
-            next_id: 1,
-        }
-    }
-}
-
-impl JobsState {
-    pub fn running_count(&self) -> usize {
-        self.jobs
-            .iter()
-            .filter(|j| j.status == JobStatus::Running)
-            .count()
-    }
-
-    pub fn register(&mut self, name: &str, description: &str, cancellable: bool) -> String {
-        let id = format!("job-{}", self.next_id);
-        self.next_id += 1;
-        self.jobs.push(BackgroundJob {
-            id: id.clone(),
-            name: name.to_string(),
-            description: description.to_string(),
-            progress: 0,
-            status: JobStatus::Running,
-            started_at: "Just now".to_string(),
-            cancellable,
-        });
-        id
-    }
-
-    pub fn update(&mut self, id: &str, progress: u8, status: JobStatus) {
-        if let Some(j) = self.jobs.iter_mut().find(|j| j.id == id) {
-            j.progress = progress.min(100);
-            j.status = status;
-        }
-    }
-
-    pub fn complete(&mut self, id: &str, ok: bool) {
-        if let Some(j) = self.jobs.iter_mut().find(|j| j.id == id) {
-            j.progress = 100;
-            j.status = if ok {
-                JobStatus::Completed
-            } else {
-                JobStatus::Failed
-            };
-        }
-    }
-
-    pub fn cancel(&mut self, id: &str) {
-        if let Some(j) = self.jobs.iter_mut().find(|j| j.id == id) {
-            if j.cancellable && j.status == JobStatus::Running {
-                j.status = JobStatus::Cancelled;
-            }
-        }
-    }
-
-    pub fn clear_completed(&mut self) {
-        self.jobs.retain(|j| j.status == JobStatus::Running);
-    }
-}
-
+// Job bookkeeping lives in the engine crate; this panel only draws it.
+pub use vscode_rust_app::domain::shell::jobs::*;
 pub struct JobsPanel;
 
 impl Default for JobsPanel {
@@ -297,7 +197,9 @@ impl BottomPanelTab for JobsPanel {
                                                     div()
                                                         .text_xs()
                                                         .text_color(theme.text_muted)
-                                                        .child(job.started_at.clone())
+                                                        .child(job.elapsed_label(
+                                                            crate::state::chat_store::now_secs(),
+                                                        ))
                                                 )
                                                 .children((is_running && job.cancellable).then(|| {
                                                     div()
@@ -357,4 +259,3 @@ impl BottomPanelTab for JobsPanel {
             .into_any_element()
     }
 }
-

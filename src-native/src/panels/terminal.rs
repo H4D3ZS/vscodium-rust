@@ -1123,8 +1123,40 @@ fn render_classic_stream_container(
                 cx.notify();
             }),
         )
-        // All history / completed lines
-        .children(state.terminal_lines.iter().map(|line| {
+        // The live screen, drawn from the emulator's cells.
+        //
+        // Styles come from the grid rather than from re-parsing escape codes
+        // out of the text: the emulator consumes those, so by the time a line
+        // reaches here there is nothing left to parse. Runs of identical style
+        // are already merged, so this is a handful of elements per row rather
+        // than one per cell.
+        .children(state.terminal_spans.iter().filter(|row| {
+            // Blank rows below the prompt would pad the panel with emptiness.
+            !row.is_empty()
+        }).map(|row| {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .min_h(px(15.0))
+                .children(row.iter().map(|run| {
+                    let mut el = div().child(run.text.clone());
+                    el = el.text_color(
+                        vt_color(run.fg).unwrap_or(theme.text_primary),
+                    );
+                    if run.attrs & vscode_rust_app::domain::terminal::vt::Attrs::BOLD != 0 {
+                        el = el.font_weight(FontWeight::BOLD);
+                    }
+                    if run.attrs & vscode_rust_app::domain::terminal::vt::Attrs::ITALIC != 0 {
+                        el = el.italic();
+                    }
+                    el
+                }))
+                .into_any_element()
+        }))
+        // Anything not from the emulator — block output, injected notices —
+        // still carries escape codes, so it keeps the text-parsing path.
+        .children(state.terminal_lines.iter().filter(|_| state.terminal_spans.is_empty()).map(|line| {
             let segments = crate::terminal_ansi::parse_ansi_line(line);
             if segments.is_empty() {
                 div().h(px(15.0)).into_any_element()
@@ -1482,6 +1514,52 @@ fn render_warp_prompt_dock(
                         )
                 })),
         )
+}
+
+/// A terminal colour as the renderer needs it.
+///
+/// `None` means "use the theme's foreground", which is what `Color::Default`
+/// is for — hardcoding white there makes a light theme unreadable.
+fn vt_color(c: vscode_rust_app::domain::terminal::vt::Color) -> Option<Rgba> {
+    use vscode_rust_app::domain::terminal::vt::Color;
+    /// The 16 ANSI colours. Taken from the standard xterm palette so output
+    /// matches what the same program prints in any other terminal.
+    const ANSI: [u32; 16] = [
+        0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5,
+        0x7f7f7f, 0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
+    ];
+    match c {
+        Color::Default => None,
+        Color::Indexed(i) => Some(rgb(ANSI[(i as usize) & 15])),
+        Color::Palette(i) => Some(rgb(palette_256(i))),
+        Color::Rgb(r, g, b) => Some(rgb(
+            ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+        )),
+    }
+}
+
+/// The xterm 256-colour palette: 16 ANSI, a 6x6x6 cube, then 24 greys.
+fn palette_256(i: u8) -> u32 {
+    const ANSI: [u32; 16] = [
+        0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5,
+        0x7f7f7f, 0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
+    ];
+    match i {
+        0..=15 => ANSI[i as usize],
+        16..=231 => {
+            let n = i as u32 - 16;
+            let step = |v: u32| if v == 0 { 0 } else { 55 + v * 40 };
+            let r = step(n / 36);
+            let g = step((n % 36) / 6);
+            let b = step(n % 6);
+            (r << 16) | (g << 8) | b
+        }
+        _ => {
+            // The grey ramp, 8..238 in steps of 10.
+            let v = 8 + (i as u32 - 232) * 10;
+            (v << 16) | (v << 8) | v
+        }
+    }
 }
 
 pub struct TerminalPanel;
