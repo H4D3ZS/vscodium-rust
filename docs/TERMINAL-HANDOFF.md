@@ -155,19 +155,21 @@ now has an ASCII fast path that skips allocating a `String` copy per chunk.
 - `src-native/src/panels/terminal.rs` — renders `terminal_spans` as runs of
   identically-styled text with the xterm 16/256/truecolor palette.
 
-## Windows: CI runs it; no Windows machine was available here
+## Windows: verified by compilation, not yet by running
 
-`.github/workflows/terminal-ci.yml` runs the terminal subsystem on
-**windows-latest, ubuntu-latest and macos-latest** on every push: the ~261
-tests, the live-session demo (which prints the rendered screen into the log, so
-a human can *see* it working per platform), the shell-resolution report, and
-throughput. It is scoped to `domain::terminal` because that is pure Rust with
-no C dependencies — the full engine needs a Windows C toolchain for
-`aws-lc-sys` and `zstd-sys`.
+There is no CI (removed deliberately) and no Windows machine was available
+when this was written, so the Windows claim rests on compilation plus a
+portability audit. On a Windows box, this is the whole verification:
 
-**Read the Windows log's "Report the shell this platform resolves" step first**:
-that is the line that says whether a POSIX shell was found or it fell back to
-PowerShell.
+```bash
+cd src-tauri
+cargo test --lib --no-default-features domain::terminal -- --nocapture
+cargo test --lib --no-default-features terminal::profile -- --nocapture
+cargo test --lib --no-default-features demo::a_real_session -- --ignored --nocapture
+```
+
+Read `terminal::profile` first: it says whether Windows found a POSIX shell or
+fell back to PowerShell.
 
 ## What was verified locally
 
