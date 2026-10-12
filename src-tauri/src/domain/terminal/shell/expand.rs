@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::arith;
+use super::brace;
 use super::lexer::{ParamModifier, Part, Word};
 use super::pattern;
 
@@ -107,8 +108,21 @@ impl std::fmt::Display for ExpandError {
 /// Can be zero (an unquoted empty expansion), one, or many (field splitting or
 /// a glob that matched).
 pub fn expand_word(word: &Word, env: &mut dyn ShellEnv) -> Result<Vec<String>, ExpandError> {
-    let fields = expand_fields(word, env, true)?;
+    // Braces come first and are purely textual, so `{a,b}` becomes two words
+    // before either is looked at any further.
     let mut out = Vec::new();
+    for word in brace::expand(word) {
+        expand_one_word(&word, env, &mut out)?;
+    }
+    Ok(out)
+}
+
+fn expand_one_word(
+    word: &Word,
+    env: &mut dyn ShellEnv,
+    out: &mut Vec<String>,
+) -> Result<(), ExpandError> {
+    let fields = expand_fields(word, env, true)?;
     for f in fields {
         if f.globbable && has_live_metacharacters(&f.text) {
             let matched = glob_paths(&f.text, env);
@@ -122,7 +136,7 @@ pub fn expand_word(word: &Word, env: &mut dyn ShellEnv) -> Result<Vec<String>, E
             out.push(unescape(&f.text));
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Expand where splitting and globbing must not happen: assignment values,

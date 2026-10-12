@@ -1901,6 +1901,25 @@ mod bash_extension_tests {
     }
 
     #[test]
+    fn braces_expand_into_separate_arguments() {
+        // Whole point: these become several words, before anything else looks
+        // at them. A shell that printed the braces back would create one
+        // directory named `{debug,release}`.
+        assert_eq!(run("echo build/{debug,release}").0, "build/debug build/release\n");
+        assert_eq!(run("echo {1..4}").0, "1 2 3 4\n");
+        assert_eq!(run("echo {a,b}{1,2}").0, "a1 a2 b1 b2\n");
+        // A brace in a variable's *value* does not expand, and neither does a
+        // quoted one — expansion happens on what was written, not on what a
+        // variable holds.
+        assert_eq!(run("x='{a,b}'; echo $x").0, "{a,b}\n");
+        assert_eq!(run("echo '{a,b}'").0, "{a,b}\n");
+        // `for` takes the expanded list, same as a command's arguments.
+        assert_eq!(run("for i in {1..3}; do echo $i; done").0, "1\n2\n3\n");
+        // An assignment is not a word list: `a={1,2}` keeps the braces.
+        assert_eq!(run("a={1,2}; echo $a").0, "{1,2}\n");
+    }
+
+    #[test]
     fn double_bracket_matches_patterns_not_literals() {
         // The actual reason to have `[[ ]]`: the right side of `==` is a glob.
         assert_eq!(run("[[ main.rs == *.rs ]]").1, 0);

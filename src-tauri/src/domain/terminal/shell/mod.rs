@@ -26,8 +26,10 @@
 //! - [`pattern`] — `*`, `?` and `[...]`, shared by globbing, `case` and the
 //!   `${v#pat}` strips so all three agree on what a pattern means.
 //! - [`arith`] — `$(( ... ))`, integer only, with C precedence.
+//! - [`brace`] — `{a,b}` and `{1..9}`, before any other expansion.
 
 pub mod arith;
+pub mod brace;
 pub mod builtins;
 pub mod exec;
 pub mod expand;

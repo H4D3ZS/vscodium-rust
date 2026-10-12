@@ -184,7 +184,6 @@ struct Lexer<'a> {
     pending_heredocs: Vec<usize>,
 }
 
-/// Characters that end an unquoted word.
 /// Append `ch` to the pending literal, flushing it first when the quoting
 /// state changes. A `Part::Lit` carries one `quoted` flag for all of its text,
 /// and that flag decides whether glob metacharacters are live — so `'a'*` and
@@ -201,6 +200,7 @@ fn push_lit(parts: &mut Vec<Part>, lit: &mut String, lit_quoted: &mut bool, ch: 
     lit.push(ch);
 }
 
+/// Characters that end an unquoted word.
 fn is_word_end(c: u8) -> bool {
     matches!(
         c,
