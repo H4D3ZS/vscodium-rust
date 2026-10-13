@@ -3508,8 +3508,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45918b16e62e89ef4952a6e140297f716934bf6f9b21206ad6ce54faa7316005"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -4802,7 +4800,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 1.0.69",
- "turbovec",
+ "turbovec 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "zstd 0.13.3",
 ]
 
@@ -9437,6 +9435,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "turbovec"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1131bbaacc5d3c093f09c2e3b470f03bbd218b1a0843140ae6a71a8c692b9ece"
+dependencies = [
+ "ordered-float 4.6.0",
+ "rand 0.8.6",
+ "rand_chacha 0.3.1",
+ "rayon",
+ "statrs",
+]
+
+[[package]]
 name = "twox-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9830,7 +9841,7 @@ dependencies = [
  "tree-sitter-python",
  "tree-sitter-rust",
  "tree-sitter-typescript",
- "turbovec",
+ "turbovec 1.0.0",
  "url",
  "urlencoding",
  "uuid",
@@ -9848,6 +9859,7 @@ dependencies = [
  "dirs 5.0.1",
  "gpui-kit",
  "gpui-kit-assets",
+ "gpui-pre-windows",
  "image",
  "portable-pty",
  "regex",

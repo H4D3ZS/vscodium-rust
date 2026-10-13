@@ -125,6 +125,8 @@ pub enum TextFieldCapture {
     BuildPrompt,
     /// Display name for the attached/selected vphone guest.
     VphoneLabel,
+    /// Pairing code pasted into the iPhone Emulator attach field.
+    VphonePairing,
     /// Full-text search across saved conversations.
     HistorySearch,
     AutomationName,
@@ -449,6 +451,8 @@ pub struct HadesNativeState {
     /// Display name for the vphone guest, mirrored into the panel's slot so
     /// the shared text-capture mechanism can edit it.
     pub vphone_label: String,
+    /// Pairing code typed/pasted into the iPhone Emulator attach field.
+    pub vphone_pairing_draft: String,
     /// Saved agent profiles (built-ins plus the user's own).
     pub agent_profiles: Vec<agent_profiles::AgentProfile>,
     /// Name of the profile currently applied.
@@ -1424,6 +1428,7 @@ impl HadesNativeState {
             whiteboard_width: 0.009,
             whiteboard_drawing: false,
             vphone_label: String::new(),
+            vphone_pairing_draft: String::new(),
             agent_profiles: agent_profiles::builtins(),
             active_profile: String::new(),
             slash_selected: 0,
@@ -6065,6 +6070,7 @@ impl HadesNativeState {
             TextFieldCapture::AutomationPrompt => &mut self.automation_draft_prompt,
             TextFieldCapture::AutomationSchedule => &mut self.automation_draft_schedule,
             TextFieldCapture::VphoneLabel => &mut self.vphone_label,
+            TextFieldCapture::VphonePairing => &mut self.vphone_pairing_draft,
             TextFieldCapture::None => return false,
         };
         match key {

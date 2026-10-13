@@ -13,10 +13,12 @@ path = "src/bin/aim-index.rs"
 
 [dependencies]
 memmap2 = "0.9.10"
-# L3 retrieval: TurboQuant scalar quantization + SIMD search. Vendored
-# via path rather than crates.io so the kernels stay pinned to a version
-# whose score semantics (unbiased inner product) we depend on.
-turbovec = { path = "../../turbovec/turbovec" }
+# L3 retrieval: TurboQuant scalar quantization + SIMD search. Pinned to an
+# exact version because we depend on this release's score semantics (unbiased
+# inner product). This used to be a path dependency on a sibling checkout,
+# which meant any machine without that unrelated repo beside this one could
+# not build at all; the published 1.0.0 is byte-identical to what was vendored.
+turbovec = "=1.0.0"
 zstd = "0.13"
 blake3 = "1.5"
 thiserror = "1.0"

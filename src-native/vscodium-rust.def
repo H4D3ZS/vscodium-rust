@@ -1,0 +1,2 @@
+LIBRARY "vscodium_rust"
+STACKSIZE 0x400000 0x1000

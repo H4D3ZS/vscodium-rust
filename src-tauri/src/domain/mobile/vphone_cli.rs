@@ -1156,8 +1156,29 @@ impl VphoneManager {
         let name = name.to_string();
         let frames = self.frames.clone();
         let pacing = self.capture_pacing(&name);
-        spawn_detached(async move {
-            let mut seq: u64 = 0;
+        // The capture loop uses tokio::time::sleep and tokio::task::yield_now,
+        // which need a runtime. The GPUI render thread's runtime may be a
+        // current-thread runtime that never polls spawned futures, so we
+        // always run the capture loop on a dedicated thread with its own
+        // current-thread runtime.
+        let _ = std::thread::Builder::new()
+            .name(format!("vphone-capture-{name}"))
+            .spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("vphone capture: failed to build tokio runtime");
+                rt.block_on(async move {
+                    let mut seq: u64 = 0;
+                    let mut err_count: u32 = 0;
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                .and_then(|mut f| {
+                    use std::io::Write;
+                    f.write_all(format!("capture: started for '{}' url={}\n", name, url).as_bytes())
+                });
             // Self-scheduling rather than a fixed interval, so a slow frame
             // cannot stack requests. No idle throttle: capture only runs while
             // a panel is open and a VM is up, and a 1fps idle made a running
@@ -1165,6 +1186,7 @@ impl VphoneManager {
             while !stop.load(Ordering::SeqCst) {
                 match rpc_call(&url, &token, "screen.screenshot", json!({})).await {
                     Ok(result) => {
+                        err_count = 0;
                         // screen.screenshot returns a base64 JPEG plus
                         // mime_type/width/height.
                         let b64 = ["data", "image", "base64"]
@@ -1175,20 +1197,59 @@ impl VphoneManager {
                         });
                         if let Some(jpeg) = jpeg {
                             seq += 1;
-                            let frame = Frame {
-                                jpeg,
-                                width: result.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-                                height: result.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-                                scale: result.get("coordinate_scale").and_then(|v| v.as_u64()).unwrap_or(3) as u32,
-                                seq,
-                            };
+                            let width = result.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                            let height = result.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                            let scale = result.get("coordinate_scale").and_then(|v| v.as_u64()).unwrap_or(3) as u32;
+                            let frame = Frame { jpeg, width, height, scale, seq };
                             if let Ok(mut slot) = frames.lock() {
                                 slot.insert(name.clone(), frame);
+                            }
+                            if seq == 1 {
+                                let _ = std::fs::OpenOptions::new()
+                                    .create(true)
+                                    .append(true)
+                                    .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                                    .and_then(|mut f| {
+                                        use std::io::Write;
+                                        f.write_all(format!(
+                                            "capture: first frame written ({}x{} scale={})\n",
+                                            width, height, scale
+                                        ).as_bytes())
+                                    });
+                            }
+                        } else {
+                            // RPC succeeded but no frame data — log it once.
+                            if err_count == 0 {
+                                let _ = std::fs::OpenOptions::new()
+                                    .create(true)
+                                    .append(true)
+                                    .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                                    .and_then(|mut f| {
+                                        use std::io::Write;
+                                        f.write_all(format!(
+                                            "capture: RPC ok but no frame data. result keys: {:?}\n",
+                                            result.as_object().map(|o| o.keys().collect::<Vec<_>>())
+                                        ).as_bytes())
+                                    });
+                                err_count = 1;
                             }
                         }
                     }
                     // VM may have stopped mid-poll; back off and retry.
-                    Err(_) => tokio::time::sleep(std::time::Duration::from_millis(500)).await,
+                    Err(e) => {
+                        err_count += 1;
+                        if err_count <= 3 {
+                            let _ = std::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                                .and_then(|mut f| {
+                                    use std::io::Write;
+                                    f.write_all(format!("capture: RPC error #{}: {}\n", err_count, e).as_bytes())
+                                });
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    }
                 }
                 if pacing > 0 {
                     tokio::time::sleep(std::time::Duration::from_millis(pacing)).await;
@@ -1196,7 +1257,9 @@ impl VphoneManager {
                     tokio::task::yield_now().await;
                 }
             }
-        });
+                    });
+                })
+                .expect("vphone capture: failed to spawn thread");
         Ok(())
     }
 

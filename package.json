@@ -32,7 +32,8 @@
     "test": "node scripts/check-architecture.mjs && vitest run",
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib --quiet",
-    "test:all": "npm test && npm run test:rust"
+    "test:all": "npm test && npm run test:rust",
+    "smoke": "node scripts/smoke-test.mjs"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
@@ -40,6 +41,7 @@
     "@types/node": "^25.9.3",
     "autoprefixer": "^10.5.5",
     "cross-env": "^10.1.0",
+    "playwright": "^1.63.0",
     "postcss": "^8.5.15",
     "tailwindcss": "^4.3.3",
     "typescript": "~7.0.2",

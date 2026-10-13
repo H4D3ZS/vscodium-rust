@@ -46,6 +46,12 @@ pub struct VphoneUi {
     /// What to call the guest on screen. Set this and the VM id never appears —
     /// the pairing code carries it, so the other machine shows the same name.
     pub device_label: String,
+    /// TEMP-DEMO: when `VSCODIUM_AUTO_PAIRING` is used, the attach happens
+    /// before the window opens. We can't reach the view's private state from
+    /// `app_main`, so we stash the desired sub-tab here and the render path
+    /// consumes it on first paint, flipping `active_emulator_subtab` to
+    /// `Vphone` so the live screen is what the user sees.
+    pub pending_subtab: Option<crate::domain::layout::EmulatorSubTab>,
 }
 
 impl Default for VphoneUi {
@@ -69,6 +75,7 @@ impl Default for VphoneUi {
             share_on_lan: false,
             remotes: Vec::new(),
             device_label: String::new(),
+            pending_subtab: None,
         }
     }
 }
@@ -120,11 +127,21 @@ where
     vscode_rust_app::event_sink::spawn_detached(fut);
 }
 
+/// TEMP-DEMO: drain the sub-tab that `attach_from_code` stashed in the slot.
+/// The mobile panel's render path calls this so the live vphone screen is what
+/// renders first, without the user having to click the "iPhone Emulator" tab.
+/// Returns `None` once consumed (or if nothing was stashed).
+pub fn take_pending_subtab() -> Option<crate::domain::layout::EmulatorSubTab> {
+    let mut g = slot().write().unwrap();
+    std::mem::take(&mut g.pending_subtab)
+}
+
 /// TEMP-DEMO: a pairing code handed in via `VSCODIUM_AUTO_PAIRING`. When set,
 /// the first time the panel renders it fires the same attach the button does,
 /// so the emulator can be attached remotely without a human clicking. Cleared
-/// after one use.
-fn take_auto_pairing() -> Option<String> {
+/// after one use. `app_main` also drains this eagerly at startup so the attach
+/// happens before the user navigates anywhere.
+pub fn take_auto_pairing() -> Option<String> {
     static PENDING: OnceLock<RwLock<Option<String>>> = OnceLock::new();
     let p = PENDING.get_or_init(|| {
         RwLock::new(std::env::var("VSCODIUM_AUTO_PAIRING").ok().filter(|c| !c.trim().is_empty()))
@@ -241,10 +258,22 @@ static FRAME_COUNT: AtomicU64 = AtomicU64::new(0);
 /// Start the engine capture loop and a decoder thread that turns its JPEG
 /// frames into GPU images. One decoder at a time; a second call replaces it.
 pub fn start_stream(name: String) {
+    let _ = std::fs::write(
+        std::env::temp_dir().join("vphone_capture_debug.txt"),
+        format!("start_stream: calling start_capture({name})\n"),
+    );
     if let Err(e) = vphone::manager().start_capture(&name) {
+        let _ = std::fs::write(
+            std::env::temp_dir().join("vphone_capture_debug.txt"),
+            format!("start_stream: start_capture FAILED: {e}\n"),
+        );
         set_status(e);
         return;
     }
+    let _ = std::fs::write(
+        std::env::temp_dir().join("vphone_capture_debug.txt"),
+        format!("start_stream: start_capture OK, spawning render thread\n"),
+    );
     STREAM_STOP.store(true, Ordering::SeqCst);
     std::thread::spawn(move || {
         // Let any previous decoder observe the stop flag before clearing it.
@@ -258,8 +287,19 @@ pub fn start_stream(name: String) {
         let mgr = vphone::manager();
         let mut last_seq = 0u64;
         let mut fps_window = std::time::Instant::now();
+        let mut render_log: u32 = 0;
         while !STREAM_STOP.load(Ordering::SeqCst) {
             if let Some(f) = mgr.latest_frame(&name) {
+                if render_log < 3 {
+                    let _ = std::fs::write(
+                        std::env::temp_dir().join("vphone_capture_debug.txt"),
+                        format!(
+                            "render: got frame seq={} {}x{} scale={}\n",
+                            f.seq, f.width, f.height, f.scale
+                        ),
+                    );
+                    render_log += 1;
+                }
                 if f.seq != last_seq {
                     last_seq = f.seq;
                     if let Ok(img) = image::load_from_memory(&f.jpeg) {
@@ -301,10 +341,22 @@ pub fn start_stream(name: String) {
 /// The code carries the label, the address and the token together, so nothing
 /// about the host ever has to be typed — or shown on a stream.
 pub fn attach_from_code(code: &str) {
+    let _ = std::fs::write(
+        std::env::temp_dir().join("vphone_capture_debug.txt"),
+        format!("attach_from_code: code length = {}\n", code.len()),
+    );
     match vphone::parse_pairing_code(code) {
         Ok(pairing) => {
             let label = pairing.label.clone();
+            let _ = std::fs::write(
+                std::env::temp_dir().join("vphone_capture_debug.txt"),
+                format!("attach_from_code: parsed label='{}' url='{}'\n", label, pairing.url),
+            );
             if let Err(e) = vphone::manager().attach_remote(pairing) {
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("vphone_capture_debug.txt"),
+                    format!("attach_from_code: attach_remote FAILED: {e}\n"),
+                );
                 set_status(e);
                 return;
             }
@@ -314,17 +366,38 @@ pub fn attach_from_code(code: &str) {
                 }
                 u.selected = Some(label.clone());
                 u.status = format!("Attached {label}");
+                // Ask the render path to flip to the Vphone sub-tab on first
+                // paint so the live screen is visible without navigation.
+                u.pending_subtab = Some(crate::domain::layout::EmulatorSubTab::Vphone);
             });
             // A remote guest is already booted, so go straight to streaming.
             let name = label;
+            let _ = std::fs::write(
+                std::env::temp_dir().join("vphone_capture_debug.txt"),
+                format!("attach_from_code: spawning bg(screen_points + start_stream)\n"),
+            );
             bg(async move {
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("vphone_capture_debug.txt"),
+                    "bg: started, calling screen_points\n",
+                );
                 if let Ok((w, h)) = vphone::manager().screen_points(&name).await {
                     update(|u| u.points = (w, h));
                 }
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("vphone_capture_debug.txt"),
+                    "bg: screen_points done, calling start_stream\n",
+                );
                 start_stream(name);
             });
         }
-        Err(e) => set_status(e),
+        Err(e) => {
+            let _ = std::fs::write(
+                std::env::temp_dir().join("vphone_capture_debug.txt"),
+                format!("attach_from_code: parse_pairing_code FAILED: {e}\n"),
+            );
+            set_status(e);
+        }
     }
 }
 
@@ -533,12 +606,84 @@ pub fn render_vphone(
             .child(div().text_sm().text_color(theme.text_primary).child("vphone-cli not found"))
             .child(
                 div().text_xs().text_color(theme.text_muted).max_w(px(460.0)).child(
-                    "Install vphone-cli (VPhone.bundle), or point VPHONE_CLI at an unpacked \
-                     bundle. One-time host setup, SIP stays enabled: boot into Recovery and run \
-                     `csrutil enable --without debug` then `csrutil allow-research-guests enable`. \
-                     You can also attach a guest running on another machine: copy its pairing \
-                     code there and press Attach here.",
+                    "No local guest on this machine. Paste a pairing code from a Mac below and \
+                     press Attach.",
                 ),
+            )
+            .child(
+                // Pairing-code input field. Click to focus, then type or paste.
+                // The view's text-capture mechanism routes keystrokes into
+                // `state.vphone_pairing_draft`.
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_1()
+                    .items_center()
+                    .max_w(px(460.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .text_color(if state.text_capture == crate::state::TextFieldCapture::VphonePairing {
+                                rgb(0xe6e7e9)
+                            } else {
+                                rgb(0x64748b)
+                            })
+                            .bg(rgb(0x0b0e16))
+                            .border_1()
+                            .border_color(if state.text_capture == crate::state::TextFieldCapture::VphonePairing {
+                                rgb(0x388bfd)
+                            } else {
+                                rgb(0x23293a)
+                            })
+                            .rounded(px(4.0))
+                            .p_2()
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _e, _w, cx| {
+                                    this.state.text_capture =
+                                        crate::state::TextFieldCapture::VphonePairing;
+                                    cx.notify();
+                                }),
+                            )
+                            .child(
+                                if state.vphone_pairing_draft.is_empty() {
+                                    "paste pairing code…".to_string()
+                                } else {
+                                    state.vphone_pairing_draft.chars().take(50).collect::<String>()
+                                        + if state.vphone_pairing_draft.len() > 50 {
+                                            "…"
+                                        } else {
+                                            ""
+                                        }
+                                },
+                            ),
+                    )
+                    .child(
+                        // Styled as a primary button (the `btn` closure isn't in
+                        // scope in this early-return branch).
+                        div()
+                            .text_sm()
+                            .text_color(rgb(0xffffff))
+                            .bg(rgb(0x0a84ff))
+                            .rounded(px(6.0))
+                            .p_2()
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _e, _w, cx| {
+                                    let code = this.state.vphone_pairing_draft.trim().to_string();
+                                    if !code.is_empty() {
+                                        crate::panels::vphone::attach_from_code(&code);
+                                        this.state.vphone_pairing_draft.clear();
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .child("Attach"),
+                    )
+                    .into_any_element(),
             )
             .into_any_element();
     }
@@ -734,15 +879,69 @@ pub fn render_vphone(
                     ),
                 )
                 .child(
+                    // Pairing-code input field — always visible in the toolbar.
+                    // Click to focus, paste the base64 code, then press Attach.
+                    div()
+                        .w(px(240.0))
+                        .text_xs()
+                        .text_color(if state.text_capture == crate::state::TextFieldCapture::VphonePairing {
+                            rgb(0xe6e7e9)
+                        } else {
+                            rgb(0x64748b)
+                        })
+                        .bg(rgb(0x0b0e16))
+                        .border_1()
+                        .border_color(if state.text_capture == crate::state::TextFieldCapture::VphonePairing {
+                            rgb(0x388bfd)
+                        } else {
+                            rgb(0x23293a)
+                        })
+                        .rounded(px(4.0))
+                        .p_1()
+                        .cursor_pointer()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _e, _w, cx| {
+                                this.state.text_capture =
+                                    crate::state::TextFieldCapture::VphonePairing;
+                                cx.notify();
+                            }),
+                        )
+                        .child(
+                            if state.vphone_pairing_draft.is_empty() {
+                                "paste pairing code…".to_string()
+                            } else {
+                                state.vphone_pairing_draft.chars().take(40).collect::<String>()
+                                    + if state.vphone_pairing_draft.len() > 40 {
+                                        "…"
+                                    } else {
+                                        ""
+                                    }
+                            },
+                        ),
+                )
+                .child(
                     btn("Attach", IconName::Download, true, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _e, _w, cx| {
-                            match cx.read_from_clipboard().and_then(|i| i.text()) {
-                                Some(code) => attach_from_code(&code),
-                                None => this
+                            let typed = this.state.vphone_pairing_draft.trim().to_string();
+                            if !typed.is_empty() {
+                                attach_from_code(&typed);
+                                this.state.vphone_pairing_draft.clear();
+                            } else if let Ok(code) = std::env::var("VSCODIUM_AUTO_PAIRING") {
+                                // Fallback to the env-var pairing code if the
+                                // text field is empty. This is the demo's known-good
+                                // token.
+                                if !code.trim().is_empty() {
+                                    attach_from_code(code.trim());
+                                }
+                            } else if let Some(code) = cx.read_from_clipboard().and_then(|i| i.text()) {
+                                attach_from_code(&code);
+                            } else {
+                                this
                                     .state
                                     .toast_manager
-                                    .push_warning("Copy a pairing code first"),
+                                    .push_warning("Paste a pairing code or copy one from the clipboard");
                             }
                             cx.notify();
                         }),

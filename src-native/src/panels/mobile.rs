@@ -79,7 +79,13 @@ pub fn render_mobile_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let active_subtab = state.active_emulator_subtab;
+    // TEMP-DEMO: `VSCODIUM_AUTO_PAIRING` attaches before the window opens and
+    // stashes the desired sub-tab in the vphone slot. Consume it here so the
+    // live screen is what renders first, without the user navigating.
+    let mut active_subtab = state.active_emulator_subtab;
+    if let Some(sub) = crate::panels::vphone::take_pending_subtab() {
+        active_subtab = sub;
+    }
 
     div()
         .flex()

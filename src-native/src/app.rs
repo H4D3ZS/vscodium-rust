@@ -41,7 +41,28 @@ impl HadesAppView {
         initial_path: Option<std::path::PathBuf>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let state = HadesNativeState::with_initial_path(initial_path);
+        let mut state = HadesNativeState::with_initial_path(initial_path);
+        // TEMP-DEMO: if a pairing code was handed in via `VSCODIUM_AUTO_PAIRING`,
+        // attach to the remote emulator now, before the window opens, and point
+        // the UI at the iPhone Emulator sub-tab. The render path also consumes
+        // `pending_subtab` as a belt-and-braces fallback.
+        match crate::panels::vphone::take_auto_pairing() {
+            Some(code) => {
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("vscodium_auto_pairing_debug.txt"),
+                    format!("take_auto_pairing returned Some(code). Length: {}\n", code.len()),
+                );
+                crate::panels::vphone::attach_from_code(&code);
+                state.active_emulator_subtab = crate::domain::layout::EmulatorSubTab::Vphone;
+                state.focused_panel = crate::domain::layout::FocusedPanel::DeviceMirror;
+            }
+            None => {
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("vscodium_auto_pairing_debug.txt"),
+                    "take_auto_pairing returned None. env var not set or empty.\n",
+                );
+            }
+        }
         let initial_content = state.active_tab().map(|t| t.content()).unwrap_or_default();
         let editor = cx.new(|cx| {
             let mut ed = gpui_kit::component::input::EditorState::new(window, cx).language("rust");
@@ -3302,6 +3323,95 @@ impl HadesAppView {
 }
 
 pub fn app_main() {
+    // TEMP-DIAG: a stack overflow (0xC00000FD) is a hard SEH abort, not a Rust
+    // panic, so the panic hook above never runs and no backtrace is recorded.
+    // Install a vectored exception handler that, on a stack overflow, writes a
+    // full minidump next to the exe (vscodium-rust-crash.dmp) so the exact
+    // recursion can be read with a debugger. Remove once the overflow is fixed.
+    #[cfg(windows)]
+    unsafe {
+        extern "system" {
+            fn AddVectoredExceptionHandler(First: u32, Handler: *const u8) -> *const u8;
+        }
+        // On a stack overflow the thread's own stack is dead, so the handler
+        // must not recurse or grow it. It writes a full minidump on a fresh
+        // 1 MiB stack so the recursion can be read in a debugger.
+        unsafe extern "system" fn on_seh(info: *const u8) -> i32 {
+            const EXCEPTION_STACK_OVERFLOW: i32 = -1073741571; // 0xC00000FD
+            const EXCEPTION_CONTINUE_SEARCH: i32 = -1;
+            if *info.cast::<i32>() != EXCEPTION_STACK_OVERFLOW {
+                return EXCEPTION_CONTINUE_SEARCH;
+            }
+            const STACK_SZ: usize = 1024 * 1024;
+            extern "system" {
+                fn CreateThread(
+                    SecurityAttributes: *const u8,
+                    StackSize: usize,
+                    StartAddress: *const u8,
+                    Parameter: *const u8,
+                    CreationFlags: u32,
+                    ThreadId: *mut u32,
+                ) -> *mut u8;
+            }
+            unsafe extern "system" fn dump_thread(_param: *const u8) -> u32 {
+                extern "system" {
+                    fn GetCurrentProcess() -> *const u8;
+                    fn GetCurrentProcessId() -> u32;
+                    fn CreateFileW(
+                        Filename: *const u16,
+                        DesiredAccess: u32,
+                        ShareMode: u32,
+                        SecurityAttributes: *const u8,
+                        CreationDisposition: u32,
+                        FlagsAndAttributes: u32,
+                        TemplateFile: *const u8,
+                    ) -> *mut u8;
+                    fn CloseHandle(HANDLE: *mut u8) -> i32;
+                    fn MiniDumpWriteDump(
+                        Process: *const u8,
+                        ProcessId: u32,
+                        HFile: *mut u8,
+                        DumpType: u32,
+                        ExceptionParam: *const u8,
+                        UserStreamParam: *const u8,
+                        CallbackParam: *const u8,
+                    ) -> i32;
+                }
+                let dump_path = std::env::current_exe()
+                    .ok()
+                    .map(|p| p.with_extension("crash.dmp"))
+                    .unwrap_or_else(|| std::path::PathBuf::from("C:\\vscodium-rust-crash.dmp"));
+                let w: Vec<u16> = dump_path
+                    .to_string_lossy()
+                    .encode_utf16()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let hfile = CreateFileW(w.as_ptr(), 0x40000000, 0, std::ptr::null(), 2, 0x80, std::ptr::null());
+                if !hfile.is_null() {
+                    let ok = MiniDumpWriteDump(
+                        GetCurrentProcess(),
+                        GetCurrentProcessId(),
+                        hfile,
+                        0x4 | 0x10,
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        std::ptr::null(),
+                    );
+                    CloseHandle(hfile);
+                    let _ = std::fs::write(
+                        std::env::temp_dir().join("vscodium_seh_dump.txt"),
+                        format!("dump ok={} path={}\n", ok, dump_path.display()),
+                    );
+                }
+                0
+            }
+            let handle = CreateThread(std::ptr::null(), STACK_SZ, dump_thread as *const u8, std::ptr::null(), 0, std::ptr::null_mut());
+            let _ = handle;
+            EXCEPTION_CONTINUE_SEARCH
+        }
+        AddVectoredExceptionHandler(1, on_seh as *const u8);
+    }
+
     std::panic::set_hook(Box::new(|info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
