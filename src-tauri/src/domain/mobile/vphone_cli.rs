@@ -93,10 +93,11 @@ const CAPTURE_FAST_MS: u64 = 0;
 
 /// Pacing for a guest attached over the network: ~15fps, which a home WiFi
 /// link carries comfortably at this frame size.
-// Was 66ms, a defensive guess against WiFi saturation. Measured: the guest
-// serves ~19fps sequential / ~35fps with 4 concurrent requests, and the PC
-// pulls ~26fps of full JPEG over this LAN — so the pacing was throttling a link
-// with headroom to spare. 0 lets the pipelined capture run at the source rate.
+// Was 66ms, a defensive guess against WiFi saturation. The guest's sustained
+// screenshot rate is only ~6-8fps (full-res JPEG on 3 guest CPUs), well under
+// what the LAN carries, so the pacing just lowered an already source-bound rate.
+// 0 lets capture run at the guest's own ceiling; still per-guest adjustable for
+// a genuinely weak link.
 pub const REMOTE_PACING_MS: u64 = 0;
 
 /// One profile per host class, auto-selected, so a machine offers a single
@@ -1175,14 +1176,17 @@ impl VphoneManager {
                 rt.block_on(async move {
                     use std::sync::atomic::AtomicU64;
                     let seq = std::sync::Arc::new(AtomicU64::new(0));
-                    // Pipeline several screenshot requests at once, so the next
-                    // is already in flight while the current transfers and
-                    // decodes. The guest and the LAN both sustain ~26-35fps of
-                    // full JPEG; a single sequential, paced request left almost
-                    // all of that idle (~6fps). Newest seq wins in the slot, so
-                    // a response that lands out of order never replaces a frame
-                    // already newer than it.
-                    const CONCURRENCY: usize = 3;
+                    // Keep a second screenshot request in flight while the
+                    // first transfers over the LAN, so network latency overlaps
+                    // the guest's next encode. The guest is the hard cap here:
+                    // measured, it sustains only ~6-8fps because screen.screenshot
+                    // re-encodes a full 1290x2796 JPEG on the guest's 3 CPUs, and
+                    // vphoned exposes no scale/quality/format param to make the
+                    // frame cheaper and no video stream. More than 2 in flight
+                    // just contends those CPUs and lowers the rate, so 2 is the
+                    // measured sweet spot. Newest seq wins in the slot, so a
+                    // response that lands out of order never replaces a newer one.
+                    const CONCURRENCY: usize = 2;
                     let _ = std::fs::OpenOptions::new()
                         .create(true)
                         .append(true)
