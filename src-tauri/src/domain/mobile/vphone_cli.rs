@@ -93,7 +93,11 @@ const CAPTURE_FAST_MS: u64 = 0;
 
 /// Pacing for a guest attached over the network: ~15fps, which a home WiFi
 /// link carries comfortably at this frame size.
-pub const REMOTE_PACING_MS: u64 = 66;
+// Was 66ms, a defensive guess against WiFi saturation. Measured: the guest
+// serves ~19fps sequential / ~35fps with 4 concurrent requests, and the PC
+// pulls ~26fps of full JPEG over this LAN — so the pacing was throttling a link
+// with headroom to spare. 0 lets the pipelined capture run at the source rate.
+pub const REMOTE_PACING_MS: u64 = 0;
 
 /// One profile per host class, auto-selected, so a machine offers a single
 /// answer rather than a menu. The sliders in the panel still allow anything
@@ -735,10 +739,10 @@ pub struct VphoneManager {
     captures: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Latest frame per VM, polled by the UI.
     frames: Arc<Mutex<HashMap<String, Frame>>>,
-    /// Extra delay between frames, per guest. Zero locally; a LAN guest needs
-    /// pacing because each frame is a full JPEG over the wire — unpaced, the
-    /// stream saturates WiFi and arrives in bursts, which looks worse than a
-    /// steady lower rate.
+    /// Extra delay between frames, per guest. Zero by default, local or remote:
+    /// the capture loop pipelines several requests at once and the measured
+    /// source/LAN ceiling (~26-35fps of full JPEG) is the real cap. Left
+    /// adjustable per guest so a genuinely weak link can be throttled back.
     pacing_ms: Arc<Mutex<HashMap<String, u64>>>,
     /// Exit code of the last VM that died, so a panel can report it. Arc so the
     /// process watcher thread can outlive the call that spawned it.
@@ -1169,94 +1173,95 @@ impl VphoneManager {
                     .build()
                     .expect("vphone capture: failed to build tokio runtime");
                 rt.block_on(async move {
-                    let mut seq: u64 = 0;
-                    let mut err_count: u32 = 0;
-            let _ = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
-                .and_then(|mut f| {
-                    use std::io::Write;
-                    f.write_all(format!("capture: started for '{}' url={}\n", name, url).as_bytes())
-                });
-            // Self-scheduling rather than a fixed interval, so a slow frame
-            // cannot stack requests. No idle throttle: capture only runs while
-            // a panel is open and a VM is up, and a 1fps idle made a running
-            // guest look frozen.
-            while !stop.load(Ordering::SeqCst) {
-                match rpc_call(&url, &token, "screen.screenshot", json!({})).await {
-                    Ok(result) => {
-                        err_count = 0;
-                        // screen.screenshot returns a base64 JPEG plus
-                        // mime_type/width/height.
-                        let b64 = ["data", "image", "base64"]
-                            .iter()
-                            .find_map(|k| result.get(*k).and_then(|v| v.as_str()));
-                        let jpeg = b64.and_then(|b| {
-                            base64::engine::general_purpose::STANDARD.decode(b).ok()
+                    use std::sync::atomic::AtomicU64;
+                    let seq = std::sync::Arc::new(AtomicU64::new(0));
+                    // Pipeline several screenshot requests at once, so the next
+                    // is already in flight while the current transfers and
+                    // decodes. The guest and the LAN both sustain ~26-35fps of
+                    // full JPEG; a single sequential, paced request left almost
+                    // all of that idle (~6fps). Newest seq wins in the slot, so
+                    // a response that lands out of order never replaces a frame
+                    // already newer than it.
+                    const CONCURRENCY: usize = 3;
+                    let _ = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                        .and_then(|mut f| {
+                            use std::io::Write;
+                            f.write_all(
+                                format!("capture: started for '{name}' url={url} x{CONCURRENCY}\n")
+                                    .as_bytes(),
+                            )
                         });
-                        if let Some(jpeg) = jpeg {
-                            seq += 1;
-                            let width = result.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                            let height = result.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                            let scale = result.get("coordinate_scale").and_then(|v| v.as_u64()).unwrap_or(3) as u32;
-                            let frame = Frame { jpeg, width, height, scale, seq };
-                            if let Ok(mut slot) = frames.lock() {
-                                slot.insert(name.clone(), frame);
+                    let mut set = tokio::task::JoinSet::new();
+                    for _ in 0..CONCURRENCY {
+                        let url = url.clone();
+                        let token = token.clone();
+                        let name = name.clone();
+                        let frames = frames.clone();
+                        let stop = stop.clone();
+                        let seq = seq.clone();
+                        set.spawn(async move {
+                            let mut err_count: u32 = 0;
+                            while !stop.load(Ordering::SeqCst) {
+                                match rpc_call(&url, &token, "screen.screenshot", json!({})).await {
+                                    Ok(result) => {
+                                        err_count = 0;
+                                        let b64 = ["data", "image", "base64"]
+                                            .iter()
+                                            .find_map(|k| result.get(*k).and_then(|v| v.as_str()));
+                                        if let Some(jpeg) = b64.and_then(|b| {
+                                            base64::engine::general_purpose::STANDARD.decode(b).ok()
+                                        }) {
+                                            let s = seq.fetch_add(1, Ordering::SeqCst) + 1;
+                                            let width = result.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                                            let height = result.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                                            let scale = result.get("coordinate_scale").and_then(|v| v.as_u64()).unwrap_or(3) as u32;
+                                            if let Ok(mut slot) = frames.lock() {
+                                                let newer = slot.get(&name).map(|f| s > f.seq).unwrap_or(true);
+                                                if newer {
+                                                    slot.insert(name.clone(), Frame { jpeg, width, height, scale, seq: s });
+                                                }
+                                            }
+                                            if s == 1 {
+                                                let _ = std::fs::OpenOptions::new()
+                                                    .create(true)
+                                                    .append(true)
+                                                    .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                                                    .and_then(|mut f| {
+                                                        use std::io::Write;
+                                                        f.write_all(format!(
+                                                            "capture: first frame written ({width}x{height} scale={scale})\n"
+                                                        ).as_bytes())
+                                                    });
+                                            }
+                                        }
+                                    }
+                                    Err(e) => {
+                                        err_count += 1;
+                                        if err_count <= 3 {
+                                            let _ = std::fs::OpenOptions::new()
+                                                .create(true)
+                                                .append(true)
+                                                .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
+                                                .and_then(|mut f| {
+                                                    use std::io::Write;
+                                                    f.write_all(format!("capture: RPC error #{err_count}: {e}\n").as_bytes())
+                                                });
+                                        }
+                                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                                    }
+                                }
+                                if pacing > 0 {
+                                    tokio::time::sleep(std::time::Duration::from_millis(pacing)).await;
+                                } else {
+                                    tokio::task::yield_now().await;
+                                }
                             }
-                            if seq == 1 {
-                                let _ = std::fs::OpenOptions::new()
-                                    .create(true)
-                                    .append(true)
-                                    .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
-                                    .and_then(|mut f| {
-                                        use std::io::Write;
-                                        f.write_all(format!(
-                                            "capture: first frame written ({}x{} scale={})\n",
-                                            width, height, scale
-                                        ).as_bytes())
-                                    });
-                            }
-                        } else {
-                            // RPC succeeded but no frame data — log it once.
-                            if err_count == 0 {
-                                let _ = std::fs::OpenOptions::new()
-                                    .create(true)
-                                    .append(true)
-                                    .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
-                                    .and_then(|mut f| {
-                                        use std::io::Write;
-                                        f.write_all(format!(
-                                            "capture: RPC ok but no frame data. result keys: {:?}\n",
-                                            result.as_object().map(|o| o.keys().collect::<Vec<_>>())
-                                        ).as_bytes())
-                                    });
-                                err_count = 1;
-                            }
-                        }
+                        });
                     }
-                    // VM may have stopped mid-poll; back off and retry.
-                    Err(e) => {
-                        err_count += 1;
-                        if err_count <= 3 {
-                            let _ = std::fs::OpenOptions::new()
-                                .create(true)
-                                .append(true)
-                                .open(std::env::temp_dir().join("vphone_capture_debug.txt"))
-                                .and_then(|mut f| {
-                                    use std::io::Write;
-                                    f.write_all(format!("capture: RPC error #{}: {}\n", err_count, e).as_bytes())
-                                });
-                        }
-                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                    }
-                }
-                if pacing > 0 {
-                    tokio::time::sleep(std::time::Duration::from_millis(pacing)).await;
-                } else {
-                    tokio::task::yield_now().await;
-                }
-            }
+                    while set.join_next().await.is_some() {}
                     });
                 })
                 .expect("vphone capture: failed to spawn thread");
@@ -1311,9 +1316,9 @@ mod tests {
     }
 
     #[test]
-    fn remote_guests_are_paced_and_local_ones_are_not() {
+    fn capture_is_unpaced_by_default_and_stays_adjustable() {
         let m = VphoneManager::new();
-        // An unknown guest reports the local default.
+        // An unknown guest reports the default (unpaced; the pipeline sets the rate).
         assert_eq!(m.capture_pacing("nothing"), CAPTURE_FAST_MS);
         m.attach_remote(Pairing {
             label: "Studio iPhone".into(),
@@ -1322,7 +1327,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(m.capture_pacing("Studio iPhone"), REMOTE_PACING_MS);
-        // And it stays adjustable for a slower link.
+        // Still adjustable, so a genuinely weak link can be throttled back.
         m.set_capture_pacing("Studio iPhone", 200);
         assert_eq!(m.capture_pacing("Studio iPhone"), 200);
     }
