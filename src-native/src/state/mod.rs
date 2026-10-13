@@ -778,6 +778,18 @@ impl HadesNativeState {
                 roots.push(p);
             }
         }
+        // The macOS installer is system-wide, not per-user: it sets HF_HOME to
+        // `/Library/Application Support/lemonade` for its own daemon only, so a
+        // model pulled through Lemonade lands in a root nothing else knows
+        // about. Without this the picker reports "none found on disk" while the
+        // machine's only GGUF sits right there.
+        #[cfg(target_os = "macos")]
+        {
+            let p = PathBuf::from("/Library/Application Support/lemonade").join("hub");
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
 
         // 3. LM Studio models
         if let Some(home) = dirs::home_dir() {
@@ -7439,6 +7451,21 @@ mod tests {
         let root = std::path::Path::new("/tmp/test_workspace");
         let roots = HadesNativeState::local_model_search_roots(root);
         assert!(!roots.is_empty(), "local model search roots should never be empty");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_macos_system_wide_lemonade_hub_is_searched() {
+        // Lemonade's macOS installer is system-wide and keeps its Hugging Face
+        // hub outside the user's home, so a model pulled through it is invisible
+        // to every per-user root. Asserting on the path, not on the disk, so the
+        // test means the same on a machine without Lemonade installed.
+        let roots = HadesNativeState::local_model_search_roots(std::path::Path::new("/tmp"));
+        let expected = std::path::PathBuf::from("/Library/Application Support/lemonade/hub");
+        assert!(
+            roots.contains(&expected),
+            "the system-wide Lemonade hub must be searched; roots were {roots:?}"
+        );
     }
 
     #[test]
