@@ -120,6 +120,22 @@ where
     vscode_rust_app::event_sink::spawn_detached(fut);
 }
 
+/// TEMP-DEMO: a pairing code handed in via `VSCODIUM_AUTO_PAIRING`. When set,
+/// the first time the panel renders it fires the same attach the button does,
+/// so the emulator can be attached remotely without a human clicking. Cleared
+/// after one use.
+fn take_auto_pairing() -> Option<String> {
+    static PENDING: OnceLock<RwLock<Option<String>>> = OnceLock::new();
+    let p = PENDING.get_or_init(|| {
+        RwLock::new(std::env::var("VSCODIUM_AUTO_PAIRING").ok().filter(|c| !c.trim().is_empty()))
+    });
+    if let Ok(mut g) = p.write() {
+        g.take()
+    } else {
+        None
+    }
+}
+
 /// Drawn once per panel mount: host capability plus the VM list.
 pub fn probe() {
     static PROBED: AtomicBool = AtomicBool::new(false);
@@ -463,6 +479,13 @@ pub fn render_vphone(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     probe();
+    // TEMP-DEMO: a pairing code handed in via `VSCODIUM_AUTO_PAIRING` is consumed
+    // here exactly once and attached the same way the Attach button does, so the
+    // emulator can be wired up remotely without a human clicking. attach_from_code
+    // only schedules detached background work + UI updates, so calling it here is safe.
+    if let Some(code) = take_auto_pairing() {
+        attach_from_code(&code);
+    }
     // The text-capture mechanism writes into `state.vphone_label`; the panel's
     // slot is what background work reads, so keep the two in step.
     if state.vphone_label != ui().device_label {
