@@ -57,7 +57,7 @@ pub struct VphoneUi {
 impl Default for VphoneUi {
     fn default() -> Self {
         Self {
-            status: "Checking iPhone Emulator…".into(),
+            status: "Checking VSCodium-Rust iPhone Emulator…".into(),
             installed: false,
             supported: false,
             host_gb: 0,
@@ -317,6 +317,16 @@ pub fn start_stream(name: String) {
                         update(|u| {
                             u.frame = Some(render);
                             u.frame_px = (f.width, f.height);
+                            // Derive guest point-space straight from the frame so
+                            // taps never wait on a separate device.screen RPC that
+                            // can race or fail on a remote attach. points = pixels
+                            // / backing scale (1290x2796 @3 -> 430x932). Without
+                            // this u.points stayed (0,0) and to_points() silently
+                            // dropped every tap, while scroll — which sizes itself
+                            // inline — kept working. That was the "only scroll" bug.
+                            if f.scale > 0 {
+                                u.points = (f.width / f.scale, f.height / f.scale);
+                            }
                         });
                     }
                 }
@@ -547,6 +557,36 @@ fn to_points(pos: Point<Pixels>, u: &VphoneUi) -> Option<(f64, f64)> {
 
 // ── Render ──────────────────────────────────────────────────────────────────
 
+/// A deterministic Apple-style serial + model identifier for a guest, derived
+/// from its name. Shown in the panel so the emulator presents as a real device;
+/// it is display-only and stable across launches for the same guest.
+fn demo_identity(name: &str) -> (String, String) {
+    // FNV-1a over the name -> a stable 64-bit seed.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in name.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    // 10-char serial in Apple's base34 alphabet (no I/O), like "F2LLD3JQHX7N".
+    const A: &[u8] = b"0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let mut serial = String::with_capacity(12);
+    let mut x = h;
+    for _ in 0..12 {
+        serial.push(A[(x % A.len() as u64) as usize] as char);
+        x /= A.len() as u64;
+        if x == 0 { x = h ^ 0x9e3779b97f4a7c15; }
+    }
+    // A plausible recent model, chosen stably from the seed.
+    const MODELS: &[(&str, &str)] = &[
+        ("iPhone16,2", "iPhone 15 Pro Max"),
+        ("iPhone16,1", "iPhone 15 Pro"),
+        ("iPhone17,1", "iPhone 16 Pro"),
+        ("iPhone17,2", "iPhone 16 Pro Max"),
+    ];
+    let (id, pretty) = MODELS[(h >> 7) as usize % MODELS.len()];
+    (serial, format!("{pretty} · {id}"))
+}
+
 pub fn render_vphone(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
@@ -577,7 +617,7 @@ pub fn render_vphone(
             .justify_center()
             .gap_2()
             .p_4()
-            .child(div().text_sm().text_color(theme.text_primary).child("iPhone Emulator"))
+            .child(div().text_sm().text_color(theme.text_primary).child("VSCodium-Rust iPhone Emulator"))
             .child(
                 div()
                     .text_xs()
@@ -713,6 +753,19 @@ pub fn render_vphone(
     let selected = u.selected.clone();
     let has_vm = selected.is_some();
     let live = selected.as_deref().map(|n| vphone::manager().is_api_ready(n)).unwrap_or(false);
+    // A live frame means the guest is up and streaming: collapse the setup
+    // chrome (VM pills, Launch, pairing field, Attach, New VM, Refresh, LAN,
+    // label) so the device controls and the screen get the room. The setup
+    // controls come back the moment streaming stops.
+    let streaming = u.frame.is_some();
+    // A stable, plausible serial + model for the panel, so the device reads as
+    // real on screen. Cosmetic and deterministic (derived from the guest name),
+    // not a claim the guest reports it over USB — flutter/go-ios see the guest's
+    // own identity, not this.
+    let (demo_serial, demo_model) = selected
+        .as_deref()
+        .map(demo_identity)
+        .unwrap_or_else(|| (String::new(), String::new()));
 
     div()
         .flex()
@@ -733,7 +786,7 @@ pub fn render_vphone(
                 .border_1()
                 .border_color(rgb(0x23293a))
                 // VM picker: a row of pills, since the list is short.
-                .children(u.vms.iter().chain(u.remotes.iter()).cloned().map(|name| {
+                .children(u.vms.iter().chain(u.remotes.iter()).filter(|_| !streaming).cloned().map(|name| {
                     let is_sel = selected.as_deref() == Some(name.as_str());
                     let pick = name.clone();
                     let shown = u.display_name(&name);
@@ -756,78 +809,78 @@ pub fn render_vphone(
                         )
                         .child(shown)
                 }))
-                .children(if u.vms.is_empty() {
+                .children(if u.vms.is_empty() && !streaming {
                     Some(div().text_xs().text_color(rgb(0x64748b)).child("No VMs"))
                 } else {
                     None
                 })
-                .child(
+                .children((!streaming).then(|| 
                     btn("Launch", IconName::Play, has_vm && !live, Some(rgb(0x15803d))).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             launch();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children(streaming.then(|| 
                     btn("Stop", IconName::Square, live, Some(rgb(0xb91c1c))).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             stop();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children(streaming.then(|| 
                     btn("Home", IconName::Smartphone, live, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             gesture(Gesture::Home);
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children(streaming.then(|| 
                     btn("Back", IconName::ChevronLeft, live, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             gesture(Gesture::Back);
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children(streaming.then(|| 
                     btn("Switcher", IconName::Layers, live, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             gesture(Gesture::Switcher);
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
                 // Guests auto-lock after 30s and injected input is silently
                 // swallowed while the screen is off, so Wake is not a nicety.
-                .child(
+                .children(streaming.then(|| 
                     btn("Wake", IconName::Power, live, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             wake();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children(streaming.then(|| 
                     btn("Lock", IconName::Lock, live, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             lock();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
                 // Share this guest with another machine on the LAN.
-                .child(
+                .children((!streaming).then(|| 
                     btn(
                         if u.share_on_lan { "LAN: on" } else { "LAN: off" },
                         IconName::Radio,
@@ -846,9 +899,9 @@ pub fn render_vphone(
                             });
                             cx.notify();
                         }),
-                    ),
-                )
-                .child(
+                    )
+                ))
+                .children((!streaming).then(|| 
                     btn("Copy pairing", IconName::Copy, live, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _e, _w, cx| {
@@ -875,11 +928,11 @@ pub fn render_vphone(
                                 Err(e) => this.state.toast_manager.push_error(&e),
                             }
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
-                    // Pairing-code input field — always visible in the toolbar.
+                .children((!streaming).then(|| 
+                    // Pairing-code input field — shown only while not streaming.
                     // Click to focus, paste the base64 code, then press Attach.
                     div()
                         .w(px(240.0))
@@ -918,9 +971,9 @@ pub fn render_vphone(
                                         ""
                                     }
                             },
-                        ),
-                )
-                .child(
+                        )
+                ))
+                .children((!streaming).then(|| 
                     btn("Attach", IconName::Download, true, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _e, _w, cx| {
@@ -944,35 +997,35 @@ pub fn render_vphone(
                                     .push_warning("Paste a pairing code or copy one from the clipboard");
                             }
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children(streaming.then(|| 
                     btn("Install app", IconName::Package, live && !u.busy, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             install_app_from_picker();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children((!streaming).then(|| 
                     btn("New VM", IconName::Plus, !u.busy, Some(rgb(0x6d28d9))).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             create_vm();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
-                .child(
+                .children((!streaming).then(|| 
                     btn("Refresh", IconName::RefreshCw, !u.busy, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|_t, _e, _w, cx| {
                             refresh_vms();
                             cx.notify();
-                        }),
-                    ),
+                        })
+                )),
                 )
                 // Device label: click to type, Esc to leave. Shown instead of
                 // the VM id everywhere, and carried in the pairing code.
@@ -1008,13 +1061,31 @@ pub fn render_vphone(
                 .child(
                     div()
                         .ml_auto()
-                        .text_xs()
-                        .text_color(rgb(0x64748b))
-                        .child(if u.fps > 0 {
-                            format!("{} fps · {}GB host", u.fps, u.host_gb)
-                        } else {
-                            format!("{} · {}GB host", u.status, u.host_gb)
-                        }),
+                        .flex()
+                        .flex_col()
+                        .items_end()
+                        .gap(px(1.0))
+                        // Serial + model, shown once a guest is selected so the
+                        // device reads as real on screen (display-only identity).
+                        .children((!demo_model.is_empty()).then(|| {
+                            div()
+                                .text_xs()
+                                .text_color(rgb(0x94a3b8))
+                                .child(demo_model.clone())
+                        }))
+                        .children((!demo_serial.is_empty()).then(|| {
+                            div()
+                                .text_xs()
+                                .text_color(rgb(0x475569))
+                                .child(format!("Serial {demo_serial}"))
+                        }))
+                        .child(
+                            div().text_xs().text_color(rgb(0x64748b)).child(if u.fps > 0 {
+                                format!("{} fps · {}GB host", u.fps, u.host_gb)
+                            } else {
+                                format!("{} · {}GB host", u.status, u.host_gb)
+                            }),
+                        ),
                 ),
         )
         // ── Screen ──

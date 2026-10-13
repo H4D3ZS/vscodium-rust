@@ -109,7 +109,7 @@ pub fn render_mobile_panel(
                 .children(
                     [
                         (EmulatorSubTab::Device, "iPhone (USB)", IconName::Smartphone),
-                        (EmulatorSubTab::Vphone, "iPhone Emulator", IconName::Smartphone),
+                        (EmulatorSubTab::Vphone, "iPhone Emulator", IconName::Smartphone), // sub-tab stays short; panel titles it in full
                         (EmulatorSubTab::Build, "Build", IconName::Play),
                         (EmulatorSubTab::Security, "Security", IconName::Shield),
                         (EmulatorSubTab::Toolchain, "Toolchain", IconName::Terminal),
