@@ -110,8 +110,12 @@ The old reader loop locked a mutex and cloned a `String` **per character**.
 
 ## Open
 
-1. **Run it on Windows.** Still the real gap: it has never executed there. All
-   four targets type-check clean from macOS —
+1. ~~**Run it on Windows.**~~ **Done, 2026-10-13.** It builds and runs on
+   Windows 10 Pro (stable-x86_64-pc-windows-msvc, MSVC 14.51): `cargo check
+   --all-targets` and `cargo build` both clean in under six minutes, the shell
+   starts, and the iOS Studio panel comes up live. Two things had to be fixed
+   to get there, both recorded below. All four targets also type-check from
+   macOS —
 
    ```bash
    cd src-tauri && for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc \
@@ -125,6 +129,20 @@ The old reader loop locked a mutex and cloned a `String` **per character**.
    Commands are in `TERMINAL-HANDOFF.md`; read `terminal::profile` output first.
 2. One test flake seen once in roughly a dozen full runs, never reproduced.
    Suspect a temp-directory collision between parallel tests if it returns.
+
+### Launching it on Windows
+
+A GPU app cannot be started over SSH. OpenSSH runs in session 0, which has no
+desktop and no GPU, so window creation fails with
+`DXGI_ERROR_NOT_CURRENTLY_AVAILABLE (0x887A0022)` and the process exits 101.
+That is the environment, not the code — the same binary runs fine once it is
+launched in the logged-in user's session (a `schtasks /ru <user> /it` task, or
+simply double-clicking it).
+
+Worth knowing when checking whether it started: gpui does not create its window
+on the main thread, so `Get-Process` reports an empty `MainWindowTitle` and a
+zero `MainWindowHandle` even while the window is on screen. Screenshot it rather
+than trusting those fields.
 
 ## Closed since the last pass
 
