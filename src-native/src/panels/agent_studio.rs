@@ -216,11 +216,7 @@ pub fn render_right_sidebar_panel(
                             (RightSidebarTab::Trajectory, "TRAJECTORY"),
                             (RightSidebarTab::History, "HISTORY"),
                         ].into_iter().map(|(tab, label)| {
-                            let is_sel = if tab == RightSidebarTab::Mobile {
-                                state.iphone_preview_open
-                            } else {
-                                active_tab == tab
-                            };
+                            let is_sel = active_tab == tab;
                             div()
                                 .cursor_pointer()
                                 .text_xs()
@@ -231,11 +227,13 @@ pub fn render_right_sidebar_panel(
                                 .pb_0p5()
                                 .hover(|s| s.text_color(theme.text_primary))
                                 .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                    if tab == RightSidebarTab::Mobile {
-                                        this.state.iphone_preview_open = !this.state.iphone_preview_open;
-                                    } else {
-                                        this.state.active_right_tab = tab;
-                                    }
+                                    // DEVICES selects the Mobile panel like every other
+                                    // tab. It used to toggle iphone_preview_open instead,
+                                    // which showed the stripped USB-mirror preview and left
+                                    // the real DEVICES panel — the one carrying the
+                                    // vPhone (VM) sub-tab — unreachable from the UI.
+                                    this.state.active_right_tab = tab;
+                                    this.state.right_sidebar_open = true;
                                     cx.notify();
                                 }))
                                 .child(label)
