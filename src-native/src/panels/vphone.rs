@@ -51,7 +51,7 @@ pub struct VphoneUi {
 impl Default for VphoneUi {
     fn default() -> Self {
         Self {
-            status: "Checking vphone…".into(),
+            status: "Checking iPhone Emulator…".into(),
             installed: false,
             supported: false,
             host_gb: 0,
@@ -481,7 +481,7 @@ pub fn render_vphone(
             .justify_center()
             .gap_2()
             .p_4()
-            .child(div().text_sm().text_color(theme.text_primary).child("iOS VM (vphone)"))
+            .child(div().text_sm().text_color(theme.text_primary).child("iPhone Emulator"))
             .child(
                 div()
                     .text_xs()

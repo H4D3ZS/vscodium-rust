@@ -103,7 +103,7 @@ pub fn render_mobile_panel(
                 .children(
                     [
                         (EmulatorSubTab::Device, "iPhone (USB)", IconName::Smartphone),
-                        (EmulatorSubTab::Vphone, "vPhone (VM)", IconName::Smartphone),
+                        (EmulatorSubTab::Vphone, "iPhone Emulator", IconName::Smartphone),
                         (EmulatorSubTab::Build, "Build", IconName::Play),
                         (EmulatorSubTab::Security, "Security", IconName::Shield),
                         (EmulatorSubTab::Toolchain, "Toolchain", IconName::Terminal),
