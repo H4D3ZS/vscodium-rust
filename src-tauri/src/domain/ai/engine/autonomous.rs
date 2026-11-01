@@ -260,6 +260,23 @@ fn degenerate_loop_start(text: &str) -> Option<usize> {
 }
 
 impl Sentient {
+    /// Final anti-hallucination pass on an agent-loop answer: ground file/symbol
+    /// references against the real workspace and, when configured, qualify or
+    /// withhold a low-confidence ungrounded claim. Mirrors the single-shot path
+    /// (`streaming.rs` `single_shot_completion`), which was previously the ONLY
+    /// place `reliability::finalize` ran — the agent loop's own final answers
+    /// bypassed it entirely. Defaults ON for local models, off for cloud (either
+    /// forced via `KORTEX_GROUNDING` / `KORTEX_ABSTAIN`); a no-op when both are off.
+    fn ground_final_answer(&self, text: String, is_local: bool) -> String {
+        crate::domain::ai::reliability::finalize(
+            &text,
+            &self.ai_tools.get_root_path(),
+            None,
+            false,
+            is_local,
+        )
+    }
+
     pub async fn autonomous_loop(
         self: Arc<Self>,
         mut req: AiRequest,
@@ -2555,7 +2572,17 @@ impl Sentient {
                     // signature block + `expand` tool so a big catalog fits a
                     // small n_ctx. No-op unless the env flag is set.
                     if is_native_api {
-                        let hcfg = crate::kortex_harness::HarnessConfig::from_env();
+                        let mut hcfg = crate::kortex_harness::HarnessConfig::from_env();
+                        // Default grammar-constrained tool-call JSON ON for the
+                        // local/native backend (this branch is `is_native_api`
+                        // only). A GBNF grammar forces a small model to emit a
+                        // well-formed tool call instead of mangling or
+                        // hallucinating the JSON — the single biggest reliability
+                        // lever for local tool use. llama.cpp / Lemonade honour
+                        // the `grammar` field; cloud requests never reach here.
+                        // Still overridable with KORTEX_HARNESS_GRAMMAR=0.
+                        hcfg.constrain_grammar =
+                            crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
                         if hcfg.enabled {
                             let rpt = crate::kortex_harness::compress_openai_request(&mut payload, &hcfg);
                             if rpt.applied {
@@ -4835,11 +4862,12 @@ impl Sentient {
                         }
                         if no_tool_content_turns >= 3 {
                             println!("[AI] {} consecutive no-tool turns — model cannot drive the tool loop; stopping gracefully.", no_tool_content_turns);
-                            return Ok(if best_response.trim().is_empty() {
+                            let out = if best_response.trim().is_empty() {
                                 final_text.to_string()
                             } else {
                                 best_response
-                            });
+                            };
+                            return Ok(self.ground_final_answer(out, is_local_provider));
                         }
                         let corrective = if stream_stalled {
                             "Your previous reply was CUT OFF mid-stream and discarded — no file was written. \
@@ -4873,11 +4901,12 @@ impl Sentient {
                     empty_stall += 1;
                     if empty_stall >= 2 {
                         println!("[AI] Stall: {} empty/no-tool/no-reasoning turns — stopping.", empty_stall);
-                        return Ok(if best_response.trim().is_empty() {
+                        let out = if best_response.trim().is_empty() {
                             "The model produced no content or reasoning. Try a different model or simplify the prompt.".to_string()
                         } else {
                             best_response
-                        });
+                        };
+                        return Ok(self.ground_final_answer(out, is_local_provider));
                     }
                 } else {
                     empty_stall = 0;
@@ -4954,7 +4983,7 @@ impl Sentient {
 
                 // Synchronous flush: guarantees memory is safely on disk even if AI is unloaded immediately
                 self.memory_store.flush_to_disk().await;
-                return Ok(final_res);
+                return Ok(self.ground_final_answer(final_res, is_local_provider));
             }
         } // end of iteration loop
 
@@ -4989,7 +5018,7 @@ impl Sentient {
             self.memory_store.store_message(&assistant_msg).await;
         }
         self.memory_store.flush_to_disk().await;
-        Ok(return_res)
+        Ok(self.ground_final_answer(return_res, is_local_provider))
     }
 
     /// Handle slash commands. Returns `Handled(response)` for commands that

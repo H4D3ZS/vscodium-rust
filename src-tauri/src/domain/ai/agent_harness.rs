@@ -151,6 +151,16 @@ Your reply MUST be EITHER a single tool call OR the token MISSION_ACCOMPLISHED.
 - If you catch yourself writing a plan, STOP and emit the first step as a tool call instead.
 "###;
 
+/// Anti-hallucination contract. Pairs with the `reliability::finalize` grounding
+/// post-pass: the prompt tells the model not to fabricate references, and the
+/// post-pass flags any that slip through. Kept terse so it fits a small n_ctx.
+const GROUNDING: &str = r###"
+### GROUNDING — DO NOT HALLUCINATE
+- Only reference files, paths, symbols, signatures, config keys, or line numbers you have actually opened with a tool this session. Never invent them.
+- Have not read a file yet? Open it with a tool before citing its contents. Do not guess an API or a function signature — verify it with a tool.
+- No evidence? Say so and use a tool to find out. "I don't know" beats a confident wrong answer.
+"###;
+
 /// System prompt addon keyed to model family (Claude Code behavioral contract).
 /// `is_small` selects the terse act-now contract for weak local models; large
 /// models get the full reasoning/workflow protocol.
@@ -160,6 +170,7 @@ pub fn harness_system_addon(model: &str, is_small: bool) -> String {
         // NO conflicting XML protocol. Keep only the anti-stuck guard + act-now.
         let mut out = String::from(ANTI_STUCK);
         out.push_str(SMALL_MODEL_DIRECTIVE);
+        out.push_str(GROUNDING);
         return out;
     }
     let mut out = String::from(VERIFY_BEFORE_DONE);
@@ -173,6 +184,7 @@ pub fn harness_system_addon(model: &str, is_small: bool) -> String {
             "\n### REASONING MODEL\nUse thinking for analysis; emit tool calls or completion tokens outside thinking blocks.\n",
         );
     }
+    out.push_str(GROUNDING);
     out
 }
 
