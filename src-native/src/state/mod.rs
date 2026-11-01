@@ -96,6 +96,34 @@ fn default_require_plan_approval() -> bool {
     true
 }
 
+/// Hard ceiling (bytes) on a single turn's streamed answer / reasoning buffers.
+/// A runaway local generation (the classic "wall of slashes" repetition) would
+/// otherwise grow these unbounded for the whole 10-minute generation window and
+/// OOM the process. A legitimate answer is well under this.
+const STREAM_BUF_CAP: usize = 4 * 1024 * 1024;
+const THOUGHT_BUF_CAP: usize = 2 * 1024 * 1024;
+
+/// Append `s` to the mutex-guarded buffer, but never past `cap` bytes. Once the
+/// cap is reached a one-time truncation marker is written and further input is
+/// dropped — bounding memory without panicking on a char boundary.
+fn append_capped(buf: &std::sync::Mutex<String>, s: &str, cap: usize) {
+    if let Ok(mut b) = buf.lock() {
+        if b.len() >= cap {
+            return;
+        }
+        if b.len() + s.len() <= cap {
+            b.push_str(s);
+        } else {
+            let mut room = cap - b.len();
+            while room > 0 && !s.is_char_boundary(room) {
+                room -= 1;
+            }
+            b.push_str(&s[..room]);
+            b.push_str("\n…[truncated: exceeded in-memory stream cap]");
+        }
+    }
+}
+
 /// Editor auto-save policy (VS Code files.autoSave parity).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub enum AutoSaveMode {
@@ -524,6 +552,10 @@ pub struct HadesNativeState {
     // Terminal & Warp Blocks
     pub terminal_lines: Vec<String>,
     pub terminal_input: String,
+    /// Caret position within `terminal_input`, as a byte index. Kept on a char
+    /// boundary at all times so the Warp prompt supports real line editing
+    /// (arrows, home/end, word ops) instead of append/backspace only.
+    pub terminal_input_caret: usize,
     pub terminal_active_prompt: String,
     /// The visible screen with its colours, straight from the emulator.
     ///
@@ -539,6 +571,10 @@ pub struct HadesNativeState {
     pub terminal_history_idx: Option<usize>,
     pub terminal_warp_mode: bool,
     pub terminal_preferred_shell: String,
+    /// Working directory for Warp-mode commands. Separate from `workspace_root`
+    /// so a `cd` in the terminal moves only the terminal, not the whole IDE.
+    /// Empty means "follow the workspace root" (see `term_cwd`).
+    pub terminal_cwd: std::path::PathBuf,
     pub terminal_filter_query: String,
     pub terminal_show_filter: bool,
     pub hades_shell: crate::terminal_sh::HadesShell,
@@ -1486,6 +1522,7 @@ impl HadesNativeState {
             pending_tool_permission: None,
             terminal_lines,
             terminal_input: String::new(),
+            terminal_input_caret: 0,
             terminal_active_prompt: String::new(),
             terminal_spans: Vec::new(),
             pty,
@@ -1515,6 +1552,7 @@ impl HadesNativeState {
                     })
                     .unwrap_or_else(|| "bash".to_string())
             },
+            terminal_cwd: std::path::PathBuf::new(),
             terminal_filter_query: String::new(),
             terminal_show_filter: false,
             hades_shell: crate::terminal_sh::HadesShell::new(),
@@ -2595,20 +2633,41 @@ impl HadesNativeState {
     }
 
     pub fn sync_terminal_lines(&mut self) {
-        // 1. Drain Warp block updates from background command execution
-        let updates = {
+        // 1. Drain streaming Warp block events from background command execution.
+        //    `Output` arrives many times per command (live streaming); only the
+        //    last snapshot per block matters, so coalesce. `Finish` marks the
+        //    block done.
+        let events = {
             if let Ok(mut q) = crate::domain::terminal::WARP_EVENT_QUEUE.lock() {
                 std::mem::take(&mut *q)
             } else {
                 Vec::new()
             }
         };
-        for update in updates {
-            if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == update.id) {
-                block.duration_ms = Some(update.duration_ms);
-                block.exit_code = Some(update.exit_code);
-                block.lines = update.lines;
-                block.is_running = false;
+        if !events.is_empty() {
+            use crate::domain::terminal::WarpEvent;
+            let mut latest_output: std::collections::HashMap<String, Vec<String>> =
+                std::collections::HashMap::new();
+            for ev in events {
+                match ev {
+                    WarpEvent::Output { id, lines } => {
+                        latest_output.insert(id, lines);
+                    }
+                    WarpEvent::Finish { id, duration_ms, exit_code } => {
+                        if let Some(block) =
+                            self.terminal_blocks.iter_mut().find(|b| b.id == id)
+                        {
+                            block.duration_ms = Some(duration_ms);
+                            block.exit_code = Some(exit_code);
+                            block.is_running = false;
+                        }
+                    }
+                }
+            }
+            for (id, lines) in latest_output {
+                if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == id) {
+                    block.lines = lines;
+                }
             }
         }
 
@@ -2643,8 +2702,8 @@ impl HadesNativeState {
             Some(i) => i.saturating_sub(1),
         };
         self.terminal_history_idx = Some(next_idx);
-        if let Some(cmd) = self.terminal_history.get(next_idx) {
-            self.terminal_input = cmd.clone();
+        if let Some(cmd) = self.terminal_history.get(next_idx).cloned() {
+            self.set_terminal_input(cmd);
         }
     }
 
@@ -2653,12 +2712,12 @@ impl HadesNativeState {
             if idx + 1 < self.terminal_history.len() {
                 let next_idx = idx + 1;
                 self.terminal_history_idx = Some(next_idx);
-                if let Some(cmd) = self.terminal_history.get(next_idx) {
-                    self.terminal_input = cmd.clone();
+                if let Some(cmd) = self.terminal_history.get(next_idx).cloned() {
+                    self.set_terminal_input(cmd);
                 }
             } else {
                 self.terminal_history_idx = None;
-                self.terminal_input.clear();
+                self.set_terminal_input(String::new());
             }
         }
     }
@@ -2670,6 +2729,13 @@ impl HadesNativeState {
     }
 
     pub fn remove_terminal_block(&mut self, block_id: &str) {
+        if self
+            .terminal_blocks
+            .iter()
+            .any(|b| b.id == block_id && b.is_running)
+        {
+            crate::terminal_pty::warp_kill(block_id);
+        }
         self.terminal_blocks.retain(|b| b.id != block_id);
     }
 
@@ -4720,13 +4786,19 @@ impl HadesNativeState {
 
         if self.terminal_history.last().map(|s| s.as_str()) != Some(trimmed) {
             self.terminal_history.push(trimmed.to_string());
+            // Bound recent-command recall so a 24/7 session can't grow it forever.
+            if self.terminal_history.len() > 1000 {
+                let excess = self.terminal_history.len() - 1000;
+                self.terminal_history.drain(0..excess);
+            }
         }
         self.terminal_history_idx = None;
 
         if trimmed == "clear" || trimmed == "cls" {
+            self.kill_all_running_blocks();
             self.clear_terminal();
             self.terminal_blocks.clear();
-            self.terminal_input.clear();
+            self.set_terminal_input(String::new());
             return;
         }
 
@@ -4740,15 +4812,14 @@ impl HadesNativeState {
 
         if self.terminal_warp_mode {
             let command_str = trimmed.to_string();
+            let cwd = self.term_cwd();
 
             // Tier 1: Pure-Rust in-process GNU utilities (<0.1ms execution, 0 external processes)
             if crate::terminal_sh::HadesShell::is_builtin(&command_str) {
-                if let Some(res) = self.hades_shell.execute_builtin(
-                    &command_str,
-                    std::path::Path::new(&self.workspace_root),
-                ) {
+                if let Some(res) = self.hades_shell.execute_builtin(&command_str, &cwd) {
+                    // A `cd` moves only the terminal, not the whole IDE workspace.
                     if let Some(new_cwd) = res.new_cwd {
-                        self.workspace_root = new_cwd;
+                        self.terminal_cwd = new_cwd;
                     }
                     let mut lines = res.stdout;
                     for err in res.stderr {
@@ -4757,7 +4828,7 @@ impl HadesNativeState {
                     let new_block = crate::domain::terminal::TerminalBlock {
                         id: block_id.clone(),
                         command: command_str,
-                        cwd: self.workspace_root.clone(),
+                        cwd: self.term_cwd(),
                         branch: current_branch,
                         timestamp: now,
                         duration_ms: Some(1),
@@ -4770,7 +4841,7 @@ impl HadesNativeState {
                     self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
                     self.bottom_panel_open = true;
                     self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
-                    self.terminal_input.clear();
+                    self.set_terminal_input(String::new());
                     return;
                 }
             }
@@ -4778,7 +4849,7 @@ impl HadesNativeState {
             let new_block = crate::domain::terminal::TerminalBlock {
                 id: block_id.clone(),
                 command: command_str.clone(),
-                cwd: self.workspace_root.clone(),
+                cwd: cwd.clone(),
                 branch: current_branch,
                 timestamp: now,
                 duration_ms: None,
@@ -4789,77 +4860,15 @@ impl HadesNativeState {
             };
             self.terminal_blocks.push(new_block);
 
-            let root = self.workspace_root.clone();
-            let block_id_clone = block_id.clone();
-            let preferred_shell = self.terminal_preferred_shell.clone();
-
+            // Each block runs under its own PTY, so it is a real TTY: colour,
+            // progress bars, live streaming, interactive stdin and Ctrl-C all
+            // work. Output streams back through WARP_EVENT_QUEUE.
             let (exec_path, exec_args) = crate::terminal_sh::HadesShell::translate_external(
                 &command_str,
-                &preferred_shell,
-                &root,
+                &self.terminal_preferred_shell,
+                &cwd,
             );
-
-            let t0 = std::time::Instant::now();
-
-            std::thread::spawn(move || {
-                let mut cmd = std::process::Command::new(&exec_path);
-                cmd.args(&exec_args)
-                    .current_dir(&root)
-                    .stdout(std::process::Stdio::piped())
-                    .stderr(std::process::Stdio::piped());
-
-                if let Some(path) = vscode_rust_app::domain::workspace::ide_shell::augmented_path_for_git_bash() {
-                    cmd.env("PATH", path);
-                }
-
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    const CREATE_NO_WINDOW: u32 = 0x08000000;
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                }
-
-                let mut out_lines = Vec::new();
-                let exit_code = match cmd.spawn() {
-                    Ok(mut child) => {
-                        let stdout = child.stdout.take();
-                        let stderr = child.stderr.take();
-
-                        if let Some(out) = stdout {
-                            use std::io::BufRead;
-                            let reader = std::io::BufReader::new(out);
-                            for line in reader.lines().map_while(Result::ok) {
-                                out_lines.push(line);
-                            }
-                        }
-                        if let Some(err) = stderr {
-                            use std::io::BufRead;
-                            let reader = std::io::BufReader::new(err);
-                            for line in reader.lines().map_while(Result::ok) {
-                                out_lines.push(format!("\x1b[31m{}\x1b[0m", line));
-                            }
-                        }
-
-                        let status = child.wait();
-                        status.ok().and_then(|s| s.code()).unwrap_or(0)
-                    }
-                    Err(e) => {
-                        out_lines.push(format!("\x1b[31mFailed to launch process: {}\x1b[0m", e));
-                        1
-                    }
-                };
-
-                let duration_ms = t0.elapsed().as_millis() as u64;
-
-                crate::domain::terminal::WARP_EVENT_QUEUE.lock().unwrap_or_else(|e| e.into_inner()).push(
-                    crate::domain::terminal::WarpBlockUpdate {
-                        id: block_id_clone,
-                        duration_ms,
-                        exit_code,
-                        lines: out_lines,
-                    },
-                );
-            });
+            crate::terminal_pty::run_warp_block(block_id.clone(), exec_path, exec_args, cwd);
         } else {
             if self.active_pty().is_none() {
                 self.ensure_pty();
@@ -4872,20 +4881,201 @@ impl HadesNativeState {
         self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
         self.bottom_panel_open = true;
         self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
-        self.terminal_input.clear();
+        self.set_terminal_input(String::new());
     }
 
     pub fn write_terminal_char(&mut self, ch: char) {
-        self.terminal_input.push(ch);
+        let mut b = [0u8; 4];
+        self.terminal_insert(ch.encode_utf8(&mut b));
     }
 
     pub fn delete_terminal_char(&mut self) {
-        self.terminal_input.pop();
+        self.terminal_backspace();
     }
 
     pub fn submit_terminal_input(&mut self) {
         let input = std::mem::take(&mut self.terminal_input);
+        self.terminal_input_caret = 0;
         self.execute_terminal_command(&input);
+    }
+
+    // ── Warp prompt line editing (caret-aware) ──────────────────────────────
+
+    /// The working directory Warp commands run in: the terminal's own cwd once a
+    /// `cd` has moved it to a real directory, otherwise the IDE workspace root.
+    pub fn term_cwd(&self) -> std::path::PathBuf {
+        if !self.terminal_cwd.as_os_str().is_empty() && self.terminal_cwd.is_dir() {
+            self.terminal_cwd.clone()
+        } else {
+            self.workspace_root.clone()
+        }
+    }
+
+    /// Replace the whole prompt line and park the caret at the end. Used by
+    /// history recall, suggestions and quick-command pills.
+    pub fn set_terminal_input(&mut self, s: String) {
+        self.terminal_input = s;
+        self.terminal_input_caret = self.terminal_input.len();
+    }
+
+    fn clamp_caret(&mut self) {
+        if self.terminal_input_caret > self.terminal_input.len() {
+            self.terminal_input_caret = self.terminal_input.len();
+        }
+        while self.terminal_input_caret > 0
+            && !self.terminal_input.is_char_boundary(self.terminal_input_caret)
+        {
+            self.terminal_input_caret -= 1;
+        }
+    }
+
+    pub fn terminal_insert(&mut self, text: &str) {
+        self.clamp_caret();
+        let at = self.terminal_input_caret;
+        self.terminal_input.insert_str(at, text);
+        self.terminal_input_caret = at + text.len();
+    }
+
+    pub fn terminal_backspace(&mut self) {
+        self.clamp_caret();
+        if self.terminal_input_caret == 0 {
+            return;
+        }
+        let mut prev = self.terminal_input_caret - 1;
+        while prev > 0 && !self.terminal_input.is_char_boundary(prev) {
+            prev -= 1;
+        }
+        self.terminal_input.replace_range(prev..self.terminal_input_caret, "");
+        self.terminal_input_caret = prev;
+    }
+
+    pub fn terminal_delete(&mut self) {
+        self.clamp_caret();
+        let at = self.terminal_input_caret;
+        if at >= self.terminal_input.len() {
+            return;
+        }
+        let mut next = at + 1;
+        while next < self.terminal_input.len() && !self.terminal_input.is_char_boundary(next) {
+            next += 1;
+        }
+        self.terminal_input.replace_range(at..next, "");
+    }
+
+    pub fn terminal_caret_left(&mut self) {
+        self.clamp_caret();
+        if self.terminal_input_caret == 0 {
+            return;
+        }
+        let mut prev = self.terminal_input_caret - 1;
+        while prev > 0 && !self.terminal_input.is_char_boundary(prev) {
+            prev -= 1;
+        }
+        self.terminal_input_caret = prev;
+    }
+
+    pub fn terminal_caret_right(&mut self) {
+        self.clamp_caret();
+        let len = self.terminal_input.len();
+        if self.terminal_input_caret >= len {
+            return;
+        }
+        let mut next = self.terminal_input_caret + 1;
+        while next < len && !self.terminal_input.is_char_boundary(next) {
+            next += 1;
+        }
+        self.terminal_input_caret = next;
+    }
+
+    pub fn terminal_caret_home(&mut self) {
+        self.terminal_input_caret = 0;
+    }
+
+    pub fn terminal_caret_end(&mut self) {
+        self.terminal_input_caret = self.terminal_input.len();
+    }
+
+    /// Ctrl-W: delete the word before the caret.
+    pub fn terminal_delete_word_back(&mut self) {
+        self.clamp_caret();
+        let at = self.terminal_input_caret;
+        if at == 0 {
+            return;
+        }
+        let prefix = &self.terminal_input[..at];
+        let trimmed_end = prefix.trim_end_matches(char::is_whitespace);
+        let cut = trimmed_end
+            .rfind(char::is_whitespace)
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        self.terminal_input.replace_range(cut..at, "");
+        self.terminal_input_caret = cut;
+    }
+
+    /// Ctrl-U: delete from the caret back to the start of the line.
+    pub fn terminal_kill_to_start(&mut self) {
+        self.clamp_caret();
+        let at = self.terminal_input_caret;
+        self.terminal_input.replace_range(0..at, "");
+        self.terminal_input_caret = 0;
+    }
+
+    /// Ctrl-K: delete from the caret to the end of the line.
+    pub fn terminal_kill_to_end(&mut self) {
+        self.clamp_caret();
+        let at = self.terminal_input_caret;
+        self.terminal_input.truncate(at);
+    }
+
+    // ── Running Warp block control ──────────────────────────────────────────
+
+    /// The id of the most recent block that is still running, if any.
+    pub fn active_running_block_id(&self) -> Option<String> {
+        self.terminal_blocks
+            .iter()
+            .rev()
+            .find(|b| b.is_running)
+            .map(|b| b.id.clone())
+    }
+
+    /// Send the current prompt line to the running block's stdin (answering an
+    /// interactive prompt), terminated by a newline. Returns true if a running
+    /// block consumed it.
+    pub fn send_input_to_running_block(&mut self) -> bool {
+        let Some(id) = self.active_running_block_id() else {
+            return false;
+        };
+        let mut payload = std::mem::take(&mut self.terminal_input);
+        self.terminal_input_caret = 0;
+        payload.push('\n');
+        crate::terminal_pty::warp_write_stdin(&id, payload.as_bytes());
+        true
+    }
+
+    /// Ctrl-C in Warp mode: interrupt the running block if there is one.
+    /// Returns true if an interrupt was sent.
+    pub fn interrupt_running_block(&mut self) -> bool {
+        if let Some(id) = self.active_running_block_id() {
+            crate::terminal_pty::warp_interrupt(&id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Forcibly kill a running block's process (Stop button).
+    pub fn kill_running_block(&mut self, id: &str) {
+        crate::terminal_pty::warp_kill(id);
+    }
+
+    /// Kill every still-running block's process. Used before clearing blocks so
+    /// nothing is left running headless in the background.
+    pub fn kill_all_running_blocks(&mut self) {
+        for b in &self.terminal_blocks {
+            if b.is_running {
+                crate::terminal_pty::warp_kill(&b.id);
+            }
+        }
     }
 
     /// Synchronously performs high-speed live web & encyclopedia research
@@ -5363,32 +5553,24 @@ impl HadesNativeState {
                     if let Some(end_pos) = remaining.find("</think>") {
                         let thought_part = &remaining[..end_pos];
                         if !thought_part.is_empty() {
-                            if let Ok(mut st) = streamed_thoughts.lock() {
-                                st.push_str(thought_part);
-                            }
+                            append_capped(&streamed_thoughts, thought_part, THOUGHT_BUF_CAP);
                         }
                         in_thinking.store(false, std::sync::atomic::Ordering::SeqCst);
                         remaining = &remaining[end_pos + 8..];
                     } else {
-                        if let Ok(mut st) = streamed_thoughts.lock() {
-                            st.push_str(remaining);
-                        }
+                        append_capped(&streamed_thoughts, remaining, THOUGHT_BUF_CAP);
                         break;
                     }
                 } else {
                     if let Some(start_pos) = remaining.find("<think>") {
                         let content_part = &remaining[..start_pos];
                         if !content_part.is_empty() {
-                            if let Ok(mut sc) = streamed_content.lock() {
-                                sc.push_str(content_part);
-                            }
+                            append_capped(&streamed_content, content_part, STREAM_BUF_CAP);
                         }
                         in_thinking.store(true, std::sync::atomic::Ordering::SeqCst);
                         remaining = &remaining[start_pos + 7..];
                     } else {
-                        if let Ok(mut sc) = streamed_content.lock() {
-                            sc.push_str(remaining);
-                        }
+                        append_capped(&streamed_content, remaining, STREAM_BUF_CAP);
                         break;
                     }
                 }

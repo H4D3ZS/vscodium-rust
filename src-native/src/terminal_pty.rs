@@ -1,8 +1,10 @@
-use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, PtySize};
 use vscode_rust_app::domain::terminal::vt::Color;
+use vscode_rust_app::domain::terminal::{WarpEvent, WARP_EVENT_QUEUE};
+use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 
 /// A run of text sharing one style, as the renderer wants it.
@@ -283,6 +285,244 @@ impl NativePtySession {
             String::new()
         }
     }
+}
+
+// ───────────────────────── Warp command blocks ─────────────────────────────
+//
+// A Warp block runs ONE command. Unlike the classic session (a persistent shell
+// PTY), each block spawns its own PTY around the command so it is:
+//   * a real TTY — programs emit colour and progress, and detect interactivity;
+//   * interactive — the user can type answers to a prompt into the block's stdin;
+//   * streaming — output appears live, not only when the command exits;
+//   * killable — Ctrl-C / Stop reach the running child.
+//
+// Output is kept as cooked logical lines (SGR escapes preserved inline for the
+// renderer; carriage-return rewrites collapsed so progress bars and CRLF do not
+// leave garbage) and streamed to the UI through `WARP_EVENT_QUEUE`.
+
+/// Cap on a single block's retained output lines, so a runaway `yes` does not
+/// grow the block without bound.
+const WARP_MAX_LINES: usize = 5000;
+
+/// Live handles for a running Warp block: its PTY stdin writer and a killer.
+pub struct WarpProc {
+    writer: Mutex<Box<dyn Write + Send>>,
+    killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+}
+
+/// Running Warp blocks, keyed by block id. Entries are inserted when a block
+/// starts and removed when its reader thread observes the child exit (or on an
+/// explicit kill).
+pub static WARP_PROCS: LazyLock<Mutex<HashMap<String, Arc<WarpProc>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Collapse carriage-return rewrites within one logical line: the content after
+/// the last bare `\r` wins. This turns a progress bar (`10%\r20%\r30%`) into its
+/// final state and strips the trailing `\r` of a CRLF, while leaving SGR colour
+/// escapes untouched for `parse_ansi_line`.
+fn cook_line(line: &str) -> String {
+    if !line.contains('\r') {
+        return line.to_string();
+    }
+    line.split('\r')
+        .filter(|s| !s.is_empty())
+        .next_back()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn push_output(id: &str, lines: Vec<String>) {
+    WARP_EVENT_QUEUE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(WarpEvent::Output { id: id.to_string(), lines });
+}
+
+fn push_finish(id: &str, duration_ms: u64, exit_code: i32) {
+    WARP_EVENT_QUEUE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(WarpEvent::Finish { id: id.to_string(), duration_ms, exit_code });
+}
+
+/// Spawn `exec_path exec_args` in `cwd` under a dedicated PTY for the given
+/// block id. Returns immediately; output streams via `WARP_EVENT_QUEUE` and the
+/// process is registered in `WARP_PROCS` until it exits.
+pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String>, cwd: PathBuf) {
+    let t0 = std::time::Instant::now();
+
+    let pty_system = native_pty_system();
+    let pair = match pty_system.openpty(PtySize {
+        rows: 30,
+        cols: 120,
+        pixel_width: 0,
+        pixel_height: 0,
+    }) {
+        Ok(p) => p,
+        Err(e) => {
+            push_output(&block_id, vec![format!("\x1b[31mFailed to open PTY: {e}\x1b[0m")]);
+            push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
+            return;
+        }
+    };
+
+    let mut cmd = CommandBuilder::new(&exec_path);
+    cmd.args(&exec_args);
+    cmd.cwd(cwd.as_os_str());
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    cmd.env("LANG", "en_US.UTF-8");
+    if let Some(path) = vscode_rust_app::domain::workspace::ide_shell::augmented_path_for_git_bash() {
+        cmd.env("PATH", path);
+    }
+
+    let child = match pair.slave.spawn_command(cmd) {
+        Ok(c) => c,
+        Err(e) => {
+            push_output(&block_id, vec![format!("\x1b[31mFailed to launch process: {e}\x1b[0m")]);
+            push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
+            return;
+        }
+    };
+    let killer = child.clone_killer();
+
+    let writer = match pair.master.take_writer() {
+        Ok(w) => w,
+        Err(e) => {
+            push_output(&block_id, vec![format!("\x1b[31mFailed to take PTY writer: {e}\x1b[0m")]);
+            push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
+            return;
+        }
+    };
+    let mut reader = match pair.master.try_clone_reader() {
+        Ok(r) => r,
+        Err(e) => {
+            push_output(&block_id, vec![format!("\x1b[31mFailed to clone PTY reader: {e}\x1b[0m")]);
+            push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
+            return;
+        }
+    };
+    // Drop the slave so the master reader sees EOF once the child exits; the
+    // writer/reader handles keep the PTY alive after `pair` goes out of scope
+    // (same pattern the classic session relies on).
+    drop(pair.slave);
+
+    WARP_PROCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(
+            block_id.clone(),
+            Arc::new(WarpProc {
+                writer: Mutex::new(writer),
+                killer: Mutex::new(killer),
+            }),
+        );
+
+    let _ = thread::Builder::new()
+        .name(format!("warp-block-{block_id}"))
+        .spawn(move || {
+            let mut child = child;
+            let mut tail: Vec<u8> = Vec::new();
+            let mut lines: Vec<String> = Vec::new();
+            let mut cur = String::new();
+            let mut buf = [0u8; 8192];
+
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        tail.extend_from_slice(&buf[..n]);
+                        // Decode the valid UTF-8 prefix; keep any partial
+                        // trailing sequence for the next read.
+                        let decoded = match std::str::from_utf8(&tail) {
+                            Ok(s) => {
+                                let s = s.to_string();
+                                tail.clear();
+                                s
+                            }
+                            Err(e) => {
+                                let up = e.valid_up_to();
+                                let s = String::from_utf8_lossy(&tail[..up]).into_owned();
+                                tail.drain(0..up);
+                                s
+                            }
+                        };
+                        for ch in decoded.chars() {
+                            if ch == '\n' {
+                                lines.push(cook_line(&cur));
+                                cur.clear();
+                            } else {
+                                cur.push(ch);
+                            }
+                        }
+                        if lines.len() > WARP_MAX_LINES {
+                            let excess = lines.len() - WARP_MAX_LINES;
+                            lines.drain(0..excess);
+                        }
+                        let mut snap = lines.clone();
+                        if !cur.is_empty() {
+                            snap.push(cook_line(&cur));
+                        }
+                        push_output(&block_id, snap);
+                    }
+                    Err(_) => break,
+                }
+            }
+
+            if !cur.is_empty() {
+                lines.push(cook_line(&cur));
+            }
+            let exit_code = child.wait().map(|s| s.exit_code() as i32).unwrap_or(-1);
+            push_output(&block_id, lines);
+            push_finish(&block_id, t0.elapsed().as_millis() as u64, exit_code);
+            WARP_PROCS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&block_id);
+        });
+}
+
+/// Write bytes to a running block's stdin (e.g. an answer to a prompt).
+pub fn warp_write_stdin(id: &str, data: &[u8]) {
+    let proc = WARP_PROCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(id)
+        .cloned();
+    if let Some(p) = proc {
+        if let Ok(mut w) = p.writer.lock() {
+            let _ = w.write_all(data);
+            let _ = w.flush();
+        }
+    }
+}
+
+/// Send Ctrl-C (0x03) to a running block.
+pub fn warp_interrupt(id: &str) {
+    warp_write_stdin(id, &[0x03]);
+}
+
+/// Forcibly kill a running block's child process.
+pub fn warp_kill(id: &str) {
+    let proc = WARP_PROCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(id)
+        .cloned();
+    if let Some(p) = proc {
+        if let Ok(mut k) = p.killer.lock() {
+            let _ = k.kill();
+        }
+    }
+}
+
+/// Whether a block's process is still registered as running.
+#[allow(dead_code)]
+pub fn warp_is_running(id: &str) -> bool {
+    WARP_PROCS
+        .lock()
+        .map(|m| m.contains_key(id))
+        .unwrap_or(false)
 }
 
 #[allow(dead_code)]

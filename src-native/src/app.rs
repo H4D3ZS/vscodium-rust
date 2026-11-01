@@ -136,6 +136,9 @@ impl HadesAppView {
                         // A vphone guest screen is a live video surface; the
                         // 250ms idle cadence would show it at 4fps.
                         || crate::panels::vphone::ui().streaming
+                        // A running Warp block streams output live; drop to the
+                        // idle cadence and it would arrive in ~1s lurches.
+                        || app.state.terminal_blocks.iter().any(|b| b.is_running)
                 }).unwrap_or(false);
 
                 let delay_ms = if is_streaming { 16 } else { 250 };
@@ -2985,12 +2988,17 @@ impl HadesAppView {
                 }
             }
             app_state::FocusedPanel::Terminal => {
-                let pty = self.state.ensure_pty();
                 if self.state.terminal_warp_mode {
                     match key {
                         "enter" => {
-                            let cmd = self.state.terminal_input.clone();
-                            self.state.execute_terminal_command(&cmd);
+                            // A running block consumes Enter as stdin (answering
+                            // a prompt); otherwise Enter runs the typed command.
+                            if self.state.active_running_block_id().is_some() {
+                                self.state.send_input_to_running_block();
+                            } else {
+                                let cmd = self.state.terminal_input.clone();
+                                self.state.execute_terminal_command(&cmd);
+                            }
                             cx.notify();
                         }
                         "up" => {
@@ -3001,18 +3009,59 @@ impl HadesAppView {
                             self.state.terminal_history_next();
                             cx.notify();
                         }
+                        "left" => {
+                            self.state.terminal_caret_left();
+                            cx.notify();
+                        }
+                        "right" => {
+                            self.state.terminal_caret_right();
+                            cx.notify();
+                        }
+                        "home" => {
+                            self.state.terminal_caret_home();
+                            cx.notify();
+                        }
+                        "end" => {
+                            self.state.terminal_caret_end();
+                            cx.notify();
+                        }
+                        "delete" => {
+                            self.state.terminal_delete();
+                            cx.notify();
+                        }
                         "backspace" => {
-                            self.state.terminal_input.pop();
+                            self.state.terminal_backspace();
+                            cx.notify();
+                        }
+                        "a" if ctrl => {
+                            self.state.terminal_caret_home();
+                            cx.notify();
+                        }
+                        "e" if ctrl => {
+                            self.state.terminal_caret_end();
+                            cx.notify();
+                        }
+                        "w" if ctrl => {
+                            self.state.terminal_delete_word_back();
+                            cx.notify();
+                        }
+                        "u" if ctrl => {
+                            self.state.terminal_kill_to_start();
+                            cx.notify();
+                        }
+                        "k" if ctrl => {
+                            self.state.terminal_kill_to_end();
                             cx.notify();
                         }
                         "c" if ctrl => {
-                            if let Some(ref pty) = pty {
-                                let _ = pty.send_interrupt();
+                            // Interrupt the running block if any; else clear the line.
+                            if !self.state.interrupt_running_block() {
+                                self.state.set_terminal_input(String::new());
                             }
-                            self.state.terminal_input.clear();
                             cx.notify();
                         }
                         "l" if ctrl => {
+                            self.state.kill_all_running_blocks();
                             self.state.clear_terminal();
                             self.state.terminal_blocks.clear();
                             cx.notify();
@@ -3020,19 +3069,20 @@ impl HadesAppView {
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.terminal_input.push_str(&text);
+                                    self.state.terminal_insert(&text);
                                     cx.notify();
                                 }
                             }
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.terminal_input.push_str(c);
+                            self.state.terminal_insert(c);
                             cx.notify();
                         }
                         _ => {}
                     }
                 } else {
                     // Authentic interactive PTY terminal passthrough
+                    let pty = self.state.ensure_pty();
                     if let Some(ref pty) = pty {
                         match key {
                             "enter" => {

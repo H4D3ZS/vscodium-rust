@@ -60,27 +60,33 @@ rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 # Debug builds were unoptimized (~2-5x slower rendering, typing, and panel
-# switches). Optimize the app crate lightly and dependencies at -O3.
+# switches). Optimize the app crate lightly and dependencies — opt-level 1 (not
+# 3) keeps most of the runtime win at a fraction of the compile memory, which
+# matters on machines that OOM building this many crates.
 [profile.dev]
 opt-level = 0
 
 [profile.dev.package."*"]
-opt-level = 3
+opt-level = 1
 
 [profile.test]
 opt-level = 0
 debug = 1
 
-# Release build optimization:
+# Release build optimization (tuned to not OOM the compiler/linker):
 # - opt-level 3: Maximum speed optimizations
 # - lto = "thin": Cross-crate ThinLTO for inlining and whole-program dead code elimination
-# - codegen-units = 1: Single compilation unit enables maximum cross-function optimizations
+# - codegen-units = 16: split the crate into 16 LLVM modules instead of 1. cu=1
+#   compiles the WHOLE crate as a single module — the biggest peak-memory hog and
+#   a common build-OOM cause on a crate this size — for only a few % of runtime
+#   speed. 16 + ThinLTO keeps nearly all the cross-crate inlining at far lower
+#   peak memory. Drop `lto` to "off" if the linker still OOMs.
 # - panic = "unwind": Allows GPUI event loop catch_unwind to handle errors safely
 # - strip = "debuginfo": Strips debuginfo bloat while preserving symbols for crash backtraces
 [profile.release]
 opt-level = 3
 lto = "thin"
-codegen-units = 1
+codegen-units = 16
 panic = "unwind"
 strip = "debuginfo"
 

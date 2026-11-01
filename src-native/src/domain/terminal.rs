@@ -57,15 +57,25 @@ impl TerminalBlock {
     }
 }
 
+/// A streaming update for a running Warp command block.
+///
+/// Replaced the old fire-once `WarpBlockUpdate`: a block now streams its output
+/// live via `Output` snapshots while the command runs, then a single `Finish`
+/// records the duration and exit code. The reader may emit many `Output`s; the
+/// consumer coalesces to the last one per block id.
 #[derive(Clone, Debug)]
-pub struct WarpBlockUpdate {
-    pub id: String,
-    pub duration_ms: u64,
-    pub exit_code: i32,
-    pub lines: Vec<String>,
+pub enum WarpEvent {
+    /// Full current snapshot of the block's output lines (replaces prior output).
+    Output { id: String, lines: Vec<String> },
+    /// The command finished.
+    Finish {
+        id: String,
+        duration_ms: u64,
+        exit_code: i32,
+    },
 }
 
-pub static WARP_EVENT_QUEUE: LazyLock<Mutex<Vec<WarpBlockUpdate>>> =
+pub static WARP_EVENT_QUEUE: LazyLock<Mutex<Vec<WarpEvent>>> =
     LazyLock::new(|| Mutex::new(Vec::new()));
 
 #[cfg(test)]

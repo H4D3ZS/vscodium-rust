@@ -468,7 +468,7 @@ fn render_warp_empty_hero(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let cwd_display = state.workspace_root.display().to_string();
+    let cwd_display = state.term_cwd().display().to_string();
     let quick_commands = state.workspace_quick_commands();
 
     div()
@@ -694,6 +694,22 @@ fn render_warp_block(
     let block_id_for_collapse = block.id.clone();
     let block_id_for_collapse2 = block.id.clone();
     let block_id_for_remove = block.id.clone();
+    let block_id_for_stop = block.id.clone();
+    // Seconds elapsed since the command started, for the live running timer.
+    // Derived from the HH:MM:SS start stamp (no per-block Instant is stored).
+    let running_elapsed_secs: i64 = if block.is_running {
+        fn secs(s: &str) -> i64 {
+            let mut p = s.split(':');
+            let h: i64 = p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            let m: i64 = p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            let sec: i64 = p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            h * 3600 + m * 60 + sec
+        }
+        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        (secs(&now) - secs(&block.timestamp)).max(0)
+    } else {
+        0
+    };
     let cmd_for_copy = block.command.clone();
     let output_for_copy = block.lines.join("\n");
     let cmd_for_ai = block.command.clone();
@@ -842,6 +858,14 @@ fn render_warp_block(
                         .flex_row()
                         .items_center()
                         .gap_2()
+                        // Live elapsed timer while running
+                        .children(is_running.then(|| {
+                            div()
+                                .text_xs()
+                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_color(theme.accent)
+                                .child(format!("{running_elapsed_secs}s"))
+                        }))
                         // Duration Badge
                         .children(block.duration_ms.map(|ms| {
                             div()
@@ -936,6 +960,37 @@ fn render_warp_block(
                                         }),
                                 ),
                         )
+                        // Stop (kill) a running command
+                        .children(is_running.then(|| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .cursor_pointer()
+                                .bg(theme.status_red.opacity(0.15))
+                                .border_1()
+                                .border_color(theme.status_red.opacity(0.4))
+                                .hover(|s| s.opacity(0.85))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _event, _window, cx| {
+                                        this.state.kill_running_block(&block_id_for_stop);
+                                        this.state.toast_manager.push_info("Stopped command");
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_12(IconName::X, theme.status_red))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.status_red)
+                                        .child("Stop"),
+                                )
+                        }))
                         // Copy Command Action
                         .child(
                             div()
@@ -1051,7 +1106,7 @@ fn render_warp_block(
                                 .text_color(theme.accent)
                                 .italic()
                                 .child(ui_icon(IconName::Sparkles, 11.0, theme.accent))
-                                .child("Executing process in native shell...")
+                                .child("Running… type to answer prompts · Enter sends · Ctrl+C interrupts · Stop to kill")
                                 .into_any_element()]
                         } else {
                             vec![div()
@@ -1316,7 +1371,7 @@ fn render_warp_prompt_dock(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child(state.workspace_root.display().to_string()),
+                                .child(state.term_cwd().display().to_string()),
                         )
                         .children((!branch.is_empty()).then(|| {
                             div()
@@ -1376,24 +1431,40 @@ fn render_warp_prompt_dock(
                                 .text_color(theme.accent)
                                 .child("❯"),
                         )
-                        .child(if state.terminal_input.is_empty() {
+                        .child({
+                            // Split the input at the caret so the cursor bar can
+                            // be drawn in place (not only at the end). The caret
+                            // is kept on a char boundary, but snap defensively.
+                            let mut caret =
+                                state.terminal_input_caret.min(state.terminal_input.len());
+                            while caret > 0 && !state.terminal_input.is_char_boundary(caret) {
+                                caret -= 1;
+                            }
+                            let (pre, post) = state.terminal_input.split_at(caret);
+                            let (pre, post) = (pre.to_string(), post.to_string());
+                            let empty = state.terminal_input.is_empty();
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .flex_1()
                                 .font_family("Cascadia Code, Consolas, monospace")
                                 .text_xs()
-                                .text_color(theme.text_muted)
-                                .child("Type a command or ask AI... (e.g. cargo check, git status, ls -la)")
-                                .into_any_element()
-                        } else {
-                            div()
-                                .font_family("Cascadia Code, Consolas, monospace")
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .child(state.terminal_input.clone())
-                                .into_any_element()
-                        })
-                        .children(is_focused.then(|| {
-                            div().w(px(7.0)).h(px(14.0)).bg(theme.accent)
-                        })),
+                                .children(empty.then(|| {
+                                    div()
+                                        .text_color(theme.text_muted)
+                                        .child("Type a command or ask AI... (e.g. cargo check, git status, ls -la)")
+                                }))
+                                .children((!pre.is_empty()).then(|| {
+                                    div().text_color(theme.text_primary).child(pre)
+                                }))
+                                .children(is_focused.then(|| {
+                                    div().w(px(7.0)).h(px(14.0)).bg(theme.accent)
+                                }))
+                                .children((!post.is_empty()).then(|| {
+                                    div().text_color(theme.text_primary).child(post)
+                                }))
+                        }),
                 )
                 .child(
                     div()
@@ -1422,7 +1493,7 @@ fn render_warp_prompt_dock(
                                     cx.listener(|this, _event, _window, cx| {
                                         match this.state.suggest_terminal_command() {
                                             Some(cmd) => {
-                                                this.state.terminal_input = cmd.clone();
+                                                this.state.set_terminal_input(cmd.clone());
                                                 this.state
                                                     .toast_manager
                                                     .push_info(&format!("Suggestion: {cmd}"));
@@ -1501,7 +1572,7 @@ fn render_warp_prompt_dock(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _event, _window, cx| {
-                                this.state.terminal_input = cmd_str.clone();
+                                this.state.set_terminal_input(cmd_str.clone());
                                 cx.notify();
                             }),
                         )
