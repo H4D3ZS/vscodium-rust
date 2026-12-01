@@ -28,3 +28,10 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 - llama.cpp pinned to b12893 with sha256 per asset (CUDA not pinned); settings: taint-guard toggle + approved web hosts list.
 - Checks: engine lib 1321 passed, acp_server 2, src-native green, soak short ok, size/fn-length/rust-only ok, cargo audit 0 vulnerabilities (warnings only).
 - Open: approved hosts are session-scoped; shell globs/indirection (`cat .e*`, `$(...)`) and `grep -r` in run_command are not detected.
+
+## feat/ls-css-html (native CSS/SCSS/Less + HTML language servers, no Node)
+- `crates/ls-css` (bin `vscodium-css-ls`) and `crates/ls-html` (bin `vscodium-html-ls`, Emmet, `<style>` delegated in-process to ls-css). Now the DEFAULT servers for html/htm/css/scss/less (`BundledLspId::{Css,Html}`, `bundled_id_for_extension`, `resolve_launch` via next-to-exe or PATH, `detector.rs`). JSON stays on WebMarkup.
+- Parsing: own tolerant scanner (structure/spans, never fails) + raffia 0.13 for strict CSS/SCSS/Less syntax errors. HTML: own tolerant parser with spans (html5ever drops positions).
+- Data: CC0 MDN browser-compat-data + mdn-data (embedded TSV), descriptions written by us. Microsoft data files (CC-BY-SA prose) not used. See `crates/ls-css/data/README`, `docs/third-party.md`.
+- Gaps: no Sass indented syntax, cross-file variable resolution, inline `style=""` attribute CSS, `href` path completion, entity completion, HTML range formatting, SCSS/Less semantic lint (unknown mixins, etc.).
+- Next: have `cargo xtask setup` build both bins into `binaries/lsp/vscodium-{css,html}-ls/`.

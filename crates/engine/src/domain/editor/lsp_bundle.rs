@@ -2,12 +2,13 @@
 //! `{app_config}/lsp/`. Covers Rust, TS/JS (web + React Native), Python, Go,
 //! Kotlin, Java/Android (jdtls), Flutter/Dart, and Swift (macOS / PATH).
 
-use std::collections::hash_map::DefaultHasher;
 use std::fs::{self, File};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::io::{copy, Cursor};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
+
+use super::lsp_resolve::{native_sibling, resolve_jdtls_launch, resolve_jdtls_launcher, resolve_swift_launch};
 
 /// Known IDE-managed language servers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,6 +29,8 @@ pub enum BundledLspId {
     Zig,
     Bash,
     WebMarkup,
+    Css,
+    Html,
     Elixir,
     R,
 }
@@ -51,6 +54,8 @@ impl BundledLspId {
             Self::Zig => "zls",
             Self::Bash => "bash-language-server",
             Self::WebMarkup => "vscode-html-language-server",
+            Self::Css => "vscodium-css-ls",
+            Self::Html => "vscodium-html-ls",
             Self::Elixir => "elixir-ls",
             Self::R => "languageserver",
         }
@@ -74,6 +79,8 @@ impl BundledLspId {
             Self::Zig => "Zig",
             Self::Bash => "Shell / Bash",
             Self::WebMarkup => "HTML / CSS / JSON",
+            Self::Css => "CSS / SCSS / Less (native)",
+            Self::Html => "HTML (native)",
             Self::Elixir => "Elixir / Phoenix",
             Self::R => "R",
         }
@@ -97,6 +104,8 @@ impl BundledLspId {
             Self::Zig => &["Zig"],
             Self::Bash => &["Bash", "Shell", "DevOps"],
             Self::WebMarkup => &["HTML", "CSS", "JSON", "Static sites"],
+            Self::Css => &["CSS", "SCSS", "Less"],
+            Self::Html => &["HTML", "Emmet"],
             Self::Elixir => &["Elixir", "Phoenix", "LiveView"],
             Self::R => &["R", "Data science"],
         }
@@ -120,6 +129,8 @@ impl BundledLspId {
             Self::Zig => "zls",
             Self::Bash => "bash-language-server",
             Self::WebMarkup => "vscode-html-language-server",
+            Self::Css => "vscodium-css-ls",
+            Self::Html => "vscodium-html-ls",
             Self::Elixir => "elixir-ls",
             Self::R => "languageserver",
         }
@@ -144,6 +155,8 @@ impl BundledLspId {
             Self::Zig => "zls.exe",
             Self::Bash => "bash-language-server.cmd",
             Self::WebMarkup => "vscode-html-language-server.cmd",
+            Self::Css => "vscodium-css-ls.exe",
+            Self::Html => "vscodium-html-ls.exe",
             Self::Elixir => "elixir-ls.cmd",
             Self::R => "languageserver.cmd",
         }
@@ -170,6 +183,8 @@ impl BundledLspId {
             Self::Zig => "zls",
             Self::Bash => "bash-language-server",
             Self::WebMarkup => "vscode-html-language-server",
+            Self::Css => "vscodium-css-ls",
+            Self::Html => "vscodium-html-ls",
             Self::Elixir => "elixir-ls",
             Self::R => "languageserver",
         }
@@ -193,6 +208,8 @@ impl BundledLspId {
             Self::Zig => &["zls"],
             Self::Bash => &["bash-language-server"],
             Self::WebMarkup => &["vscode-html-language-server"],
+            Self::Css => &["vscodium-css-ls"],
+            Self::Html => &["vscodium-html-ls"],
             Self::Elixir => &["elixir-ls"],
             Self::R => &["R", "languageserver"],
         }
@@ -224,6 +241,8 @@ pub fn all_bundled_lsp_ids() -> &'static [BundledLspId] {
         BundledLspId::Zig,
         BundledLspId::Bash,
         BundledLspId::WebMarkup,
+        BundledLspId::Css,
+        BundledLspId::Html,
         BundledLspId::Elixir,
         BundledLspId::R,
     ]
@@ -302,66 +321,6 @@ pub fn resolve_bundled_exe(id: BundledLspId, config_dir: &Path) -> Option<PathBu
     None
 }
 
-fn resolve_jre_java(roots: &[PathBuf]) -> Option<PathBuf> {
-    for root in roots {
-        let java = root.join("jre").join("bin").join("java.exe");
-        if java.is_file() {
-            return Some(java);
-        }
-        let nested = root.join("jre").join("jdk-17").join("bin").join("java.exe");
-        if nested.is_file() {
-            return Some(nested);
-        }
-    }
-    crate::domain::services::runtime_env::which("java").ok()
-}
-
-fn resolve_jdtls_launcher(roots: &[PathBuf]) -> Option<PathBuf> {
-    for root in roots {
-        let plugins = root.join("jdtls").join("plugins");
-        if !plugins.is_dir() {
-            continue;
-        }
-        if let Ok(rd) = fs::read_dir(&plugins) {
-            for entry in rd.flatten() {
-                let name = entry.file_name();
-                let n = name.to_string_lossy();
-                if n.starts_with("org.eclipse.equinox.launcher_") && n.ends_with(".jar") {
-                    return Some(entry.path());
-                }
-            }
-        }
-    }
-    None
-}
-
-fn jdtls_config_dir(roots: &[PathBuf]) -> Option<PathBuf> {
-    for root in roots {
-        #[cfg(windows)]
-        let cfg = root.join("jdtls").join("config_win");
-        #[cfg(target_os = "macos")]
-        let cfg = root.join("jdtls").join("config_mac");
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let cfg = root.join("jdtls").join("config_linux");
-        if cfg.is_dir() {
-            return Some(cfg);
-        }
-    }
-    None
-}
-
-fn jdtls_workspace_data(config_dir: &Path, workspace_root: &Path) -> PathBuf {
-    let mut hasher = DefaultHasher::new();
-    workspace_root.to_string_lossy().hash(&mut hasher);
-    let hash = hasher.finish();
-    let dir = config_dir
-        .join("jdtls-workspaces")
-        .join(format!("{:016x}", hash));
-    let _ = fs::create_dir_all(&dir);
-    dir
-}
-
-/// Launch spec: command + args for `LspClient::start`.
 pub struct ResolvedLaunch {
     pub id: String,
     pub command: String,
@@ -408,6 +367,15 @@ pub fn resolve_launch(
         });
     }
 
+    if let Some(exe) = native_sibling(id) {
+        return Some(ResolvedLaunch {
+            id: id.as_str().to_string(),
+            command: exe.to_string_lossy().to_string(),
+            args: vec![],
+            source: "bundled".into(),
+        });
+    }
+
     // PATH fallback (dev machines with global installs — VS Code / SDK PATH)
     for name in id.path_fallbacks() {
         if let Ok(cmd) = crate::domain::services::runtime_env::which(name) {
@@ -424,76 +392,6 @@ pub fn resolve_launch(
     }
     None
 }
-
-fn resolve_jdtls_launch(
-    config_dir: &Path,
-    workspace_root: Option<&Path>,
-    roots: &[PathBuf],
-) -> Option<ResolvedLaunch> {
-    let java = resolve_jre_java(roots)?;
-    let launcher = resolve_jdtls_launcher(roots)?;
-    let config = jdtls_config_dir(roots)?;
-    let data = workspace_root
-        .map(|r| jdtls_workspace_data(config_dir, r))
-        .unwrap_or_else(|| config_dir.join("jdtls-workspaces").join("default"));
-    let _ = fs::create_dir_all(&data);
-
-    Some(ResolvedLaunch {
-        id: BundledLspId::Java.as_str().to_string(),
-        command: java.to_string_lossy().to_string(),
-        args: vec![
-            "-Declipse.application=org.eclipse.jdt.ls.core.id1".into(),
-            "-Dosgi.bundles.defaultStartLevel=4".into(),
-            "-Declipse.product=org.eclipse.jdt.ls.core.product".into(),
-            "-Xmx1G".into(),
-            "--add-modules=ALL-SYSTEM".into(),
-            "--add-opens".into(),
-            "java.base/java.util=ALL-UNNAMED".into(),
-            "--add-opens".into(),
-            "java.base/java.lang=ALL-UNNAMED".into(),
-            "-jar".into(),
-            launcher.to_string_lossy().to_string(),
-            "-configuration".into(),
-            config.to_string_lossy().to_string(),
-            "-data".into(),
-            data.to_string_lossy().to_string(),
-        ],
-        source: "bundled".into(),
-    })
-}
-
-fn resolve_swift_launch(roots: &[PathBuf]) -> Option<ResolvedLaunch> {
-    let leaf = if cfg!(windows) { "sourcekit-lsp.exe" } else { "sourcekit-lsp" };
-    for root in roots {
-        let exe = root.join("sourcekit-lsp").join(leaf);
-        if exe.is_file() {
-            return Some(ResolvedLaunch {
-                id: BundledLspId::Swift.as_str().to_string(),
-                command: exe.to_string_lossy().to_string(),
-                args: vec![],
-                source: "bundled".into(),
-            });
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if crate::domain::services::runtime_env::which("sourcekit-lsp").is_ok() {
-            return Some(ResolvedLaunch {
-                id: BundledLspId::Swift.as_str().to_string(),
-                command: "xcrun".into(),
-                args: vec!["sourcekit-lsp".into()],
-                source: "xcode".into(),
-            });
-        }
-    }
-    crate::domain::services::runtime_env::which("sourcekit-lsp").ok().map(|p| ResolvedLaunch {
-        id: BundledLspId::Swift.as_str().to_string(),
-        command: p.to_string_lossy().to_string(),
-        args: vec![],
-        source: "path".into(),
-    })
-}
-
 fn launch_for_path(id: BundledLspId, path: &Path) -> Option<(String, Vec<String>)> {
     match id {
         BundledLspId::RustAnalyzer | BundledLspId::Go | BundledLspId::Kotlin
@@ -515,6 +413,7 @@ fn launch_for_path(id: BundledLspId, path: &Path) -> Option<(String, Vec<String>
             path.to_string_lossy().to_string(),
             vec!["language-server".into(), "--protocol=lsp".into()],
         )),
+        BundledLspId::Css | BundledLspId::Html => Some((path.to_string_lossy().to_string(), vec![])),
         BundledLspId::Java | BundledLspId::Swift => None,
     }
 }
@@ -681,7 +580,7 @@ pub fn workspace_lsp_candidates(root: &Path) -> Vec<(BundledLspId, u8, &'static 
         scores.push((BundledLspId::Zig, 81, "Zig project"));
     }
     if has_web_marker(root) && !workspace_has(root, "package.json") {
-        scores.push((BundledLspId::WebMarkup, 78, "HTML/CSS static site"));
+        scores.push((BundledLspId::Html, 79, "HTML/CSS static site (native)"));
     }
     if workspace_has(root, "DESCRIPTION") && workspace_has(root, "NAMESPACE") {
         scores.push((BundledLspId::R, 77, "R package"));

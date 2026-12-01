@@ -205,7 +205,9 @@ pub fn bundled_id_for_extension(ext: &str) -> Option<BundledLspId> {
         "lua" => Some(BundledLspId::Lua),
         "zig" => Some(BundledLspId::Zig),
         "sh" | "bash" | "zsh" => Some(BundledLspId::Bash),
-        "html" | "htm" | "css" | "scss" | "less" | "json" | "jsonc" => Some(BundledLspId::WebMarkup),
+        "html" | "htm" => Some(BundledLspId::Html),
+        "css" | "scss" | "less" => Some(BundledLspId::Css),
+        "json" | "jsonc" => Some(BundledLspId::WebMarkup),
         "ex" | "exs" => Some(BundledLspId::Elixir),
         "r" => Some(BundledLspId::R),
         _ => None,
@@ -234,3 +236,27 @@ pub fn all_workspace_candidates(root: &Path, _config_dir: &Path) -> Vec<Workspac
     out
 }
 
+
+#[cfg(test)]
+mod native_web_tests {
+    use super::*;
+
+    #[test]
+    fn web_files_use_native_servers_by_default() {
+        for ext in ["html", "HTM"] {
+            assert_eq!(bundled_id_for_extension(ext), Some(BundledLspId::Html));
+        }
+        for ext in ["css", "scss", "less"] {
+            assert_eq!(bundled_id_for_extension(ext), Some(BundledLspId::Css));
+        }
+        assert_eq!(bundled_id_for_extension("json"), Some(BundledLspId::WebMarkup));
+    }
+
+    #[test]
+    fn native_ids_round_trip_and_need_no_args() {
+        let id = lsp_bundle::bundled_id_from_str("vscodium-css-ls").unwrap();
+        assert_eq!(id, BundledLspId::Css);
+        assert_eq!(id.path_fallbacks(), &["vscodium-css-ls"]);
+        assert_eq!(lsp_bundle::bundled_id_from_str("vscodium-html-ls"), Some(BundledLspId::Html));
+    }
+}
