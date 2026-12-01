@@ -54,22 +54,19 @@ that's fine, the interactive path isn't adversarial.
 
 ### Compute-cost receipt
 
-`tools/compute-bench/model.py` predicts prefill savings; now there's a
-measured counterpart:
+Prefill savings are measured, not just modelled:
 
 - `kortex_kvcache/trace.rs` — `TraceRecord` + best-effort `append()`. The
   proxy's `handle_intercepted` writes one JSON line per request to
   `KORTEX_COMPUTE_TRACE` (no-op when unset): `tokens_in`, `prefix_hit_tokens`,
   `suffix_tokens_processed`, `cache_hit`.
-- `tools/compute-bench/reduce_trace.py` — folds a trace into the same
-  before/after table and `--json` shape as `model.py`, so measured vs modelled
-  can be diffed in CI. Baseline `sum(tokens_in)`, actual
-  `sum(tokens_in - prefix_hit_tokens)`. See `real_run.md` for the A/B.
+- `cargo xtask reduce-trace <file> [--json]` — folds a trace into a
+  before/after prefill table. Baseline `sum(tokens_in)`, actual
+  `sum(tokens_in - prefix_hit_tokens)`. 
 
 ### HIP graph capture
 
-`scripts/build-rocmfpx-windows.ps1` now configures the HIP build with
-`-DGGML_HIP_GRAPHS=ON`. The fork's `ggml-cuda.cu` `use_cuda_graph` path
+The HIP build is configured with `-DGGML_HIP_GRAPHS=ON`. The fork's `ggml-cuda.cu` `use_cuda_graph` path
 (HIP-mapped in `vendors/hip.h`) replays a decode step as one graph launch
 instead of hundreds of kernel launches — launch-latency is a real cost at
 low batch on RDNA4. No code change, identical output. Requires the HIP
@@ -110,7 +107,7 @@ path, output unchanged (verify with a fixed-seed diff of 512 tokens).
 For long contexts the KV read rivals the weight read. The panel already
 launches with `--cache-type-k q4_0 --cache-type-v q4_0`; evaluate `q8_0` for
 K (quality) vs `q4_0`/`iq4_nl` for V, and SnapKV/H2O-style eviction for
-history beyond the budget. Measured via the same `reduce_trace.py` plumbing
+history beyond the budget. Measured via the same `cargo xtask reduce-trace` plumbing
 extended with a decode-bytes column.
 
 ## The third axis — fewer *output* tokens (decode-side)

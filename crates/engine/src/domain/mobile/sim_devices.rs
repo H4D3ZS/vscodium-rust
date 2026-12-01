@@ -1,14 +1,5 @@
-//! Listing iOS simulators, without Tauri.
-//!
-//! `ios_simulator.rs` can already do this, but it is gated
-//! `#[cfg(feature = "tauri")]` and carries 33 `tauri::` references, so it does
-//! not exist in the native shell's build at all — which is why the device
-//! panel could only ever scan physical USB devices and reported
-//! "NO DEVICE DETECTED" on a machine with simulators installed.
-//!
-//! This is the tauri-free half, in the domain layer where the rest of the
-//! engine lives: shell out to `xcrun simctl`, parse its JSON, return the list.
-//! The mirroring and boot plumbing stays where it is.
+//! Listing iOS simulators: shell out to `xcrun simctl`, parse its JSON, return
+//! the list. The mirroring and boot plumbing lives in `ios_simulator.rs`.
 
 use std::path::PathBuf;
 

@@ -13,15 +13,9 @@
 //! audio-then-video negotiation sequence Device Hub uses, and the receive →
 //! decode pipeline.
 //!
-//! No `tauri` dependency anywhere in this file — it's compiled into both the
-//! Tauri shell (`default-features = false` is NOT set for `src-tauri` there,
-//! so this plus [`super::mirror`]'s thin wrapper both build) and the gpui
-//! shell (`src-native`, which depends on `src-tauri` with
-//! `default-features = false` — only this file builds; [`super::mirror`]
-//! does not). Progress/log lines go through the caller-supplied [`LogSink`]
-//! instead of a Tauri event emit, so each shell can route them to its own
-//! UI (a Tauri event for the WebView, a gpui `Model` update for the native
-//! shell) without this file knowing which.
+//! Progress/log lines go through the caller-supplied [`LogSink`], so the shell
+//! can route them to its own UI (a gpui `Model` update) without this file
+//! knowing which.
 //!
 //! # Input
 //! Tap/swipe ride `idevice::core_device::hid::UniversalHidServiceClient`,
@@ -29,8 +23,8 @@
 //! that module's own docs, the device drops synthetic HID events entirely
 //! unless a displayservice stream is active, so input literally cannot work
 //! without the mirror already running. Typed text still goes through the
-//! existing WDA-based `iphone_wda_type` in [`super::super::iphone_control`]
-//! (Tauri shell only, `#[cfg(feature = "tauri")]`): CoreDevice's text path is
+//! existing WDA-based `iphone_wda_type` in [`super::super::iphone_control`]:
+//! CoreDevice's text path is
 //! the raw `mainKeyboard` HID surface (one HID keyboard-usage report per
 //! keystroke, shift state tracked manually) and WDA's `/wda/keys` already
 //! does this correctly — not worth re-deriving.

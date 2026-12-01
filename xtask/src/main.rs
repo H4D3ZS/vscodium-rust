@@ -1,12 +1,17 @@
 //! `cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]`
+//! Also: `package`, `msi` (release packaging), `tgrep`, `reduce-trace`,
+//! `mojo-fork` (see `release.rs`, `tools.rs`).
 //!
-//! Builds or fetches every external dependency for the host OS. Sources are the
+//! `setup` builds or fetches every external dependency for the host OS. Sources are the
 //! pinned submodules under `third_party/` (see `docs/third-party.md`). Safe to
 //! re-run: finished steps are skipped unless `--force`.
 
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+mod release;
+mod tools;
 
 const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer"];
 
@@ -38,9 +43,21 @@ struct Ctx {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) != Some("setup") {
-        eprintln!("usage: cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]\ndeps: {}", DEPS.join(", "));
-        std::process::exit(2);
+    let rest = args.get(1..).unwrap_or_default();
+    match args.first().map(String::as_str) {
+        Some("setup") => {}
+        Some("package") => return release::package(rest),
+        Some("msi") => return release::msi(),
+        Some("tgrep") => return tools::tgrep(),
+        Some("reduce-trace") => return tools::reduce_trace(rest),
+        Some("mojo-fork") => return tools::mojo_fork(rest),
+        _ => {
+            eprintln!(
+                "usage: cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]\n       cargo xtask package [--skip-build] [--stage-only] | msi | tgrep | reduce-trace <file> | mojo-fork [--sync]\ndeps: {}",
+                DEPS.join(", ")
+            );
+            std::process::exit(2);
+        }
     }
     let (mut only, mut force, mut target) = (Vec::<String>::new(), false, None);
     let mut it = args.iter().skip(1);

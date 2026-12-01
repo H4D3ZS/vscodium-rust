@@ -65,8 +65,6 @@ kortex-gac-cli launch --plan C:\models\plan.json \
                       --port 8081 --ctx 8192
 ```
 
-Or use `tools/launch-kortex.ps1` for the full pipeline.
-
 ## Notes / future work
 
 - KV-cache GAC compression is not yet wired (would require patching llama.cpp).

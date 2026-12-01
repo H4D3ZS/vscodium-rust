@@ -29,18 +29,20 @@ Stock llama.cpp / Lemonade **cannot** load the `Q2_0_ROCMFPX` quant. You need a
 ### Vulkan build (works today, no HIP SDK)
 
 ```powershell
-powershell -File scripts/build-rocmfpx-windows.ps1 -VulkanOnly -Arch gfx1200
+# from a ROCmFPX checkout (not part of this repo):
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DLLAMA_BUILD_SERVER=ON
+cmake --build build --target llama-server
 ```
 
 Runs the `q2_0_rocmfpx` Vulkan decode kernels on the RX 9060 XT via `-dev Vulkan0`.
 Slower than HIP but fully functional. Output staged to
-`src-tauri/binaries/rocmfpx/llama-server.exe`.
+`crates/engine/binaries/rocmfpx/llama-server.exe`.
 
 ### HIP build (faster, needs the AMD HIP SDK)
 
 ```powershell
-powershell -File scripts/build-rocmfpx-windows.ps1 -Arch gfx1200
-# RX 9070 / 9070 XT / R9700 -> -Arch gfx1201  (NOT interchangeable with gfx1200)
+# same cmake line plus: -DGGML_HIP=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DAMDGPU_TARGETS=gfx1200
+# RX 9070 / 9070 XT / R9700 -> gfx1201  (NOT interchangeable with gfx1200)
 ```
 
 `HSA_OVERRIDE_GFX_VERSION` does **not** work on Windows — the binary's `gfx`
@@ -69,7 +71,7 @@ llama-quantize model-BF16.gguf model-Q2_0_ROCMFPX.gguf Q2_0_ROCMFPX
 **Settings → Kortex / AIM Layer → Local Inference (Kortex + ROCmFPX)**
 
 1. **Model (GGUF)** → the Escha `.gguf`.
-2. **Server binary** → `src-tauri/binaries/rocmfpx/llama-server.exe` (blank =
+2. **Server binary** → `crates/engine/binaries/rocmfpx/llama-server.exe` (blank =
    resolve `llama-server` from PATH).
 3. **VRAM budget** → `16384`.
 4. **Launch**. The panel then:

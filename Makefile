@@ -25,7 +25,7 @@ build:
 # ── Windows (Inno Setup) ─────────────────────────────────────────────────────
 package-windows: build
 	@echo "▶ Building Windows installer..."
-	powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -SkipBuild
+	cargo xtask package --skip-build
 
 # ── Debian / Parrot (.deb) ────────────────────────────────────────────────────
 package-deb: build
@@ -50,13 +50,13 @@ package-rpm: build
 # ── AppImage (universal Linux) ────────────────────────────────────────────────
 package-appimage: build
 	@echo "▶ Building AppImage..."
-	bash scripts/build-release.sh --skip-build
+	cargo xtask package --skip-build
 	@echo "✅ AppImage → $(DIST)/"
 
 # ── macOS (universal DMG) ────────────────────────────────────────────────────
 package-macos:
 	@echo "▶ Building macOS universal DMG..."
-	VERSION=$(VERSION) bash scripts/build-macos-dmg.sh
+	VERSION=$(VERSION) $(CARGO) xtask package
 	@echo "✅ DMG → $(DIST)/"
 
 # ── Release (all packages for current OS) ─────────────────────────────────────

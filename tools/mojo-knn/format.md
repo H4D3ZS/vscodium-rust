@@ -1,7 +1,7 @@
 # bench.bin — binary interchange format
 
 Little-endian. One file holds the corpus, the queries, and (on write-back)
-the results, so the Mojo binary and `bench.py` agree byte-for-byte.
+the results, so the Mojo binary and the Rust baseline agree byte-for-byte.
 
 ```
 offset  type        field
@@ -23,4 +23,4 @@ vector to query `q`, ordered by descending cosine; `out_scores[q*k + j]`
 the cosine itself (== dot, since rows are unit vectors).
 
 The kernel opens the file `mmap`-style, computes in place over the two
-output regions, and exits 0. `bench.py` then reads those regions back.
+output regions, and exits 0. The harness then reads those regions back.

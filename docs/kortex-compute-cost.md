@@ -155,7 +155,7 @@ redistribute Microsoft's pre-built release binary, tgrep is vendored as a
 [H4D3ZS/tgrep](https://github.com/H4D3ZS/tgrep)** (the same pattern as the
 `kortex` submodule, a fork of ROCmFPX/llama.cpp) and built from source:
 
-- `scripts/build-tgrep.ps1` runs `cargo build --release -p tgrep-cli` inside
+- `cargo xtask tgrep` runs `cargo build --release -p tgrep-cli` inside
   the submodule and stages the output at `src-tauri/bundles/tgrep/tgrep.exe`
   — the exact path the bundling code already expected from the earlier
   download-based approach, so **zero Rust-side change** was needed when the
@@ -175,7 +175,7 @@ source-built binary is picked up by the unmodified bundling code
 (`ensure_tgrep_installed_matches_whether_a_bundle_is_actually_present`), and
 re-ran the ignored end-to-end search test
 (`real_tgrep_binary_end_to_end`) against it — same real symbol, same real
-codebase, same pass. Reproduce: `pwsh -File scripts/build-tgrep.ps1` then
+codebase, same pass. Reproduce: `cargo xtask tgrep` then
 `cargo test --lib -- --ignored real_tgrep_binary_end_to_end`.
 
 ### The "hand in hand with kortex" optimization — done
