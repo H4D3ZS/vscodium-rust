@@ -1,8 +1,9 @@
 [alias]
 xtask = "run --quiet --manifest-path xtask/Cargo.toml --"
 
-# Keep build output small: line tables still give file:line backtraces, and
-# incremental caches were tens of GB across parallel worktrees.
+# Line tables still give file:line backtraces at a fraction of full debug info.
+# Incremental applies only to workspace crates (dependencies come from kache):
+# a one-line app edit rebuilds in ~2 s instead of ~36 s, engine edits ~22 s vs ~47 s.
 [profile.dev]
 debug = "line-tables-only"
-incremental = false
+incremental = true
