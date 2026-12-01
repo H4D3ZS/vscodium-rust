@@ -215,7 +215,8 @@ pub fn render_right_sidebar_panel(
                             (RightSidebarTab::VectorSearch, "VECTOR"),
                             (RightSidebarTab::Trajectory, "TRAJECTORY"),
                             (RightSidebarTab::History, "HISTORY"),
-                        ].into_iter().map(|(tab, label)| {
+                            (RightSidebarTab::Craft, "CRAFT"),
+                        ].into_iter().filter(|(t, _)| cfg!(feature = "craft") || *t != RightSidebarTab::Craft).map(|(tab, label)| {
                             let is_sel = active_tab == tab;
                             div()
                                 .cursor_pointer()
@@ -346,6 +347,7 @@ pub fn render_right_sidebar_panel(
                     RightSidebarTab::Kortex => crate::panels::render_kortex_panel(state, cx).into_any_element(),
                     RightSidebarTab::VectorSearch => crate::panels::vector_search::render_vector_search_panel(state, cx).into_any_element(),
                     RightSidebarTab::Trajectory => crate::panels::trajectory::render_trajectory_panel(state, cx).into_any_element(),
+                    RightSidebarTab::Craft => crate::panels::craft::render_craft_panel(state, cx).into_any_element(),
                     RightSidebarTab::History => render_history_panel(state, cx).into_any_element(),
                     RightSidebarTab::Specs => crate::panels::render_specs_panel(state, cx).into_any_element(),
                     RightSidebarTab::Rules => crate::panels::render_rules_panel(state, cx).into_any_element(),

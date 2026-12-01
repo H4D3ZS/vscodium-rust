@@ -68,10 +68,7 @@ pub async fn handle(workspace: &Path, name: &str, args: Value) -> Result<Value> 
             }
         }
         "craft_check" => {
-            let status = craft.status();
-            let plan = craft.plan().ok_or_else(|| anyhow!("run craft_study first"))?;
-            let built = status.build.unwrap_or(super::BuildResult { site_dir: plan.output_dir.join(brief::SITE_DIR), rounds: 0, agent: String::new() });
-            let r = craft.check(&built).await.map_err(|e| anyhow!(e))?;
+            let r = craft.check_latest().await.map_err(|e| anyhow!(e))?;
             Ok(json!({ "overall": r.overall.round(), "passed": r.passed, "scores": r.scores.iter().map(|w| json!({"width": w.width, "similarity": w.similarity.round()})).collect::<Vec<_>>(), "notes": r.notes }))
         }
         "craft_status" => Ok(compact(&craft.status())),

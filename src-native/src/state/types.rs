@@ -88,6 +88,9 @@ pub enum TextFieldCapture {
     ProblemsFilter,
     TerminalFilter,
     TrajectoryFilter,
+    /// Craft panel: address to study, and what to build.
+    CraftUrl,
+    CraftGoal,
     RemoteHost,
     RemoteUser,
     RemotePort,

@@ -67,6 +67,7 @@ impl HadesNativeState {
             build_studio: crate::panels::build_studio::BuildStudioFields::default(),
             remote: crate::panels::remote::RemoteState::default(),
             trajectory: TrajectoryState::default(),
+            craft: Default::default(),
             workspace: WorkspaceState::new(has_workspace, root.clone()),
             search: crate::panels::SearchState::default(),
             scm: crate::panels::ScmState::default(),

@@ -68,7 +68,10 @@ fn edit_text(text: &mut String, target: TextFieldCapture, key: &str, mods: (bool
             let is_named = key.len() > 1
                 && key.chars().all(|c| c.is_ascii_alphabetic() || c == '-' || c == '+' || c == '.');
             match target {
-                TextFieldCapture::BrowserUrl | TextFieldCapture::TerminalFilter => {
+                TextFieldCapture::BrowserUrl
+                | TextFieldCapture::TerminalFilter
+                | TextFieldCapture::CraftUrl
+                | TextFieldCapture::CraftGoal => {
                     edit_plain(text, key, is_named, mods)
                 }
                 _ => edit_chord(text, key, is_named, mods),
@@ -88,6 +91,8 @@ impl HadesNativeState {
             TextFieldCapture::KeybindingsFilter => &mut self.keybindings.filter_query,
             TextFieldCapture::TerminalFilter => &mut self.terminal.filter_query,
             TextFieldCapture::TrajectoryFilter => &mut self.trajectory.filter,
+            TextFieldCapture::CraftUrl => &mut self.craft.url,
+            TextFieldCapture::CraftGoal => &mut self.craft.goal,
             TextFieldCapture::RemoteHost => &mut self.remote.host,
             TextFieldCapture::RemoteUser => &mut self.remote.user,
             TextFieldCapture::RemotePort => &mut self.remote.port,

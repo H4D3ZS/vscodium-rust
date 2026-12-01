@@ -80,6 +80,12 @@ impl Craft {
         Ok(Plan { target, goal: goal.into(), output_dir, widths: DEFAULT_WIDTHS.to_vec(), max_rounds: 3, good_enough: 90.0 })
     }
 
+    /// Shows why a request was refused without touching a run that is in progress.
+    fn refuse(&self, what: &str, why: String) -> String {
+        self.lock().status.message = format!("{what} refused: {why}");
+        why
+    }
+
     fn set(&self, step: Step, running: bool, message: impl Into<String>) {
         let mut g = self.lock();
         g.status.step = step;
@@ -89,9 +95,9 @@ impl Craft {
 
     /// Study: photograph the original at each width into `<output>/reference/`.
     pub async fn study(&self, target: Target) -> Result<StudyReport, String> {
-        let plan = self.plan_for(target, "")?;
+        let plan = self.plan_for(target, "").map_err(|e| self.refuse("Study", e))?;
         if self.lock().status.running {
-            return Err("a craft run is already in progress".into());
+            return Err(self.refuse("Study", "a craft run is already in progress".into()));
         }
         {
             let mut g = self.lock();
@@ -128,13 +134,14 @@ impl Craft {
     pub async fn start_build(&self, plan: Plan, agent: AgentChoice) -> Result<BuildJob, String> {
         let studied = plan.output_dir.join(REFERENCE_DIR).join(format!("screenshot-{}.png", plan.widths.first().copied().unwrap_or(0)));
         if !studied.is_file() {
-            return Err("study the target first: no reference pictures found".into());
+            return Err(self.refuse("Build", "study the target first: no reference pictures found".into()));
         }
-        super::safety::ensure_inside(&self.workspace, &plan.output_dir)?;
+        super::safety::ensure_inside(&self.workspace, &plan.output_dir).map_err(|e| self.refuse("Build", e))?;
         {
             let mut g = self.lock();
             if g.status.running {
-                return Err("a craft run is already in progress".into());
+                drop(g);
+                return Err(self.refuse("Build", "a craft run is already in progress".into()));
             }
             g.status.running = true;
             g.status.agent = Some(agent.label());
@@ -236,6 +243,16 @@ impl Craft {
         let report = self.run_check(&plan).await?;
         self.set(if report.passed { Step::Ready } else { Step::Build }, false, format!("Check: {:.0}% alike.", report.overall));
         Ok(report)
+    }
+
+    /// Checks the build the plan points at (what the panel and `craft_check` run).
+    pub async fn check_latest(&self) -> Result<CheckReport, String> {
+        let plan = self.plan().ok_or("nothing studied yet")?;
+        let (rounds, agent) = {
+            let g = self.lock();
+            (g.status.round, g.status.agent.clone().unwrap_or_default())
+        };
+        self.check(&BuildResult { site_dir: plan.output_dir.join(SITE_DIR), rounds, agent }).await
     }
 
     /// Answers a permission prompt the builder raised (`None` denies).
