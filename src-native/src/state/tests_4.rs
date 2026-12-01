@@ -1,0 +1,181 @@
+use super::*;
+
+#[test]
+fn test_workspace_session_save_and_restore_persistence() {
+    let base = std::env::temp_dir().join(format!(
+        "vscodium_session_test_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let ws_a = base.join("project_a");
+    let ws_b = base.join("project_b");
+    let sessions_dir = base.join("sessions");
+    let _ = std::fs::create_dir_all(&ws_a);
+    let _ = std::fs::create_dir_all(&ws_b);
+    let _ = std::fs::create_dir_all(&sessions_dir);
+
+    let file_a = ws_a.join("alpha.rs");
+    let file_b = ws_b.join("beta.rs");
+    let _ = std::fs::write(&file_a, "fn alpha() {}");
+    let _ = std::fs::write(&file_b, "fn beta() {}");
+
+    let mut state = HadesNativeState::new();
+    state.session_dir = Some(sessions_dir.clone());
+
+    // 1. Open Workspace A and open alpha.rs
+    state.open_workspace(ws_a.clone());
+    state.open_file(&file_a.to_string_lossy());
+    assert_eq!(state.tabs.len(), 1);
+    assert_eq!(state.tabs[0].title, "alpha.rs");
+    state.save_session();
+
+    // Verify that Workspace A dedicated session file was created
+    let ws_a_file = state.workspace_session_file(&ws_a);
+    assert!(ws_a_file.exists(), "workspace A session file must exist");
+
+    // 2. Switch to Workspace B and open beta.rs
+    state.open_workspace(ws_b.clone());
+    assert_eq!(state.tabs.len(), 0, "new workspace B starts clean before opening files");
+    state.open_file(&file_b.to_string_lossy());
+    assert_eq!(state.tabs.len(), 1);
+    assert_eq!(state.tabs[0].title, "beta.rs");
+    state.save_session();
+
+    let ws_b_file = state.workspace_session_file(&ws_b);
+    assert!(ws_b_file.exists(), "workspace B session file must exist");
+
+    // 3. Switch back to Workspace A: state must be seamlessly restored like VS Code!
+    state.open_workspace(ws_a.clone());
+    assert_eq!(state.tabs.len(), 1, "workspace A tabs must be restored");
+    assert_eq!(state.tabs[0].title, "alpha.rs");
+    assert_eq!(state.active_tab().unwrap().content(), "fn alpha() {}");
+
+    // 4. Switch back to Workspace B: beta.rs must be restored!
+    state.open_workspace(ws_b.clone());
+    assert_eq!(state.tabs.len(), 1, "workspace B tabs must be restored");
+    assert_eq!(state.tabs[0].title, "beta.rs");
+    assert_eq!(state.active_tab().unwrap().content(), "fn beta() {}");
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn test_workspace_reload_refreshes_disk_state() {
+    let base = std::env::temp_dir().join(format!(
+        "vscodium_reload_test_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let ws = base.join("workspace");
+    let sessions_dir = base.join("sessions");
+    let _ = std::fs::create_dir_all(&ws);
+    let _ = std::fs::create_dir_all(&sessions_dir);
+
+    let test_file = ws.join("lib.rs");
+    let _ = std::fs::write(&test_file, "const VERSION: &str = \"1.0.0\";");
+
+    let mut state = HadesNativeState::new();
+    state.session_dir = Some(sessions_dir);
+    state.open_workspace(ws.clone());
+    state.open_file(&test_file.to_string_lossy());
+    assert_eq!(state.tabs[0].content(), "const VERSION: &str = \"1.0.0\";");
+
+    // Simulate external editor or git checkout changing the file on disk
+    let _ = std::fs::write(&test_file, "const VERSION: &str = \"2.0.0\";");
+
+    // Reload workspace (workbench.action.reloadWindow)
+    state.reload_workspace();
+    assert_eq!(state.tabs[0].content(), "const VERSION: &str = \"2.0.0\";");
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn test_empty_workspace_create_new_file_and_folder() {
+    let base = std::env::temp_dir().join(format!(
+        "vscodium_create_test_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let ws = base.join("empty_workspace");
+    let sessions_dir = base.join("sessions");
+    let _ = std::fs::create_dir_all(&ws);
+    let _ = std::fs::create_dir_all(&sessions_dir);
+
+    let mut state = HadesNativeState::new();
+    state.session_dir = Some(sessions_dir);
+    state.open_workspace(ws.clone());
+
+    assert!(state.has_workspace);
+    assert!(state.file_tree.is_empty(), "newly opened empty folder has empty file tree");
+
+    // Create folder
+    state.create_new_folder("src");
+    assert!(ws.join("src").is_dir());
+    assert_eq!(state.file_tree.len(), 1);
+    assert_eq!(state.file_tree[0].name, "src");
+
+    // Create file inside folder
+    state.create_new_file("src/main.rs");
+    assert!(ws.join("src").join("main.rs").is_file());
+    assert_eq!(state.tabs.len(), 1);
+    assert_eq!(state.tabs[0].title, "main.rs");
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn test_close_workspace_and_reload_lifecycle() {
+    let base = std::env::temp_dir().join(format!(
+        "vscodium_close_ws_test_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let ws = base.join("project_alpha");
+    let sessions_dir = base.join("sessions");
+    let _ = std::fs::create_dir_all(&ws);
+    let _ = std::fs::create_dir_all(&sessions_dir);
+
+    let test_file = ws.join("main.rs");
+    let _ = std::fs::write(&test_file, "fn main() { println!(\"alpha\"); }");
+
+    let mut state = HadesNativeState::new();
+    state.session_dir = Some(sessions_dir.clone());
+    state.open_workspace(ws.clone());
+    state.open_file(&test_file.to_string_lossy());
+    assert!(state.has_workspace);
+    assert_eq!(state.tabs.len(), 1);
+    assert_eq!(state.tabs[0].title, "main.rs");
+    assert!(state.is_reloading);
+
+    // Reset reload flag to simulate transition end
+    state.is_reloading = false;
+
+    // Close workspace
+    state.close_workspace();
+    assert!(!state.has_workspace);
+    assert_eq!(state.workspace_root, std::path::PathBuf::default());
+    assert!(state.file_tree.is_empty());
+    assert!(state.tabs.is_empty());
+    assert!(state.is_reloading);
+
+    // Re-open workspace and verify session persistence
+    state.open_workspace(ws.clone());
+    assert!(state.has_workspace);
+    assert_eq!(state.tabs.len(), 1);
+    assert_eq!(state.tabs[0].title, "main.rs");
+
+    let _ = std::fs::remove_dir_all(&base);
+}
