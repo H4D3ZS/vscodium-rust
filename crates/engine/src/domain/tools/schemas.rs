@@ -676,7 +676,7 @@ impl AiTools {
             td("ag_phase_wrap", "Wrap the current phase.", obj_schema(&[], json!({}))),
             td("ag_list_tasks", "List all tasks.", obj_schema(&[], json!({}))),
         ];
-        tools.extend(super::re_schemas::defs());
+        tools.extend(super::re_schemas::defs().into_iter().chain(super::kb_tools::defs()));
         #[cfg(feature = "craft")] tools.extend(crate::domain::craft::tools::definitions());
         tools
     }

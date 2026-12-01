@@ -276,3 +276,7 @@ examples/*/target/
 
 # Workspace build output (one target/ for every member crate)
 /target/
+
+# Bounty knowledge base: pinned fetches (`cargo xtask setup --only bounty-kb[-optin]`).
+# Never committed or shipped; the pins live in third_party/bounty-kb.lock.
+/third_party/bounty-kb/

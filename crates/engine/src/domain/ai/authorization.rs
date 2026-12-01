@@ -92,7 +92,7 @@ impl AuthzConfig {
 
 const READ_TOOLS: &[&str] = &[
     "read_file", "read", "view_file", "grep", "glob", "list_dir", "codebase_search",
-    "search", "expand", "recall",
+    "search", "expand", "recall", "search_bounty_kb",
 ];
 const WRITE_TOOLS: &[&str] = &["write_file", "write", "edit_file", "edit", "write_to_file", "apply_patch"];
 const EXEC_TOOLS: &[&str] = &["bash", "run_terminal_cmd", "run_command", "shell", "exec"];

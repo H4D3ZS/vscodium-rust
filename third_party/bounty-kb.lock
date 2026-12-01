@@ -1,0 +1,69 @@
+{
+  "sources": [
+    {
+      "attribution": "PayloadsAllTheThings by swisskyrepo and contributors",
+      "commit": "08ea40e77db3f42ef8f20c65196f3936a19b6c86",
+      "license": "MIT",
+      "name": "payloads-all-the-things",
+      "optin": false,
+      "patterns": [
+        "*.md",
+        "/LICENSE"
+      ],
+      "repo": "swisskyrepo/PayloadsAllTheThings",
+      "sha256": "08528d2dbc9f3ef0e5f0f0a2c43012abe6e55788245f7b42c29e5e3335aabcfd"
+    },
+    {
+      "attribution": "OWASP Cheat Sheet Series, OWASP Foundation and contributors",
+      "commit": "5abf24e164dfa7246747d58163ea24dd7a3eaaad",
+      "license": "CC-BY-SA-4.0",
+      "name": "owasp-cheat-sheets",
+      "optin": false,
+      "patterns": [
+        "/cheatsheets/**/*.md",
+        "/LICENSE.md"
+      ],
+      "repo": "OWASP/CheatSheetSeries",
+      "sha256": "de4c4a044e5d2196b0ac4bcd99fd208cdc2abc5d6c4f7ae3b6060667f9ca0774"
+    },
+    {
+      "attribution": "bugbounty-cheatsheet by EdOverflow and contributors",
+      "commit": "14a70dc77915fd0a122d151300de56a33127003a",
+      "license": "CC-BY-SA-4.0",
+      "name": "edoverflow-bugbounty",
+      "optin": false,
+      "patterns": [
+        "*.md",
+        "/LICENSE"
+      ],
+      "repo": "EdOverflow/bugbounty-cheatsheet",
+      "sha256": "93b72297480ffd5a41bf7c5c2e4a35411190b9528db3b47fde54559c8a155855"
+    },
+    {
+      "attribution": "HackTricks by Carlos Polop and contributors",
+      "commit": "87b73f6188de8159f6c1c08165e9e7fef1ba0f00",
+      "license": "CC-BY-NC-4.0 (non-commercial use only)",
+      "name": "hacktricks",
+      "optin": true,
+      "patterns": [
+        "/src/**/*.md"
+      ],
+      "repo": "HackTricks-wiki/hacktricks",
+      "sha256": null
+    },
+    {
+      "attribution": "Galaxy-Bugbounty-Checklist by 0xmaximus",
+      "commit": "c0428c8b1bc3066b9fc90fa4319e7dd0c1f75234",
+      "license": "NO LICENSE (all rights reserved; personal reference only)",
+      "name": "galaxy-checklist",
+      "optin": true,
+      "patterns": [
+        "*.md",
+        "*.MD"
+      ],
+      "repo": "0xmaximus/Galaxy-Bugbounty-Checklist",
+      "sha256": null
+    }
+  ],
+  "version": 1
+}
