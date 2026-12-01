@@ -111,7 +111,6 @@ pub(crate) use domain::security::security_generators;
 pub(crate) use domain::security::security_native;
 pub(crate) use domain::security::security_patterns;
 pub use domain::tools as ai_tools;
-pub(crate) use domain::vcs::git;
 pub(crate) use domain::vcs::git_checkpoints;
 pub(crate) use domain::vcs::patch_engine;
 pub(crate) use domain::vcs::semantic_firewall;

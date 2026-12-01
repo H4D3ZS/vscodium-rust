@@ -7,13 +7,11 @@ use tracing::instrument;
 
 use serde_json::Value;
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 pub struct ToolInvoker {
     ai_tools: Arc<AiTools>,
     mcp_registry: Arc<McpRegistry>,
-    config_dir: PathBuf,
     /// Auto mode, taint guard and budgets. Set only by the user's shell.
     pub policy: RunPolicy,
 }
@@ -124,12 +122,10 @@ impl ToolInvoker {
     pub fn new(
         ai_tools: Arc<AiTools>,
         mcp_registry: Arc<McpRegistry>,
-        config_dir: PathBuf,
     ) -> Self {
         Self {
             ai_tools,
             mcp_registry,
-            config_dir,
             policy: RunPolicy::default(),
         }
     }

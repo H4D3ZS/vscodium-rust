@@ -26,7 +26,6 @@ pub struct AiTools {
     /// emit via `EditorState::emit`, so the engine no longer depends on Tauri.
     pub(crate) editor_state: Arc<std::sync::RwLock<std::sync::Weak<crate::EditorState>>>,
     pub browser_state: Arc<crate::browser::BrowserState>,
-    pub(crate) git_manager: Arc<crate::git::GitManager>,
     pub(crate) mcp_registry: Arc<crate::mcp_registry::McpRegistry>,
     pub(crate) memory_store: Arc<crate::memory_store::MemoryStore>,
     pub knowledge_distiller: Arc<crate::knowledge_distiller::KnowledgeDistiller>,
@@ -122,7 +121,6 @@ impl AiTools {
     pub fn new(
         root_path: PathBuf,
         browser_state: Arc<crate::browser::BrowserState>,
-        git_manager: Arc<crate::git::GitManager>,
         mcp_registry: Arc<crate::mcp_registry::McpRegistry>,
         memory_store: Arc<crate::memory_store::MemoryStore>,
         knowledge_distiller: Arc<crate::knowledge_distiller::KnowledgeDistiller>,
@@ -138,7 +136,6 @@ impl AiTools {
             root_path: Arc::new(tokio::sync::Mutex::new(root_path)),
             editor_state: Arc::new(std::sync::RwLock::new(std::sync::Weak::new())),
             browser_state,
-            git_manager,
             mcp_registry,
             memory_store,
             knowledge_distiller,
