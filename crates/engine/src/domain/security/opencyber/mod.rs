@@ -4,14 +4,11 @@
 pub mod argv;
 mod argv_table;
 pub mod docker;
-pub mod engagement;
+pub use crate::domain::security::scope::{engagement, evidence, matcher as scope, target};
 mod engine_api;
-pub mod evidence;
 pub mod guard;
 mod policy;
 pub mod preset;
-pub mod scope;
-pub mod target;
 
 #[cfg(test)]
 mod tests_evidence;
