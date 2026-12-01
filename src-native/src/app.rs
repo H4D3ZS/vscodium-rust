@@ -3224,8 +3224,8 @@ impl HadesAppView {
                         "enter" => {
                             // A running block consumes Enter as stdin (answering
                             // a prompt); otherwise Enter runs the typed command.
-                            if self.state.active_running_block_id().is_some() {
-                                self.state.send_input_to_running_block();
+                            if self.state.terminal.active_running_block_id().is_some() {
+                                self.state.terminal.send_input_to_running_block();
                             } else {
                                 let cmd = self.state.terminal.input.clone();
                                 self.state.execute_terminal_command(&cmd);
@@ -3233,79 +3233,79 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "up" => {
-                            self.state.terminal_history_prev();
+                            self.state.terminal.history_prev();
                             cx.notify();
                         }
                         "down" => {
-                            self.state.terminal_history_next();
+                            self.state.terminal.history_next();
                             cx.notify();
                         }
                         "left" => {
-                            self.state.terminal_caret_left();
+                            self.state.terminal.caret_left();
                             cx.notify();
                         }
                         "right" => {
-                            self.state.terminal_caret_right();
+                            self.state.terminal.caret_right();
                             cx.notify();
                         }
                         "home" => {
-                            self.state.terminal_caret_home();
+                            self.state.terminal.caret_home();
                             cx.notify();
                         }
                         "end" => {
-                            self.state.terminal_caret_end();
+                            self.state.terminal.caret_end();
                             cx.notify();
                         }
                         "delete" => {
-                            self.state.terminal_delete();
+                            self.state.terminal.delete();
                             cx.notify();
                         }
                         "backspace" => {
-                            self.state.terminal_backspace();
+                            self.state.terminal.backspace();
                             cx.notify();
                         }
                         "a" if ctrl => {
-                            self.state.terminal_caret_home();
+                            self.state.terminal.caret_home();
                             cx.notify();
                         }
                         "e" if ctrl => {
-                            self.state.terminal_caret_end();
+                            self.state.terminal.caret_end();
                             cx.notify();
                         }
                         "w" if ctrl => {
-                            self.state.terminal_delete_word_back();
+                            self.state.terminal.delete_word_back();
                             cx.notify();
                         }
                         "u" if ctrl => {
-                            self.state.terminal_kill_to_start();
+                            self.state.terminal.kill_to_start();
                             cx.notify();
                         }
                         "k" if ctrl => {
-                            self.state.terminal_kill_to_end();
+                            self.state.terminal.kill_to_end();
                             cx.notify();
                         }
                         "c" if ctrl => {
                             // Interrupt the running block if any; else clear the line.
-                            if !self.state.interrupt_running_block() {
-                                self.state.set_terminal_input(String::new());
+                            if !self.state.terminal.interrupt_running_block() {
+                                self.state.terminal.set_input(String::new());
                             }
                             cx.notify();
                         }
                         "l" if ctrl => {
-                            self.state.clear_terminal();
-                            self.state.clear_terminal_blocks();
+                            self.state.terminal.clear();
+                            self.state.terminal.clear_blocks();
                             cx.notify();
                         }
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.terminal_insert(&text);
+                                    self.state.terminal.insert(&text);
                                     cx.notify();
                                 }
                             }
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.terminal_insert(c);
+                            self.state.terminal.insert(c);
                             cx.notify();
                         }
                         _ => {}
@@ -3364,8 +3364,8 @@ impl HadesAppView {
                             }
                             "l" if ctrl => {
                                 let _ = pty.write_raw(b"\x0c");
-                                self.state.clear_terminal();
-                                self.state.clear_terminal_blocks();
+                                self.state.terminal.clear();
+                                self.state.terminal.clear_blocks();
                             }
                             "z" if ctrl => {
                                 let _ = pty.write_raw(b"\x1a");

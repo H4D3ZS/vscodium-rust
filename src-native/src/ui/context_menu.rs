@@ -405,7 +405,7 @@ pub fn execute_context_menu_action(
             cx.notify();
         }
         "Clear Terminal" => {
-            view.state.clear_terminal();
+            view.state.terminal.clear();
         }
         "Split Terminal" => {
             view.state.bottom_panel_open = true;
@@ -416,7 +416,7 @@ pub fn execute_context_menu_action(
             cx.notify();
         }
         "Kill Terminal" => {
-            view.state.kill_active_terminal();
+            view.state.terminal.kill_active();
         }
         "Open" => {
             if !context.is_empty() {

@@ -204,7 +204,7 @@ impl HadesNativeState {
             self.terminal.pty = None;
             self.terminal.active_idx = 0;
             self.terminal.lines.clear();
-            self.clear_terminal_blocks();
+            self.terminal.clear_blocks();
             self.spawn_terminal(None);
 
             // Clear search query and results
@@ -260,7 +260,7 @@ impl HadesNativeState {
         self.terminal.pty = None;
         self.terminal.active_idx = 0;
         self.terminal.lines.clear();
-        self.clear_terminal_blocks();
+        self.terminal.clear_blocks();
         if home.is_dir() {
             self.spawn_terminal(None);
         }

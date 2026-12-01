@@ -37,7 +37,7 @@ fn render_terminal_toolbar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let is_filtering = state.text_capture == crate::app_state::TextFieldCapture::TerminalFilter;
-    let match_count = state.filter_terminal_blocks().len();
+    let match_count = state.terminal.filter_blocks().len();
     let total_count = state.terminal.blocks.len();
 
     div()
@@ -112,7 +112,7 @@ fn render_terminal_toolbar(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _event, _window, cx| {
-                                                this.state.select_terminal(idx);
+                                                this.state.terminal.select(idx);
                                                 cx.notify();
                                             }),
                                         )
@@ -121,7 +121,7 @@ fn render_terminal_toolbar(
                                             cx.listener(move |this, _event, _window, cx| {
                                                 cx.stop_propagation();
                                                 if this.state.terminal.sessions.len() > 1 {
-                                                    this.state.kill_terminal_idx(idx);
+                                                    this.state.terminal.kill_idx(idx);
                                                     cx.notify();
                                                 }
                                             }),
@@ -171,7 +171,7 @@ fn render_terminal_toolbar(
                                                     MouseButton::Left,
                                                     cx.listener(move |this, _event, _window, cx| {
                                                         cx.stop_propagation();
-                                                        this.state.kill_terminal_idx(idx);
+                                                        this.state.terminal.kill_idx(idx);
                                                         cx.notify();
                                                     }),
                                                 )
@@ -397,8 +397,8 @@ fn render_terminal_toolbar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.clear_terminal();
-                                this.state.clear_terminal_blocks();
+                                this.state.terminal.clear();
+                                this.state.terminal.clear_blocks();
                                 this.state.terminal.filter_query.clear();
                                 this.state.toast_manager.push_info("Cleared terminal output and blocks");
                                 cx.notify();
@@ -467,7 +467,7 @@ fn render_warp_blocks_container(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let filtered_blocks = state.filter_terminal_blocks();
+    let filtered_blocks = state.terminal.filter_blocks();
 
     div()
         .id("warp_blocks_scroll")
@@ -942,7 +942,7 @@ fn render_warp_block(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
                                         let output_for_ai =
-                                            this.state.terminal_block_output(&block_id_for_ai);
+                                            this.state.terminal.block_output(&block_id_for_ai);
                                         let prompt = if exit_code == Some(0) {
                                             format!(
                                                 "Explain this terminal command and its output:\n\nCommand: `{}`\nOutput:\n```\n{}\n```",
@@ -1010,7 +1010,7 @@ fn render_warp_block(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
-                                        this.state.kill_running_block(&block_id_for_stop);
+                                        this.state.terminal.kill_running_block(&block_id_for_stop);
                                         this.state.toast_manager.push_info("Stopped command");
                                         cx.notify();
                                     }),
@@ -1051,7 +1051,7 @@ fn render_warp_block(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
-                                        let output = this.state.terminal_block_output(&block_id_for_copy);
+                                        let output = this.state.terminal.block_output(&block_id_for_copy);
                                         cx.write_to_clipboard(ClipboardItem::new_string(output));
                                         this.state.toast_manager.push_info("Copied output to clipboard");
                                         cx.notify();
@@ -1069,7 +1069,7 @@ fn render_warp_block(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
-                                        this.state.toggle_terminal_block_collapse(&block_id_for_collapse);
+                                        this.state.terminal.toggle_block_collapse(&block_id_for_collapse);
                                         cx.notify();
                                     }),
                                 )
@@ -1088,7 +1088,7 @@ fn render_warp_block(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
-                                        this.state.remove_terminal_block(&block_id_for_remove);
+                                        this.state.terminal.remove_block(&block_id_for_remove);
                                         cx.notify();
                                     }),
                                 )
@@ -1106,7 +1106,7 @@ fn render_warp_block(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _event, _window, cx| {
-                        this.state.toggle_terminal_block_collapse(&block_id_for_collapse2);
+                        this.state.terminal.toggle_block_collapse(&block_id_for_collapse2);
                         cx.notify();
                     }),
                 )
@@ -1552,7 +1552,7 @@ fn render_warp_prompt_dock(
                                     cx.listener(|this, _event, _window, cx| {
                                         match this.state.suggest_terminal_command() {
                                             Some(cmd) => {
-                                                this.state.set_terminal_input(cmd.clone());
+                                                this.state.terminal.set_input(cmd.clone());
                                                 this.state
                                                     .toast_manager
                                                     .push_info(&format!("Suggestion: {cmd}"));
@@ -1631,7 +1631,7 @@ fn render_warp_prompt_dock(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _event, _window, cx| {
-                                this.state.set_terminal_input(cmd_str.clone());
+                                this.state.terminal.set_input(cmd_str.clone());
                                 cx.notify();
                             }),
                         )

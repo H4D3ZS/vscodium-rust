@@ -36,22 +36,6 @@ pub struct TerminalState {
 }
 
 impl HadesNativeState {
-    pub fn clear_terminal(&mut self) {
-        self.terminal.lines.clear();
-        self.terminal.input.clear();
-        self.terminal.active_prompt.clear();
-        if let Some(pty) = self.active_pty() {
-            pty.clear();
-        }
-    }
-
-    pub fn active_pty(&self) -> Option<Arc<crate::terminal_pty::NativePtySession>> {
-        self.terminal.sessions
-            .get(self.terminal.active_idx)
-            .cloned()
-            .or_else(|| self.terminal.pty.clone())
-    }
-
     pub fn ensure_pty(&mut self) -> Option<Arc<crate::terminal_pty::NativePtySession>> {
         if self.terminal.sessions.is_empty() {
             let preferred = self.terminal.preferred_shell.clone();
@@ -60,7 +44,7 @@ impl HadesNativeState {
         if self.terminal.pty.is_none() && !self.terminal.sessions.is_empty() {
             self.terminal.pty = self.terminal.sessions.get(self.terminal.active_idx).cloned();
         }
-        self.active_pty()
+        self.terminal.active_pty()
     }
 
     pub fn ensure_services(&mut self) -> &AppServices {
@@ -150,68 +134,9 @@ impl HadesNativeState {
         }
     }
 
-    pub fn kill_active_terminal(&mut self) {
-        let idx = self.terminal.active_idx;
-        self.kill_terminal_idx(idx);
-    }
-
-    pub fn kill_terminal_idx(&mut self, idx: usize) {
-        if self.terminal.sessions.len() > 1 && idx < self.terminal.sessions.len() {
-            self.terminal.sessions.remove(idx);
-            if self.terminal.active_idx >= self.terminal.sessions.len() {
-                self.terminal.active_idx = self.terminal.sessions.len().saturating_sub(1);
-            }
-            self.terminal.pty = self
-                .terminal.sessions
-                .get(self.terminal.active_idx)
-                .cloned();
-            self.terminal.lines.clear();
-            self.terminal.synced_revision = 0;
-        } else if let Some(sess) = self.terminal.sessions.first() {
-            sess.clear();
-            self.terminal.lines.clear();
-        }
-    }
-
-    pub fn select_terminal(&mut self, idx: usize) {
-        if idx < self.terminal.sessions.len() {
-            self.terminal.active_idx = idx;
-            self.terminal.pty = Some(self.terminal.sessions[idx].clone());
-            self.terminal.lines.clear();
-            self.terminal.synced_revision = 0;
-        }
-    }
-
     pub fn sync_terminal_lines(&mut self) {
-        self.apply_warp_events();
+        self.terminal.apply_warp_events();
         self.sync_classic_screen();
-    }
-
-    /// Apply background command output: live snapshots, then final output and
-    /// `Finish`, which marks a block done.
-    pub(crate) fn apply_warp_events(&mut self) {
-        use crate::domain::terminal::WarpEvent;
-        let events = crate::terminal_pty::drain_warp_events();
-        if events.is_empty() {
-            return;
-        }
-        for ev in events {
-            match ev {
-                WarpEvent::Output { id, lines } => {
-                    if let Some(block) = self.terminal.blocks.iter_mut().find(|b| b.id == id) {
-                        block.lines = lines;
-                    }
-                }
-                WarpEvent::Finish { id, duration_ms, exit_code } => {
-                    if let Some(block) = self.terminal.blocks.iter_mut().find(|b| b.id == id) {
-                        block.duration_ms = Some(duration_ms);
-                        block.exit_code = Some(exit_code);
-                        block.is_running = false;
-                    }
-                }
-            }
-        }
-        self.trim_terminal_blocks();
     }
 
     /// Take the emulator's view of the screen, but only when the terminal is on
@@ -223,7 +148,7 @@ impl HadesNativeState {
     pub(crate) fn sync_classic_screen(&mut self) {
         let visible = self.bottom_panel_open
             && self.active_bottom_tab == crate::domain::layout::BottomPanelTab::Terminal;
-        let Some(pty) = self.active_pty().filter(|_| visible) else {
+        let Some(pty) = self.terminal.active_pty().filter(|_| visible) else {
             return;
         };
         let revision = pty.revision();
@@ -256,9 +181,9 @@ impl HadesNativeState {
         self.terminal.history_idx = None;
 
         if trimmed == "clear" || trimmed == "cls" {
-            self.clear_terminal();
-            self.clear_terminal_blocks();
-            self.set_terminal_input(String::new());
+            self.terminal.clear();
+            self.terminal.clear_blocks();
+            self.terminal.set_input(String::new());
             return;
         }
 
@@ -298,11 +223,11 @@ impl HadesNativeState {
                         lines,
                         collapsed: false,
                     };
-                    self.push_terminal_block(new_block);
+                    self.terminal.push_block(new_block);
                     self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
                     self.bottom_panel_open = true;
                     self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
-                    self.set_terminal_input(String::new());
+                    self.terminal.set_input(String::new());
                     return;
                 }
             }
@@ -319,7 +244,7 @@ impl HadesNativeState {
                 lines: Vec::new(),
                 collapsed: false,
             };
-            self.push_terminal_block(new_block);
+            self.terminal.push_block(new_block);
 
             // Each block runs under its own PTY, so it is a real TTY: colour,
             // progress bars, live streaming, interactive stdin and Ctrl-C all
@@ -331,10 +256,10 @@ impl HadesNativeState {
             );
             crate::terminal_pty::run_warp_block(block_id.clone(), exec_path, exec_args, cwd);
         } else {
-            if self.active_pty().is_none() {
+            if self.terminal.active_pty().is_none() {
                 self.ensure_pty();
             }
-            if let Some(pty) = self.active_pty() {
+            if let Some(pty) = self.terminal.active_pty() {
                 let _ = pty.send_line(trimmed);
             }
         }
@@ -342,16 +267,7 @@ impl HadesNativeState {
         self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
         self.bottom_panel_open = true;
         self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
-        self.set_terminal_input(String::new());
-    }
-
-    pub fn write_terminal_char(&mut self, ch: char) {
-        let mut b = [0u8; 4];
-        self.terminal_insert(ch.encode_utf8(&mut b));
-    }
-
-    pub fn delete_terminal_char(&mut self) {
-        self.terminal_backspace();
+        self.terminal.set_input(String::new());
     }
 
     pub fn submit_terminal_input(&mut self) {
@@ -368,13 +284,6 @@ impl HadesNativeState {
         } else {
             self.workspace_root.clone()
         }
-    }
-
-    /// Replace the whole prompt line and park the caret at the end. Used by
-    /// history recall, suggestions and quick-command pills.
-    pub fn set_terminal_input(&mut self, s: String) {
-        self.terminal.input = s;
-        self.terminal.input_caret = self.terminal.input.len();
     }
 
     /// Deterministic terminal command suggestion based on the real workspace layout.

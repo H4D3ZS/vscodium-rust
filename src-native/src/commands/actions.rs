@@ -579,7 +579,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Trash,
         handler: Arc::new(|view, _window, cx| {
-            view.state.clear_terminal();
+            view.state.terminal.clear();
             cx.notify();
         }),
     });
