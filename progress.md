@@ -10,7 +10,8 @@ Updated: 2026-12-01
 - feat/nav-watcher (editor navigation, line ops, file watcher) — last of parity batch 1.
 - Next infra (after nav-watcher): one root Cargo workspace (single lockfile/target, deps built once) + split engine/src-native into per-feature crates (architecture-v2) for build parallelism; swap huacnlee cargo fork for kache.
 - Soak a2 slope is load-sensitive (fails only when other builds run): switch to growth-per-iteration metric.
-- Parity batch 2: git blame/conflicts/checkpoints, terminal split, Deno extension host, then remaining backlog.
+- Zero-JS: feat/vega-rust (port 50 Vega JS modules to Rust rules with parity fixtures, drop boa_engine), feat/wasm-extensions (WASM/wasmtime extension host + Rust SDK; VS Code JS compat dropped per owner).
+- Parity batch 2: git blame/conflicts/checkpoints, terminal split, then remaining backlog.
 
 ## Open issues
 - Windows + real iPhone check of the split device panels (mirror, tap, start/stop, no stray processes).
