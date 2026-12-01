@@ -13,7 +13,7 @@ for:
    custom quant intrinsic. Optional and expensive; see below.
 
 The checkout lives at `./modular` (git-ignored, ~1.2 GB). Set it up with
-`scripts/setup-modular.sh`; sync with `scripts/setup-modular.sh --sync`.
+`cargo xtask mojo-fork`; sync with `cargo xtask mojo-fork --sync`.
 
 ## What's in the repo (all of it, since 2026-08-18)
 
@@ -71,7 +71,7 @@ keep them minimal and documented. Kernel-only changes rebase cleanly ~always.
 ## Build the kNN kernel
 
 ```bash
-scripts/setup-modular.sh                    # clone the fork onto branch 'kortex'
+cargo xtask mojo-fork                        # clone the fork onto branch 'kortex'
 cd modular && pixi install                  # pinned compiler + deps (no source build)
 
 pixi run mojo build max/kernels/src/kortex/knn.mojo \
@@ -88,7 +88,7 @@ Modular ships **nightly**. Even without touching the compiler, the kernel
 library moves. Discipline:
 
 1. **Pin to a release tag**, `--sync` only when a kernel we use changes or
-   a MAX release we want lands. (`setup-modular.sh --sync` currently tracks
+   a MAX release we want lands. (`cargo xtask mojo-fork --sync` currently tracks
    `main` — switch it to a tag once one is chosen.)
 2. Keep our overlay to **one directory**. Kernel rebases stay contained.
 3. Avoid compiler patches unless a bench proves they're worth the rebase tax.

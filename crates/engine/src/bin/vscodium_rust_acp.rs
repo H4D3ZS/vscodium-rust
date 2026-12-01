@@ -8,13 +8,6 @@
 //! JSON-RPC stream, so on unix fd 1 is pointed at stderr and ACP gets a private
 //! duplicate of the original stdout.
 
-#[cfg(feature = "tauri")]
-fn main() {
-    eprintln!("vscodium-rust-acp needs the headless engine: build with --no-default-features");
-    std::process::exit(2);
-}
-
-#[cfg(not(feature = "tauri"))]
 fn main() {
     use std::sync::Arc;
     use engine::domain::acp::{builtin::BuiltinBackend, echo::EchoBackend, server, AgentBackend};
@@ -34,7 +27,7 @@ fn main() {
     }
 }
 
-#[cfg(all(not(feature = "tauri"), unix))]
+#[cfg(unix)]
 fn transport() -> impl agent_client_protocol::ConnectTo<agent_client_protocol::Agent> {
     use std::os::fd::FromRawFd;
     use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
@@ -53,7 +46,7 @@ fn transport() -> impl agent_client_protocol::ConnectTo<agent_client_protocol::A
     agent_client_protocol::ByteStreams::new(out, tokio::io::stdin().compat())
 }
 
-#[cfg(all(not(feature = "tauri"), not(unix)))]
+#[cfg(not(unix))]
 fn transport() -> impl agent_client_protocol::ConnectTo<agent_client_protocol::Agent> {
     agent_client_protocol::Stdio::new()
 }

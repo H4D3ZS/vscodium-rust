@@ -24,7 +24,6 @@ pub mod registry;
 pub mod server;
 pub mod terminal;
 
-#[cfg(not(feature = "tauri"))]
 pub mod builtin;
 
 #[cfg(test)]

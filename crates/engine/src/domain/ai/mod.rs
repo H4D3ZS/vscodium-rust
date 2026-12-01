@@ -22,7 +22,6 @@ pub mod ai_prompts;
 pub mod ane;
 pub mod ane_inference;
 pub mod hades_harness;
-pub mod hades_vision;
 pub mod inline_completion;
 pub mod lemonade;
 pub mod image_gen;

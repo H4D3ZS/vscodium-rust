@@ -6,7 +6,7 @@ Everything is driven from the **Devices** panel (right sidebar → DEVICES).
 
 Launch a headless AVD; the panel embeds the display via `start_emulator_stream` +
 `emulator:frame` events (using the SDK-resolved `adb.exe`, not bare `adb` on PATH).
-Tap the canvas to send `input tap`. First-time SDK setup: `install-android-sdk.ps1`.
+Tap the canvas to send `input tap`. First-time SDK setup: install the Android command-line tools (Android Studio or `sdkmanager`) and set `ANDROID_HOME`.
 
 ## iPhone
 

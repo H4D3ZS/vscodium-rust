@@ -13,7 +13,7 @@ cargo xtask setup            # rust-analyzer (rustup), ripgrep, go-ios, Hermes s
 `cargo xtask setup` replaces `fetch-lsp-binaries.ps1` and covers rust-analyzer only. Other
 servers (gopls, typescript-language-server + Node, pyright, clangd, ...) are not bundled by
 xtask: the IDE finds them on `PATH`; place any you want to ship in `crates/engine/binaries/lsp/<name>/`.
-Copied into the release bundle by `scripts/build-release`. First launch also auto-downloads Rust/Go servers into app data if missing.
+Copied into the release bundle by `cargo xtask package`. First launch also auto-downloads Rust/Go servers into app data if missing.
 
 Mirror the `lsp/` folder on your DO CDN and set `LSP_BUNDLE_MIRROR` for air-gapped builds.
 
@@ -34,12 +34,12 @@ prefers this frozen exe and only falls back to system Python for source/dev runs
 ## 3. Build the installer
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+cargo xtask package
 ```
 
 This runs `cargo build --release --manifest-path src-native/Cargo.toml`, stages
 `release-bundle\` (the binary, `crates\engine\{binaries,bundles,ext-host}`), and
-runs Inno Setup (`installer.iss`). A WiX `.msi` is available via `build-msi.ps1`
+runs Inno Setup (`installer.iss`). A WiX `.msi` is available via `cargo xtask msi`
 (it generates `bundle_components.wxs` from `release-bundle\`). Output: `dist\`.
 
 ## 4. Code signing (avoids SmartScreen warnings)
@@ -72,7 +72,7 @@ macOS PyInstaller run (or ship Python-required). Notarize with `xcrun notarytool
 ```powershell
 cargo xtask setup                                                          # once (any OS)
 powershell -ExecutionPolicy Bypass -File scripts\build-sidecar.ps1        # once (invisible_playwright)
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1        # cargo build src-native + Inno Setup installer
+cargo xtask package                                                        # cargo build src-native + Inno Setup installer
 ```
 
 On Linux/macOS use `make package-deb|package-rpm|package-appimage|package-macos`.

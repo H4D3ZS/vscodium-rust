@@ -35,7 +35,6 @@ bigger MAX/inference bet; ROCmFPX owns local inference today) because:
 |---|---|
 | `knn.mojo` | the kernel: `topk_cosine(...)` + a `main()` that runs the bench binary format for standalone timing |
 | `format.md` | the little-endian binary interchange format the bench + a future FFI shim use |
-| `bench.py` | generates random unit vectors, runs a NumPy reference (correctness = recall@k, plus timing), invokes the compiled Mojo binary, prints the comparison |
 | `reference.rs` | the **SIMD** Rust kernel the Mojo one must beat (mirrors `libaim/src/embed.rs::dot`, 8-lane, + a top-k heap) |
 
 ## Run it
@@ -45,17 +44,15 @@ global SDK install — that's how we pin the compiler version.
 
 ```bash
 # 1. Check out + provision the fork (once).
-scripts/setup-modular.sh
+cargo xtask mojo-fork
 cd modular && pixi install          # pinned Mojo compiler + deps
 
 # 2. Build the kernel binary against the fork's toolchain.
 pixi run mojo build ../tools/mojo-knn/knn.mojo -o ../tools/mojo-knn/knn
 
-# 3. Benchmark against the NumPy reference + the SIMD Rust baseline.
+# 3. Time against the SIMD Rust baseline (bench.bin format: format.md).
 cd ../tools/mojo-knn
-rustc -O reference.rs -o reference
-python bench.py --n 50000 --dim 1024 --k 8 --queries 200
-#  -> writes bench.bin, runs ./knn, compares recall@8 and median latency
+rustc -O reference.rs -o reference && ./reference bench.bin
 ```
 
 Target: **recall@k == 1.0** vs the exact reference (it's exact brute force,

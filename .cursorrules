@@ -12,7 +12,7 @@ When analyzing this codebase:
 ## Project Structure
 - `kortex/` - Main Rust workspace with AI-interactive memory system
   - `aim-proxy/` - local-inference MITM proxy (port 1536)
-  - `neuraldrive/` - Tauri desktop app for 3D code visualization
+  - `neuraldrive/` - 3D code visualization app (legacy; owner to decide its fate)
   - `daemon/` - Memory management daemon
   - `vfs_layer/` - Virtual filesystem integration
   - `tui/` - Terminal UI

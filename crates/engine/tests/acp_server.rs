@@ -1,8 +1,7 @@
 //! Drives the real `vscodium-rust-acp` binary over stdio with this crate's ACP
 //! client: initialize -> session/new -> session/prompt with streamed updates.
 //! Uses the model-free echo backend, so no inference server is needed.
-//! Run with: `cargo test --no-default-features --test acp_server`.
-#![cfg(not(feature = "tauri"))]
+//! Run with: `cargo test --test acp_server`.
 
 use std::collections::BTreeMap;
 use tokio::sync::mpsc;

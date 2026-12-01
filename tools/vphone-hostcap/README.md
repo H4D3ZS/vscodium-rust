@@ -23,14 +23,14 @@ load from the guest entirely.
 ## Build
 
 ```bash
-./build.sh          # needs Xcode command-line tools (swiftc)
+cargo build --release --manifest-path tools/vphone-hostcap/Cargo.toml   # macOS 14+; binary in tools/vphone-hostcap/target/release/
 ```
 
 ## Run (in the GUI login session)
 
 ScreenCaptureKit needs a WindowServer connection and the Screen Recording
 permission, so the helper must run in the **GUI login session**, not over plain
-SSH (`NSApplication.shared` sets up the connection; a headless SSH process hits
+SSH (the helper opens it on start; a headless SSH process hits
 `CGS_REQUIRE_INIT`). Launch it from Terminal.app on the Mac, or a LoginItem /
 Aqua LaunchAgent:
 

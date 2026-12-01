@@ -5,7 +5,7 @@
 //! Two paths, tried in order:
 //!
 //!   * **indexed server probe** — if the external `tgrep` binary is resolved
-//!     (built from the fork by `scripts/build-tgrep.ps1`, or found on PATH),
+//!     (built from the fork by `cargo xtask tgrep`, or found on PATH),
 //!     `tgrep pattern .` auto-connects to an already-running `tgrep serve .`
 //!     daemon (started by the user, outside this IDE's control) and returns
 //!     near-instantly from the trigram index. Bounded by a short timeout — a

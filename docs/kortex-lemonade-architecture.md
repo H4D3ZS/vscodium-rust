@@ -48,7 +48,7 @@ IDE / agent ─▶ Kortex KV-slot cache (:1537) ─▶ Lemonade (:13305)  ──
 
 - **KV-slot cache (KDKVC)** — a coding agent resends a ~28 k-token system
   prompt every turn. The proxy longest-prefix-matches it against llama.cpp
-  slot state on disk and skips the re-prefill. `reduce_trace.py` on a live
+  slot state on disk and skips the re-prefill. `cargo xtask reduce-trace` on a live
   trace prints the measured factor (modelled ~5× fewer prefill tokens over
   a 30-turn session).
 - **AIM retrieval proxy** builds a dense `.aim` catalog of the workspace

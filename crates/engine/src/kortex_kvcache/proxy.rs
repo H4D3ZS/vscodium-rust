@@ -516,7 +516,7 @@ async fn handle_intercepted(
 
     // Prefix tokens actually restored from a slot (0 on miss or failed restore).
     // Feeds the compute-trace so a live run yields a measured prefill-savings
-    // receipt, not just the model in tools/compute-bench.
+    // receipt, not just a model.
     let mut prefix_hit_tokens: u32 = 0;
 
     if let Some(m) = prefix_hit.clone() {

@@ -820,10 +820,6 @@ impl NativeLspClient {
         }
     }
 
-    fn send_request(&self, method: &str, params: Value) -> Result<Value> {
-        self.send_request_timeout(method, params, Duration::from_secs(5))
-    }
-
     fn send_request_timeout(
         &self,
         method: &str,

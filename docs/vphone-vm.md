@@ -42,7 +42,7 @@ set `VPHONE_CLI=/path/to/vphone-cli` if you put it elsewhere.
 ## 3. Optional: fast frames with vphone-hostcap
 
 ```sh
-cd tools/vphone-hostcap && ./build.sh
+cargo build --release --manifest-path tools/vphone-hostcap/Cargo.toml
 vphone-hostcap <vm-name> <guest-url> <token> <listen-port>   # run in the GUI session
 ```
 

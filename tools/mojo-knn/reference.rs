@@ -5,8 +5,8 @@
 //!
 //!   rustc -O reference.rs -o reference && ./reference bench.bin
 //!
-//! Reads/writes the same `bench.bin` format (see format.md) so `bench.py`
-//! could point at this instead of `./knn` for an apples-to-apples number.
+//! Reads/writes the same `bench.bin` format (see format.md) so it can
+//! be timed against `./knn` for an apples-to-apples number.
 //!
 //! NOTE: the libaim kernel is no longer a naive `.sum()` — it uses eight
 //! independent lane accumulators so the compiler emits real SIMD. The Mojo

@@ -55,7 +55,7 @@ cargo xtask setup [--only go-ios,wda,hermes-skills,ripgrep,rust-analyzer] [--tar
 | llama.cpp (`llama-server`) | https://github.com/ggml-org/llama.cpp | MIT | local AI | Optional |
 | semgrep | https://github.com/semgrep/semgrep | LGPL-2.1 | security scans | Optional |
 | radare2 (`r2`) | https://github.com/radareorg/radare2 | LGPL-3.0 ? | binary analysis | Optional |
-| tgrep | in-repo (`tgrep/`, `scripts/build-tgrep.sh`) | repo license | trigram search | Optional |
+| tgrep | in-repo (`tgrep/`, `cargo xtask tgrep`) | repo license | trigram search | Optional |
 
 ## Environment overrides
 

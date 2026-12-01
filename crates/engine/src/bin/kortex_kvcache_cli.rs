@@ -1,6 +1,6 @@
 //! Headless CLI wrapper around `kortex_kvcache`.
 //!
-//! Lets users (and the launch-kortex.ps1 script) start the KV-cache proxy
+//! Lets users start the KV-cache proxy
 //! without booting the IDE. Mirrors the layout of `kortex_gac_cli.rs`.
 //!
 //! Usage:

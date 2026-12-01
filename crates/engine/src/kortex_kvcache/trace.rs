@@ -1,10 +1,9 @@
 //! Compute-trace sink — turns the KV cache's prefill savings into a receipt.
 //!
-//! `docs/kortex-context-engine-plan.md` and `tools/compute-bench/model.py`
-//! *predict* how much prefill compute the stack saves. This writes what
+//! `docs/kortex-context-engine-plan.md` *predicts* how much prefill compute the stack saves. This writes what
 //! actually happened: one JSON line per intercepted request to the file named
-//! by `KORTEX_COMPUTE_TRACE`, then `tools/compute-bench/reduce_trace.py`
-//! folds a run into the same before/after table `model.py` prints.
+//! by `KORTEX_COMPUTE_TRACE`, then `cargo xtask reduce-trace <file>`
+//! folds a run into a before/after prefill table.
 //!
 //! Naive baseline for a session = `sum(tokens_in)` (every turn re-prefills its
 //! whole prompt). Kortex actual = `sum(tokens_in - prefix_hit_tokens)`.

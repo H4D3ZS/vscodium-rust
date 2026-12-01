@@ -100,7 +100,6 @@ mod mac {
     struct StreamMeta {
         pixel_width: u32,
         pixel_height: u32,
-        device_udid: String,
         device_name: String,
     }
 
@@ -304,7 +303,6 @@ mod mac {
         *STREAM_META.lock().unwrap() = Some(StreamMeta {
             pixel_width: w,
             pixel_height: h,
-            device_udid: udid.to_string(),
             device_name: name.to_string(),
         });
         crate::domain::mobile::ios_stream::set_meta(w, h, name, udid);
