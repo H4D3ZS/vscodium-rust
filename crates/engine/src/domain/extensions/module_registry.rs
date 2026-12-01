@@ -109,7 +109,7 @@ fn registry_path() -> PathBuf {
 }
 
 fn bundled_catalog_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/hades-modules.json")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/hades-modules.json")
 }
 
 fn load_registry() -> ModuleRegistry {

@@ -5,7 +5,7 @@
 resolver = "2"
 members = ["crates/*", "src-native", "xtask"]
 default-members = ["src-native"]
-exclude = ["third_party", "src-native/vendor", "tgrep", "turbovec", "tools", "examples"]
+exclude = ["third_party", "src-native/vendor", "tools", "examples"]
 
 [patch.crates-io]
 # candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.

@@ -208,3 +208,22 @@ fn indented_continuation_lines_extend_the_description() {
     let (meta, _) = parse_frontmatter("---\nname: x\ndescription: >\n  Folded text\n---\nb");
     assert_eq!(meta["description"], "Folded text");
 }
+
+/// The mobile-security bundle ships inside this crate (`bundles/`), so unlike a
+/// workspace-root file it is always present. Guards its root path after moves.
+#[test]
+fn bundled_mobile_security_skills_are_discovered() {
+    let roots = hermes_skills_roots();
+    assert!(
+        roots.iter().any(|(p, tag)| *tag == "mobile-security"
+            && p.ends_with("crates/engine/bundles/mobile-security-skills/skills")),
+        "{roots:?}"
+    );
+    let skills = scan_roots(
+        roots
+            .into_iter()
+            .filter(|(_, t)| *t == "mobile-security")
+            .collect(),
+    );
+    assert!(!skills.is_empty(), "no mobile-security skills found");
+}

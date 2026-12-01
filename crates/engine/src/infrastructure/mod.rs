@@ -1,6 +1,6 @@
 //! Infrastructure layer: external-world adapters — processes, sockets, files,
 //! browsers, MCP transport, system metrics. No business logic here.
-//! See ARCHITECTURE.md.
+//! See docs/architecture.md.
 
 pub mod browser;
 pub mod mcp_client;

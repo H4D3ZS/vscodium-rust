@@ -69,8 +69,8 @@ jsonwebtoken = { version = "10.3", default-features = false, features = ["aws_lc
 # OS-native secure credential storage (ASC key, GitHub token, signing identities).
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tempfile = "3"
-turbovec = { path = "../../turbovec/turbovec" }
-tgrep-core = { path = "../../tgrep/tgrep-core" }
+turbovec = { path = "../../third_party/turbovec/turbovec" }
+tgrep-core = { path = "../../third_party/tgrep/tgrep-core" }
 tokio-tungstenite = "0.20"
 futures-util = "0.3"
 bytes = "1"

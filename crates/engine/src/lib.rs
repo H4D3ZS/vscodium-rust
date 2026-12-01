@@ -57,7 +57,7 @@ pub(crate) use infrastructure::vfs_bridge;
 
 pub mod domain;
 // ── Overhaul shims: old flat-module paths re-exported from their new DDD homes.
-// Deleted in the A1 cleanup commit. See ARCHITECTURE.md.
+// Deleted in the A1 cleanup commit. See docs/architecture.md.
 pub(crate) use domain::ai::agent_harness;
 pub(crate) use domain::ai::ai_prompts;
 pub use domain::ai::ane;

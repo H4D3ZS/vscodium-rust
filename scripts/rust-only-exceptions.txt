@@ -7,8 +7,6 @@ mobile/                         # Flutter app
 
 # --- vendored / external trees ---
 third_party/                    # pinned upstream submodules
-tgrep/                          # tgrep fork
-turbovec/                       # turbovec fork
 src-native/vendor/              # vendored gpui patches
 
 # --- CI shell gates (POSIX sh) ---

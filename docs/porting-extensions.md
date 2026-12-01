@@ -1,6 +1,6 @@
 # Porting a VS Code extension to `.rs-vsix`
 
-Any AI coding agent can do the port: copy `templates/extension-port/AGENTS.md` into the extension's repo and point the agent at it. The agent converts a JS `.vsix` into **Rust source** packaged as a `.rs-vsix`. This page is the human version. SDK: `crates/extension-sdk`; protocol: `crates/extension-protocol`; see [extensions.md](extensions.md).
+Any AI coding agent can do the port: copy `docs/extension-port/AGENTS.md` into the extension's repo and point the agent at it. The agent converts a JS `.vsix` into **Rust source** packaged as a `.rs-vsix`. This page is the human version. SDK: `crates/extension-sdk`; protocol: `crates/extension-protocol`; see [extensions.md](extensions.md).
 
 ## Decision tree
 
