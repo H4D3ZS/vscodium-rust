@@ -1,8 +1,7 @@
 crates/engine/src/domain/ai/cascade.rs 610
-crates/engine/src/domain/ai/engine/autonomous.rs 5224
 crates/engine/src/domain/ai/engine/prompt.rs 1303
 crates/engine/src/domain/ai/engine/providers.rs 1422
-crates/engine/src/domain/ai/engine/sentient.rs 816
+crates/engine/src/domain/ai/engine/sentient.rs 811
 crates/engine/src/domain/ai/engine/streaming.rs 601
 crates/engine/src/domain/ai/gpu_offload.rs 739
 crates/engine/src/domain/ai/grounding.rs 504
@@ -95,9 +94,7 @@ src-native/src/panels/settings.rs 3413
 src-native/src/panels/terminal.rs 1727
 src-native/src/panels/vector_search.rs 577
 src-native/src/panels/vphone.rs 1176
-src-native/src/state/editor.rs 671
-src-native/src/state/mod.rs 8010
-src-native/src/terminal_pty.rs 845
+src-native/src/terminal_pty.rs 846
 src-native/src/terminal_sh.rs 770
 src-native/src/ui/context_menu.rs 695
 src-native/src/ui/inference_health.rs 1056
