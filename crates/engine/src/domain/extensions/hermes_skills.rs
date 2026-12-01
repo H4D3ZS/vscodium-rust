@@ -7,6 +7,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
+/// Source tag of the bounty-harness skills: markdown only, never executed.
+pub const BUG_BOUNTY_TAG: &str = "bug-bounty";
+
 static EXCLUDED: &[&str] = &[
     ".git",
     ".github",
@@ -70,6 +73,7 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
             ("resources/bundles/hermes-skills/skills", "bundled"),
             ("mobile-security-skills/skills", "mobile-security"),
             ("mobile-security-skills", "mobile-security"),
+            ("third_party/bounty-harness/.claude/skills", BUG_BOUNTY_TAG),
         ] {
             let p = root.join(rel);
             let key = p.to_string_lossy().to_string();
@@ -139,6 +143,11 @@ fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
 }
 
 fn skill_id_from_path(skill_md: &Path, root: &Path, source: &str) -> String {
+    // Short names like `xss` or `api` must not shadow other skills.
+    if source == BUG_BOUNTY_TAG {
+        let dir = skill_md.parent().and_then(|p| p.file_name());
+        return format!("{BUG_BOUNTY_TAG}/{}", dir.unwrap_or_default().to_string_lossy());
+    }
     if source == "skill-store" {
         return skill_md
             .parent()
@@ -163,9 +172,25 @@ fn skill_id_from_path(skill_md: &Path, root: &Path, source: &str) -> String {
 pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
     let mut skills: Vec<IntegratedSkill> = Vec::new();
     let mut seen = std::collections::HashSet::new();
-
     for (root, source) in hermes_skills_roots() {
-        let walker = walkdir::WalkDir::new(&root)
+        scan_root(&root, source, &mut seen, &mut skills);
+    }
+    skills.sort_by(|a, b| a.id.cmp(&b.id));
+    skills
+}
+
+fn scan_root(
+    root: &Path,
+    source: &str,
+    seen: &mut std::collections::HashSet<String>,
+    skills: &mut Vec<IntegratedSkill>,
+) {
+    {
+        // Untrusted bug-bounty skills: only `<root>/<name>/SKILL.md`, never
+        // anything nested deeper (runbooks, payload folders, scripts).
+        let depth = if source == BUG_BOUNTY_TAG { 2 } else { usize::MAX };
+        let walker = walkdir::WalkDir::new(root)
+            .max_depth(depth)
             .into_iter()
             .filter_map(|e| e.ok());
         for entry in walker {
@@ -180,7 +205,7 @@ pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
                 continue;
             };
             let (meta, _) = parse_frontmatter(&content);
-            let id = skill_id_from_path(path, &root, source);
+            let id = skill_id_from_path(path, root, source);
             // Dedup on the file, not on the id. `hermes_skills_roots` contains
             // overlapping roots on purpose (`mobile-security-skills` and
             // `mobile-security-skills/skills`), and an id is relative to its
@@ -209,8 +234,6 @@ pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
             });
         }
     }
-    skills.sort_by(|a, b| a.id.cmp(&b.id));
-    skills
 }
 
 /// The skill catalog, as the agent sees it. Cached after the first call and
@@ -381,6 +404,32 @@ mod tests {
         }
         let dupes: Vec<_> = by_path.iter().filter(|(_, n)| **n > 1).collect();
         assert!(dupes.is_empty(), "same file listed more than once: {dupes:?}");
+    }
+
+    /// Only `<root>/<name>/SKILL.md` of the bounty-harness checkout is loaded,
+    /// tagged `bug-bounty`; scripts, payloads and nested files are not.
+    #[test]
+    fn bounty_harness_skills_load_tagged_and_nothing_deeper() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join(".claude/skills");
+        let write = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write("xss/SKILL.md", "# Xss\n\nCross-site scripting.");
+        write("xss/scripts/exploit.py", "print('never run')");
+        write("xss/runbooks/SKILL.md", "# nested, must be ignored");
+        write("ssrf/SKILL.md", "---\nname: ssrf\ndescription: SSRF checks\n---\n# Ssrf");
+
+        let (mut seen, mut skills) = (std::collections::HashSet::new(), Vec::new());
+        scan_root(&root, BUG_BOUNTY_TAG, &mut seen, &mut skills);
+        let mut ids: Vec<_> = skills.iter().map(|s| s.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["bug-bounty/ssrf", "bug-bounty/xss"]);
+        assert!(skills.iter().all(|s| s.source == "bug-bounty" && s.path.ends_with("SKILL.md")));
+        let ssrf = skills.iter().find(|s| s.name == "ssrf").unwrap();
+        assert_eq!(ssrf.description, "SSRF checks");
     }
 
     #[test]

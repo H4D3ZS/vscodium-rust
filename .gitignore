@@ -258,3 +258,4 @@ bundle_components.wxs
 /tools/bin/
 /xtask/target/
 /tools/build/
+/tools/venvs/
