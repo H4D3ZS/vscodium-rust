@@ -23,6 +23,22 @@ pub fn resolve_in_root(root: &Path, requested: &Path) -> Result<PathBuf, String>
     }
 }
 
+/// Directories whose contents can run code or widen an agent's reach.
+const PROTECTED_DIRS: &[&str] =
+    &[".git", ".cursor", ".kiro", ".vscode", ".claude", ".agent", "ext-host", "skills"];
+
+/// True when `resolved` (inside `root`) touches a path an agent must not write
+/// without approval: git hooks/config, editor/agent config dirs, extension host,
+/// skills dirs, or any `mcp.json`.
+pub fn is_protected(root: &Path, resolved: &Path) -> bool {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let rel = resolved.strip_prefix(&root).unwrap_or(resolved);
+    rel.components().any(|c| {
+        let n = c.as_os_str().to_string_lossy().to_lowercase();
+        PROTECTED_DIRS.contains(&n.as_str()) || n == "mcp.json" || n == ".gitmodules"
+    })
+}
+
 /// Lexically removes `.` and `..` components.
 fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
