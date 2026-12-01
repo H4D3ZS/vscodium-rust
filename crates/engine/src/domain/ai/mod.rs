@@ -2,7 +2,7 @@
 //! ANE acceleration, local-backend offloading, agent/MCTS harnesses, and vision.
 //!
 //! NOTE: ai_engine.rs (7.2K LOC) and ai_tools.rs (8.5K LOC) are slated to be
-//! split into focused submodules — see ARCHITECTURE.md
+//! split into focused submodules — see docs/architecture.md
 
 pub mod abstain;
 pub mod agent_harness;

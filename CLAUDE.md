@@ -4,7 +4,8 @@ Pure-Rust gpui IDE: local-first AI (Lemonade, AMD-first), ACP agents, security t
 
 ## Layout
 - `src-native/` gpui app · `crates/engine` engine (lib `engine`) · `crates/core` (`core-kit`) · `crates/kortex-*` · `crates/re` · `crates/visual` · `xtask/` · `mobile/` (Flutter, GPLv3).
-- One root Cargo workspace: one `Cargo.lock`, one `target/`. `tgrep/`, `turbovec/`, `third_party/`, `tools/`, `examples/` keep their own workspaces (path deps only).
+- One root Cargo workspace: one `Cargo.lock`, one `target/`. `third_party/` (incl. vendored tgrep, turbovec), `tools/`, `examples/` keep their own workspaces (path deps only).
+- Packaging (deb, rpm, AppImage, macOS, Windows installers) lives in `packaging/`, driven by `cargo xtask package`.
 - External open-source deps are pinned submodules in `third_party/`, built with `cargo xtask setup`.
 
 ## Rules

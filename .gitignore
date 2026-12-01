@@ -242,8 +242,8 @@ LICENSE.rtf
 .reference/
 
 # Vendored-submodule build/binary artifacts (not source)
-turbovec/**/target/
-tgrep/**/target/
+third_party/turbovec/**/target/
+third_party/tgrep/**/target/
 *.dll
 
 # local-only notes and agent config
@@ -272,7 +272,7 @@ examples/*/target/
 
 # .rs-vsix packages written next to example sources
 *.rs-vsix
-!/templates/extension-port/AGENTS.md
+!/docs/extension-port/AGENTS.md
 
 # Workspace build output (one target/ for every member crate)
 /target/

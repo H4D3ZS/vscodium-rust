@@ -150,14 +150,29 @@ fn windows_inno(root: &Path, dist: &Path) -> Result<(), String> {
         .arg(format!("/DMyAppVersion={v}"))
         .arg(format!("/O{}", dist.display()))
         .arg(format!("/F{name}"))
-        .arg(root.join("installer.iss")))
+        .arg(root.join("packaging/windows/installer.iss")))
     .map_err(|e| format!("Inno Setup failed (install from https://jrsoftware.org/isinfo.php): {e}"))
+}
+
+/// What the RPM source tarball needs to build the workspace offline of the git checkout.
+const RPM_SOURCES: [&str; 10] =
+    ["Cargo.toml", "Cargo.lock", ".cargo", "src-native", "crates", "xtask", "third_party", "packaging", "LICENSE", "README.md"];
+
+/// `dpkg-buildpackage` only looks for `debian/` at the build root: stage
+/// `packaging/debian` there for the build and remove it afterwards.
+fn dpkg_build(root: &Path) -> Result<(), String> {
+    let staged = root.join("debian");
+    let _ = fs::remove_dir_all(&staged);
+    run(Command::new("cp").arg("-R").arg(root.join("packaging/debian")).arg(&staged))?;
+    let r = run(Command::new("dpkg-buildpackage").args(["-us", "-uc", "-b", "--no-check-builddeps"]).current_dir(root));
+    let _ = fs::remove_dir_all(&staged);
+    r
 }
 
 fn linux(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
     let v = version();
     if on_path("dpkg-buildpackage") {
-        run(Command::new("dpkg-buildpackage").args(["-us", "-uc", "-b", "--no-check-builddeps"]).current_dir(root))?;
+        dpkg_build(root)?;
         for e in fs::read_dir(root.parent().unwrap_or(root)).map_err(|e| e.to_string())?.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
             if n.starts_with("vscodium-rust_") && n.ends_with(".deb") {
@@ -172,7 +187,7 @@ fn linux(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
         for d in ["SOURCES", "SPECS", "BUILD", "RPMS", "SRPMS"] {
             fs::create_dir_all(top.join(d)).map_err(|e| e.to_string())?;
         }
-        fs::copy(root.join("rpm/vscodium-rust.spec"), top.join("SPECS/vscodium-rust.spec")).map_err(|e| e.to_string())?;
+        fs::copy(root.join("packaging/rpm/vscodium-rust.spec"), top.join("SPECS/vscodium-rust.spec")).map_err(|e| e.to_string())?;
         let base = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         run(Command::new("tar")
             .arg("czf")
@@ -180,7 +195,7 @@ fn linux(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
             .arg("-C")
             .arg(root.parent().unwrap_or(root))
             .arg(format!("--transform=s/^{base}/vscodium-rust-{v}/"))
-            .args(["src-native", "crates", "debian"].map(|d| format!("{base}/{d}"))))?;
+            .args(RPM_SOURCES.map(|d| format!("{base}/{d}"))))?;
         run(Command::new("rpmbuild")
             .arg("--define")
             .arg(format!("_topdir {}", top.display()))
@@ -221,7 +236,7 @@ fn appimage(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     fs::copy(bin, appdir.join("usr/bin/vscodium-rust")).map_err(|e| e.to_string())?;
-    fs::copy(root.join("appimage/vscodium-rust.desktop"), apps.join("vscodium-rust.desktop")).map_err(|e| e.to_string())?;
+    fs::copy(root.join("packaging/appimage/vscodium-rust.desktop"), apps.join("vscodium-rust.desktop")).map_err(|e| e.to_string())?;
     fs::copy(root.join("crates/engine/icons/icon.png"), icons.join("vscodium-rust.png")).map_err(|e| e.to_string())?;
     copy_engine_dirs(root, &["binaries"], &appdir.join("usr/bin"))?;
     let arch = match std::env::consts::ARCH {
@@ -270,7 +285,7 @@ fn macos_dmg(root: &Path, dist: &Path) -> Result<(), String> {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     fs::copy(universal.join(BIN), macos.join(BIN)).map_err(|e| e.to_string())?;
-    let plist = fs::read_to_string(root.join("macos/Info.plist")).map_err(|e| e.to_string())?;
+    let plist = fs::read_to_string(root.join("packaging/macos/Info.plist")).map_err(|e| e.to_string())?;
     fs::write(app.join("Contents/Info.plist"), plist.replace("1.0.0", &v)).map_err(|e| e.to_string())?;
     app_icon(root, &res);
     copy_engine_dirs(root, &["binaries"], &res)?;
@@ -413,7 +428,7 @@ pub fn msi() {
     let out = format!("VSCodium-Rust-v{}-x64.msi", version());
     let r = run(Command::new("wix")
         .current_dir(&root)
-        .args(["build", "installer.wxs", "bundle_components.wxs", "-ext", ui, "-arch", "x64", "-o", &out]));
+        .args(["build", "packaging/windows/installer.wxs", "bundle_components.wxs", "-ext", ui, "-arch", "x64", "-o", &out]));
     if let Err(e) = r {
         fail(&e);
     }

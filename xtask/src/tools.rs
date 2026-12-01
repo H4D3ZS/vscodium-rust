@@ -11,7 +11,7 @@ use std::process::Command;
 /// (`crates/engine/bundles/tgrep/tgrep[.exe]`). `CLEAN=1` cleans first.
 pub fn tgrep() {
     let root = repo_root();
-    let src = root.join("tgrep");
+    let src = root.join("third_party/tgrep");
     if !src.join("Cargo.toml").is_file() {
         fail("tgrep submodule missing; run `git submodule update --init tgrep`");
     }

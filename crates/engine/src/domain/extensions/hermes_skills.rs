@@ -90,8 +90,16 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
             ("bundles/hermes-skills/skills", "bundled"),
             ("bundles/hermes-skills/optional-skills", "bundled-optional"),
             ("resources/bundles/hermes-skills/skills", "bundled"),
-            ("mobile-security-skills/skills", "mobile-security"),
-            ("mobile-security-skills", "mobile-security"),
+            (
+                "crates/engine/bundles/mobile-security-skills/skills",
+                "mobile-security",
+            ),
+            (
+                "crates/engine/bundles/mobile-security-skills",
+                "mobile-security",
+            ),
+            ("bundles/mobile-security-skills/skills", "mobile-security"),
+            ("bundles/mobile-security-skills", "mobile-security"),
             ("third_party/bounty-harness/.claude/skills", BUG_BOUNTY_TAG),
         ] {
             let p = root.join(rel);

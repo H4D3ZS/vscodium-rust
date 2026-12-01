@@ -63,8 +63,8 @@ depends = "$auto, libx11-6, libxkbcommon0, libfontconfig1, libwayland-client0, l
 recommends = "git, python3, gdb"
 assets = [
     ["target/release/vscodium-rust", "usr/bin/vscodium-rust", "755"],
-    ["../debian/vscodium-ip-panel", "usr/bin/vscodium-ip-panel", "755"],
+    ["../packaging/debian/vscodium-ip-panel", "usr/bin/vscodium-ip-panel", "755"],
     ["../crates/engine/icons/icon.png", "usr/share/icons/hicolor/512x512/apps/vscodium-rust.png", "644"],
-    ["../debian/vscodium-rust.desktop", "usr/share/applications/vscodium-rust.desktop", "644"],
-    ["../debian/vscodium-rust.metainfo.xml", "usr/share/metainfo/vscodium-rust.metainfo.xml", "644"],
+    ["../packaging/debian/vscodium-rust.desktop", "usr/share/applications/vscodium-rust.desktop", "644"],
+    ["../packaging/debian/vscodium-rust.metainfo.xml", "usr/share/metainfo/vscodium-rust.metainfo.xml", "644"],
 ]
