@@ -1,0 +1,25 @@
+[package]
+name = "re"
+version = "0.1.0"
+description = "Static reverse-engineering analyzers (native, .NET, Electron, APK, firmware) with evidence-backed findings"
+edition = "2021"
+
+[lib]
+name = "re"
+
+[dependencies]
+core-kit = { path = "../core" }
+# Pure-Rust executable parsers (PE / ELF / Mach-O); no C bindings.
+goblin = { version = "0.10", default-features = false, features = ["std", "elf32", "elf64", "mach32", "mach64", "pe32", "pe64", "te", "archive", "endian_fd"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tempfile = "3"
+# IDA Pro 9 backend via idalib (MIT OR Apache-2.0). Needs the IDA SDK, LLVM/Clang
+# and the user's own licensed IDA (IDADIR); OFF by default so the build never needs them.
+idalib = { version = "0.11", optional = true }
+
+[features]
+default = []
+ida = ["dep:idalib"]
