@@ -110,3 +110,10 @@ message; comments work. The `ida` module has not been linked in CI (no SDK).
   `--target <os/arch>` (output in `tools/bin/<os>-<arch>/`).
 - LSP servers other than rust-analyzer are intentionally not built or bundled;
   install them on `PATH`.
+
+## AI app hunting pack (`crates/engine/bundles/owasp-ai-skills/`)
+
+| Dep | Upstream | License | Role |
+|---|---|---|---|
+| OWASP GenAI Security Project: LLM Top 10, Agentic Applications Top 10 | https://genai.owasp.org | CC BY-SA 4.0 | Rewritten into `owasp-*` SKILL.md checklists; the pack is CC BY-SA 4.0 (see its `NOTICE.md`). ASI names unverified against the PDF. |
+| OWASP Agentic Skills Top 10 | https://owasp.org/projects/agentic-skills-top-10 | CC BY-SA 4.0 (repo `LICENSE.md`) | Same pack. Markdown only, never executed. |

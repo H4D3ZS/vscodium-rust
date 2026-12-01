@@ -264,3 +264,4 @@ tools/vphone-hostcap/target/
 !/crates/engine/bundles/
 /crates/engine/bundles/*
 !/crates/engine/bundles/re-skills/
+!/crates/engine/bundles/owasp-ai-skills/

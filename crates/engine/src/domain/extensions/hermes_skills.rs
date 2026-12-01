@@ -70,6 +70,8 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
             ("third_party/hermes-agent/optional-skills", "hermes-optional"),
             ("crates/engine/bundles/re-skills", "re"),
             ("bundles/re-skills", "re"),
+            ("crates/engine/bundles/owasp-ai-skills", "owasp-ai"),
+            ("bundles/owasp-ai-skills", "owasp-ai"),
             ("bundles/hermes-skills/skills", "bundled"),
             ("bundles/hermes-skills/optional-skills", "bundled-optional"),
             ("resources/bundles/hermes-skills/skills", "bundled"),
@@ -391,6 +393,35 @@ mod tests {
                 names.iter().any(|n| n == expected),
                 "{expected} missing from {names:?}"
             );
+        }
+    }
+
+    /// The OWASP AI hunting pack loads from the repo bundle, and every skill
+    /// has frontmatter plus the engagement-scope authorization rule.
+    #[test]
+    fn owasp_ai_pack_loads_with_frontmatter_and_authorization_rule() {
+        let skills: Vec<_> = scan_integrated_skills()
+            .into_iter()
+            .filter(|s| s.source == "owasp-ai")
+            .collect();
+        for want in [
+            "owasp-ai-hunting",
+            "owasp-llm-top10",
+            "owasp-agentic-top10",
+            "owasp-agentic-skills-top10",
+        ] {
+            assert!(skills.iter().any(|s| s.name == want), "missing {want}");
+        }
+        for s in &skills {
+            let text = std::fs::read_to_string(&s.path).unwrap();
+            let (meta, body) = parse_frontmatter(&text);
+            assert!(meta.contains_key("name") && !s.description.is_empty(), "{}", s.id);
+            assert!(
+                body.contains("Authorization rule") && body.contains("domain/security/scope"),
+                "{} lacks the authorization rule",
+                s.id
+            );
+            assert!(text.lines().count() <= 150, "{} over 150 lines", s.id);
         }
     }
 
