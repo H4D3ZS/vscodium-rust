@@ -3,7 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/navigation/home_tab.dart';
 import '../../../editor/presentation/editor_screen.dart';
+import '../../../git/presentation/git_sheet.dart';
+import '../../../runtime/presentation/run_project.dart';
 import '../../domain/file_tree.dart';
+import '../command_palette.dart';
+import '../search_screen.dart';
+import 'entry_transfer.dart';
 import '../../domain/workspace_entry.dart';
 import '../workspace_providers.dart';
 import 'async_list.dart';
@@ -59,7 +64,42 @@ class _FileTreeViewState extends ConsumerState<FileTreeView> {
       appBar: AppBar(
         title: Text(widget.project),
         leading: BackButton(onPressed: close),
-        actions: [NewEntryButtons(actions: _actions, parent: '')],
+        actions: [
+          IconButton(
+            tooltip: 'Run',
+            onPressed: () => runProject(context, ref, widget.project),
+            icon: const Icon(Icons.play_arrow),
+          ),
+          IconButton(
+            tooltip: 'Command palette',
+            onPressed: () => showCommandPalette(context, ref, widget.project),
+            icon: const Icon(Icons.keyboard_command_key),
+          ),
+          NewEntryButtons(actions: _actions, parent: ''),
+          PopupMenuButton<void Function()>(
+            tooltip: 'More',
+            icon: const Icon(Icons.more_horiz),
+            onSelected: (run) => run(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: () => EntryTransfer(_actions).import(context, ''),
+                child: const Text('Import file'),
+              ),
+              PopupMenuItem(
+                value: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SearchScreen(project: widget.project),
+                  ),
+                ),
+                child: const Text('Search in files'),
+              ),
+              PopupMenuItem(
+                value: () => showGitSheet(context, widget.project),
+                child: const Text('Git'),
+              ),
+            ],
+          ),
+        ],
       ),
       body: AsyncList<WorkspaceEntry>(
         value: entries,

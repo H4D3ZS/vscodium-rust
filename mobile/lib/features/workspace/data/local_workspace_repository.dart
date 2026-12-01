@@ -6,6 +6,7 @@ import '../../../core/domain/app_failure.dart';
 import '../domain/entry_name.dart';
 import '../domain/workspace_entry.dart';
 import '../domain/workspace_repository.dart';
+import 'entry_ops.dart';
 import 'text_file_io.dart';
 import 'workspace_paths.dart';
 
@@ -37,24 +38,26 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
   @override
   Future<List<WorkspaceEntry>> listEntries(String project) =>
       guardFiles(() async {
-        final base = await _paths.project(project);
-        final entries = <WorkspaceEntry>[];
-        final items = Directory(base).list(recursive: true, followLinks: false);
-        await for (final item in items) {
-          if (item is Link) continue;
-          if (entries.length >= maxEntries) {
-            throw AppFailure('This project has over $maxEntries entries.');
-          }
-          final relative = p.split(p.relative(item.path, from: base));
-          entries.add(
-            WorkspaceEntry(
-              path: relative.join('/'),
-              isDirectory: item is Directory,
-            ),
-          );
-        }
-        return entries;
+        return walkProject(await _paths.project(project), maxEntries);
       });
+
+  @override
+  Future<void> delete(String project, String path) => guardFiles(() async {
+    if (path.isEmpty) throw const AppFailure('Cannot delete the project.');
+    return deleteEntry(await _paths.resolve(project, path));
+  });
+
+  @override
+  Future<String> importFile(String project, String parent, String sourcePath) =>
+      guardFiles(() async {
+        final relative = _child(parent, p.basename(sourcePath));
+        await copyNew(sourcePath, await _paths.resolve(project, relative));
+        return relative;
+      });
+
+  @override
+  Future<String> absolutePath(String project, String path) =>
+      guardFiles(() => _paths.resolve(project, path));
 
   @override
   Future<String> createFile(String project, String parent, String name) =>

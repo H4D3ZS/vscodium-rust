@@ -8,14 +8,24 @@ import '../../chat/presentation/chat_providers.dart';
 import '../../workspace/domain/workspace_entry.dart';
 import '../../workspace/presentation/workspace_providers.dart';
 import 'editor_document.dart';
+import 'editor_tabs.dart';
 import 'widgets/code_pane.dart';
+import 'widgets/tab_strip.dart';
 import 'widgets/unsaved_dialog.dart';
 
 class EditorView extends ConsumerStatefulWidget {
-  const EditorView({required this.file, required this.initialText, super.key});
+  const EditorView({
+    required this.file,
+    required this.initialText,
+    required this.active,
+    super.key,
+  });
 
   final FileRef file;
   final String initialText;
+
+  /// Only the visible tab takes part in back navigation.
+  final bool active;
 
   @override
   ConsumerState<EditorView> createState() => _EditorViewState();
@@ -23,9 +33,19 @@ class EditorView extends ConsumerStatefulWidget {
 
 class _EditorViewState extends ConsumerState<EditorView> {
   late final _document = EditorDocument(widget.initialText);
+  late final _tabs = ref.read(openTabsProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    _document.isDirty.addListener(_reportDirty);
+  }
+
+  void _reportDirty() => _tabs.setDirty(widget.file, _document.isDirty.value);
 
   @override
   void dispose() {
+    _document.isDirty.removeListener(_reportDirty);
     _document.dispose();
     super.dispose();
   }
@@ -50,7 +70,7 @@ class _EditorViewState extends ConsumerState<EditorView> {
   }
 
   Future<void> _leave() async {
-    if (await _resolveUnsaved() && mounted) Navigator.pop(context);
+    if (await _resolveUnsaved() && mounted) _tabs.close(widget.file);
   }
 
   Future<void> _askAi() async {
@@ -62,21 +82,34 @@ class _EditorViewState extends ConsumerState<EditorView> {
       isSelection: selection.isNotEmpty,
     );
     if (!await _resolveUnsaved() || !mounted) return;
+    if (ref.read(openTabsProvider).dirty.any((file) => file != widget.file)) {
+      showSnack(context, 'Save or close the other modified tabs first.');
+      return;
+    }
     ref.read(chatProvider.notifier).attach(attachment);
     ref.read(homeTabProvider.notifier).select(HomeTab.chat);
-    Navigator.pop(context);
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+  Widget build(BuildContext context) {
+    final onlyTab = ref.watch(
+      openTabsProvider.select((t) => t.files.length == 1),
+    );
+    return _scaffold(onlyTab);
+  }
+
+  Widget _scaffold(bool onlyTab) => ValueListenableBuilder<bool>(
     valueListenable: _document.isDirty,
     builder: (context, isDirty, pane) => PopScope(
-      canPop: !isDirty,
+      // Back closes one tab at a time unless this is the last, clean one.
+      canPop: !widget.active || (!isDirty && onlyTab),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _leave();
+        if (!didPop && widget.active) _leave();
       },
       child: Scaffold(
         appBar: AppBar(
+          bottom: TabStrip(onCloseActive: _leave),
           title: Text('${isDirty ? '• ' : ''}${widget.file.path}'),
           actions: [
             IconButton(

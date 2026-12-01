@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/navigation/home_tab.dart';
 import 'features/chat/presentation/chat_screen.dart';
+import 'features/runtime/presentation/terminal_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/workspace/presentation/workspace_screen.dart';
 
@@ -16,7 +17,12 @@ class HomeShell extends ConsumerWidget {
       // Keeps every tab alive, so a reply keeps streaming across tabs.
       body: IndexedStack(
         index: tab.index,
-        children: const [ChatScreen(), WorkspaceScreen(), SettingsScreen()],
+        children: const [
+          ChatScreen(),
+          WorkspaceScreen(),
+          TerminalScreen(),
+          SettingsScreen(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab.index,
@@ -28,6 +34,7 @@ class HomeShell extends ConsumerWidget {
             icon: Icon(Icons.folder_outlined),
             label: 'Workspace',
           ),
+          NavigationDestination(icon: Icon(Icons.terminal), label: 'Terminal'),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),
             label: 'Settings',

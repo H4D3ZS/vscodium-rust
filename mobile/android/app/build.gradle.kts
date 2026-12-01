@@ -27,6 +27,14 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The bundled proot is arm64 only.
+        ndk { abiFilters += "arm64-v8a" }
+    }
+
+    packaging {
+        // proot is shipped as libproot.so and exec'd, so it must be unpacked
+        // to the native-library directory instead of mapped from the APK.
+        jniLibs { useLegacyPackaging = true }
     }
 
     buildTypes {

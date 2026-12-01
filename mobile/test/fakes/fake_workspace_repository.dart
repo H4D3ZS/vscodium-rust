@@ -22,6 +22,18 @@ class FakeWorkspaceRepository implements WorkspaceRepository {
       files[path] = content;
 
   @override
+  Future<void> delete(String project, String path) async =>
+      files.removeWhere((key, _) => key == path || key.startsWith('$path/'));
+
+  @override
+  Future<String> importFile(String project, String parent, String source) =>
+      throw UnimplementedError();
+
+  @override
+  Future<String> absolutePath(String project, String path) async =>
+      '/fake/$project/$path';
+
+  @override
   Future<String> createFile(String project, String parent, String name) async {
     files[name] = '';
     return name;

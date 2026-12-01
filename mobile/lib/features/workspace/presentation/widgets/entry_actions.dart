@@ -9,27 +9,27 @@ import '../workspace_providers.dart';
 
 /// Create and rename flows: prompt, run, report, then refresh the tree.
 class EntryActions {
-  const EntryActions(this._ref, this._project);
+  const EntryActions(this.ref, this.project);
 
-  final WidgetRef _ref;
-  final String _project;
+  final WidgetRef ref;
+  final String project;
 
   Future<void> createFile(BuildContext context, String parent) => _prompt(
     context,
     'New file',
-    (repo, name) => repo.createFile(_project, parent, name),
+    (repo, name) => repo.createFile(project, parent, name),
   );
 
   Future<void> createFolder(BuildContext context, String parent) => _prompt(
     context,
     'New folder',
-    (repo, name) => repo.createDirectory(_project, parent, name),
+    (repo, name) => repo.createDirectory(project, parent, name),
   );
 
   Future<void> rename(BuildContext context, WorkspaceEntry entry) => _prompt(
     context,
     'Rename',
-    (repo, name) => repo.rename(_project, entry.path, name),
+    (repo, name) => repo.rename(project, entry.path, name),
     initialValue: entry.name,
   );
 
@@ -39,7 +39,7 @@ class EntryActions {
     Future<void> Function(WorkspaceRepository repo, String name) run, {
     String initialValue = '',
   }) async {
-    final repository = _ref.read(workspaceRepositoryProvider);
+    final repository = ref.read(workspaceRepositoryProvider);
     final name = await showTextPrompt(
       context,
       title: title,
@@ -48,8 +48,8 @@ class EntryActions {
     );
     if (name == null || !context.mounted) return;
     final done = await runReporting(context, () => run(repository, name));
-    if (done && _ref.context.mounted) {
-      _ref.invalidate(entriesProvider(_project));
+    if (done && ref.context.mounted) {
+      ref.invalidate(entriesProvider(project));
     }
   }
 }

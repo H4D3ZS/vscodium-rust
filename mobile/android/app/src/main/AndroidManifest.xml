@@ -3,6 +3,8 @@
     <application
         android:label="VSCodium Mobile"
         android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum HomeTab { chat, workspace, settings }
+enum HomeTab { chat, workspace, terminal, settings }
 
 class HomeTabNotifier extends Notifier<HomeTab> {
   @override
