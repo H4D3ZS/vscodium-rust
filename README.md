@@ -93,13 +93,21 @@ Xamarin/.NET MAUI, and Cordova supported:
 
 ## Quick start
 
-**Prerequisites:** Rust (rustup) · a Vulkan-capable GPU ·
-[Lemonade](https://github.com/lemonade-sdk/lemonade) (optional, for local AI)
+**Prerequisites:** Rust (rustup) · a Vulkan-capable GPU · `git`, `curl`, `tar` ·
+**Go** (builds go-ios, for physical iOS devices) · **Xcode, macOS only** (builds
+and signs WebDriverAgent) · [Lemonade](https://github.com/lemonade-sdk/lemonade)
+(optional, for local AI)
+
+Every external open-source dependency is a pinned git submodule under
+`third_party/`, built from source for your OS. Versions, licenses and what is
+optional: [docs/third-party.md](docs/third-party.md).
 
 ```bash
-git clone https://github.com/H4D3ZS/vscodium-rust.git
+git clone --recursive https://github.com/H4D3ZS/vscodium-rust.git
 cd vscodium-rust
-git submodule update --init --recursive    # kortex, turbovec
+cargo xtask setup                          # go-ios, Hermes skills, ripgrep, rust-analyzer, WDA (macOS)
+# (WDA needs WDA_TEAM_ID=<Apple team id>; on Windows/Linux build WDA once on a
+#  Mac and point WDA_PATH at it. Single dep: cargo xtask setup --only go-ios)
 
 # Optional local AI backend:
 lemonade pull Huihui-gemma-4-12B-agentic-abliterated-i1-Q4_K_M

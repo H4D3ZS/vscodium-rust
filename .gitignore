@@ -256,3 +256,5 @@ bundle_components.wxs
 
 # Built third-party tools (cargo xtask setup)
 /tools/bin/
+/xtask/target/
+/tools/build/
