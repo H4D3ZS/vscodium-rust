@@ -1,6 +1,19 @@
 use super::*;
 
 impl TerminalState {
+    /// Record a command for recall, skipping an immediate repeat. Bounded so a
+    /// 24/7 session can't grow it forever.
+    pub(crate) fn remember_command(&mut self, cmd: &str) {
+        if self.history.last().map(|s| s.as_str()) != Some(cmd) {
+            self.history.push(cmd.to_string());
+            if self.history.len() > 1000 {
+                let excess = self.history.len() - 1000;
+                self.history.drain(0..excess);
+            }
+        }
+        self.history_idx = None;
+    }
+
     pub fn push_block(&mut self, block: crate::domain::terminal::TerminalBlock) {
         self.blocks.push(block);
         self.trim_blocks();

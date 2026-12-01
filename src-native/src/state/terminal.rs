@@ -169,16 +169,7 @@ impl HadesNativeState {
         if trimmed.is_empty() {
             return;
         }
-
-        if self.terminal.history.last().map(|s| s.as_str()) != Some(trimmed) {
-            self.terminal.history.push(trimmed.to_string());
-            // Bound recent-command recall so a 24/7 session can't grow it forever.
-            if self.terminal.history.len() > 1000 {
-                let excess = self.terminal.history.len() - 1000;
-                self.terminal.history.drain(0..excess);
-            }
-        }
-        self.terminal.history_idx = None;
+        self.terminal.remember_command(trimmed);
 
         if trimmed == "clear" || trimmed == "cls" {
             self.terminal.clear();
@@ -187,74 +178,10 @@ impl HadesNativeState {
             return;
         }
 
-        let now = chrono::Local::now().format("%H:%M:%S").to_string();
-        let block_id = format!("block-{}", chrono::Local::now().timestamp_nanos_opt().unwrap_or(0));
-        let current_branch = if self.scm.branch.is_empty() {
-            None
-        } else {
-            Some(self.scm.branch.clone())
-        };
-
         if self.terminal.warp_mode {
-            let command_str = trimmed.to_string();
-            let cwd = self.term_cwd();
-
-            // Tier 1: Pure-Rust in-process GNU utilities (<0.1ms execution, 0 external processes)
-            if crate::terminal_sh::HadesShell::is_builtin(&command_str) {
-                if let Some(res) = self.terminal.shell.execute_builtin(&command_str, &cwd) {
-                    // A `cd` moves only the terminal, not the whole IDE workspace.
-                    if let Some(new_cwd) = res.new_cwd {
-                        self.terminal.cwd = new_cwd;
-                    }
-                    let lines = crate::domain::terminal::cap_output(
-                        res.stdout.into_iter().chain(
-                            res.stderr.into_iter().map(|err| format!("\x1b[31m{}\x1b[0m", err)),
-                        ),
-                    );
-                    let new_block = crate::domain::terminal::TerminalBlock {
-                        id: block_id.clone(),
-                        command: command_str,
-                        cwd: self.term_cwd(),
-                        branch: current_branch,
-                        timestamp: now,
-                        duration_ms: Some(1),
-                        exit_code: Some(res.exit_code),
-                        is_running: false,
-                        lines,
-                        collapsed: false,
-                    };
-                    self.terminal.push_block(new_block);
-                    self.layout.bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
-                    self.layout.bottom_open = true;
-                    self.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
-                    self.terminal.set_input(String::new());
-                    return;
-                }
+            if self.run_warp_command(trimmed) {
+                return;
             }
-
-            let new_block = crate::domain::terminal::TerminalBlock {
-                id: block_id.clone(),
-                command: command_str.clone(),
-                cwd: cwd.clone(),
-                branch: current_branch,
-                timestamp: now,
-                duration_ms: None,
-                exit_code: None,
-                is_running: true,
-                lines: Vec::new(),
-                collapsed: false,
-            };
-            self.terminal.push_block(new_block);
-
-            // Each block runs under its own PTY, so it is a real TTY: colour,
-            // progress bars, live streaming, interactive stdin and Ctrl-C all
-            // work. Output streams back through WARP_EVENT_QUEUE.
-            let (exec_path, exec_args) = crate::terminal_sh::HadesShell::translate_external(
-                &command_str,
-                &self.terminal.preferred_shell,
-                &cwd,
-            );
-            crate::terminal_pty::run_warp_block(block_id.clone(), exec_path, exec_args, cwd);
         } else {
             if self.terminal.active_pty().is_none() {
                 self.ensure_pty();
@@ -263,11 +190,80 @@ impl HadesNativeState {
                 let _ = pty.send_line(trimmed);
             }
         }
+        self.focus_terminal_after_run();
+    }
 
+    /// Show the terminal panel, focus it and clear the prompt line.
+    fn focus_terminal_after_run(&mut self) {
         self.layout.bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
         self.layout.bottom_open = true;
         self.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
         self.terminal.set_input(String::new());
+    }
+
+    /// Warp mode: run a built-in in-process, else start a PTY-backed block.
+    /// Returns true when a built-in already finished the command (and the
+    /// terminal was focused), false when an external block was started.
+    fn run_warp_command(&mut self, command: &str) -> bool {
+        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        let block_id = format!("block-{}", chrono::Local::now().timestamp_nanos_opt().unwrap_or(0));
+        let branch = if self.scm.branch.is_empty() { None } else { Some(self.scm.branch.clone()) };
+        let cwd = self.term_cwd();
+
+        // Tier 1: Pure-Rust in-process GNU utilities (<0.1ms execution, 0 external processes)
+        if crate::terminal_sh::HadesShell::is_builtin(command) {
+            if let Some(res) = self.terminal.shell.execute_builtin(command, &cwd) {
+                // A `cd` moves only the terminal, not the whole IDE workspace.
+                if let Some(new_cwd) = res.new_cwd {
+                    self.terminal.cwd = new_cwd;
+                }
+                let lines = crate::domain::terminal::cap_output(
+                    res.stdout
+                        .into_iter()
+                        .chain(res.stderr.into_iter().map(|err| format!("\x1b[31m{}\x1b[0m", err))),
+                );
+                let block = crate::domain::terminal::TerminalBlock {
+                    id: block_id,
+                    command: command.to_string(),
+                    cwd: self.term_cwd(),
+                    branch,
+                    timestamp: now,
+                    duration_ms: Some(1),
+                    exit_code: Some(res.exit_code),
+                    is_running: false,
+                    lines,
+                    collapsed: false,
+                };
+                self.terminal.push_block(block);
+                self.focus_terminal_after_run();
+                return true;
+            }
+        }
+
+        let block = crate::domain::terminal::TerminalBlock {
+            id: block_id.clone(),
+            command: command.to_string(),
+            cwd: cwd.clone(),
+            branch,
+            timestamp: now,
+            duration_ms: None,
+            exit_code: None,
+            is_running: true,
+            lines: Vec::new(),
+            collapsed: false,
+        };
+        self.terminal.push_block(block);
+
+        // Each block runs under its own PTY, so it is a real TTY: colour,
+        // progress bars, live streaming, interactive stdin and Ctrl-C all
+        // work. Output streams back through WARP_EVENT_QUEUE.
+        let (exec_path, exec_args) = crate::terminal_sh::HadesShell::translate_external(
+            command,
+            &self.terminal.preferred_shell,
+            &cwd,
+        );
+        crate::terminal_pty::run_warp_block(block_id, exec_path, exec_args, cwd);
+        false
     }
 
     pub fn submit_terminal_input(&mut self) {
