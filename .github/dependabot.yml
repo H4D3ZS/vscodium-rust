@@ -1,5 +1,9 @@
 # Dependabot configuration — focuses scanning on OUR source roots only.
 #
+# Version-update PRs are disabled (open-pull-requests-limit: 0): dependency
+# bumps land deliberately on chore/deps-* branches and `cargo audit` in CI
+# gates known vulnerabilities. Security alerts still show in the Security tab.
+#
 # Why: this monorepo vendors entire upstream projects (airi/, kortex/ROCmFPX/,
 # …) which carry hundreds of their own package.json / Cargo.toml files.
 # Dependabot's default behavior is to scan every manifest it finds, producing
@@ -23,7 +27,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     groups:
       rustls-tls:
         patterns:
@@ -47,7 +51,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     labels:
       - "deps"
       - "rust"
@@ -57,6 +61,7 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    open-pull-requests-limit: 0
     labels:
       - "deps"
       - "ci"
