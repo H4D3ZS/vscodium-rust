@@ -28,6 +28,7 @@ pub mod memory_budget;
 pub mod model_manager;
 pub mod thinking_handler;
 pub mod gpu_offload;
+pub mod local_runtime;
 pub mod optimized_inference;
 pub mod rules_engine;
 pub mod streaming_tool_executor;
