@@ -3,10 +3,14 @@ mod observe;
 mod control;
 mod tools;
 mod stream;
+pub(crate) mod slash;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};
 
+/// Cold-start (model load + prefill) and warm inter-token budgets of a stream.
+pub(crate) const COLD_START_SECS: u64 = 120;
+pub(crate) const WARM_TOKEN_SECS: u64 = 180;
 /// Verify-gate retries before completion is allowed with a warning.
 pub(crate) const MAX_VERIFY_FIX_ATTEMPTS: u32 = 3;
 /// Same-model authorization reframes after a refusal.

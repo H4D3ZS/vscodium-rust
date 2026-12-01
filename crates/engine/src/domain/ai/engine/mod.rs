@@ -3,6 +3,9 @@
 
 pub mod agent_loop;
 pub mod autonomous;
+pub mod domain_tools;
+pub mod guards;
+pub mod subagent;
 pub mod prefix_cache;
 pub mod prompt;
 #[cfg(test)]
