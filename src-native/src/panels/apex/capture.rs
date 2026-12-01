@@ -77,7 +77,7 @@ pub(super) fn frame_from_go_ios(udid: &str, cancelled: &dyn Fn() -> bool) -> Opt
     // Per process: the device window runs alongside the IDE and captures too.
     let tmp_path = std::env::temp_dir().join(format!("xr_tmp_cap_{}.png", std::process::id()));
     let _ = std::fs::remove_file(&tmp_path);
-    let mut cmd = std::process::Command::new(go_ios);
+    let mut cmd = hidden_cmd(go_ios);
     cmd.args([
         "screenshot",
         "--udid",
@@ -85,11 +85,6 @@ pub(super) fn frame_from_go_ios(udid: &str, cancelled: &dyn Fn() -> bool) -> Opt
         "--tunnel-info-port=60105",
         &format!("--output={}", tmp_path.display()),
     ]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
     run_with_timeout(cmd, GO_IOS_CAPTURE_TIMEOUT, cancelled);
     let frame = std::fs::read(&tmp_path).ok().and_then(|bytes| decode_frame(&bytes));
     let _ = std::fs::remove_file(&tmp_path);

@@ -14,13 +14,8 @@ pub fn start_wda_forward_background(udid: String) {
             a.jb_console.push(format!("[wda] forwarding 127.0.0.1:8100 -> :8100 for AppiumWebDriverAgent ({udid})..."));
         }
         if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-            let mut cmd = std::process::Command::new(go_ios);
+            let mut cmd = hidden_cmd(go_ios);
             cmd.args(["forward", "8100", "8100", "--udid", &udid]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x08000000);
-            }
             if let Ok(child) = cmd.spawn() {
                 WDA_FORWARD.adopt(generation, child);
             }
@@ -66,13 +61,8 @@ pub fn install_wda_to_device_background(udid: String) {
 
         if let Some(ipa_path) = wda_ipa {
             if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
+                let mut cmd = hidden_cmd(go_ios);
                 cmd.args(["install", "--path", &ipa_path.to_string_lossy(), "--udid", &u]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
                 let out = cmd.output();
                 if let Ok(o) = out {
                     if o.status.success() {

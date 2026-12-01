@@ -16,6 +16,7 @@ pub mod engine_log;
 pub mod explorer;
 pub mod extensions;
 pub mod git_graph;
+pub mod hidden_cmd;
 pub mod jobs;
 pub mod keybindings;
 pub mod local_ai;

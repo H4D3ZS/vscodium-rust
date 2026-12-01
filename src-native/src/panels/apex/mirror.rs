@@ -39,13 +39,8 @@ pub fn start_screen_mirror_background(udid: String) {
 }
 
 pub(super) fn spawn_mirror_child(go_ios: &Path, args: &[&str], generation: u64) {
-    let mut cmd = std::process::Command::new(go_ios);
+    let mut cmd = hidden_cmd(go_ios);
     cmd.args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
     if let Ok(child) = cmd.spawn() {
         MIRROR_SESSION.adopt(generation, child);
     }
@@ -70,19 +65,14 @@ pub(super) fn launch_mirror_processes(go_ios: &Path, udid: &str, generation: u64
 /// Clear any previous process holding port 3333 (cross-platform Windows & GNU/Linux)
 pub(super) fn free_mirror_stream_port() {
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let mut k = std::process::Command::new("cmd");
-        k.args(["/C", "for /f \"tokens=5\" %a in ('netstat -aon ^| findstr :3333 ^| findstr LISTENING') do taskkill /F /PID %a"]);
-        k.creation_flags(0x08000000);
-        let _ = k.output();
-    }
+    let mut k = hidden_cmd("cmd");
+    #[cfg(windows)]
+    k.args(["/C", "for /f \"tokens=5\" %a in ('netstat -aon ^| findstr :3333 ^| findstr LISTENING') do taskkill /F /PID %a"]);
     #[cfg(not(windows))]
-    {
-        let mut k = std::process::Command::new("sh");
-        k.args(["-c", "fuser -k 3333/tcp 2>/dev/null || true"]);
-        let _ = k.output();
-    }
+    let mut k = hidden_cmd("sh");
+    #[cfg(not(windows))]
+    k.args(["-c", "fuser -k 3333/tcp 2>/dev/null || true"]);
+    let _ = k.output();
     std::thread::sleep(std::time::Duration::from_millis(100));
 }
 

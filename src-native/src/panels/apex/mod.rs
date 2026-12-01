@@ -1,4 +1,5 @@
 use crate::app_state::HadesNativeState;
+use crate::panels::hidden_cmd::hidden_cmd;
 use crate::panels::live_frame::decode_frame;
 use crate::panels::proc_guard::{run_with_timeout, sleep_unless, Backoff, ProcessSession, SingleFlight};
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};

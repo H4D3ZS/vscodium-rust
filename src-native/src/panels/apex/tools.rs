@@ -106,14 +106,9 @@ pub fn run_frida_script_background(target: String, preset_name: String, script: 
             a.jb_console.push(format!("[frida] spawning '{preset_name}' against {target} (Ctrl+C in a terminal to stop)"));
             a.jb_console.push(format!("[frida] script: {}", script_path.display()));
         }
-        let mut cmd = std::process::Command::new("frida");
+        let mut cmd = hidden_cmd("frida");
         cmd.args(["-U", "-f", &target, "-l"]);
         cmd.arg(&script_path);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
         match cmd.output() {
             Ok(out) => {
                 if let Ok(mut a) = get_apex_state().lock() {

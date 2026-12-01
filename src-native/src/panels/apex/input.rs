@@ -1,186 +1,189 @@
-use super::*;
+//! Physical-iPhone input. Each action is offered to the backends in order
+//! (WebDriverAgent, Frida HID bridge, CoreDevice HID, go-ios) until one takes it.
 
-pub fn clear_jb_console() {
-    if let Ok(mut a) = get_apex_state().lock() {
-        a.jb_console.clear();
+use super::*;
+use crate::panels::hidden_cmd::hidden_cmd;
+use reqwest::blocking::Client;
+use std::time::Duration;
+
+const WDA: &str = "http://127.0.0.1:8100";
+const HID: &str = "http://127.0.0.1:8105";
+/// Logical screen size in points; actions carry coordinates normalized to 0..1.
+const PT_W: f64 = 414.0;
+const PT_H: f64 = 896.0;
+
+enum Action {
+    Tap { nx: f64, ny: f64 },
+    Swipe { from: (f64, f64), to: (f64, f64), duration: f64 },
+    Keys { text: String, paste_first: bool },
+    Button(&'static str),
+    Launch(String),
+    Pasteboard(String),
+}
+
+trait InputBackend {
+    /// True when this backend handled the action (later backends are skipped).
+    fn send(&self, http: Option<&Client>, udid: &str, action: &Action) -> bool;
+}
+
+fn ok(r: reqwest::Result<reqwest::blocking::Response>) -> bool {
+    r.map(|r| r.status().is_success()).unwrap_or(false)
+}
+
+struct Wda;
+impl InputBackend for Wda {
+    fn send(&self, http: Option<&Client>, _udid: &str, action: &Action) -> bool {
+        let Some(c) = http else { return false };
+        let post = |path: &str| c.post(format!("{WDA}/wda/{path}"));
+        match action {
+            Action::Tap { nx, ny } => ok(post("tap/0").json(&serde_json::json!({"x": nx * PT_W, "y": ny * PT_H})).send()),
+            Action::Swipe { from, to, duration } => ok(post("dragfromtoforduration")
+                .json(&serde_json::json!({
+                    "fromX": from.0 * PT_W, "fromY": from.1 * PT_H,
+                    "toX": to.0 * PT_W, "toY": to.1 * PT_H,
+                    "duration": duration.max(0.1),
+                }))
+                .send()),
+            Action::Keys { text, .. } => ok(post("keys").json(&serde_json::json!({"value": [text]})).send()),
+            Action::Button("home") => ok(post("homescreen").send()),
+            Action::Button("lock") => ok(post("lock").send()),
+            Action::Button(b @ ("volumeUp" | "volumeDown")) => ok(post("pressButton").json(&serde_json::json!({"name": b})).send()),
+            _ => false,
+        }
     }
 }
 
-pub fn type_text_device_background(udid: String, text: String) {
-    if udid.trim().is_empty() {
-        return;
+/// Frida native HID touch bridge on :8105.
+struct FridaHid;
+impl InputBackend for FridaHid {
+    fn send(&self, http: Option<&Client>, _udid: &str, action: &Action) -> bool {
+        let Some(c) = http else { return false };
+        let url = match action {
+            Action::Tap { nx, ny } => format!("{HID}/tap?x={nx:.4}&y={ny:.4}"),
+            Action::Swipe { from, to, duration } => format!(
+                "{HID}/swipe?from_x={:.4}&from_y={:.4}&to_x={:.4}&to_y={:.4}&duration={duration:.2}",
+                from.0, from.1, to.0, to.1
+            ),
+            Action::Launch(bid) => format!("{HID}/launch?bid={bid}"),
+            _ => return false,
+        };
+        ok(c.get(url).send())
     }
-    let t_clone = text.clone();
-    let u_clone = udid.clone();
+}
+
+/// CoreDevice Indigo HID button via the pymobiledevice3 userspace tunnel.
+struct PyHid;
+impl InputBackend for PyHid {
+    fn send(&self, _http: Option<&Client>, _udid: &str, action: &Action) -> bool {
+        let Action::Button(button) = action else { return false };
+        let name = match *button {
+            "volumeUp" => "volume-up",
+            "volumeDown" => "volume-down",
+            other => other,
+        };
+        let mut cmd = hidden_cmd(crate::panels::resolve_python_cmd());
+        cmd.args(["-m", "pymobiledevice3", "developer", "core-device", "hid", "button", name, "--userspace"]);
+        cmd.output().map(|o| o.status.success()).unwrap_or(false)
+    }
+}
+
+/// Last resort; always claims the action since nothing follows it.
+struct GoIos;
+impl GoIos {
+    fn run(go_ios: &Path, udid: &str, args: &[String]) {
+        let _ = hidden_cmd(go_ios)
+            .args(args)
+            .args(["--udid", udid, "--tunnel-info-port=60105"])
+            .output();
+    }
+}
+impl InputBackend for GoIos {
+    fn send(&self, _http: Option<&Client>, udid: &str, action: &Action) -> bool {
+        let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() else { return true };
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        match action {
+            Action::Tap { nx, ny } => Self::run(&go_ios, udid, &s(&["ui", "tap", &format!("--x={:.0}", nx * PT_W), &format!("--y={:.0}", ny * PT_H)])),
+            Action::Swipe { from, to, duration } => Self::run(&go_ios, udid, &s(&[
+                "ui", "swipe",
+                &format!("--from-x={:.0}", from.0 * PT_W), &format!("--from-y={:.0}", from.1 * PT_H),
+                &format!("--to-x={:.0}", to.0 * PT_W), &format!("--to-y={:.0}", to.1 * PT_H),
+                &format!("--duration={:.2}", duration.max(0.15)),
+            ])),
+            Action::Keys { text, paste_first } => {
+                if *paste_first {
+                    Self::run(&go_ios, udid, &s(&["pasteboard", "set", text]));
+                }
+                Self::run(&go_ios, udid, &s(&["ui", "type", &format!("--text={text}")]));
+            }
+            Action::Button(b) => Self::run(&go_ios, udid, &s(&["ui", "button", b])),
+            Action::Launch(bid) => Self::run(&go_ios, udid, &s(&["launch", bid])),
+            Action::Pasteboard(text) => Self::run(&go_ios, udid, &s(&["pasteboard", "set", text])),
+        }
+        true
+    }
+}
+
+const BACKENDS: [&dyn InputBackend; 4] = [&Wda, &FridaHid, &PyHid, &GoIos];
+
+/// Runs `action` on a worker thread: `log` first, then the backend chain, then
+/// `settle_ms` and (when `refresh`) a screenshot so the panel shows the result.
+fn spawn_input(
+    udid: String,
+    http_timeout_ms: u64,
+    action: Action,
+    settle_ms: u64,
+    refresh: bool,
+    log: impl FnOnce(&mut ApexState) + Send + 'static,
+) {
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[input] typing '{}' into iOS device ({udid})...", t_clone));
+            log(&mut a);
         }
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(1500))
-            .build();
-        if let Ok(c) = client {
-            let _ = c.post("http://127.0.0.1:8100/wda/keys").json(&serde_json::json!({
-                "value": [t_clone]
-            })).send();
+        let http = Client::builder().timeout(Duration::from_millis(http_timeout_ms)).build().ok();
+        for backend in BACKENDS {
+            if backend.send(http.as_ref(), &udid, &action) {
+                break;
+            }
         }
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        capture_device_screenshot_background(u_clone);
+        if settle_ms > 0 {
+            std::thread::sleep(Duration::from_millis(settle_ms));
+        }
+        if refresh {
+            capture_device_screenshot_background(udid);
+        }
     });
+}
+
+/// Pixel coordinates (828x1792) or already-normalized values to 0..1.
+fn norm(v: f64, px: f64) -> f64 {
+    if v > 1.0 { (v / px).clamp(0.0, 1.0) } else { v.clamp(0.0, 1.0) }
 }
 
 pub fn send_device_tap_background(udid: String, x: f64, y: f64) {
     if udid.trim().is_empty() {
         return;
     }
-    std::thread::spawn(move || {
-        let norm_x = if x > 1.0 { (x / 828.0).clamp(0.0, 1.0) } else { x.clamp(0.0, 1.0) };
-        let norm_y = if y > 1.0 { (y / 1792.0).clamp(0.0, 1.0) } else { y.clamp(0.0, 1.0) };
-        let pt_x = norm_x * 414.0;
-        let pt_y = norm_y * 896.0;
-
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.last_touch_coords = Some((x, y));
-            a.jb_console.push(format!("[touch] tap at ({:.1}, {:.1}) [norm: {:.3}, {:.3}]", x, y, norm_x, norm_y));
-        }
-
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(150))
-            .build();
-        let mut handled = false;
-        if let Ok(ref c) = client {
-            // First attempt: WebDriverAgent (port 8100)
-            let tap_payload = serde_json::json!({
-                "x": pt_x,
-                "y": pt_y
-            });
-            if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/tap/0").json(&tap_payload).send() {
-                if resp.status().is_success() {
-                    handled = true;
-                }
-            }
-            // Second attempt: Frida Native HID Touch Bridge (port 8105)
-            if !handled {
-                let url = format!("http://127.0.0.1:8105/tap?x={:.4}&y={:.4}", norm_x, norm_y);
-                if let Ok(resp) = c.get(&url).send() {
-                    if resp.status().is_success() {
-                        handled = true;
-                    }
-                }
-            }
-        }
-        if !handled {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args([
-                    "ui", "tap",
-                    &format!("--x={:.0}", pt_x),
-                    &format!("--y={:.0}", pt_y),
-                    "--udid", &udid,
-                    "--tunnel-info-port=60105"
-                ]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
+    let (nx, ny) = (norm(x, 828.0), norm(y, 1792.0));
+    spawn_input(udid, 150, Action::Tap { nx, ny }, 50, false, move |a| {
+        a.last_touch_coords = Some((x, y));
+        a.jb_console.push(format!("[touch] tap at ({x:.1}, {y:.1}) [norm: {nx:.3}, {ny:.3}]"));
     });
 }
 
-pub fn send_device_swipe_background(
-    udid: String,
-    from_x: f64,
-    from_y: f64,
-    to_x: f64,
-    to_y: f64,
-    duration: f64,
-) {
+pub fn send_device_swipe_background(udid: String, from_x: f64, from_y: f64, to_x: f64, to_y: f64, duration: f64) {
     if udid.trim().is_empty() {
         return;
     }
-    let u_clone = udid.clone();
-    std::thread::spawn(move || {
-        let from_nx = if from_x > 1.0 { (from_x / 828.0).clamp(0.0, 1.0) } else { from_x.clamp(0.0, 1.0) };
-        let from_ny = if from_y > 1.0 { (from_y / 1792.0).clamp(0.0, 1.0) } else { from_y.clamp(0.0, 1.0) };
-        let to_nx = if to_x > 1.0 { (to_x / 828.0).clamp(0.0, 1.0) } else { to_x.clamp(0.0, 1.0) };
-        let to_ny = if to_y > 1.0 { (to_y / 1792.0).clamp(0.0, 1.0) } else { to_y.clamp(0.0, 1.0) };
-
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!(
-                "[touch] swipe ({:.0},{:.0}) -> ({:.0},{:.0}) [{:.2}s]",
-                from_x, from_y, to_x, to_y, duration
-            ));
-        }
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(200))
-            .build();
-        let mut handled = false;
-        if let Ok(ref c) = client {
-            // First attempt: WDA
-            let payload = serde_json::json!({
-                "fromX": from_nx * 414.0,
-                "fromY": from_ny * 896.0,
-                "toX": to_nx * 414.0,
-                "toY": to_ny * 896.0,
-                "duration": duration.max(0.1)
-            });
-            if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/dragfromtoforduration").json(&payload).send() {
-                if resp.status().is_success() {
-                    handled = true;
-                }
-            }
-            // Second attempt: Frida Native HID Touch Bridge
-            if !handled {
-                let url = format!(
-                    "http://127.0.0.1:8105/swipe?from_x={:.4}&from_y={:.4}&to_x={:.4}&to_y={:.4}&duration={:.2}",
-                    from_nx, from_ny, to_nx, to_ny, duration
-                );
-                if let Ok(resp) = c.get(&url).send() {
-                    if resp.status().is_success() {
-                        handled = true;
-                    }
-                }
-            }
-        }
-        if !handled {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args([
-                    "ui", "swipe",
-                    &format!("--from-x={:.0}", from_nx * 414.0),
-                    &format!("--from-y={:.0}", from_ny * 896.0),
-                    &format!("--to-x={:.0}", to_nx * 414.0),
-                    &format!("--to-y={:.0}", to_ny * 896.0),
-                    &format!("--duration={:.2}", duration.max(0.15)),
-                    "--udid", &u_clone,
-                    "--tunnel-info-port=60105"
-                ]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-            }
-        }
+    let from = (norm(from_x, 828.0), norm(from_y, 1792.0));
+    let to = (norm(to_x, 828.0), norm(to_y, 1792.0));
+    spawn_input(udid, 200, Action::Swipe { from, to, duration }, 0, false, move |a| {
+        a.jb_console.push(format!("[touch] swipe ({from_x:.0},{from_y:.0}) -> ({to_x:.0},{to_y:.0}) [{duration:.2}s]"));
     });
 }
 
 pub fn send_device_scroll_background(udid: String, scroll_y: f32) {
-    if udid.trim().is_empty() {
-        return;
-    }
-    let (from_y, to_y) = if scroll_y > 0.0 {
-        // Scroll down content: finger swipes upwards
-        (1250.0, 550.0)
-    } else {
-        // Scroll up content: finger swipes downwards
-        (550.0, 1250.0)
-    };
+    // Scrolling content down means the finger swipes up, and vice versa.
+    let (from_y, to_y) = if scroll_y > 0.0 { (1250.0, 550.0) } else { (550.0, 1250.0) };
     send_device_swipe_background(udid, 414.0, from_y, 414.0, to_y, 0.22);
 }
 
@@ -188,75 +191,12 @@ pub fn send_device_hardware_button_background(udid: String, button: &'static str
     if udid.trim().is_empty() {
         return;
     }
-    let u_clone = udid.clone();
-    std::thread::spawn(move || {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[hw] hardware button '{button}' triggered on iOS device"));
-            if button == "home" {
-                a.active_foreground_app = None;
-                a.jb_console.push("[springboard] returned to SpringBoard home screen".to_string());
-            }
+    spawn_input(udid, 200, Action::Button(button), 50, true, move |a| {
+        a.jb_console.push(format!("[hw] hardware button '{button}' triggered on iOS device"));
+        if button == "home" {
+            a.active_foreground_app = None;
+            a.jb_console.push("[springboard] returned to SpringBoard home screen".to_string());
         }
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(200))
-            .build();
-        let mut handled = false;
-        if let Ok(ref c) = client {
-            // First attempt: WebDriverAgent (port 8100)
-            if button == "home" {
-                if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/homescreen").send() {
-                    if resp.status().is_success() { handled = true; }
-                }
-            } else if button == "lock" {
-                if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/lock").send() {
-                    if resp.status().is_success() { handled = true; }
-                }
-            } else if button == "volumeUp" || button == "volumeDown" {
-                if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/pressButton").json(&serde_json::json!({
-                    "name": button
-                })).send() {
-                    if resp.status().is_success() { handled = true; }
-                }
-            }
-        }
-        // Second attempt: CoreDevice Indigo HID button via python userspace tunnel
-        if !handled {
-            let hid_name = match button {
-                "home" => "home",
-                "lock" => "lock",
-                "volumeUp" => "volume-up",
-                "volumeDown" => "volume-down",
-                other => other,
-            };
-            let py = crate::panels::resolve_python_cmd();
-            let mut py_cmd = std::process::Command::new(py);
-            py_cmd.args(["-m", "pymobiledevice3", "developer", "core-device", "hid", "button", hid_name, "--userspace"]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                py_cmd.creation_flags(0x08000000);
-            }
-            if let Ok(out) = py_cmd.output() {
-                if out.status.success() {
-                    handled = true;
-                }
-            }
-        }
-        // Third attempt: go-ios ui button
-        if !handled {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args(["ui", "button", button, "--udid", &udid, "--tunnel-info-port=60105"]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        capture_device_screenshot_background(u_clone);
     });
 }
 
@@ -264,90 +204,10 @@ pub fn send_device_text_background(udid: String, text: String) {
     if udid.trim().is_empty() || text.is_empty() {
         return;
     }
-    let u_clone = udid.clone();
-    let text_clone = text.clone();
-    std::thread::spawn(move || {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[type] typing '{}' on iOS physical device", text_clone));
-        }
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(200))
-            .build();
-        let mut handled = false;
-        if let Ok(ref c) = client {
-            // 1. WDA keys API
-            let payload = serde_json::json!({
-                "value": [text_clone]
-            });
-            if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/keys").json(&payload).send() {
-                if resp.status().is_success() {
-                    handled = true;
-                }
-            }
-        }
-        if !handled {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                // First sync pasteboard so user can immediately paste if needed
-                let mut pb_cmd = std::process::Command::new(&go_ios);
-                pb_cmd.args([
-                    "pasteboard", "set",
-                    &text_clone,
-                    "--udid", &u_clone,
-                    "--tunnel-info-port=60105",
-                ]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    pb_cmd.creation_flags(0x08000000);
-                }
-                let _ = pb_cmd.output();
-
-                // Direct UI typing
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args([
-                    "ui", "type",
-                    &format!("--text={}", text_clone),
-                    "--udid", &u_clone,
-                    "--tunnel-info-port=60105",
-                ]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(40));
-        capture_device_screenshot_background(u_clone);
-    });
-}
-
-pub fn paste_clipboard_to_device_background(udid: String, text: String) {
-    if udid.trim().is_empty() || text.is_empty() {
-        return;
-    }
-    let u_clone = udid.clone();
-    let text_clone = text.clone();
-    std::thread::spawn(move || {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[clipboard] synced {} bytes to iPhone pasteboard", text_clone.len()));
-        }
-        if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-            let mut cmd = std::process::Command::new(go_ios);
-            cmd.args([
-                "pasteboard", "set",
-                &text_clone,
-                "--udid", &u_clone,
-                "--tunnel-info-port=60105",
-            ]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x08000000);
-            }
-            let _ = cmd.output();
-        }
+    let logged = text.clone();
+    let action = Action::Keys { text, paste_first: true };
+    spawn_input(udid, 200, action, 40, true, move |a| {
+        a.jb_console.push(format!("[type] typing '{logged}' on iOS physical device"));
     });
 }
 
@@ -355,95 +215,36 @@ pub fn send_device_key_background(udid: String, key: String) {
     if udid.trim().is_empty() {
         return;
     }
-    let u_clone = udid.clone();
-    std::thread::spawn(move || {
-        let key_str = match key.as_str() {
-            "Backspace" | "backspace" => "\u{e003}",
-            "Enter" | "enter" => "\n",
-            "Tab" | "tab" => "\t",
-            "Delete" | "delete" => "\u{e017}",
-            "ArrowLeft" | "left" => "\u{e012}",
-            "ArrowUp" | "up" => "\u{e013}",
-            "ArrowRight" | "right" => "\u{e014}",
-            "ArrowDown" | "down" => "\u{e015}",
-            other => other,
-        };
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(800))
-            .build();
-        let mut handled = false;
-        if let Ok(ref c) = client {
-            let payload = serde_json::json!({
-                "value": [key_str]
-            });
-            if let Ok(resp) = c.post("http://127.0.0.1:8100/wda/keys").json(&payload).send() {
-                if resp.status().is_success() {
-                    handled = true;
-                }
-            }
-        }
-        if !handled {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args([
-                    "ui", "type",
-                    &format!("--text={}", key_str),
-                    "--udid", &udid,
-                    "--tunnel-info-port=60105",
-                ]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        capture_device_screenshot_background(u_clone);
+    let text = match key.as_str() {
+        "Backspace" | "backspace" => "\u{e003}",
+        "Enter" | "enter" => "\n",
+        "Tab" | "tab" => "\t",
+        "Delete" | "delete" => "\u{e017}",
+        "ArrowLeft" | "left" => "\u{e012}",
+        "ArrowUp" | "up" => "\u{e013}",
+        "ArrowRight" | "right" => "\u{e014}",
+        "ArrowDown" | "down" => "\u{e015}",
+        other => other,
+    };
+    let action = Action::Keys { text: text.to_string(), paste_first: false };
+    spawn_input(udid, 800, action, 50, true, |_| {});
+}
+
+pub fn paste_clipboard_to_device_background(udid: String, text: String) {
+    if udid.trim().is_empty() || text.is_empty() {
+        return;
+    }
+    let len = text.len();
+    spawn_input(udid, 200, Action::Pasteboard(text), 0, false, move |a| {
+        a.jb_console.push(format!("[clipboard] synced {len} bytes to iPhone pasteboard"));
     });
 }
 
 pub fn launch_app_on_device_background(udid: String, bundle_id: String) {
-    let bid_clone = bundle_id.clone();
-    let u_clone = udid.clone();
-    std::thread::spawn(move || {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.active_foreground_app = Some(bundle_id.clone());
-            a.target_app = Some(bundle_id.clone());
-            a.jb_console.push(format!("[launch] spawning {bundle_id} on iOS device"));
-        }
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(800))
-            .build();
-        let mut launched = false;
-        if let Ok(ref c) = client {
-            let url = format!("http://127.0.0.1:8105/launch?bid={bid_clone}");
-            if let Ok(resp) = c.get(&url).send() {
-                if resp.status().is_success() {
-                    launched = true;
-                }
-            }
-        }
-        if !launched {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args(["launch", &bid_clone, "--udid", &udid, "--tunnel-info-port=60105"]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(600));
-        capture_device_screenshot_background(u_clone);
+    let bid = bundle_id.clone();
+    spawn_input(udid, 800, Action::Launch(bundle_id), 600, true, move |a| {
+        a.active_foreground_app = Some(bid.clone());
+        a.target_app = Some(bid.clone());
+        a.jb_console.push(format!("[launch] spawning {bid} on iOS device"));
     });
 }
-
-#[allow(dead_code)]
-pub fn launch_target_app_background(udid: String, bundle_id: String) {
-    launch_app_on_device_background(udid, bundle_id);
-}
-

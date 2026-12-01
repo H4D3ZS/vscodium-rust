@@ -25,14 +25,9 @@ pub fn launch_cairn_server_background() {
         let cairn_dir = std::path::Path::new("Cairn");
         let spawned = if cairn_dir.exists() {
             let py = crate::panels::resolve_python_cmd();
-            let mut cmd = std::process::Command::new(py);
+            let mut cmd = hidden_cmd(py);
             cmd.current_dir(cairn_dir);
             cmd.args(["-m", "uvicorn", "cairn.server.app:app", "--host", "127.0.0.1", "--port", "8000"]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x08000000);
-            }
             cmd.spawn().is_ok()
         } else {
             false

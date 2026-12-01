@@ -11,15 +11,10 @@ pub(super) fn check_cli_tool(name: &str) -> (&'static str, bool) {
     }
 
     #[cfg(windows)]
-    let mut cmd = std::process::Command::new("where.exe");
+    let mut cmd = hidden_cmd("where.exe");
     #[cfg(not(windows))]
     let mut cmd = std::process::Command::new("which");
     cmd.arg(name);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
     let res = if let Ok(out) = cmd.output() {
         if out.status.success() {
             ("Installed", true)

@@ -225,3 +225,16 @@ impl Default for ApexState {
     }
 }
 
+// Thread-safe singleton for panel tab state
+static APEX_STATE: std::sync::OnceLock<std::sync::Mutex<ApexState>> = std::sync::OnceLock::new();
+
+pub(crate) fn get_apex_state() -> &'static std::sync::Mutex<ApexState> {
+    APEX_STATE.get_or_init(|| std::sync::Mutex::new(ApexState::default()))
+}
+
+pub fn clear_jb_console() {
+    if let Ok(mut a) = get_apex_state().lock() {
+        a.jb_console.clear();
+    }
+}
+
