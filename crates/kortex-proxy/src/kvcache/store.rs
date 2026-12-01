@@ -414,3 +414,5 @@ pub fn plan_save_count(opts: &KvCacheOptions, n_tokens: u32, enforce_cold_max: b
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_index;

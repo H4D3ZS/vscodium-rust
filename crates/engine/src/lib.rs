@@ -120,13 +120,11 @@ pub(crate) use domain::vcs::git_checkpoints;
 pub(crate) use domain::vcs::patch_engine;
 pub(crate) use domain::vcs::semantic_firewall;
 pub(crate) use domain::vcs::shadow_workspace;
-pub mod kortex_bin;
 pub mod akashic;
 pub mod kortex_gac;
 pub mod kortex_harness;
 pub mod kortex_kvcache;
 pub mod kortex_retrieval;
-pub mod kortex_vfs;
 pub mod remote_bridge;
 
 // ═══ APEX Intelligence Framework ═══
