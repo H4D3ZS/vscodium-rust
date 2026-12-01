@@ -1,0 +1,20 @@
+{
+  "submodules": {
+    "bounty-harness": {
+      "commit": "d594684bbbed52e2e0f894363b93ebbe7d9cba21",
+      "roots": [
+        ".claude/skills"
+      ],
+      "sha256": "465b26402b9e9374fd09face6b57213a0e04f681fd9549afbdb2d09479232888"
+    },
+    "hermes-agent": {
+      "commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+      "roots": [
+        "skills",
+        "optional-skills"
+      ],
+      "sha256": "054f679fd50bb61073d2207351cf0d9dedd360ba6289be359a5b724b1d400660"
+    }
+  },
+  "version": 1
+}

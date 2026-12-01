@@ -12,6 +12,7 @@ use std::process::Command;
 
 mod hunting;
 mod release;
+mod skills_lock;
 mod tools;
 
 const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills"];
@@ -81,11 +82,11 @@ fn main() {
         println!("[{}/{}] {dep} ...", i + 1, selected.len());
         let out = match *dep {
             "go-ios" => go_ios(&ctx),
-            "hermes-skills" => hermes_skills(&ctx),
+            "hermes-skills" => skills_lock::with_lock(&ctx, "hermes-agent", &["skills", "optional-skills"], hermes_skills(&ctx)),
             "wda" => wda(&ctx),
             "ripgrep" => ripgrep(&ctx),
             "bug-bounty" => hunting::bug_bounty(&ctx),
-            "bounty-skills" => hunting::bounty_skills(&ctx),
+            "bounty-skills" => skills_lock::with_lock(&ctx, "bounty-harness", &[".claude/skills"], hunting::bounty_skills(&ctx)),
             _ => rust_analyzer(),
         };
         let (tag, msg) = match &out {
