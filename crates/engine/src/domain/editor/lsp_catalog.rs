@@ -17,7 +17,7 @@ pub struct LspPreset {
 
 pub fn lsp_presets() -> Vec<LspPreset> {
     vec![
-        preset("yaml-language-server", "YAML", &["yaml", "yml"], "npm", Some("yaml-language-server"), &[], &["--stdio"], "Open VSX / Red Hat YAML"),
+        preset("yaml-language-server", "YAML", &["yaml", "yml"], "npm", Some("yaml-language-server"), &[], &["--stdio"], "Optional Node alternative; the native vscodium-yaml-ls is the default"),
         preset("dockerfile-language-server", "Dockerfile", &["dockerfile"], "npm", Some("dockerfile-language-server-nodejs"), &[], &["--stdio"], "Dockerfile LSP"),
         preset("prisma-language-server", "Prisma", &["prisma"], "npm", Some("@prisma/language-server"), &[], &["--stdio"], "Prisma schema"),
         preset("svelte-language-server", "Svelte", &["svelte"], "npm", Some("svelte-language-server"), &[], &["--stdio"], "Svelte components"),

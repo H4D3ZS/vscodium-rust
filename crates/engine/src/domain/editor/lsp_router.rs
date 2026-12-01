@@ -187,6 +187,15 @@ impl LspRouter {
     }
 }
 
+/// Launch command for a file extension: the native Rust servers (JSON, YAML) are the
+/// defaults, everything else comes from the bundled / downloaded set.
+pub fn launch_for_extension(ext: &str, config_dir: &Path, workspace_root: Option<&Path>) -> Option<lsp_bundle::ResolvedLaunch> {
+    if let Some(native) = crate::lsp_native::native_for_extension(ext) {
+        return crate::lsp_native::resolve_launch(native, config_dir);
+    }
+    lsp_bundle::resolve_launch(bundled_id_for_extension(ext)?, config_dir, workspace_root)
+}
+
 pub fn bundled_id_for_extension(ext: &str) -> Option<BundledLspId> {
     match ext.to_lowercase().as_str() {
         "rs" => Some(BundledLspId::RustAnalyzer),
@@ -205,7 +214,7 @@ pub fn bundled_id_for_extension(ext: &str) -> Option<BundledLspId> {
         "lua" => Some(BundledLspId::Lua),
         "zig" => Some(BundledLspId::Zig),
         "sh" | "bash" | "zsh" => Some(BundledLspId::Bash),
-        "html" | "htm" | "css" | "scss" | "less" | "json" | "jsonc" => Some(BundledLspId::WebMarkup),
+        "html" | "htm" | "css" | "scss" | "less" => Some(BundledLspId::WebMarkup),
         "ex" | "exs" => Some(BundledLspId::Elixir),
         "r" => Some(BundledLspId::R),
         _ => None,
@@ -228,7 +237,14 @@ pub fn all_workspace_candidates(root: &Path, _config_dir: &Path) -> Vec<Workspac
         })
         .collect();
 
-
+    out.extend(crate::lsp_native::workspace_candidates(root).into_iter().map(|(id, score, reason)| WorkspaceCandidate {
+        id: id.as_str().to_string(),
+        label: id.label().to_string(),
+        stacks: id.stacks().iter().map(|s| s.to_string()).collect(),
+        score,
+        reason: reason.to_string(),
+        source: "native".into(),
+    }));
     out.sort_by_key(|a| std::cmp::Reverse(a.score));
     out.dedup_by(|a, b| a.id == b.id);
     out
