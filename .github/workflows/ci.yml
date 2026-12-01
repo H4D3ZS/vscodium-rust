@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, unified]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    # macOS: the clippy baselines in scripts/clippy-baseline were taken there.
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [src-native, crates/engine, crates/core]
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2.7.7
+        with:
+          workspaces: ${{ matrix.crate }}
+      - name: cargo fmt --check (unformatted hunks must not increase)
+        run: scripts/fmt-ratchet.sh ${{ matrix.crate }}
+      - name: clippy (warnings must not increase)
+        run: scripts/clippy-ratchet.sh ${{ matrix.crate }}
+      - name: function length (no new functions over 100 lines)
+        run: scripts/check-fn-length.sh ${{ matrix.crate }}
+      - name: test
+        run: cargo test --manifest-path ${{ matrix.crate }}/Cargo.toml ${{ matrix.crate == 'crates/engine' && '--lib' || '' }}
+
+  size:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: file length (no new files over 500 lines)
+        run: scripts/check-size.sh
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
