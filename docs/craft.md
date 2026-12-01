@@ -30,6 +30,13 @@ Chromium (found by craft-anything's engine locator).
 - The panel requires ticking: you have the right to study and rebuild the target. Clean-room avoids
   copying code, but designs, branding, text and images can still be protected.
 
+## Fork notes
+`third_party/craft-anything` is upstream v0.6.1 plus one commit on `H4D3ZS/craft-anything` branch `vscodium/rsa-0.10`
+(push the fork before others can clone). It bumps `crates/formats` and `crates/testkit` to rsa 0.10, p256/p384 0.14
+(pulling crypto-bigint 0.7, ecdsa 0.17, signature 3) and sha2/sha1 0.11, rand 0.10, to clear RUSTSEC-2023-0071 (rsa
+Marvin) and RUSTSEC-2026-0387 (crypto-bigint 0.5). Verify code is unchanged except rsa features (`pkcs1v15`, `encoding`);
+tests move to `to_sec1_point` and `rand::rng()`. Upstream-PR ready; its formats/testkit/analysis/engines tests pass (2003).
+
 ## Limits
 Websites only (apps and games need craft-anything's decompiler/engine crates). No real-site crawling
 in tests: a fake probe and fake agent run against a tiny fixture site.
