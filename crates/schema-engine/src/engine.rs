@@ -1,7 +1,7 @@
 //! Facade: associate a document with a schema, load it once (with remote refs)
 //! and hand out validation, completion and hover.
 
-use crate::assoc::{Associations, SchemaRef};
+use crate::assoc::SchemaRef;
 use crate::fetch::HttpLoader;
 use crate::loader::{load_wanted, parse_schema_text, BundledLoader, Chain, FileLoader, Loader};
 use crate::registry::Registry;
@@ -21,7 +21,6 @@ pub struct LoadedSchema {
 }
 
 pub struct SchemaEngine {
-    pub assoc: Associations,
     loader: Box<dyn Loader>,
     cache: Mutex<HashMap<String, (Instant, Result<LoadedSchema, String>)>>,
 }
@@ -34,8 +33,8 @@ pub fn default_loader(cache_dir: Option<PathBuf>, offline: bool) -> Box<dyn Load
 }
 
 impl SchemaEngine {
-    pub fn new(assoc: Associations, loader: Box<dyn Loader>) -> Self {
-        Self { assoc, loader, cache: Mutex::new(HashMap::new()) }
+    pub fn new(loader: Box<dyn Loader>) -> Self {
+        Self { loader, cache: Mutex::new(HashMap::new()) }
     }
 
     /// True when `load` for this schema would not touch the network or disk.

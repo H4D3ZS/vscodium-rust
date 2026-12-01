@@ -90,6 +90,13 @@ pub fn safe_get(url: &str, max: u64) -> Result<String, String> {
     resp.body_mut().with_config().limit(max).read_to_string().map_err(|e| format!("read {url}: {e}"))
 }
 
+/// File name under the cache directory for `url`.
+pub fn cache_file_name(url: &str) -> String {
+    let digest = Sha256::digest(url.as_bytes());
+    let name: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
+    format!("{name}.json")
+}
+
 /// Network + disk-cache loader. `offline` serves only cached entries.
 pub struct HttpLoader {
     pub cache_dir: Option<PathBuf>,
@@ -103,10 +110,7 @@ impl HttpLoader {
     }
 
     fn path(&self, url: &str) -> Option<PathBuf> {
-        let dir = self.cache_dir.as_ref()?;
-        let digest = Sha256::digest(url.as_bytes());
-        let name: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
-        Some(dir.join(format!("{name}.json")))
+        Some(self.cache_dir.as_ref()?.join(cache_file_name(url)))
     }
 
     fn read_cache(&self, url: &str, allow_stale: bool) -> Option<String> {

@@ -10,12 +10,16 @@ pub mod complete;
 pub mod engine;
 pub mod dialect;
 pub mod fetch;
+pub mod format_json;
 pub mod glob;
 pub mod hover;
 pub mod json_parser;
 mod json_scalar;
 pub mod line_index;
 pub mod loader;
+#[cfg(feature = "lsp")]
+pub mod lsp;
+pub mod outline;
 pub mod registry;
 pub mod validate;
 

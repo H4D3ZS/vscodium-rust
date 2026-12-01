@@ -587,9 +587,11 @@ dependencies = [
 name = "schema-engine"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "fancy-regex",
  "lsp-server",
  "lsp-types",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

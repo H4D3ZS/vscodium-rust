@@ -139,6 +139,25 @@ pub struct Located<'a> {
     pub key_of: Option<&'a Prop>,
 }
 
+/// Keys that appear more than once in the same object, as `(start, end, key)`
+/// of every repeated occurrence. Stops after `limit` hits.
+pub fn duplicate_keys(n: &Node, limit: usize, out: &mut Vec<(usize, usize, String)>) {
+    if out.len() >= limit {
+        return;
+    }
+    if let Kind::Object(props) = &n.kind {
+        let mut seen = std::collections::HashSet::new();
+        for p in props {
+            if !seen.insert(p.key.as_str()) {
+                out.push((p.key_start, p.key_end, p.key.clone()));
+            }
+        }
+    }
+    for c in n.children() {
+        duplicate_keys(c, limit, out);
+    }
+}
+
 /// Total node count, used to bound work on adversarial inputs.
 pub fn count_nodes(n: &Node) -> usize {
     1 + n.children().into_iter().map(count_nodes).sum::<usize>()
