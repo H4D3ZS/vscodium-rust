@@ -558,7 +558,7 @@ pub fn local_fallback_scan(apk: &Path) -> Result<Value> {
     for i in 0..archive.len() {
         let name = archive
             .by_index(i)
-            .map(|f| f.name().to_string())
+            .map(|f| f.name().unwrap_or_default().to_string())
             .unwrap_or_default();
         entries.push(name);
     }

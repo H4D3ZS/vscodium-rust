@@ -1364,7 +1364,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
 
 fn add_dir_to_zip(zw: &mut zip::ZipWriter<std::fs::File>, base: &Path, prefix: &str) -> Result<()> {
     use std::io::Write;
-    use zip::write::FileOptions;
+    use zip::write::SimpleFileOptions as FileOptions;
     for entry in std::fs::read_dir(base)? {
         let e = entry?;
         let rel = format!("{prefix}{}", e.file_name().to_string_lossy());

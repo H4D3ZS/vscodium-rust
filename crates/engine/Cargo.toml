@@ -29,7 +29,7 @@ anyhow = "1"
 reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
 sysinfo = "0.30"
 lz4_flex = "0.11"
-zip = "0.6"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tar = "0.4"
 async-trait = "0.1"
 flate2 = "1"
@@ -48,7 +48,7 @@ url = "2.5"
 toml = "0.8"
 urlencoding = "2.1"
 tracing = "0.1.40"
-rusqlite = { version = "0.39.0", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 chrono = "0.4"
 dirs = "5"
 libaim = { path = "../../kortex/libaim" }
@@ -62,7 +62,7 @@ streaming-iterator = "0.1"
 rayon = "1.10"
 sha2 = "0.10"
 # ES256 JWT for the App Store Connect API (pure-Rust iOS cloud toolchain).
-jsonwebtoken = "9"
+jsonwebtoken = { version = "10.3", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 # OS-native secure credential storage (ASC key, GitHub token, signing identities).
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tempfile = "3"
@@ -128,6 +128,8 @@ rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 # (SeedableRng/Distribution) don't line up. See turbovec integration.
 rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+# candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
+candle-core = { path = "../../third_party/candle-core" }
 half = { git = "https://github.com/starkat99/half-rs", tag = "v2.3.1" }
 
 [target.'cfg(windows)'.dependencies]

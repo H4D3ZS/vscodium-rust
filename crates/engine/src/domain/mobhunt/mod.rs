@@ -336,7 +336,7 @@ impl MobHuntEngine {
                 None => continue,
             };
 
-            if file.name().ends_with('/') {
+            if file.is_dir() {
                 std::fs::create_dir_all(&outpath)?;
             } else {
                 if let Some(p) = outpath.parent() {
@@ -365,7 +365,7 @@ impl MobHuntEngine {
                 None => continue,
             };
 
-            if file.name().ends_with('/') {
+            if file.is_dir() {
                 std::fs::create_dir_all(&outpath)?;
             } else {
                 if let Some(p) = outpath.parent() {

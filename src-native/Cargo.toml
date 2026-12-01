@@ -21,7 +21,7 @@ portable-pty = "0.9.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
 reqwest = { version = "0.12", features = ["json", "blocking"] }
-zip = "0.6"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 urlencoding = "2.1"
 regex = "1.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
@@ -65,6 +65,8 @@ assets = [
 rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+# candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
+candle-core = { path = "../third_party/candle-core" }
 # candle-core 0.7.1 (via aim-proxy) needs half <=2.4 (rand_distr 0.4) but naga needs
 # half >=2.5: use vendored half v2.4.1, re-versioned to satisfy both.
 half = { path = "vendor/half" }

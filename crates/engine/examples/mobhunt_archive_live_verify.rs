@@ -13,7 +13,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 
-use zip::write::FileOptions;
+use zip::write::SimpleFileOptions as FileOptions;
 use zip::ZipWriter;
 
 use engine::domain::mobhunt::MobHuntEngine;

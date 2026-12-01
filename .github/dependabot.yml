@@ -13,7 +13,9 @@
 # This config restricts dependabot to:
 #   1. crates/engine Cargo (the Rust engine)
 #   2. src-native Cargo (the gpui shell)
-#   3. GitHub Actions versions
+#   3. crates/core Cargo (core-kit)
+#   4. xtask Cargo (dev tooling)
+#   5. GitHub Actions versions
 #
 # Vendored projects are intentionally NOT listed. Their security posture is
 # the responsibility of their upstreams (airi, llama.cpp, kilocode, etc.).
@@ -48,6 +50,28 @@ updates:
   # Native gpui shell
   - package-ecosystem: "cargo"
     directory: "/src-native"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 0
+    labels:
+      - "deps"
+      - "rust"
+
+  # core-kit
+  - package-ecosystem: "cargo"
+    directory: "/crates/core"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 0
+    labels:
+      - "deps"
+      - "rust"
+
+  # xtask dev tooling
+  - package-ecosystem: "cargo"
+    directory: "/xtask"
     schedule:
       interval: "weekly"
       day: "monday"

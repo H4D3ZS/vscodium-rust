@@ -129,7 +129,7 @@ pub fn extract_office_text(bytes: &[u8], kind: OfficeKind) -> Result<String, Str
             let strings = shared_strings(&shared);
             // Sheets are numbered; take them in order and label each one.
             let mut sheets: Vec<String> = (0..zip.len())
-                .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+                .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().unwrap_or_default().to_string()))
                 .filter(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
                 .collect();
             sheets.sort();
@@ -147,7 +147,7 @@ pub fn extract_office_text(bytes: &[u8], kind: OfficeKind) -> Result<String, Str
         }
         OfficeKind::Pptx => {
             let mut slides: Vec<String> = (0..zip.len())
-                .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+                .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().unwrap_or_default().to_string()))
                 .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
                 .collect();
             // "slide2" must not sort after "slide10".
@@ -309,7 +309,7 @@ mod tests {
         {
             let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
             for (name, body) in entries {
-                w.start_file(*name, zip::write::FileOptions::default()).unwrap();
+                w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
                 w.write_all(body.as_bytes()).unwrap();
             }
             w.finish().unwrap();

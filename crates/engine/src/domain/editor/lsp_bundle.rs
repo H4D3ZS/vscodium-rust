@@ -874,7 +874,7 @@ async fn download_zip_exe(
     let mut archive = ZipArchive::new(reader).map_err(|e| format!("zip: {e}"))?;
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        let name = file.name().to_string();
+        let name = file.name().unwrap_or_default().to_string();
         if name.ends_with(exe_name) || name.contains(exe_name) {
             let out = dest_dir.join(exe_name);
             let mut outfile = File::create(&out).map_err(|e| e.to_string())?;
