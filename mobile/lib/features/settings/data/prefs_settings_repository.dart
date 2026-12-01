@@ -26,6 +26,7 @@ class PrefsSettingsRepository implements SettingsRepository {
       mode: BackendMode.values.asNameMap()[mode] ?? defaults.mode,
       localModel:
           await _preferences.getString('localModel') ?? defaults.localModel,
+      thinkingModels: {...?await _preferences.getStringList('thinkingModels')},
     );
   }
 
@@ -37,5 +38,9 @@ class PrefsSettingsRepository implements SettingsRepository {
     await _preferences.setString('theme', settings.theme.name);
     await _preferences.setString('mode', settings.mode.name);
     await _preferences.setString('localModel', settings.localModel);
+    await _preferences.setStringList(
+      'thinkingModels',
+      settings.thinkingModels.toList(),
+    );
   }
 }

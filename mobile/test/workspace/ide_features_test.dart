@@ -172,8 +172,10 @@ void main() {
       final store = ModelStore(() async => root);
       File('${root.path}/m.gguf').writeAsBytesSync(List.filled(100, 1));
       File('${root.path}/n.gguf.part').writeAsBytesSync(List.filled(50, 1));
+      // A vision projector is stored but is not a selectable model.
+      File('${root.path}/o__mmproj-F16.gguf').writeAsBytesSync([1]);
       expect(await store.installed(), [(file: 'm.gguf', bytes: 100)]);
-      expect(await store.usedBytes(), 150);
+      expect(await store.usedBytes(), 151);
       expect(await store.pathOf('m.gguf'), '${root.path}/m.gguf');
       expect(await store.pathOf('nope.gguf'), isNull);
       expect(store.fileFor('../evil.gguf'), throwsA(isA<AppFailure>()));

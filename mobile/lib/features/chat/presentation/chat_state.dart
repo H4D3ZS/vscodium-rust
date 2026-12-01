@@ -7,6 +7,7 @@ class ChatState {
     this.isStreaming = false,
     this.error,
     this.attachment,
+    this.imagePath,
   });
 
   final List<ChatMessage> messages;
@@ -16,6 +17,9 @@ class ChatState {
   /// A file waiting to go out with the next message.
   final ContextAttachment? attachment;
 
+  /// A screenshot waiting to go out with the next message.
+  final String? imagePath;
+
   /// [error] and [attachment] are nullable, so they take a getter to allow
   /// clearing: `attachment: () => null`.
   ChatState copyWith({
@@ -23,10 +27,12 @@ class ChatState {
     bool? isStreaming,
     String? Function()? error,
     ContextAttachment? Function()? attachment,
+    String? Function()? imagePath,
   }) => ChatState(
     messages: messages ?? this.messages,
     isStreaming: isStreaming ?? this.isStreaming,
     error: error == null ? this.error : error(),
     attachment: attachment == null ? this.attachment : attachment(),
+    imagePath: imagePath == null ? this.imagePath : imagePath(),
   );
 }

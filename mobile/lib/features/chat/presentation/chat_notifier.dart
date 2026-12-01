@@ -45,16 +45,25 @@ class ChatNotifier extends Notifier<ChatState> {
 
   void removeAttachment() => state = state.copyWith(attachment: () => null);
 
+  void attachImage(String path) =>
+      state = state.copyWith(imagePath: () => path);
+
+  void removeImage() => state = state.copyWith(imagePath: () => null);
+
   /// Returns false if there is nothing to send or a reply is in progress.
   bool send(String input) {
     final text = input.trim();
     final file = state.attachment;
-    if (state.isStreaming || (text.isEmpty && file == null)) return false;
+    final image = state.imagePath;
+    if (state.isStreaming || (text.isEmpty && file == null && image == null)) {
+      return false;
+    }
     final question = ChatMessage(
       id: _nextId++,
       role: ChatRole.user,
       text: text,
       attachment: file,
+      imagePath: image,
     );
     final reply = ChatMessage(
       id: _nextId++,
@@ -83,6 +92,7 @@ class ChatNotifier extends Notifier<ChatState> {
       model: onDevice ? settings.localModel : settings.model,
       temperature: settings.temperature,
       onDevice: onDevice,
+      thinking: settings.thinkingModels.contains(settings.localModel),
     );
     final session = _session = ReplySession(
       onText: (text) => _setReply(replyId, text),

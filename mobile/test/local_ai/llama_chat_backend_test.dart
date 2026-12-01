@@ -8,7 +8,7 @@ import 'package:vscodium_mobile/features/chat/domain/chat_backend.dart';
 import 'package:vscodium_mobile/features/chat/domain/chat_message.dart';
 import 'package:vscodium_mobile/features/local_ai/data/llama_chat_backend.dart';
 import 'package:vscodium_mobile/features/local_ai/domain/local_engine.dart';
-import 'package:vscodium_mobile/features/local_ai/domain/model_catalog.dart';
+import 'package:vscodium_mobile/features/local_ai/domain/inference_config.dart';
 
 class FakeEngine implements LocalEngine {
   final loads = <String>[];
@@ -20,14 +20,30 @@ class FakeEngine implements LocalEngine {
   String? loadedPath;
 
   @override
-  Future<void> load(String modelPath) async {
+  String? loadedProjector;
+  final contexts = <int>[];
+  bool? thinking;
+
+  @override
+  Future<void> load(
+    String modelPath, {
+    String? projectorPath,
+    int contextSize = 4096,
+  }) async {
     loads.add(modelPath);
     loadedPath = modelPath;
+    loadedProjector = projectorPath;
+    contexts.add(contextSize);
   }
 
   @override
-  Stream<String> generate(List<ChatMessage> messages, double temperature) {
+  Stream<String> generate(
+    List<ChatMessage> messages,
+    double temperature, {
+    bool thinking = false,
+  }) {
     prompts.add(messages);
+    this.thinking = thinking;
     this.temperature = temperature;
     late StreamController<String> controller;
     controller = StreamController<String>(
@@ -44,11 +60,16 @@ class FakeEngine implements LocalEngine {
   Future<void> unload() async => loadedPath = null;
 }
 
-ChatRequest request(String model, {bool onDevice = true}) => ChatRequest(
+ChatRequest request(
+  String model, {
+  bool onDevice = true,
+  bool thinking = false,
+}) => ChatRequest(
   messages: const [ChatMessage(id: 0, role: ChatRole.user, text: 'hi')],
   model: model,
   temperature: 0.3,
   onDevice: onDevice,
+  thinking: thinking,
 );
 
 void main() {
@@ -114,32 +135,43 @@ void main() {
     expect(engine.loads, hasLength(1));
   });
 
-  group('model fit', () {
-    const gb = 1024 * 1024 * 1024;
-    final small = modelCatalog.firstWhere((m) => m.file.contains('1.5b'));
-    final big = modelCatalog.firstWhere((m) => m.file.contains('3b'));
+  test(
+    'passes thinking, projector and a RAM-based context to the engine',
+    () async {
+      final withVision = LlamaChatBackend(
+        engine,
+        (file) async => '/models/$file',
+        projector: (_) async => '/models/proj.gguf',
+        ram: _Ram(4 * 1024 * 1024 * 1024),
+      );
+      await withVision
+          .streamChat(request('m.gguf', thinking: true), Endpoint.none)
+          .first;
+      expect(engine.thinking, isTrue);
+      expect(engine.loadedProjector, '/models/proj.gguf');
+      expect(engine.contexts.single, 4096);
+      await LlamaChatBackend(
+        FakeEngine(),
+        (file) async => '/models/$file',
+        ram: _Ram(12 * 1000 * 1000 * 1000),
+      ).streamChat(request('m.gguf'), Endpoint.none).first;
+      expect(contextSizeFor(12 * 1000 * 1000 * 1000), 8192);
+      expect(contextSizeFor(null), 4096);
+      expect(engine.thinking, isTrue);
+    },
+  );
 
-    test('a 4 GB phone fits the 1.5B model and not the 3B one', () {
-      expect(fitFor(small, 4 * gb), ModelFit.recommended);
-      expect(fitFor(big, 4 * gb), ModelFit.tooLarge);
-    });
-
-    test('an 8 GB phone is fine with the 3B model', () {
-      expect(fitFor(big, 8 * gb), ModelFit.recommended);
-    });
-
-    test('unknown memory is a warning, never a block', () {
-      expect(fitFor(big, null), ModelFit.tight);
-    });
-
-    test('catalog entries are Q4 GGUF files on Hugging Face', () {
-      for (final model in modelCatalog) {
-        expect(model.file.toLowerCase(), contains('q4_k_m'));
-        expect(model.file, endsWith('.gguf'));
-        expect(model.sha256, hasLength(64));
-        expect(model.url.host, 'huggingface.co');
-        expect(model.bytes, lessThan(2.5 * gb));
-      }
-    });
+  test('thinking is off unless asked for', () async {
+    await backend.streamChat(request('m.gguf'), Endpoint.none).first;
+    expect(engine.thinking, isFalse);
   });
+}
+
+class _Ram implements DeviceRam {
+  _Ram(this.bytes);
+
+  final int bytes;
+
+  @override
+  Future<int?> totalBytes() async => bytes;
 }

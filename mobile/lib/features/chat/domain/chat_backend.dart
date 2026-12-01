@@ -7,6 +7,7 @@ class ChatRequest {
     required this.model,
     required this.temperature,
     this.onDevice = false,
+    this.thinking = false,
   });
 
   final List<ChatMessage> messages;
@@ -17,6 +18,9 @@ class ChatRequest {
 
   /// Answer with the on-device model; `model` is then its file name.
   final bool onDevice;
+
+  /// On-device only: let a thinking model reason before it answers.
+  final bool thinking;
 }
 
 /// A chat model server. Failures surface as `AppFailure`.

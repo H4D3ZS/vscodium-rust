@@ -33,11 +33,33 @@ and share. Treat those code paths as written to spec but unproven.
   interface, so chat, cancel and history work unchanged. `RoutingChatBackend`
   picks it or the OpenAI-compatible backend per request.
 - Model manager (Settings > On-device > Download and manage models): reads
-  device RAM (`device_info_plus`), grades each model as recommended, tight or
-  too large, downloads with resume (`Range`) and sha256 verification, shows
-  storage use and deletes models. The catalog (Qwen2.5-Coder 1.5B/3B, Llama
-  3.2 1B/3B, Gemma 3 1B, all Q4_K_M) uses repo, file name, size and sha256 read
-  from the Hugging Face tree API.
+  device RAM (`device_info_plus`), grades each model against its memory
+  rating, downloads with resume (`Range`), checks sha256 and the GGUF magic
+  bytes, shows storage use and deletes models. Catalog sizes and hashes were
+  read from the Hugging Face tree API.
+- Default by memory: 8 GB+ gets **Qwen3.5-4B IQ4_XS** (2.48 GB, from
+  `unsloth/Qwen3.5-4B-GGUF`); Q4_K_M (2.74 GB) is the 12 GB+ option and Q3_K_M
+  (2.29 GB, lower quality) a 6 GB option that is never suggested. Smaller
+  devices keep Qwen2.5-Coder 1.5B (4 GB) or 3B (6 GB), or Llama/Gemma 1B.
+- Context: 8192 tokens on devices with 8 GB or more, 4096 below. The prompt
+  is the GGUF's own chat template, applied by llama.cpp; the app builds none.
+- Thinking: a per-model switch, off by default (slow on a phone). It sets the
+  template option `enable_thinking`, which is how the Qwen3.5 card and
+  Unsloth's guide switch it; llamadart exposes it as `enableThinking`.
+- Vision: llamadart 0.23.1 supports a multimodal projector
+  (`LlamaModel(source, projector: ...)`, `LlamaImageContent`). Qwen3.5 entries
+  have a "Screenshots (vision)" switch, off by default, that also downloads
+  `mmproj-F16.gguf` (0.67 GB). With it on and the model selected, chat shows
+  an "Attach screenshot" button. The projector file is shared by every
+  Qwen3.5-4B quantisation, so switching it off removes it for all of them.
+  Screenshots are not kept in saved chat history. Not run on a device.
+- Add model: a Hugging Face repo plus file (size and sha256 from the tree
+  API), or a direct `https://` link to a `.gguf` (size from a HEAD request; an
+  optional sha256, otherwise shown as "unverified" with the hash computed and
+  stored after download). Entries persist and can be removed.
+- Fine-tune slot: set `fineTuneRepo` and `fineTuneFile` in
+  `lib/features/local_ai/domain/catalog_entries.dart` and the "Phone Coder"
+  entry appears and becomes the 8 GB+ default. See `docs/finetune.md`.
 - Settings: **On-device** or **Remote endpoint**.
 
 ## Run engine

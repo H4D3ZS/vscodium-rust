@@ -49,7 +49,10 @@ void main() {
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('downloader_test');
-    body = Uint8List.fromList(List.generate(50000, (i) => i % 251));
+    body = Uint8List.fromList([
+      ...'GGUF'.codeUnits,
+      ...List.generate(50000, (i) => i % 251),
+    ]);
     digest = sha256.convert(body).toString();
     client = http.Client();
   });
@@ -59,22 +62,27 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Future<List<DownloadProgress>> run(_TestServer server, {String? sha}) =>
-      ModelDownloader(client)
-          .download(
-            url: server.url,
-            target: File('${dir.path}/model.gguf'),
-            expectedBytes: body.length,
-            sha256Hex: sha ?? digest,
-          )
-          .toList();
+  Future<List<DownloadProgress>> run(
+    _TestServer server, {
+    String? sha,
+    bool unverified = false,
+  }) => ModelDownloader(client)
+      .download(
+        url: server.url,
+        target: File('${dir.path}/model.gguf'),
+        expectedBytes: body.length,
+        sha256Hex: unverified ? null : sha ?? digest,
+      )
+      .toList();
 
   test('downloads, verifies and renames the file', () async {
     final server = _TestServer(body);
     await server.start();
     addTearDown(server.stop);
     final progress = await run(server);
-    expect(progress.last, (received: body.length, total: body.length));
+    expect(progress.last.received, body.length);
+    expect(progress.last.total, body.length);
+    expect(progress.last.sha256, digest);
     expect(File('${dir.path}/model.gguf').readAsBytesSync(), body);
     expect(File('${dir.path}/model.gguf.part').existsSync(), isFalse);
     expect(server.ranges.single, isNull);
@@ -164,5 +172,39 @@ void main() {
           .toList(),
       throwsA(isA<AppFailure>()),
     );
+  });
+
+  test(
+    'without a hash the file is accepted and its hash is reported',
+    () async {
+      final server = _TestServer(body);
+      await server.start();
+      addTearDown(server.stop);
+      final progress = await run(server, unverified: true);
+      expect(progress.last.sha256, digest);
+      expect(File('${dir.path}/model.gguf').existsSync(), isTrue);
+    },
+  );
+
+  test('a file without the GGUF magic bytes is discarded', () async {
+    final fake = Uint8List.fromList(List.filled(1000, 7));
+    final server = _TestServer(fake);
+    await server.start();
+    addTearDown(server.stop);
+    await expectLater(
+      ModelDownloader(client)
+          .download(
+            url: server.url,
+            target: File('${dir.path}/model.gguf'),
+            expectedBytes: fake.length,
+            sha256Hex: sha256.convert(fake).toString(),
+          )
+          .toList(),
+      throwsA(
+        isA<AppFailure>().having((e) => e.message, 'message', contains('GGUF')),
+      ),
+    );
+    expect(File('${dir.path}/model.gguf').existsSync(), isFalse);
+    expect(File('${dir.path}/model.gguf.part').existsSync(), isFalse);
   });
 }

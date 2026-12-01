@@ -8,6 +8,7 @@ typedef InstalledModel = ({String file, int bytes});
 
 /// The folder holding downloaded `.gguf` files. Partial downloads
 /// (`*.part`) count toward storage use but are not listed as installed.
+/// Vision projector files (`mmproj`) are stored here but never listed as models.
 class ModelStore {
   ModelStore(this._root);
 
@@ -34,7 +35,9 @@ class ModelStore {
     if (!await dir.exists()) return const [];
     return [
       await for (final item in dir.list(followLinks: false))
-        if (item is File && item.path.endsWith('.gguf'))
+        if (item is File &&
+            item.path.endsWith('.gguf') &&
+            !p.basename(item.path).contains('mmproj'))
           (file: p.basename(item.path), bytes: await item.length()),
     ]..sort((a, b) => a.file.compareTo(b.file));
   }
