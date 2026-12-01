@@ -2,7 +2,6 @@
 members = [
     "daemon",
     "vfs_layer",
-    "neuraldrive/src-tauri",
     "aim-proxy",
     "libaim",
     "harness",
