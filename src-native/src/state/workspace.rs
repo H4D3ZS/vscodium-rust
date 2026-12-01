@@ -153,7 +153,7 @@ impl HadesNativeState {
     /// Detect which cross-platform mobile framework the current workspace is,
     /// for the mobile Build panel. Cheap (reads a few manifest files).
     pub fn refresh_mobile_framework(&mut self) {
-        self.mobile_build.detected = if self.workspace.is_open {
+        self.devices.mobile_build.detected = if self.workspace.is_open {
             ::engine::domain::mobile::frameworks::detect(&self.workspace.root).map(|p| {
                 let fw = p.framework.display_name();
                 match p.app_name {
@@ -483,11 +483,11 @@ impl HadesNativeState {
                 .collect::<Vec<String>>(),
             _ => Vec::new(),
         };
-        if self.selected_avd.is_empty() || !avds.contains(&self.selected_avd) {
-            self.selected_avd = avds.first().cloned().unwrap_or_default();
+        if self.devices.selected_avd.is_empty() || !avds.contains(&self.devices.selected_avd) {
+            self.devices.selected_avd = avds.first().cloned().unwrap_or_default();
         }
-        self.android_avds = avds;
-        self.android_avds_loaded = true;
+        self.devices.android_avds = avds;
+        self.devices.android_avds_loaded = true;
     }
 
     /// Create a starter canvas spec on disk under `.agent/canvases`.

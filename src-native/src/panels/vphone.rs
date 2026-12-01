@@ -599,10 +599,10 @@ pub fn render_vphone(
     if let Some(code) = take_auto_pairing() {
         attach_from_code(&code);
     }
-    // The text-capture mechanism writes into `state.vphone_label`; the panel's
+    // The text-capture mechanism writes into `state.devices.vphone_label`; the panel's
     // slot is what background work reads, so keep the two in step.
-    if state.vphone_label != ui().device_label {
-        let label = state.vphone_label.clone();
+    if state.devices.vphone_label != ui().device_label {
+        let label = state.devices.vphone_label.clone();
         update(|u| u.device_label = label);
     }
     let theme = &state.theme;
@@ -653,7 +653,7 @@ pub fn render_vphone(
             .child(
                 // Pairing-code input field. Click to focus, then type or paste.
                 // The view's text-capture mechanism routes keystrokes into
-                // `state.vphone_pairing_draft`.
+                // `state.devices.vphone_pairing_draft`.
                 div()
                     .flex()
                     .flex_row()
@@ -688,11 +688,11 @@ pub fn render_vphone(
                                 }),
                             )
                             .child(
-                                if state.vphone_pairing_draft.is_empty() {
+                                if state.devices.vphone_pairing_draft.is_empty() {
                                     "paste pairing code…".to_string()
                                 } else {
-                                    state.vphone_pairing_draft.chars().take(50).collect::<String>()
-                                        + if state.vphone_pairing_draft.len() > 50 {
+                                    state.devices.vphone_pairing_draft.chars().take(50).collect::<String>()
+                                        + if state.devices.vphone_pairing_draft.len() > 50 {
                                             "…"
                                         } else {
                                             ""
@@ -713,10 +713,10 @@ pub fn render_vphone(
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _e, _w, cx| {
-                                    let code = this.state.vphone_pairing_draft.trim().to_string();
+                                    let code = this.state.devices.vphone_pairing_draft.trim().to_string();
                                     if !code.is_empty() {
                                         crate::panels::vphone::attach_from_code(&code);
-                                        this.state.vphone_pairing_draft.clear();
+                                        this.state.devices.vphone_pairing_draft.clear();
                                     }
                                     cx.notify();
                                 }),
@@ -961,11 +961,11 @@ pub fn render_vphone(
                             }),
                         )
                         .child(
-                            if state.vphone_pairing_draft.is_empty() {
+                            if state.devices.vphone_pairing_draft.is_empty() {
                                 "paste pairing code…".to_string()
                             } else {
-                                state.vphone_pairing_draft.chars().take(40).collect::<String>()
-                                    + if state.vphone_pairing_draft.len() > 40 {
+                                state.devices.vphone_pairing_draft.chars().take(40).collect::<String>()
+                                    + if state.devices.vphone_pairing_draft.len() > 40 {
                                         "…"
                                     } else {
                                         ""
@@ -977,10 +977,10 @@ pub fn render_vphone(
                     btn("Attach", IconName::Download, true, None).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _e, _w, cx| {
-                            let typed = this.state.vphone_pairing_draft.trim().to_string();
+                            let typed = this.state.devices.vphone_pairing_draft.trim().to_string();
                             if !typed.is_empty() {
                                 attach_from_code(&typed);
-                                this.state.vphone_pairing_draft.clear();
+                                this.state.devices.vphone_pairing_draft.clear();
                             } else if let Ok(code) = std::env::var("VSCODIUM_AUTO_PAIRING") {
                                 // Fallback to the env-var pairing code if the
                                 // text field is empty. This is the demo's known-good

@@ -318,7 +318,7 @@ impl HadesNativeState {
             TextFieldCapture::ProblemsFilter => &mut self.problems.search_query,
             TextFieldCapture::KeybindingsFilter => &mut self.keybindings.filter_query,
             TextFieldCapture::TerminalFilter => &mut self.terminal.filter_query,
-            TextFieldCapture::TrajectoryFilter => &mut self.trajectory_filter,
+            TextFieldCapture::TrajectoryFilter => &mut self.trajectory.filter,
             TextFieldCapture::RemoteHost => &mut self.remote.host,
             TextFieldCapture::RemoteUser => &mut self.remote.user,
             TextFieldCapture::RemotePort => &mut self.remote.port,
@@ -331,8 +331,8 @@ impl HadesNativeState {
             TextFieldCapture::AutomationName => &mut self.automation.draft_name,
             TextFieldCapture::AutomationPrompt => &mut self.automation.draft_prompt,
             TextFieldCapture::AutomationSchedule => &mut self.automation.draft_schedule,
-            TextFieldCapture::VphoneLabel => &mut self.vphone_label,
-            TextFieldCapture::VphonePairing => &mut self.vphone_pairing_draft,
+            TextFieldCapture::VphoneLabel => &mut self.devices.vphone_label,
+            TextFieldCapture::VphonePairing => &mut self.devices.vphone_pairing_draft,
             TextFieldCapture::None => return false,
         };
         match key {

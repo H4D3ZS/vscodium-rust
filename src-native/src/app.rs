@@ -1228,10 +1228,10 @@ impl HadesAppView {
         cx: &mut Context<Self>,
     ) {
         use ::engine::domain::mobile::frameworks::{self, Platform, Profile};
-        if self.state.mobile_build.is_building {
+        if self.state.devices.mobile_build.is_building {
             return;
         }
-        if !self.state.workspace.is_open || self.state.mobile_build.detected.is_none() {
+        if !self.state.workspace.is_open || self.state.devices.mobile_build.detected.is_none() {
             self.state.toast_manager.push_error(
                 "No Flutter / React Native / KMP / Xamarin / Cordova project detected here",
             );
@@ -1239,20 +1239,20 @@ impl HadesAppView {
             return;
         }
         let root = self.state.workspace.root.clone();
-        let platform = if self.state.mobile_build.target_ios {
+        let platform = if self.state.devices.mobile_build.target_ios {
             Platform::Ios
         } else {
             Platform::Android
         };
-        let profile = if self.state.mobile_build.release {
+        let profile = if self.state.devices.mobile_build.release {
             Profile::Release
         } else {
             Profile::Debug
         };
 
-        self.state.mobile_build.is_building = true;
-        self.state.mobile_build.output.clear();
-        self.state.mobile_build.last_status = None;
+        self.state.devices.mobile_build.is_building = true;
+        self.state.devices.mobile_build.output.clear();
+        self.state.devices.mobile_build.last_status = None;
         cx.notify();
 
         // (is_done, text, is_stderr) — is_done carries the terminal status line.
@@ -1280,10 +1280,10 @@ impl HadesAppView {
             while let Some((is_done, text, is_err)) = rx.recv().await {
                 let _ = this.update_in(cx, |app, _w, cx| {
                     if is_done {
-                        app.state.mobile_build.is_building = false;
-                        app.state.mobile_build.last_status = Some(text);
+                        app.state.devices.mobile_build.is_building = false;
+                        app.state.devices.mobile_build.last_status = Some(text);
                     } else {
-                        app.state.mobile_build.push_line(text, is_err);
+                        app.state.devices.mobile_build.push_line(text, is_err);
                     }
                     cx.notify();
                 });
@@ -1298,7 +1298,7 @@ impl HadesAppView {
     /// runtime so the UI stays responsive.
     pub fn start_cloud_build(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use ::engine::domain::mobile::{cloudbuild, credentials::SecretStore, frameworks};
-        if self.state.mobile_build.is_building {
+        if self.state.devices.mobile_build.is_building {
             return;
         }
         let root = self.state.workspace.root.clone();
@@ -1342,11 +1342,11 @@ impl HadesAppView {
             }
         };
 
-        self.state.mobile_build.is_building = true;
-        self.state.mobile_build.output.clear();
-        self.state.mobile_build.last_status = None;
+        self.state.devices.mobile_build.is_building = true;
+        self.state.devices.mobile_build.output.clear();
+        self.state.devices.mobile_build.last_status = None;
         self.state
-            .mobile_build
+            .devices.mobile_build
             .push_line("☁ Cloud build starting…".to_string(), false);
         cx.notify();
 
@@ -1384,10 +1384,10 @@ impl HadesAppView {
             while let Some((is_done, text)) = rx.recv().await {
                 let _ = this.update_in(cx, |app, _w, cx| {
                     if is_done {
-                        app.state.mobile_build.is_building = false;
-                        app.state.mobile_build.last_status = Some(text);
+                        app.state.devices.mobile_build.is_building = false;
+                        app.state.devices.mobile_build.last_status = Some(text);
                     } else {
-                        app.state.mobile_build.push_line(text, false);
+                        app.state.devices.mobile_build.push_line(text, false);
                     }
                     cx.notify();
                 });
@@ -1401,9 +1401,9 @@ impl HadesAppView {
         use ::engine::domain::mobile::frameworks;
         if let Some(mut ds) = self.mobile_dev_server.take() {
             let _ = ds.stop();
-            self.state.mobile_build.dev_server_running = false;
+            self.state.devices.mobile_build.dev_server_running = false;
             self.state
-                .mobile_build
+                .devices.mobile_build
                 .push_line("[dev server stopped]".to_string(), false);
             cx.notify();
             return;
@@ -1412,9 +1412,9 @@ impl HadesAppView {
         match frameworks::start_dev_server(&root) {
             Ok(Some(ds)) => {
                 self.state
-                    .mobile_build
+                    .devices.mobile_build
                     .push_line(format!("[dev server] {}", ds.label()), false);
-                self.state.mobile_build.dev_server_running = true;
+                self.state.devices.mobile_build.dev_server_running = true;
                 self.mobile_dev_server = Some(ds);
             }
             Ok(None) => self.state.toast_manager.push_info(
@@ -1435,7 +1435,7 @@ impl HadesAppView {
         };
         let mut changed = !lines.is_empty();
         for (line, is_err) in lines {
-            self.state.mobile_build.push_line(line, is_err);
+            self.state.devices.mobile_build.push_line(line, is_err);
         }
         let exited = self
             .mobile_dev_server
@@ -1444,9 +1444,9 @@ impl HadesAppView {
             .unwrap_or(false);
         if exited {
             self.mobile_dev_server = None;
-            self.state.mobile_build.dev_server_running = false;
+            self.state.devices.mobile_build.dev_server_running = false;
             self.state
-                .mobile_build
+                .devices.mobile_build
                 .push_line("[dev server exited]".to_string(), false);
             changed = true;
         }

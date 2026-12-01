@@ -1,6 +1,15 @@
 use super::*;
 
 #[derive(Clone)]
+pub struct TrajectoryState {
+    /// Trajectory panel: substring filter over the execution timeline.
+    pub filter: String,
+    pub failures_only: bool,
+    /// Row indices whose detail (tool args/output, reasoning) is expanded.
+    pub expanded: std::collections::HashSet<usize>,
+}
+
+#[derive(Clone)]
 pub struct ChatState {
     pub composer: String,
     pub messages: Vec<ChatMessage>,

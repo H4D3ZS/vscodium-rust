@@ -193,7 +193,7 @@ fn render_mobile_build(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let mb = &state.mobile_build;
+    let mb = &state.devices.mobile_build;
     let detected = mb.detected.clone();
     let is_building = mb.is_building;
     let dev_running = mb.dev_server_running;
@@ -286,14 +286,14 @@ fn render_mobile_build(
                 .child(pill("iOS", mb.target_ios).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.mobile_build.target_ios = true;
+                        this.state.devices.mobile_build.target_ios = true;
                         cx.notify();
                     }),
                 ))
                 .child(pill("Android", !mb.target_ios).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.mobile_build.target_ios = false;
+                        this.state.devices.mobile_build.target_ios = false;
                         cx.notify();
                     }),
                 ))
@@ -301,14 +301,14 @@ fn render_mobile_build(
                 .child(pill("Debug", !mb.release).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.mobile_build.release = false;
+                        this.state.devices.mobile_build.release = false;
                         cx.notify();
                     }),
                 ))
                 .child(pill("Release", mb.release).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.mobile_build.release = true;
+                        this.state.devices.mobile_build.release = true;
                         cx.notify();
                     }),
                 )),
@@ -1550,12 +1550,12 @@ fn render_android_emulator(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let avd_label = if !state.android_avds_loaded {
+    let avd_label = if !state.devices.android_avds_loaded {
         "AVDs not loaded".to_string()
-    } else if state.android_avds.is_empty() {
+    } else if state.devices.android_avds.is_empty() {
         "No AVDs found".to_string()
     } else {
-        state.selected_avd.clone()
+        state.devices.selected_avd.clone()
     };
     let emulator_count = state
         .logcat
@@ -1603,21 +1603,21 @@ fn render_android_emulator(
                         .text_xs()
                         .text_color(theme.text_primary)
                         .child(avd_label)                        .children(
-                            (state.android_avds.len() > 1)
+                            (state.devices.android_avds.len() > 1)
                                 .then(|| icon_12(IconName::ChevronDown, theme.text_subtle)),
                         )
                         .children(
-                            (state.android_avds.len() > 1)
+                            (state.devices.android_avds.len() > 1)
                                 .then_some(div().cursor_pointer().on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _e, _w, cx| {
-                                        let avds = this.state.android_avds.clone();
+                                        let avds = this.state.devices.android_avds.clone();
                                         if !avds.is_empty() {
                                             let idx = avds
                                                 .iter()
-                                                .position(|a| a == &this.state.selected_avd)
+                                                .position(|a| a == &this.state.devices.selected_avd)
                                                 .unwrap_or(0);
-                                            this.state.selected_avd =
+                                            this.state.devices.selected_avd =
                                                 avds[(idx + 1) % avds.len()].clone();
                                         }
                                         cx.notify();
@@ -1642,7 +1642,7 @@ fn render_android_emulator(
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(0xffffff))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                            if this.state.selected_avd.is_empty() {
+                            if this.state.devices.selected_avd.is_empty() {
                                 this.state
                                     .toast_manager
                                     .push_warning("No AVD selected: press Refresh to list available AVDs");
@@ -1651,11 +1651,11 @@ fn render_android_emulator(
                             }
                             let cmd = format!(
                                 "emulator -avd {} -netdelay none -netspeed full",
-                                this.state.selected_avd
+                                this.state.devices.selected_avd
                             );
                             this.state.toast_manager.push_info(&format!(
                                 "Launching {} in the terminal",
-                                this.state.selected_avd
+                                this.state.devices.selected_avd
                             ));
                             this.execute_terminal_command(&cmd);
                             cx.notify();
@@ -1678,7 +1678,7 @@ fn render_android_emulator(
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
                             this.state.refresh_android_avds();
                             this.state.logcat.refresh_devices();
-                            let n = this.state.android_avds.len();
+                            let n = this.state.devices.android_avds.len();
                             this.state.toast_manager.push_info(&format!(
                                 "{n} AVD(s) found, {} adb device(s)",
                                 this.state.logcat.devices.len()

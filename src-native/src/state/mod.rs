@@ -7,6 +7,8 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use devices::DeviceState;
+pub use chats::TrajectoryState;
 pub use lsp::LanguageState;
 pub use automations::WhiteboardState;
 pub use automations::AutomationState;
@@ -23,6 +25,7 @@ mod ai_prompt;
 mod automations;
 mod chats;
 mod cursor_ops;
+mod devices;
 mod engine_events;
 mod find;
 mod inference;
@@ -105,7 +108,7 @@ pub struct HadesNativeState {
     /// temp dir so they never touch real user state.
     pub session_dir: Option<std::path::PathBuf>,
     pub layout: LayoutState,
-    pub mobile_build: MobileBuildState,
+    pub devices: DeviceState,
     pub editor: EditorState,
     pub find: FindState,
 
@@ -125,10 +128,6 @@ pub struct HadesNativeState {
     /// Local usage tally — turns, tokens, tool calls, time, per model. There is
     /// no quota to count against here; this is what the machine actually did.
     pub usage: usage_stats::UsageStats,
-    /// Last Computer Use probe result, shown in its panel. Cached because
-    /// reading the display opens an input connection, which can raise an OS
-    /// permission prompt — not something to do from a render tick.
-    pub cua_probe: Option<String>,
     pub automation: AutomationState,
     /// Newer release the last `/update` found, if any — drives the status-bar
     /// chip. `None` means "not checked" or "up to date"; the chip is absent
@@ -136,11 +135,6 @@ pub struct HadesNativeState {
     pub update_available: Option<String>,
     pub update_url: Option<String>,
     pub whiteboard: WhiteboardState,
-    /// Display name for the vphone guest, mirrored into the panel's slot so
-    /// the shared text-capture mechanism can edit it.
-    pub vphone_label: String,
-    /// Pairing code typed/pasted into the iPhone Emulator attach field.
-    pub vphone_pairing_draft: String,
     /// Saved agent profiles (built-ins plus the user's own).
     pub agent_profiles: Vec<agent_profiles::AgentProfile>,
     /// Name of the profile currently applied.
@@ -149,11 +143,7 @@ pub struct HadesNativeState {
     pub build_studio: crate::panels::build_studio::BuildStudioFields,
     /// Remote-over-SSH connection fields (results live in the panel's slot).
     pub remote: crate::panels::remote::RemoteState,
-    /// Trajectory panel: substring filter over the execution timeline.
-    pub trajectory_filter: String,
-    pub trajectory_failures_only: bool,
-    /// Row indices whose detail (tool args/output, reasoning) is expanded.
-    pub trajectory_expanded: std::collections::HashSet<usize>,
+    pub trajectory: TrajectoryState,
     pub workspace: WorkspaceState,
 
     // SCM and Search
@@ -177,9 +167,6 @@ pub struct HadesNativeState {
     pub outline: crate::panels::OutlineState,
     pub keybindings: crate::panels::KeybindingsState,
     pub canvases: Vec<CanvasSpec>,
-    pub android_avds: Vec<String>,
-    pub android_avds_loaded: bool,
-    pub selected_avd: String,
     pub text_capture: TextFieldCapture,
     pub pending_tool_permission: Option<ToolPermissionRequest>,
     pub terminal: TerminalState,

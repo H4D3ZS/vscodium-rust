@@ -268,7 +268,7 @@ pub fn render_computer_use_panel(
             cx.listener(|this, _e, _w, cx| {
                 // Reported through the same path the agent uses, so a failure
                 // here is exactly the failure the agent would hit.
-                this.state.cua_probe = Some(match cua::input::screen_size() {
+                this.state.devices.cua_probe = Some(match cua::input::screen_size() {
                     Ok((w, h)) => format!("Display {w}×{h}, input reachable"),
                     Err(why) => format!("{why}"),
                 });
@@ -276,7 +276,7 @@ pub fn render_computer_use_panel(
             }),
         );
 
-    let probe_line = state.cua_probe.as_ref().map(|text| {
+    let probe_line = state.devices.cua_probe.as_ref().map(|text| {
         let bad = !text.contains("reachable");
         div()
             .px_2p5()
