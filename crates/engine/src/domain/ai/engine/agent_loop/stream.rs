@@ -45,10 +45,6 @@ impl Sentient {
                         // Extract thoughts/reasoning if available (Gemini/OpenAI o1/etc.)
                         if let Some(thought) = val["choices"][0]["delta"]["thought"].as_str() {
                             self.emit_event("ai-thinking", json!({ "thought": thought }));
-                        } else if let Some(thought) =
-                            val["choices"][0]["delta"]["reasoning_content"].as_str()
-                        {
-                            self.emit_event("ai-thinking", json!({ "thought": thought }));
                         } else if let Some(thought) = val["message"]["thought"].as_str() {
                             self.emit_event("ai-thinking", json!({ "thought": thought }));
                         }

@@ -197,19 +197,6 @@ impl Sentient {
                                 "cache_creation_input_tokens": cache_write,
                             }));
                         }
-                        // Anthropic format
-                        if val["type"] == "content_block_delta" {
-                            if let Some(content) = val["delta"]["text"].as_str() {
-                                st.full_content.push_str(content);
-                                *delta_to_emit = Some(content.to_string());
-                                if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                    b.push_str(content);
-                                }
-                                if let Some(ref cb) = st.on_chunk {
-                                    cb(content);
-                                }
-                            }
-                        }
 
     }
 

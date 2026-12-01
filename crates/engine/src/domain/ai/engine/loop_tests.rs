@@ -1,6 +1,7 @@
 //! Characterization tests: drive `Sentient::autonomous_loop` against a scripted
 //! OpenAI-compatible SSE server (provider `vllm`, keyless, non-local).
 use super::types::*;
+use super::sentient::Sentient;
 use crate::services::AppServices;
 use axum::{extract::State, response::IntoResponse, routing::post, Json, Router};
 use serde_json::{json, Value};
@@ -40,7 +41,7 @@ async fn handle(State(s): State<Script>, Json(body): Json<Value>) -> axum::respo
 /// Starts the fake server on its own thread; returns its base URL and the script.
 fn serve(replies: Vec<String>) -> (String, Script) {
     let script: Script = Arc::new(Mutex::new((replies, Vec::new())));
-    let app = Router::new().route("/v1/chat/completions", post(handle)).with_state(script.clone());
+    let app = Router::new().fallback(post(handle)).with_state(script.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -78,8 +79,26 @@ fn request(url: &str, mode: &str, prompt: &str) -> AiRequest {
     }
 }
 
-/// Runs one loop; returns the result and the engine's mirrored activity log.
-fn run_logged(req: AiRequest) -> (anyhow::Result<String>, String) {
+/// Everything a test may want to look at after one `autonomous_loop` run.
+struct Out {
+    res: anyhow::Result<String>,
+    log: String,
+    events: Vec<(String, Value)>,
+    chunks: Vec<String>,
+    engine: Arc<Sentient>,
+    slot_tags: Vec<String>,
+}
+
+struct Recorder(Arc<Mutex<Vec<(String, Value)>>>);
+impl crate::event_sink::EventSink for Recorder {
+    fn emit(&self, event: &str, payload: Value) {
+        self.0.lock().unwrap().push((event.to_string(), payload));
+    }
+}
+
+type Hook = Box<dyn FnOnce(Arc<Sentient>) -> Option<Arc<dyn Fn(&str) + Send + Sync>>>;
+
+fn run_with(req: AiRequest, hook: Option<Hook>) -> Out {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("hello.txt"), "marker-contents-42\n").unwrap();
     // `new_headless` roots the engine at the cwd; point it at the tempdir for
@@ -94,10 +113,33 @@ fn run_logged(req: AiRequest) -> (anyhow::Result<String>, String) {
         svc
     };
     let engine = svc.ai.engine.clone();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    *svc.event_sink.write().unwrap() = Some(Arc::new(Recorder(events.clone())));
+    let chunks = Arc::new(Mutex::new(Vec::<String>::new()));
+    let user_cb = hook.and_then(|h| h(engine.clone()));
+    let sink = chunks.clone();
+    let cb: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |c: &str| {
+        sink.lock().unwrap().push(c.to_string());
+        if let Some(f) = &user_cb {
+            f(c);
+        }
+    });
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let res = rt.block_on(engine.clone().autonomous_loop(req, None));
+    let res = rt.block_on(engine.clone().autonomous_loop(req, Some(cb)));
+    let slot_tags = rt
+        .block_on(engine.memory_store.get_all_slots())
+        .into_iter()
+        .flat_map(|s| s.tags)
+        .collect();
     let log = engine.activity_log.lock().unwrap().join("\n");
-    (res, log)
+    let events = events.lock().unwrap().clone();
+    let chunks = chunks.lock().unwrap().clone();
+    Out { res, log, events, chunks, engine, slot_tags }
+}
+
+fn run_logged(req: AiRequest) -> (anyhow::Result<String>, String) {
+    let o = run_with(req, None);
+    (o.res, o.log)
 }
 
 fn run(req: AiRequest) -> anyhow::Result<String> {
@@ -155,4 +197,46 @@ fn iteration_budget_stops_a_model_that_never_stops_calling_tools() {
     let n = script.lock().unwrap().1.len();
     assert!(n <= 3, "model called {n} times with a budget of 3");
     assert!(n >= 1);
+}
+
+/// One Anthropic-style SSE reply: a text block streamed in several deltas.
+fn sse_anthropic_text(parts: &[&str]) -> String {
+    let ev = |v: Value| format!("data: {v}\n\n");
+    let mut out = ev(json!({"type":"message_start","message":{"usage":{"input_tokens":5}}}));
+    out += &ev(json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}));
+    for p in parts {
+        out += &ev(json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":p}}));
+    }
+    out += &ev(json!({"type":"content_block_stop","index":0}));
+    out + &ev(json!({"type":"message_stop"}))
+}
+
+#[test]
+fn anthropic_text_deltas_are_appended_once() {
+    static ENV: Mutex<()> = Mutex::new(());
+    let _g = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let (url, _script) = serve(vec![sse_anthropic_text(&["Hello ", "world"])]);
+    std::env::set_var("ANTHROPIC_BASE_URL", format!("{url}/v1/messages"));
+    std::env::set_var("ANTHROPIC_API_KEY", "test-key");
+    let mut req = request(&url, "Agent", "Say hello.");
+    req.provider = "anthropic".into();
+    let o = run_with(req, None);
+    assert_eq!(o.chunks.concat(), "Hello world", "streamed text was duplicated");
+    assert_eq!(o.res.unwrap(), "Hello world");
+}
+
+#[test]
+fn reasoning_deltas_emit_one_thinking_event_each() {
+    let chunk = |d: Value| format!("data: {}\n\n", json!({"choices":[{"index":0,"delta":d}]}));
+    let reply = chunk(json!({"reasoning_content":"pondering-xyz"}))
+        + &chunk(json!({"content":"Done."}))
+        + "data: [DONE]\n\n";
+    let (url, _s) = serve(vec![reply]);
+    let o = run_with(request(&url, "Agent", "Say hi."), None);
+    let n = o
+        .events
+        .iter()
+        .filter(|(e, p)| e == "ai-thinking" && p["thought"] == "pondering-xyz")
+        .count();
+    assert_eq!(n, 1, "ai-thinking emitted {n} times for one reasoning delta");
 }
