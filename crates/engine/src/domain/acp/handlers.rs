@@ -3,7 +3,7 @@
 
 use super::backend::EventSink;
 use super::convert;
-use super::events::AcpEvent;
+use super::events::{AcpEvent, PermissionOption, PermissionPrompt};
 use super::fs;
 use super::target_guard;
 use super::terminal::{ExitInfo, Terminals};
@@ -53,14 +53,25 @@ impl Shared {
         fs::read_text(&self.root, &req.path, req.line, req.limit).map(acp::ReadTextFileResponse::new)
     }
 
-    pub fn write_file(&self, req: &acp::WriteTextFileRequest) -> Result<acp::WriteTextFileResponse, String> {
+    pub async fn write_file(&self, req: &acp::WriteTextFileRequest) -> Result<acp::WriteTextFileResponse, String> {
+        let full = fs::resolve_in_root(&self.root, &req.path)?;
+        if fs::is_protected(&self.root, &full) {
+            let title = format!("Agent wants to write protected path {}", req.path.display());
+            if !self.approve(title).await {
+                return Err(format!("write to {} denied: protected path needs approval", req.path.display()));
+            }
+        }
         fs::write_text(&self.root, &req.path, &req.content)?;
         self.emit(AcpEvent::Notice(format!("Agent wrote {}", req.path.display())));
         Ok(acp::WriteTextFileResponse::new())
     }
 
-    pub fn create_terminal(&self, req: &acp::CreateTerminalRequest) -> Result<acp::CreateTerminalResponse, String> {
+    pub async fn create_terminal(&self, req: &acp::CreateTerminalRequest) -> Result<acp::CreateTerminalResponse, String> {
         target_guard::check(&self.root, &req.command, &req.args)?;
+        let title = format!("Agent wants to run: {} {}", req.command, req.args.join(" "));
+        if !self.approve(title).await {
+            return Err("terminal denied: user approval required".into());
+        }
         let env: Vec<(String, String)> = req.env.iter().map(|e| (e.name.clone(), e.value.clone())).collect();
         let id = self.terminals.create(
             &self.root,
@@ -90,6 +101,24 @@ impl Shared {
     /// Registers a permission prompt and shows it in the UI. With no turn in
     /// flight there is nobody to ask, so the receiver resolves to "cancelled".
     pub fn begin_permission(&self, req: &acp::RequestPermissionRequest) -> oneshot::Receiver<Option<String>> {
+        self.queue_prompt(|id| convert::permission_prompt(id, req))
+    }
+
+    /// Asks the user a yes/no question through the permission UI. Anything but
+    /// an explicit "allow" (deny, cancel, no turn in flight) is a refusal.
+    pub async fn approve(&self, title: String) -> bool {
+        let rx = self.queue_prompt(|id| PermissionPrompt {
+            id,
+            title,
+            options: vec![
+                PermissionOption { id: "allow".into(), name: "Allow once".into(), allow: true },
+                PermissionOption { id: "deny".into(), name: "Deny".into(), allow: false },
+            ],
+        });
+        rx.await.ok().flatten().as_deref() == Some("allow")
+    }
+
+    fn queue_prompt(&self, make: impl FnOnce(u64) -> PermissionPrompt) -> oneshot::Receiver<Option<String>> {
         let (tx, rx) = oneshot::channel();
         let id = self.next_permission.fetch_add(1, Ordering::Relaxed);
         let has_sink = self.sink.lock().map(|s| s.is_some()).unwrap_or(false);
@@ -97,7 +126,7 @@ impl Shared {
             if let Ok(mut map) = self.permissions.lock() {
                 map.insert(id, tx);
             }
-            self.emit(AcpEvent::Permission(convert::permission_prompt(id, req)));
+            self.emit(AcpEvent::Permission(make(id)));
         } else {
             let _ = tx.send(None);
         }

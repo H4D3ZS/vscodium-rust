@@ -116,8 +116,8 @@ impl ExtHostBridge {
             return Self::disconnected();
         }
 
-        // 2. Locate ext-host/index.js relative to workspace or known paths
-        let ext_host_js = find_ext_host_script(workspace_root);
+        // 2. Locate the hash-verified ext-host script (install-relative only)
+        let ext_host_js = super::ext_host_script::find_ext_host_script();
         let script_path = match ext_host_js {
             Some(p) => p,
             None => {
@@ -709,34 +709,9 @@ fn uri_to_path_local(uri: &str) -> PathBuf {
     PathBuf::from(stripped.replace('/', "\\"))
 }
 
-/// Search for ext-host/index.js relative to common project structures: the
-/// engine crate (`crates/engine/ext-host`, source checkout) or an `ext-host`
-/// dir next to the executable (release bundle).
-fn find_ext_host_script(workspace_root: &Path) -> Option<PathBuf> {
-    let probe = |base: &Path| -> Option<PathBuf> {
-        [
-            base.join("ext-host").join("index.js"),
-            base.join("crates").join("engine").join("ext-host").join("index.js"),
-        ]
-        .into_iter()
-        .find(|p| p.exists())
-    };
-
-    // Walk up from the workspace root, then from the executable.
-    let exe = std::env::current_exe().ok();
-    for start in std::iter::once(workspace_root.to_path_buf()).chain(exe) {
-        for base in start.ancestors().take(6) {
-            if let Some(found) = probe(base) {
-                return Some(found);
-            }
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{ExtHostBridge, find_ext_host_script, Path, path_to_uri_local, PathBuf, uri_to_path_local};
+    use super::{ExtHostBridge, Path, path_to_uri_local, PathBuf, uri_to_path_local};
 
     #[test]
     fn test_disconnected_bridge_is_noop() {
@@ -775,18 +750,5 @@ mod tests {
         let bridge = ExtHostBridge::disconnected();
         let def = bridge.request_definition(Path::new("main.rs"), "rust", "fn main() {}", 0, 3);
         assert!(def.is_none());
-    }
-
-    #[test]
-    fn test_find_ext_host_script() {
-        // This should find the actual ext-host/index.js in the workspace
-        let workspace = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        if workspace.exists() {
-            let found = find_ext_host_script(&workspace);
-            assert!(
-                found.is_some(),
-                "Should find ext-host/index.js in workspace"
-            );
-        }
     }
 }

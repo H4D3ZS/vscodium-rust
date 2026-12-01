@@ -41,8 +41,8 @@ fn fs_scope_rejects_symlink_escape() {
 fn presets_use_current_package_names() {
     let p = presets();
     let find = |id: &str| p.iter().find(|a| a.id == id).unwrap().clone();
-    assert_eq!(find("claude-code").args, ["-y", "@agentclientprotocol/claude-agent-acp"]);
-    assert_eq!(find("codex").args, ["-y", "@agentclientprotocol/codex-acp"]);
+    assert_eq!(find("claude-code").args, ["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"]);
+    assert_eq!(find("codex").args, ["-y", "@agentclientprotocol/codex-acp@2.12.1"]);
     assert_eq!((find("gemini-cli").command.as_str(), find("gemini-cli").args), ("gemini", vec!["--acp".to_string()]));
 }
 
@@ -203,6 +203,11 @@ async fn client_serves_fs_terminal_and_permission_requests() {
     while let Some(ev) = rx.recv().await {
         match ev {
             AcpEvent::Permission(p) => {
+                if p.title.starts_with("Agent wants to run: echo") {
+                    // Terminal creation goes through the same approval flow.
+                    client.resolve_permission(p.id, Some("allow".into()));
+                    continue;
+                }
                 assert_eq!(p.title, "Run rm -rf build");
                 assert!(p.options.iter().any(|o| o.id == "yes" && o.allow));
                 assert!(p.options.iter().any(|o| o.id == "no" && !o.allow));

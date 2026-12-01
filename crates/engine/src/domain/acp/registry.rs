@@ -63,17 +63,18 @@ fn preset(id: &str, name: &str, command: &str, args: &[&str], hint: &str) -> Age
     }
 }
 
-/// Built-in presets. Commands verified against npm and `gemini --help`:
+/// Built-in presets. npx packages are pinned to exact versions (checked on npm
+/// 2026-12-01) so a hijacked `latest` is never run. Commands verified against npm and `gemini --help`:
 /// the `@zed-industries/*-acp` packages are deprecated in favour of
 /// `@agentclientprotocol/*`, and Gemini's `--experimental-acp` is now `--acp`.
 pub fn presets() -> Vec<AgentSpec> {
     const NODE: &str = "Install Node.js (provides `npx`) from https://nodejs.org.";
     vec![
         preset("claude-code", "Claude Code", "npx",
-            &["-y", "@agentclientprotocol/claude-agent-acp"], NODE),
+            &["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"], NODE),
         preset("gemini-cli", "Gemini CLI", "gemini", &["--acp"],
             "Install with `npm install -g @google/gemini-cli`."),
-        preset("codex", "Codex", "npx", &["-y", "@agentclientprotocol/codex-acp"], NODE),
+        preset("codex", "Codex", "npx", &["-y", "@agentclientprotocol/codex-acp@2.12.1"], NODE),
     ]
 }
 

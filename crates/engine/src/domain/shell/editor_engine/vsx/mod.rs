@@ -5,6 +5,7 @@
 // has tests, so neither had a reason to move.
 
 pub mod ext_host;
+pub mod ext_host_script;
 pub mod languages;
 
 pub use ext_host::*;

@@ -6,7 +6,6 @@ pub mod browser;
 pub mod mcp_client;
 pub mod mcp_registry;
 pub mod mcp_resolver;
-pub mod mcp_server;
 pub mod performance;
 pub mod platform;
 pub mod process_ext;

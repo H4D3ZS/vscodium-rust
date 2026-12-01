@@ -123,14 +123,16 @@ async fn run(
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
-            async move |req: acp::WriteTextFileRequest, responder, _cx| {
-                respond(responder, s3.write_file(&req))
+            async move |req: acp::WriteTextFileRequest, responder, cx: ConnectionTo<Agent>| {
+                let shared = s3.clone();
+                cx.spawn(async move { respond(responder, shared.write_file(&req).await) })
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
-            async move |req: acp::CreateTerminalRequest, responder, _cx| {
-                respond(responder, s4.create_terminal(&req))
+            async move |req: acp::CreateTerminalRequest, responder, cx: ConnectionTo<Agent>| {
+                let shared = s4.clone();
+                cx.spawn(async move { respond(responder, shared.create_terminal(&req).await) })
             },
             agent_client_protocol::on_receive_request!(),
         )

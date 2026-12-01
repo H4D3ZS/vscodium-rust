@@ -32,6 +32,16 @@ impl Sentient {
         self.mcp_registry.server_state(server).await
     }
 
+    /// Workspace-declared MCP servers still waiting for the user's approval.
+    pub fn pending_workspace_mcp(&self) -> Vec<crate::mcp_registry::PendingMcpServer> {
+        self.mcp_registry.pending_workspace_servers()
+    }
+
+    /// The user approved this exact entry (`hash` as shown); start it.
+    pub async fn approve_workspace_mcp(&self, name: &str, hash: &str) -> anyhow::Result<()> {
+        self.mcp_registry.approve_workspace_server(name, hash).await
+    }
+
     /// `(enabled in config, connected)`.
     pub async fn opencyber_server_state(&self) -> (bool, bool) {
         self.mcp_registry.server_state(SERVER_NAME).await
