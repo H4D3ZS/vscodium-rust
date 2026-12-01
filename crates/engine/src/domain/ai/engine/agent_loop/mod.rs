@@ -3,14 +3,17 @@ mod observe;
 mod control;
 mod tools;
 mod stream;
+mod prompt_parts;
 pub(crate) mod slash;
 mod parse;
 mod call;
 mod payload;
 mod route;
+mod prompt;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};
+pub use prompt_parts::PromptParts;
 
 /// Cold-start (model load + prefill) and warm inter-token budgets of a stream.
 pub(crate) const COLD_START_SECS: u64 = 120;
