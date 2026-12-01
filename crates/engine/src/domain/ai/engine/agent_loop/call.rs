@@ -1,14 +1,8 @@
-use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
-use crate::domain::ai::engine::streaming::push_chat_stream;
+use super::{Flow, LoopState};
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use crate::domain::safe_io::drain_front_to_cap;
 use anyhow::{anyhow, Result};
-use futures::StreamExt;
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
 
@@ -121,7 +115,7 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn send_request(&self, st: &mut LoopState, request: &reqwest::RequestBuilder, iteration: usize) -> Result<Flow> {
+    pub(crate) async fn send_request(&self, st: &mut LoopState, request: &reqwest::RequestBuilder, _iteration: usize) -> Result<Flow> {
             let mut response_result = request
                 .try_clone()
                 .ok_or_else(|| anyhow!("Failed to clone request builder"))?
@@ -194,7 +188,7 @@ impl Sentient {
                     .await;
             }
 
-            let mut response = match response_result.map_err(|e| anyhow!("HTTP request failed: {}", e)) {
+            let response = match response_result.map_err(|e| anyhow!("HTTP request failed: {}", e)) {
                 Ok(r) => r,
                 Err(e) if st.was_advisor_iteration => {
                     // Advisor model unreachable or rejected — fall back to primary model.
@@ -288,8 +282,6 @@ impl Sentient {
                 .to_string();
             st.endpoint = self.get_endpoint(&st.active_provider, &st.req);
 
-            // Now create the request (must not hold non-Send state across await if any)
-            let _request = self.client.post(st.endpoint.clone());
 
             let keyless_providers = ["antigravity", "vllm", "lmstudio", "lm-studio", "lm_studio", "litellm", "lite-llm", "lite_llm", "openwebui", "webchat", "lemonade", "kortex", "llama-server", "prism"];
             let is_keyless = keyless_providers.iter().any(|p| st.active_provider.to_lowercase().starts_with(p));
@@ -415,7 +407,6 @@ impl Sentient {
                         .await
                         .map_err(|e| anyhow!("HTTP context-trim retry failed: {}", e))?;
                     if !response.status().is_success() {
-                        let _f_status = response.status();
                         let f_body = response.text().await.unwrap_or_default();
                         return Err(anyhow!("Context overflow: {}. Loaded context window exceeded.", f_body));
                     }

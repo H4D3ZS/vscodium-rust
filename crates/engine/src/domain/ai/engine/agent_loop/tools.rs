@@ -1,16 +1,14 @@
 use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use crate::domain::ai::engine::guards::*;
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
+use anyhow::Result;
+use serde_json::json;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
 
-    pub(crate) async fn snapshot_proposal(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
+    pub(crate) async fn snapshot_proposal(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
                     // Edit-review: snapshot the file BEFORE an edit tool runs so we
                     // can surface a reviewable before/after diff afterwards. Edits
                     // hit disk immediately (the tools write directly); the proposal
@@ -67,7 +65,7 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn pre_check(&self, st: &mut LoopState, tr: &mut ToolRun, iteration: usize) -> Result<Flow> {
+    pub(crate) async fn pre_check(&self, _st: &mut LoopState, tr: &mut ToolRun, iteration: usize) -> Result<Flow> {
                     // 4. SYMBOLIC GATEKEEPER: Verify code changes via Shadow VFS (non-blocking)
                     // Update planner: verifying this step
                     self.task_planner.transition_to(crate::task_planner::TaskState::Verifying(iteration)).await;
@@ -249,11 +247,10 @@ impl Sentient {
                     }
                 }
 
-                return Ok(Flow::Continue); // Continue next iteration with tool results
-        Ok(Flow::Next)
+        Ok(Flow::Continue) // next iteration, with the tool results
     }
 
-    pub(crate) async fn intercept_commands(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
+    pub(crate) async fn intercept_commands(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
                     if tr.tool_name == "run_command" {
                         let hint = tr.tool_call.function.name.as_str();
                         if hint == "bash" || hint == "sh" {
@@ -295,7 +292,7 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn alias_arguments(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
+    pub(crate) async fn alias_arguments(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
                     if tr.tool_args_json.get("path").is_none() {
                         if let Some(file_path) = tr.tool_args_json.get("file_path").cloned() {
                             tr.tool_args_json["path"] = file_path;

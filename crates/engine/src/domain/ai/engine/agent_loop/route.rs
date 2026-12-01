@@ -1,14 +1,8 @@
-use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
-use crate::domain::ai::engine::streaming::push_chat_stream;
+use super::{Flow, LoopState};
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use crate::domain::safe_io::drain_front_to_cap;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use anyhow::Result;
+use serde_json::json;
 
 impl Sentient {
 
@@ -62,7 +56,7 @@ impl Sentient {
             );
     }
 
-    pub(crate) async fn inject_plan_directive(&self, st: &mut LoopState, iteration: usize) {
+    pub(crate) async fn inject_plan_directive(&self, st: &mut LoopState, _iteration: usize) {
             // Inject the one-shot PLAN-phase directive for the planner's iter-0. Downstream
             // try_parse_task_plan() lifts <TASK_PLAN> into the task-planner UI. The directive
             // is stripped once iteration > 0 (see top of loop) so the executor is never told

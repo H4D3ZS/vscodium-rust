@@ -5,7 +5,6 @@ use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;
 use serde_json::json;
-use std::sync::atomic::Ordering;
 
 impl Sentient {
     /// Run id, Lemonade model resolution, cache reset and the completion bypass.

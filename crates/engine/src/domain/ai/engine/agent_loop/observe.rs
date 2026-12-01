@@ -1,12 +1,10 @@
 use super::{sub, Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use crate::domain::ai::engine::guards::*;
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
+use anyhow::Result;
+use serde_json::json;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
 
@@ -52,7 +50,6 @@ impl Sentient {
                 // Synchronous flush: guarantees memory is safely on disk even if AI is unloaded immediately
                 self.memory_store.flush_to_disk().await;
                 return Ok(Flow::Done(self.ground_final_answer(final_res, st.is_local_provider)));
-        Ok(Flow::Next)
     }
 
     pub(crate) async fn record_outcome(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {

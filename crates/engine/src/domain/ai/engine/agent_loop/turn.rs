@@ -1,12 +1,8 @@
-use super::{sub, Flow, LoopState};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use super::{Flow, LoopState};
+use crate::domain::ai::engine::guards::*;
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use anyhow::Result;
 
 impl Sentient {
     pub(crate) async fn phase_wrap(&self, st: &mut LoopState, iteration: usize) {
@@ -33,7 +29,7 @@ impl Sentient {
             }
     }
 
-    pub(crate) async fn begin_step(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
+    pub(crate) async fn begin_step(&self, _st: &mut LoopState, iteration: usize) -> Result<Flow> {
             // Update TaskPlanner state: we are now executing the current iteration
             self.task_planner.transition_to(crate::task_planner::TaskState::Executing(iteration)).await;
             self.emit_event("ai-task-plan-updated", self.task_planner.current_task_metadata().await);

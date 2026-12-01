@@ -1,12 +1,9 @@
-use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use super::{Flow, LoopState, ToolRun};
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
+use anyhow::Result;
+use serde_json::json;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 /// Bounds concurrent fire-and-forget auto-learn tasks: an agent writing a
 /// burst of files must not spawn one unbounded task per write.
@@ -63,7 +60,7 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn auto_apply_patch(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
+    pub(crate) async fn auto_apply_patch(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
                     // Auto-apply shadow patch in all non-Chat modes after search_replace_edit
                     if tr.tool_name == "search_replace_edit" {
                         if let Ok(ref staged) = tr.tool_result {
@@ -100,7 +97,7 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn queue_proposal(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
+    pub(crate) async fn queue_proposal(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
                     // Edit-review: now that the edit landed, capture the after-state
                     // and queue a reviewable proposal (drained by `agent_proposals_drain`).
                     if let (Some(path), Some(old)) = (tr.proposal_path.as_ref(), tr.proposal_old.as_ref()) {
@@ -148,7 +145,7 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn inject_diagnostics(&self, st: &mut LoopState, tr: &mut ToolRun, iteration: usize) -> Result<Flow> {
+    pub(crate) async fn inject_diagnostics(&self, _st: &mut LoopState, tr: &mut ToolRun, _iteration: usize) -> Result<Flow> {
                     // After any file write/edit, inject LSP/compiler diagnostics so AI self-corrects
                     let file_write_tools = ["write_to_file", "str_replace", "search_replace_edit", "patch_file_content", "apply_shadow_patch"];
                     if file_write_tools.contains(&tr.tool_name.as_str()) {
@@ -258,14 +255,7 @@ impl Sentient {
                     // unbounded growth. Keep system prompt + last 15 messages.
                     // This is the REAL fix — without this, the Vec grows ~5-10K
                     // chars per tool call and never shrinks until phase-wrap.
-                    if st.messages.len() > 20 {
-                        let sys = st.messages.iter().position(|m| m.role == "system")
-                            .and_then(|i| st.messages.get(i).cloned());
-                        let keep_from = st.messages.len().saturating_sub(15);
-                        let kept: Vec<ChatMessage> = st.messages.drain(keep_from..).collect();
-                        st.messages.clear();
-                        if let Some(s) = sys { st.messages.push(s); }
-                        st.messages.extend(kept);
+                    if st.cap_messages() {
                         // Sync to conversation_state so it stays consistent
                         {
                             let mut state = self.conversation_state.lock().await;

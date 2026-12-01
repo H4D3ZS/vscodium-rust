@@ -1,9 +1,7 @@
 //! Slash-command handling at the start of a run.
-use super::LoopState;
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;
-use serde_json::json;
 
 /// Result of slash command handling.
 pub(crate) enum SlashResult { Handled(String), Continue }
@@ -106,8 +104,7 @@ impl Sentient {
     }
 
     fn slash_help() -> String {
-            (
-                "### Available Commands\n\n\
+            "### Available Commands\n\n\
                  - `/clear`: Clear the current conversation context.\n\
                  - `/resume`: Restore the last persistent session.\n\
                  - `/compact`: Compress long context history.\n\
@@ -119,6 +116,5 @@ impl Sentient {
                  - `/diff`: View changes in the current workspace.\n\
                  - `/commit`: Stage and commit changes automatically.\n\
                  - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations.".into()
-            )
     }
 }

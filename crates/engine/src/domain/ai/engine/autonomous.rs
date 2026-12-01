@@ -1,7 +1,6 @@
 //! The autonomous agent loop (tool-use orchestration). The work lives in the
 //! phase modules under `agent_loop/`; this file only sequences them.
 use super::agent_loop::{early, step, LoopState};
-pub use super::domain_tools::*;
 pub use super::guards::*;
 pub use super::subagent::*;
 use super::sentient::Sentient;

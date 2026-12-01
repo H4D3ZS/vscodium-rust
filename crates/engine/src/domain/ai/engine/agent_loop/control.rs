@@ -1,12 +1,9 @@
 use super::{sub, Flow, LoopState};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
+use anyhow::Result;
+use serde_json::json;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
 

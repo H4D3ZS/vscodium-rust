@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::Mutex as AsyncMutex;
-use tokio::sync::Semaphore;
 
 use crate::ai_tools::AiTools;
 use crate::mcp_registry::{McpRegistry, McpServerConfig};
@@ -91,9 +90,6 @@ pub struct Sentient {
     /// whenever the user picks the Lemonade inference backend or changes its
     /// port in Settings. Defaults to `http://localhost:13305`.
     pub(crate) lemonade_url: tokio::sync::Mutex<String>,
-    /// Caps concurrent local backend HTTP calls from this process so one desktop seat
-    /// does not trip nginx `limit_conn` on a shared reverse proxy.
-    pub(crate) local_http_sem: Arc<Semaphore>,
     pub(crate) _browser_state: Arc<crate::browser::BrowserState>,
     pub(crate) stop_signal: Arc<AtomicBool>,
     pub(crate) pause_signal: Arc<AtomicBool>,
@@ -265,7 +261,6 @@ impl Sentient {
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or_else(|| "http://localhost:13305".to_string()),
             ),
-            local_http_sem: Arc::new(Semaphore::new(4)),
             _browser_state: browser_state.clone(),
             stop_signal: Arc::new(AtomicBool::new(false)),
             pause_signal: Arc::new(AtomicBool::new(false)),

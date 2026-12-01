@@ -1,14 +1,6 @@
-use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
-use crate::domain::ai::engine::streaming::push_chat_stream;
-use crate::domain::ai::engine::types::*;
-use crate::domain::safe_io::drain_front_to_cap;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use super::LoopState;
+use crate::domain::ai::engine::sentient::Sentient;
+use serde_json::json;
 
 impl Sentient {
     pub(crate) async fn fit_context(&self, st: &mut LoopState, iteration: usize) {
@@ -72,7 +64,7 @@ impl Sentient {
 
     }
 
-    pub(crate) async fn build_system_blocks(&self, st: &mut LoopState, iteration: usize) {
+    pub(crate) async fn build_system_blocks(&self, st: &mut LoopState, _iteration: usize) {
             // Transform messages to JSON format for the API request.
             //
             // Cloud providers (Anthropic) take a SINGLE top-level `system` field and

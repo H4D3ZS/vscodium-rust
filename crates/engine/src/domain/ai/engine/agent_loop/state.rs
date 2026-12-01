@@ -86,6 +86,21 @@ impl LoopState {
     pub fn new(req: AiRequest, on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>) -> Self {
         Self { req, on_chunk, ..Default::default() }
     }
+
+    /// Keeps the system prompt plus the last 15 messages once the history passes
+    /// 20, so it cannot grow unbounded between phase wraps. True if it trimmed.
+    pub fn cap_messages(&mut self) -> bool {
+        if self.messages.len() <= 20 {
+            return false;
+        }
+        let sys = self.messages.iter().find(|m| m.role == "system").cloned();
+        let keep_from = self.messages.len().saturating_sub(15);
+        let kept: Vec<ChatMessage> = self.messages.drain(keep_from..).collect();
+        self.messages.clear();
+        self.messages.extend(sys);
+        self.messages.extend(kept);
+        true
+    }
 }
 
 /// State of one tool call while it is parsed, executed and recorded.

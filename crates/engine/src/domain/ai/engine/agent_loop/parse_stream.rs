@@ -1,14 +1,9 @@
-use super::{lstep, sub, Flow, LoopState, ToolRun, COLD_START_SECS, WARM_TOKEN_SECS};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use super::LoopState;
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::streaming::push_chat_stream;
 use crate::domain::ai::engine::types::*;
 use crate::domain::safe_io::drain_front_to_cap;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
     pub(crate) async fn parse_anthropic_blocks(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>) {
@@ -92,7 +87,7 @@ impl Sentient {
 
     }
 
-    pub(crate) async fn parse_stream_tool_calls(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>, iteration: usize) {
+    pub(crate) async fn parse_stream_tool_calls(&self, st: &mut LoopState, val: &Value, _delta_to_emit: &mut Option<String>, iteration: usize) {
                         // Extract native tool calls (OpenAI-compatible streaming style).
                         if let Some(tool_calls) =
                             val["choices"][0]["delta"]["tool_calls"].as_array()
@@ -287,7 +282,7 @@ impl Sentient {
                         }
     }
 
-    pub(crate) async fn emit_stream_progress(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>) {
+    pub(crate) async fn emit_stream_progress(&self, st: &mut LoopState, val: &Value, _delta_to_emit: &mut Option<String>) {
                         // Capture local engine timings (predicted_per_second, prompt_per_second, MTP draft acceptance, cache hits)
                         if let Some(timings) = val.get("timings") {
                             if let Some(ref cb) = st.on_chunk {

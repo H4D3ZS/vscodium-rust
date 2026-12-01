@@ -1,14 +1,6 @@
-use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
-use crate::domain::ai::engine::streaming::push_chat_stream;
+use super::LoopState;
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use crate::domain::safe_io::drain_front_to_cap;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
 
@@ -68,15 +60,7 @@ impl Sentient {
             self.memory_store.store_message(&st.chat_message).await;
 
             // HARD CAP: same as tool result cap — keep messages bounded
-            if st.messages.len() > 20 {
-                let sys = st.messages.iter().position(|m| m.role == "system")
-                    .and_then(|i| st.messages.get(i).cloned());
-                let keep_from = st.messages.len().saturating_sub(15);
-                let kept: Vec<ChatMessage> = st.messages.drain(keep_from..).collect();
-                st.messages.clear();
-                if let Some(s) = sys { st.messages.push(s); }
-                st.messages.extend(kept);
-            }
+            st.cap_messages();
 
             {
                 let mut state = self.conversation_state.lock().await;

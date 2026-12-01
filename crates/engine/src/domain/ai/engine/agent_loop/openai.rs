@@ -1,14 +1,7 @@
-use super::{sub, Flow, LoopState, ToolRun};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
-use crate::domain::ai::engine::streaming::push_chat_stream;
+use super::LoopState;
+use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use crate::domain::safe_io::drain_front_to_cap;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
     pub(crate) async fn openai_body(&self, st: &mut LoopState) -> Value {

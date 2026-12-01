@@ -1,12 +1,6 @@
-use super::{sub, Flow, LoopState};
-use crate::domain::ai::engine::autonomous::*;
-use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
-use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use futures::StreamExt;
-use serde_json::{json, Value};
+use super::LoopState;
+use crate::domain::ai::engine::sentient::Sentient;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 impl Sentient {
     pub(crate) async fn plan_run(&self, st: &mut LoopState) {
@@ -118,7 +112,6 @@ impl Sentient {
     pub(crate) async fn init_run_state(&self, st: &mut LoopState) {
         // 5. Final Initialization
         self.memory_store.store_conversation(&st.messages).await;
-        let _task_meta = self.task_planner.current_task_metadata().await;
 
         // Load available tools dynamically (already includes offensive tools from AiTools)
         // Consistently use the tools variable defined at the top of the function
