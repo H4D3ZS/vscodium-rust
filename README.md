@@ -88,7 +88,8 @@ Xamarin/.NET MAUI, and Cordova supported:
   Connect** client (ES256 JWT) for TestFlight/App Store; cloud Xcode builds via
   GitHub Actions are in progress. See [`docs/mobile.md`](docs/mobile.md).
 - **Devices & mirroring** — physical iPhone control + a pure-Rust CoreDevice
-  HEVC screen mirror; an iPhone emulator is an in-progress Rust component.
+  HEVC screen mirror, and a real iOS guest in a VM driven from the IDE
+  (build it yourself: [docs/iphone-emulator.md](docs/iphone-emulator.md)).
 
 ## Quick start
 
