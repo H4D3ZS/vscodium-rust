@@ -382,7 +382,7 @@ impl Shell {
             let _ = writeln!(sinks.out, "{target} is a shell builtin");
             self.set_status(0);
         } else {
-            match crate::domain::services::runtime_env::resolve_tool(&[target.as_str()], None) {
+            match core_kit::runtime_env::resolve_tool(&[target.as_str()], None) {
                 Some(p) => {
                     let _ = writeln!(sinks.out, "{}", p.display());
                     self.set_status(0);

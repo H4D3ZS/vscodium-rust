@@ -1,0 +1,10 @@
+[package]
+name = "terminal"
+version = "0.1.0"
+description = "Bundled POSIX shell, VT emulator and PTY output stream"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+core-kit = { path = "../core" }
+dirs = "5"

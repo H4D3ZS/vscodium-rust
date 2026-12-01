@@ -19,7 +19,7 @@ pub mod mobhunt;
 pub mod safe_io;
 pub mod security;
 pub mod sentinel;
-pub mod terminal;
+pub use ::terminal; // crates/terminal
 pub mod services;
 pub mod shell;
 pub mod skills;

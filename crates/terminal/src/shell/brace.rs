@@ -252,7 +252,7 @@ fn as_single_char(s: &str) -> Option<char> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::terminal::shell::lexer::{lex, Token};
+    use crate::shell::lexer::{lex, Token};
 
     /// Lex one word and expand its braces, as a command line would.
     fn words(src: &str) -> Vec<String> {

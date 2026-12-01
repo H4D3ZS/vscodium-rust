@@ -675,7 +675,7 @@ fn glob_paths(pattern_text: &str, env: &dyn ShellEnv) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::terminal::shell::parser;
+    use crate::shell::parser;
 
     /// A scripted environment, so every rule below is tested without a real
     /// shell, a real filesystem or a real process.
@@ -1060,7 +1060,7 @@ mod tests {
         let list = parser::parse_str("cmd > $v").unwrap();
         let target = match &list.items[0].0.first.commands[0] {
             parser::Command::Simple(s) => match &s.redirects[0] {
-                crate::domain::terminal::shell::lexer::Redirect::Out { target, .. } => {
+                crate::shell::lexer::Redirect::Out { target, .. } => {
                     target.clone()
                 }
                 other => panic!("{other:?}"),
