@@ -11,6 +11,8 @@ pub struct EditorState {
     pub active_secondary_idx: Option<usize>,
     pub split_ratio: f32,
     pub split_horizontal: bool,
+    pub nav: crate::editor::nav_history::NavHistory,
+    pub closed: crate::editor::nav_history::ClosedTabs,
 }
 
 impl HadesNativeState {
@@ -39,6 +41,7 @@ impl HadesNativeState {
     }
 
     pub fn open_file(&mut self, path: &str) {
+        self.nav_record();
         let p = Path::new(path);
         let resolved = if p.is_absolute() {
             p.to_path_buf()
@@ -213,6 +216,7 @@ impl HadesNativeState {
 
     pub fn select_tab(&mut self, idx: usize) {
         if idx < self.editor.tabs.len() {
+            self.nav_record();
             self.editor.active_idx = Some(idx);
             self.sync_lsp_for_active_tab();
             self.save_session();
@@ -221,6 +225,7 @@ impl HadesNativeState {
 
     pub fn close_tab(&mut self, idx: usize) {
         if idx < self.editor.tabs.len() {
+            self.remember_closed_tab(idx);
             self.editor.tabs.remove(idx);
             if self.editor.tabs.is_empty() {
                 self.editor.active_idx = None;
@@ -346,6 +351,8 @@ impl Default for EditorState {
             active_secondary_idx: None,
             split_ratio: 0.5,
             split_horizontal: false,
+            nav: Default::default(),
+            closed: Default::default(),
         }
     }
 }

@@ -2,6 +2,15 @@
 // it is re-exported here so `crate::editor::engine::…` still resolves.
 pub use ::engine::domain::shell::editor_engine as engine;
 
+pub mod comment;
+pub mod line_edit;
+pub mod line_ops;
+pub mod nav_history;
+pub mod selection_expand;
+#[cfg(test)]
+mod line_ops_tests;
+#[cfg(test)]
+mod nav_tests;
 pub mod view;
 pub mod vsx;
 

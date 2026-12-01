@@ -13,6 +13,10 @@ pub struct WorkspaceState {
     // Security & Trust
     pub trusted: bool,
     pub trust_dismissed: bool,
+    /// Live file watcher for `root`; replaced or dropped on workspace switch.
+    pub watcher: Option<Arc<crate::domain::fs_watcher::FsWatcher>>,
+    /// Explorer drag-and-drop awaiting the user's confirmation: (source, destination folder).
+    pub pending_move: Option<(PathBuf, PathBuf)>,
 }
 
 impl HadesNativeState {
@@ -108,6 +112,7 @@ impl HadesNativeState {
             self.workspace.root = path.clone();
             self.add_recent_workspace(&path);
             self.refresh_file_tree();
+            self.restart_watcher();
 
             // Point the shared AI engine at this folder
             self.sync_engine_root(path.clone());
@@ -167,6 +172,7 @@ impl HadesNativeState {
         self.workspace.is_open = false;
         self.workspace.root = PathBuf::default();
         self.workspace.tree.clear();
+        self.stop_watcher();
         self.editor.tabs.clear();
         self.editor.active_idx = None;
         self.editor.secondary_tabs.clear();
@@ -351,6 +357,8 @@ impl WorkspaceState {
             reloading_message: None,
             trusted: true,
             trust_dismissed: false,
+            watcher: None,
+            pending_move: None,
         }
     }
 }

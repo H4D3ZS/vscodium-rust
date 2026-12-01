@@ -3,10 +3,11 @@
 //!
 //!   cargo test --release --test soak -- --nocapture          # short CI mode (~90 s)
 //!   SOAK_MINUTES=30 cargo test --release --test soak -- --nocapture
-//!   SOAK_SCENARIOS=a,c ...                                    # subset of a,a2,b,c,d,e
+//!   SOAK_SCENARIOS=a,c ...                                    # subset of a,a2,b,c,d,e,f
 //!
 //! Scenarios: (a) edit+undo churn (a2: big-paste churn), (b) terminal flood, (c) agent-chat stream,
-//! (d) device frame replacement, (e) search + quick-open over a generated repo.
+//! (d) device frame replacement, (e) search + quick-open over a generated repo,
+//! (f) file-watcher churn: bursts of writes/creates/deletes, watcher restarts, tab reloads.
 //! One `#[test]` runs them sequentially so RSS is not confounded by test threads.
 
 use std::fs;
@@ -481,6 +482,54 @@ fn scenario_e(budget: Duration, root: &Path) -> Report {
     report
 }
 
+// ---------------------------------------------------------------- scenario f
+
+/// Watcher churn: write, rewrite and delete files (some in ignored dirs) while
+/// the watcher feeds open tabs and the explorer tree, and restart the watcher
+/// the way a workspace switch does. Memory must stay flat and the queues bounded.
+fn scenario_f(budget: Duration, root: &Path) -> Report {
+    let _ = fs::remove_dir_all(root);
+    for d in ["src", "target/debug", "node_modules/pkg"] {
+        fs::create_dir_all(root.join(d)).unwrap();
+    }
+    let mut state = HadesNativeState::with_initial_path(Some(root.to_path_buf()));
+    for k in 0..8 {
+        let p = root.join(format!("src/open{k}.rs"));
+        fs::write(&p, "fn main() {}\n").unwrap();
+        state.open_file(&p.to_string_lossy());
+    }
+    state.restart_watcher();
+    let report = drive("f watcher churn", budget, 40, |it| {
+        for k in 0..200 {
+            let name = format!("src/f{}.rs", (it * 7 + k) % 64);
+            fs::write(root.join(&name), format!("// {it} {k}\n")).unwrap();
+            if k % 5 == 0 {
+                let _ = fs::remove_file(root.join(&name));
+            }
+            fs::write(root.join(format!("target/debug/t{}.o", k % 32)), "x").unwrap();
+            fs::write(root.join(format!("node_modules/pkg/m{}.js", k % 32)), "x").unwrap();
+        }
+        for k in 0..8 {
+            let p = root.join(format!("src/open{k}.rs"));
+            fs::write(&p, format!("fn main() {{ /* {it} */ }}\n")).unwrap();
+        }
+        // Give the backend a moment, then drain like the UI tick does.
+        std::thread::sleep(Duration::from_millis(40));
+        for _ in 0..3 {
+            state.poll_fs_changes();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(state.workspace.watcher.as_ref().is_some_and(|w| !w.is_stopped()));
+        if it % 10 == 9 {
+            state.restart_watcher(); // what a workspace switch does
+        }
+    });
+    state.stop_watcher();
+    assert!(state.workspace.watcher.is_none());
+    let _ = fs::remove_dir_all(root);
+    report
+}
+
 // ---------------------------------------------------------------- main
 
 #[test]
@@ -500,7 +549,7 @@ fn memory_soak() {
 
     let minutes = env_f64("SOAK_MINUTES", 0.0);
     let total = if minutes > 0.0 { minutes * 60.0 } else { 100.0 };
-    let want = std::env::var("SOAK_SCENARIOS").unwrap_or_else(|_| "a,a2,b,c,d,e".into());
+    let want = std::env::var("SOAK_SCENARIOS").unwrap_or_else(|_| "a,a2,b,c,d,e,f".into());
     let wanted: Vec<&str> = want.split(',').map(str::trim).collect();
     let per = Duration::from_secs_f64(total / wanted.len() as f64);
     let repo = home.join("repo");
@@ -514,6 +563,7 @@ fn memory_soak() {
             "c" => scenario_c(per),
             "d" => scenario_d(per),
             "e" => scenario_e(per, &repo),
+            "f" => scenario_f(per, &home.join("watch")),
             other => panic!("unknown scenario {other}"),
         });
     }

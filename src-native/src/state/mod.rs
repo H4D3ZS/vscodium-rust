@@ -38,6 +38,8 @@ mod layout;
 mod loaders;
 mod local_models;
 mod model_routing;
+mod nav;
+pub use nav::LineOp;
 mod lsp;
 mod session;
 mod settings;
@@ -45,6 +47,8 @@ mod tabs;
 mod terminal;
 mod terminal_blocks;
 mod terminal_input;
+mod watch;
+pub use watch::{refresh_dir, ConflictChoice};
 mod text_capture;
 mod threads;
 mod web_research;
@@ -229,6 +233,8 @@ impl HadesNativeState {
 
 #[cfg(test)]
 mod editor_tests;
+#[cfg(test)]
+mod nav_tests;
 #[cfg(test)]
 mod tests_1;
 #[cfg(test)]
