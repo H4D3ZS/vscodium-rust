@@ -71,15 +71,16 @@ fn search_roots(config_dir: &Path) -> Vec<PathBuf> {
 /// Locate the server binary: installer/`binaries/lsp`, the config cache, next to
 /// the IDE executable, then `PATH`.
 pub fn resolve_exe(id: NativeLsp, config_dir: &Path) -> Option<(PathBuf, &'static str)> {
-    let leaf = id.exe_leaf();
-    for root in search_roots(config_dir) {
-        for p in [root.join(&leaf), root.join(id.as_str()).join(&leaf)] {
-            if p.is_file() {
-                return Some((p, "bundled"));
-            }
-        }
+    if let Some(p) = find_in_roots(id, &search_roots(config_dir)) {
+        return Some((p, "bundled"));
     }
     crate::domain::services::runtime_env::which(id.as_str()).ok().map(|p| (p, "path"))
+}
+
+/// First `<root>/<exe>` or `<root>/<id>/<exe>` that exists, in root order.
+fn find_in_roots(id: NativeLsp, roots: &[PathBuf]) -> Option<PathBuf> {
+    let leaf = id.exe_leaf();
+    roots.iter().flat_map(|root| [root.join(&leaf), root.join(id.as_str()).join(&leaf)]).find(|p| p.is_file())
 }
 
 pub fn resolve_launch(id: NativeLsp, config_dir: &Path) -> Option<ResolvedLaunch> {
@@ -123,15 +124,28 @@ mod tests {
     }
 
     #[test]
-    fn resolves_next_to_config_dir_and_carries_no_args() {
+    fn finds_in_root_order_including_per_server_subdir() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let roots = [a.path().to_path_buf(), b.path().to_path_buf()];
+        assert_eq!(find_in_roots(NativeLsp::Json, &roots), None);
+        let nested = b.path().join("vscodium-json-ls");
+        std::fs::create_dir_all(&nested).unwrap();
+        let in_b = nested.join(NativeLsp::Json.exe_leaf());
+        std::fs::write(&in_b, b"x").unwrap();
+        assert_eq!(find_in_roots(NativeLsp::Json, &roots), Some(in_b));
+        let in_a = a.path().join(NativeLsp::Json.exe_leaf());
+        std::fs::write(&in_a, b"x").unwrap();
+        assert_eq!(find_in_roots(NativeLsp::Json, &roots), Some(in_a));
+    }
+
+    #[test]
+    fn launch_carries_no_args_and_config_dir_is_searched() {
         let dir = tempfile::tempdir().unwrap();
-        let lsp = dir.path().join("lsp");
-        std::fs::create_dir_all(&lsp).unwrap();
-        let exe = lsp.join(NativeLsp::Json.exe_leaf());
-        std::fs::write(&exe, b"x").unwrap();
+        std::fs::create_dir_all(dir.path().join("lsp")).unwrap();
+        std::fs::write(dir.path().join("lsp").join(NativeLsp::Json.exe_leaf()), b"x").unwrap();
+        assert!(search_roots(dir.path()).contains(&dir.path().join("lsp")));
         let l = launch_for_extension("jsonc", dir.path()).expect("resolves");
         assert_eq!(l.id, "vscodium-json-ls");
-        assert_eq!(l.command, exe.to_string_lossy());
         assert!(l.args.is_empty());
         assert_eq!(l.source, "bundled");
     }
