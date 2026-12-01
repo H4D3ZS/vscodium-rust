@@ -42,6 +42,7 @@ mod tabs;
 mod terminal;
 mod terminal_blocks;
 mod terminal_input;
+mod web_research;
 mod workspace;
 pub use ::engine::domain::shell::usage_stats;
 

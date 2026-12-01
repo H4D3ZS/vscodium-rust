@@ -145,137 +145,96 @@ impl HadesNativeState {
     }
 
     pub fn load_session_from(&mut self, file: &Path) -> bool {
-        if let Ok(content) = std::fs::read_to_string(file) {
-            if let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) {
-                if let Some(ref ws) = session.workspace_root {
-                    if ws.is_dir() {
-                        self.workspace.root = ws.clone();
-                        self.workspace.is_open = true;
-                        self.refresh_file_tree();
-                        self.sync_engine_root(ws.clone());
-                    }
-                }
-                let mut restored_tabs = Vec::new();
-                for tab_sess in session.open_tabs {
-                    let p = Path::new(&tab_sess.path);
-                    let resolved = if p.is_absolute() {
-                        p.to_path_buf()
-                    } else if self.workspace.is_open {
-                        self.workspace.root.join(p)
-                    } else {
-                        p.to_path_buf()
-                    };
-                    if resolved.exists() {
-                        if let Ok(content) = std::fs::read_to_string(&resolved) {
-                            let title = resolved
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .to_string();
-                            let mut tab = OpenTab::new(
-                                resolved.to_string_lossy().to_string(),
-                                title,
-                                content,
-                            );
-                            tab.model.tab_size = self.settings.tab_size;
-                            tab.cursor_row = tab_sess.cursor_row;
-                            tab.cursor_col = tab_sess.cursor_col;
-                            tab.scroll_row = tab_sess.scroll_row;
-                            tab.is_pinned = tab_sess.is_pinned;
-                            tab.model
-                                .set_cursor(tab_sess.cursor_row, tab_sess.cursor_col);
-                            restored_tabs.push(tab);
-                        }
-                    }
-                }
-
-                let mut restored_sec = Vec::new();
-                for tab_sess in session.secondary_open_tabs {
-                    let p = Path::new(&tab_sess.path);
-                    let resolved = if p.is_absolute() {
-                        p.to_path_buf()
-                    } else {
-                        self.workspace.root.join(p)
-                    };
-                    if resolved.exists() {
-                        if let Ok(content) = std::fs::read_to_string(&resolved) {
-                            let title = resolved
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .to_string();
-                            let mut tab = OpenTab::new(
-                                resolved.to_string_lossy().to_string(),
-                                title,
-                                content,
-                            );
-                            tab.model.tab_size = self.settings.tab_size;
-                            tab.cursor_row = tab_sess.cursor_row;
-                            tab.cursor_col = tab_sess.cursor_col;
-                            tab.scroll_row = tab_sess.scroll_row;
-                            tab.is_pinned = tab_sess.is_pinned;
-                            tab.model
-                                .set_cursor(tab_sess.cursor_row, tab_sess.cursor_col);
-                            restored_sec.push(tab);
-                        }
-                    }
-                }
-
-                self.editor.tabs = restored_tabs;
-                self.editor.active_idx = if self.editor.tabs.is_empty() {
-                    None
-                } else if let Some(idx) = session.active_tab_idx {
-                    if idx < self.editor.tabs.len() {
-                        Some(idx)
-                    } else {
-                        Some(0)
-                    }
-                } else {
-                    Some(0)
-                };
-
-                if !restored_sec.is_empty() {
-                    self.editor.secondary_tabs = restored_sec;
-                    self.editor.is_split = session.is_split_editor;
-                    self.editor.split_horizontal = session.split_horizontal;
-                    if let Some(idx) = session.secondary_active_tab_idx {
-                        if idx < self.editor.secondary_tabs.len() {
-                            self.editor.active_secondary_idx = Some(idx);
-                        } else {
-                            self.editor.active_secondary_idx = Some(0);
-                        }
-                    } else {
-                        self.editor.active_secondary_idx = Some(0);
-                    }
-                } else {
-                    self.editor.secondary_tabs.clear();
-                    self.editor.is_split = false;
-                    self.editor.split_horizontal = false;
-                    self.editor.active_secondary_idx = None;
-                }
-
-
-                self.layout.left_open = session.left_sidebar_open;
-                self.layout.right_open = session.right_sidebar_open;
-                self.layout.iphone_open = session.iphone_preview_open;
-                self.layout.bottom_open = session.bottom_panel_open;
-                self.layout.sidebar_width = session.sidebar_width;
-                self.layout.right_sidebar_width = session.right_sidebar_width.max(360.0);
-                self.layout.iphone_width = session.iphone_preview_width.max(320.0);
-                self.layout.bottom_height = session.bottom_panel_height;
-                self.vision_chat_enabled = session.vision_chat_enabled;
-                self.layout.activity = if session.active_activity == ActivityTab::Settings {
-                    ActivityTab::Explorer
-                } else {
-                    session.active_activity
-                };
-                self.layout.right_tab = session.active_right_tab;
-                self.layout.bottom_tab = session.active_bottom_tab;
-
-                self.sync_lsp_for_active_tab();
-                return true;
-            }
+        let Ok(content) = std::fs::read_to_string(file) else { return false };
+        let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) else { return false };
+        if let Some(ws) = session.workspace_root.as_ref().filter(|ws| ws.is_dir()) {
+            self.workspace.root = ws.clone();
+            self.workspace.is_open = true;
+            self.refresh_file_tree();
+            self.sync_engine_root(ws.clone());
         }
-        false
+        self.restore_session_tabs(&session);
+        self.restore_session_layout(&session);
+        self.sync_lsp_for_active_tab();
+        true
+    }
+
+    /// Re-open one saved tab if its file still exists. Relative paths resolve
+    /// against the workspace root; `needs_open_workspace` keeps them as-is
+    /// when no workspace is open.
+    fn restore_tab(&self, ts: &OpenTabSession, needs_open_workspace: bool) -> Option<OpenTab> {
+        let p = Path::new(&ts.path);
+        let resolved = if p.is_absolute() || (needs_open_workspace && !self.workspace.is_open) {
+            p.to_path_buf()
+        } else {
+            self.workspace.root.join(p)
+        };
+        if !resolved.exists() {
+            return None;
+        }
+        let content = std::fs::read_to_string(&resolved).ok()?;
+        let title = resolved.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let mut tab = OpenTab::new(resolved.to_string_lossy().to_string(), title, content);
+        tab.model.tab_size = self.settings.tab_size;
+        tab.cursor_row = ts.cursor_row;
+        tab.cursor_col = ts.cursor_col;
+        tab.scroll_row = ts.scroll_row;
+        tab.is_pinned = ts.is_pinned;
+        tab.model.set_cursor(ts.cursor_row, ts.cursor_col);
+        Some(tab)
+    }
+
+    /// A saved active index, clamped to the restored tabs (first tab if stale).
+    fn restored_active(saved: Option<usize>, len: usize) -> Option<usize> {
+        if len == 0 {
+            return None;
+        }
+        Some(saved.filter(|&i| i < len).unwrap_or(0))
+    }
+
+    fn restore_session_tabs(&mut self, session: &WorkspaceSession) {
+        let tabs: Vec<OpenTab> =
+            session.open_tabs.iter().filter_map(|t| self.restore_tab(t, true)).collect();
+        let secondary: Vec<OpenTab> = session
+            .secondary_open_tabs
+            .iter()
+            .filter_map(|t| self.restore_tab(t, false))
+            .collect();
+
+        self.editor.active_idx = Self::restored_active(session.active_tab_idx, tabs.len());
+        self.editor.tabs = tabs;
+
+        if secondary.is_empty() {
+            self.editor.secondary_tabs.clear();
+            self.editor.is_split = false;
+            self.editor.split_horizontal = false;
+            self.editor.active_secondary_idx = None;
+        } else {
+            self.editor.is_split = session.is_split_editor;
+            self.editor.split_horizontal = session.split_horizontal;
+            // Non-empty here, so the clamp always yields an index.
+            self.editor.active_secondary_idx =
+                Self::restored_active(session.secondary_active_tab_idx, secondary.len());
+            self.editor.secondary_tabs = secondary;
+        }
+    }
+
+    fn restore_session_layout(&mut self, session: &WorkspaceSession) {
+        self.layout.left_open = session.left_sidebar_open;
+        self.layout.right_open = session.right_sidebar_open;
+        self.layout.iphone_open = session.iphone_preview_open;
+        self.layout.bottom_open = session.bottom_panel_open;
+        self.layout.sidebar_width = session.sidebar_width;
+        self.layout.right_sidebar_width = session.right_sidebar_width.max(360.0);
+        self.layout.iphone_width = session.iphone_preview_width.max(320.0);
+        self.layout.bottom_height = session.bottom_panel_height;
+        self.vision_chat_enabled = session.vision_chat_enabled;
+        self.layout.activity = if session.active_activity == ActivityTab::Settings {
+            ActivityTab::Explorer
+        } else {
+            session.active_activity
+        };
+        self.layout.right_tab = session.active_right_tab;
+        self.layout.bottom_tab = session.active_bottom_tab;
     }
 }
