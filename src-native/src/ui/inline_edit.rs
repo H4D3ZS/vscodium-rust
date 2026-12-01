@@ -18,6 +18,12 @@ pub struct InlineEditState {
     pub line_number: usize,
     pub selected_text: String,
     pub is_generating: bool,
+    /// Range the edit will replace: `((row, col), (row, col))`, end exclusive.
+    pub range: Option<((usize, usize), (usize, usize))>,
+    /// The model's answer, held for accept (Enter) / reject (Esc).
+    pub proposal: Option<crate::editor::engine::edit_proposal::EditProposal>,
+    pub diff: Option<crate::editor::engine::diff::DiffModel>,
+    pub error: Option<String>,
 }
 
 impl Default for InlineEditState {
@@ -31,6 +37,10 @@ impl Default for InlineEditState {
             line_number: 1,
             selected_text: String::new(),
             is_generating: false,
+            range: None,
+            proposal: None,
+            diff: None,
+            error: None,
         }
     }
 }
@@ -52,12 +62,20 @@ impl InlineEditState {
         self.line_number = line;
         self.selected_text = selected_text;
         self.is_generating = false;
+        self.range = None;
+        self.proposal = None;
+        self.diff = None;
+        self.error = None;
     }
 
     pub fn close(&mut self) {
         self.is_open = false;
         self.prompt.clear();
         self.is_generating = false;
+        self.range = None;
+        self.proposal = None;
+        self.diff = None;
+        self.error = None;
     }
 }
 
@@ -190,25 +208,8 @@ pub fn render_inline_edit_overlay(
                                     .rounded(px(3.0))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                        if !this.state.inline_edit.prompt.trim().is_empty() {
-                                            let prompt = this.state.inline_edit.prompt.clone();
-                                            let context = if !this.state.inline_edit.selected_text.is_empty() {
-                                                format!("In file {}, at line {}:\n```\n{}\n```\nInstruction: {}",
-                                                    this.state.inline_edit.target_file,
-                                                    this.state.inline_edit.line_number,
-                                                    this.state.inline_edit.selected_text,
-                                                    prompt
-                                                )
-                                            } else {
-                                                format!("In file {}: {}", this.state.inline_edit.target_file, prompt)
-                                            };
-                                            this.state.send_ai_prompt(&context);
-                                            this.state.inline_edit.is_generating = true;
-                                            this.state.toast_manager.push_info("AI Edit dispatched");
-                                            this.state.inline_edit.close();
-                                            cx.notify();
-                                        }
+                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, window, cx| {
+                                        this.submit_inline_edit(window, cx);
                                     }))
                                     .child(ui_icon(
                                         IconName::Send,
@@ -218,6 +219,33 @@ pub fn render_inline_edit_overlay(
                             )
                     )
             )
+            .children(inline_state.error.as_ref().map(|e| {
+                div().text_xs().text_color(theme.status_red).child(e.clone())
+            }))
+            .children(inline_state.diff.as_ref().map(|d| {
+                use crate::editor::engine::diff::DiffLineKind;
+                div()
+                    .flex()
+                    .flex_col()
+                    .max_h(px(220.0))
+                    .overflow_hidden()
+                    .rounded(px(4.0))
+                    .bg(theme.bg_input)
+                    .font_family("Cascadia Code, Consolas, monospace")
+                    .text_xs()
+                    .children(d.unified_rows.iter().take(40).map(|row| {
+                        let (mark, color, bg) = match row.kind {
+                            DiffLineKind::Added => ("+", theme.status_green, Some(theme.status_green.opacity(0.12))),
+                            DiffLineKind::Deleted => ("-", theme.status_red, Some(theme.status_red.opacity(0.12))),
+                            _ => (" ", theme.text_muted, None),
+                        };
+                        let mut line = div().flex().flex_row().px_2().text_color(color);
+                        if let Some(bg) = bg {
+                            line = line.bg(bg);
+                        }
+                        line.child(format!("{mark} {}", row.text))
+                    }))
+            }))
             // Footer: Hints
             .child(
                 div()
@@ -243,7 +271,7 @@ pub fn render_inline_edit_overlay(
                                     .text_color(theme.text_muted)
                                     .child("Enter")
                             )
-                            .child("to generate,")
+                            .child(if inline_state.proposal.is_some() { "to accept," } else { "to generate," })
                             .child(
                                 div()
                                     .px_1()
@@ -253,7 +281,7 @@ pub fn render_inline_edit_overlay(
                                     .text_color(theme.text_muted)
                                     .child("Esc")
                             )
-                            .child("to cancel")
+                            .child(if inline_state.proposal.is_some() { "to reject" } else { "to cancel" })
                     )
                     .child(
                         div()

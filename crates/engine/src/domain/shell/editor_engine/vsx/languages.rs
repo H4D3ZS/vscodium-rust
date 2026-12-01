@@ -31,6 +31,25 @@ pub struct LanguageServiceRegistry {
     >,
 }
 
+struct ExtHostProvider(
+    std::sync::Arc<std::sync::Mutex<crate::domain::shell::editor_engine::vsx::ext_host::ExtHostBridge>>,
+);
+
+impl crate::domain::shell::editor_engine::completion_provider::CompletionProvider for ExtHostProvider {
+    fn name(&self) -> &'static str {
+        "extensions"
+    }
+    fn complete(
+        &self,
+        req: &crate::domain::shell::editor_engine::completion_provider::CompletionRequest,
+    ) -> Vec<CompletionItem> {
+        let (Some(p), Ok(bridge)) = (req.path, self.0.lock()) else {
+            return Vec::new();
+        };
+        bridge.request_completions(p, req.language, "", req.row, req.col)
+    }
+}
+
 impl Default for LanguageServiceRegistry {
     fn default() -> Self {
         Self::new()
@@ -69,35 +88,24 @@ impl LanguageServiceRegistry {
         row: usize,
         col: usize,
     ) -> Vec<CompletionItem> {
-        let mut results = Vec::new();
+        use crate::domain::shell::editor_engine::completion_provider::{
+            complete_with, BuiltinProvider, CompletionProvider, CompletionRequest, LspProvider,
+            SnippetProvider,
+        };
 
-        if let (Some(lsp), Some(p)) = (&self.active_lsp, path) {
-            results.extend(lsp.request_completions(p, row, col));
+        // Priority order: a live server first, then extensions, then snippets.
+        let mut providers: Vec<Box<dyn CompletionProvider>> = Vec::new();
+        if let Some(lsp) = &self.active_lsp {
+            providers.push(Box::new(LspProvider(lsp.clone())));
         }
-
-        if let (Some(ext_host), Some(p)) = (&self.active_ext_host, path) {
-            if let Ok(bridge) = ext_host.lock() {
-                results.extend(bridge.request_completions(p, language, "", row, col));
-            }
+        if let Some(ext_host) = &self.active_ext_host {
+            providers.push(Box::new(ExtHostProvider(ext_host.clone())));
         }
-
-        if results.is_empty() {
-            results = match language.to_lowercase().as_str() {
-                "rust" | "rs" => CompletionState::default_rust_completions(),
-                _ => Vec::new(),
-            };
-        }
-
         if let Some(snippets) = self.custom_snippets.get(&language.to_lowercase()) {
-            results.extend(snippets.clone());
+            providers.push(Box::new(SnippetProvider(snippets.clone())));
         }
-
-        if !prefix.is_empty() {
-            let lower_prefix = prefix.to_lowercase();
-            results.retain(|item| item.label.to_lowercase().contains(&lower_prefix));
-        }
-
-        results
+        let req = CompletionRequest { path, language, row, col, prefix };
+        complete_with(&providers, &BuiltinProvider, &req)
     }
 
     /// Provide hover information for a symbol at (row, col)

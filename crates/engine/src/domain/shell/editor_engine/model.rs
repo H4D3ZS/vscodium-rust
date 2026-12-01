@@ -125,6 +125,8 @@ impl MonacoModel {
         if text.is_empty() {
             return;
         }
+        // Any edit invalidates the suggestion: it was predicted for the old text.
+        self.ghost_text.clear();
 
         let before_cursors = self.cursors.clone();
         let mut ops = Vec::new();
@@ -222,6 +224,7 @@ impl MonacoModel {
     }
 
     pub fn backspace(&mut self) {
+        self.ghost_text.clear();
         let before_cursors = self.cursors.clone();
         let mut ops = Vec::new();
         let mut new_cursors_list = Vec::new();
@@ -311,6 +314,7 @@ impl MonacoModel {
     }
 
     pub fn delete(&mut self) {
+        self.ghost_text.clear();
         let before_cursors = self.cursors.clone();
         let cur = self.cursors.main_cursor();
         let line_len = self.buffer.line_len(cur.row);
