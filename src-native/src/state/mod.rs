@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use workspace::WorkspaceState;
 pub use tabs::EditorState;
 pub use layout::LayoutState;
 pub use find::FindState;
@@ -228,15 +229,7 @@ pub struct HadesNativeState {
     pub editing_msg_idx: Option<usize>,
     pub edit_msg_input: String,
     pub thinking_start_instant: Option<std::time::Instant>,
-
-    // File tree & Workspace
-    pub has_workspace: bool,
-    pub workspace_root: PathBuf,
-    pub recent_workspaces: Vec<PathBuf>,
-    pub file_tree: Vec<FileNode>,
-    pub explorer_create: Option<ExplorerCreateState>,
-    pub is_reloading: bool,
-    pub reloading_message: Option<String>,
+    pub workspace: WorkspaceState,
 
     // SCM and Search
     pub search: crate::panels::SearchState,
@@ -263,10 +256,6 @@ pub struct HadesNativeState {
     pub android_avds_loaded: bool,
     pub selected_avd: String,
     pub text_capture: TextFieldCapture,
-
-    // Security & Trust
-    pub workspace_trusted: bool,
-    pub workspace_trust_dismissed: bool,
     pub pending_tool_permission: Option<ToolPermissionRequest>,
     pub terminal: TerminalState,
     pub status_message: String,

@@ -25,7 +25,7 @@ fn panel() -> MutexGuard<'static, PanelState> {
 }
 
 fn dispatch(view: &mut HadesAppView, action: Action, cx: &mut Context<HadesAppView>) {
-    if !view.state.has_workspace {
+    if !view.state.workspace.is_open {
         panel().error = "Open a folder first: engagements are per workspace.".into();
         cx.notify();
         return;
@@ -33,7 +33,7 @@ fn dispatch(view: &mut HadesAppView, action: Action, cx: &mut Context<HadesAppVi
     if std::mem::replace(&mut panel().busy, true) {
         return;
     }
-    let workspace = view.state.workspace_root.clone();
+    let workspace = view.state.workspace.root.clone();
     let engine = view.state.ensure_services().state.ai.engine.clone();
     cx.notify();
     cx.spawn(async move |this, cx| {
@@ -250,7 +250,7 @@ pub fn render_tab(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> A
         body = body.child(div().text_xs().text_color(theme.status_red).child(error));
     }
     // A snapshot of another folder must never be shown (or approved) here.
-    match snapshot.filter(|s| s.workspace == state.workspace_root) {
+    match snapshot.filter(|s| s.workspace == state.workspace.root) {
         Some(snap) => {
             if !snap.message.is_empty() {
                 body = body.child(div().text_xs().child(snap.message.clone()));

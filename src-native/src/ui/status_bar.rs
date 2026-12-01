@@ -10,7 +10,7 @@ pub fn render_status_bar(
     let theme = &state.theme;
 
     let workspace_name = state
-        .workspace_root
+        .workspace.root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "No folder open".to_string());
@@ -118,7 +118,7 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, window, cx| {
-                            let root = this.state.workspace_root.clone();
+                            let root = this.state.workspace.root.clone();
                             this.state.scm.is_refreshing = true;
                             this.state.toast_manager.push_info("Git pull: synchronizing with remote...");
                             cx.notify();
@@ -304,8 +304,8 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.workspace_trusted = !this.state.workspace_trusted;
-                            let msg = if this.state.workspace_trusted {
+                            this.state.workspace.trusted = !this.state.workspace.trusted;
+                            let msg = if this.state.workspace.trusted {
                                 "Workspace set to Trusted"
                             } else {
                                 "Workspace set to Restricted Mode"
@@ -316,12 +316,12 @@ pub fn render_status_bar(
                         .child(ui_icon(
                             IconName::Shield,
                             10.0,
-                            if state.workspace_trusted { theme.status_green } else { theme.status_yellow },
+                            if state.workspace.trusted { theme.status_green } else { theme.status_yellow },
                         ))
                         .child(
                             div()
-                                .text_color(if state.workspace_trusted { theme.status_green } else { theme.status_yellow })
-                                .child(if state.workspace_trusted { "Trusted" } else { "Restricted" })
+                                .text_color(if state.workspace.trusted { theme.status_green } else { theme.status_yellow })
+                                .child(if state.workspace.trusted { "Trusted" } else { "Restricted" })
                         )
                 )
                 // BugBot

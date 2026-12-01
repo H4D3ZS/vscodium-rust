@@ -387,7 +387,7 @@ pub fn render_canvas_view(
                                 {
                                     let json = spec_to_json(cv);
                                     let stash =
-                                        this.state.workspace_root.join(".agent").join("canvases");
+                                        this.state.workspace.root.join(".agent").join("canvases");
                                     let _ = std::fs::create_dir_all(&stash);
                                     let spec_path = stash.join(format!("{}.spec.json", cv.id));
                                     match std::fs::write(&spec_path, &json) {

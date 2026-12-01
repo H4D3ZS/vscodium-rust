@@ -231,7 +231,7 @@ pub fn render_test_explorer_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    let root = this.state.workspace_root.clone();
+                                    let root = this.state.workspace.root.clone();
                                     let root_clone = root.clone();
                                     cx.spawn_in(_w, async move |this, cx| {
                                         let suites = cx

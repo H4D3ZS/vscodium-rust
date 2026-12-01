@@ -516,7 +516,7 @@ pub fn render_run_configs_section(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                let root = this.state.workspace_root.clone();
+                                let root = this.state.workspace.root.clone();
                                 this.state.run_configs.reload(&root);
                                 this.state
                                     .toast_manager
@@ -658,7 +658,7 @@ pub fn render_run_configs_section(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                let root = this.state.workspace_root.clone();
+                                                let root = this.state.workspace.root.clone();
                                                 match RunConfigsState::write_sample_tasks_json(&root) {
                                                     Ok(_) => {
                                                         this.state.run_configs.reload(&root);
@@ -715,7 +715,7 @@ pub fn render_run_configs_section(
                                                 let ctx = VarContext {
                                                     workspace_folder: Some(
                                                         this.state
-                                                            .workspace_root
+                                                            .workspace.root
                                                             .to_string_lossy()
                                                             .to_string(),
                                                     ),
@@ -866,7 +866,7 @@ pub fn render_run_configs_section(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                let root = this.state.workspace_root.clone();
+                                                let root = this.state.workspace.root.clone();
                                                 match RunConfigsState::write_sample_launch_json(&root) {
                                                     Ok(_) => {
                                                         this.state.run_configs.reload(&root);

@@ -197,7 +197,7 @@ impl HadesNativeState {
             return Some(target.to_path_buf());
         }
 
-        let roots = Self::local_model_search_roots(&self.workspace_root);
+        let roots = Self::local_model_search_roots(&self.workspace.root);
 
         // Dedicated resolution for Tartarus Reflex model
         if file_name.to_lowercase().contains("tartarus") {

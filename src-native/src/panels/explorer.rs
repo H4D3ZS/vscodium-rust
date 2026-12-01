@@ -48,11 +48,11 @@ pub fn render_explorer_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
-                                        this.state.explorer_create = Some(ExplorerCreateState {
+                                        this.state.workspace.explorer_create = Some(ExplorerCreateState {
                                             is_dir: false,
                                             name: String::new(),
-                                            parent_dir: if this.state.has_workspace && this.state.workspace_root.is_dir() {
-                                                Some(this.state.workspace_root.clone())
+                                            parent_dir: if this.state.workspace.is_open && this.state.workspace.root.is_dir() {
+                                                Some(this.state.workspace.root.clone())
                                             } else {
                                                 None
                                             },
@@ -74,11 +74,11 @@ pub fn render_explorer_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
-                                        this.state.explorer_create = Some(ExplorerCreateState {
+                                        this.state.workspace.explorer_create = Some(ExplorerCreateState {
                                             is_dir: true,
                                             name: String::new(),
-                                            parent_dir: if this.state.has_workspace && this.state.workspace_root.is_dir() {
-                                                Some(this.state.workspace_root.clone())
+                                            parent_dir: if this.state.workspace.is_open && this.state.workspace.root.is_dir() {
+                                                Some(this.state.workspace.root.clone())
                                             } else {
                                                 None
                                             },
@@ -140,7 +140,7 @@ pub fn render_explorer_panel(
                                         .child(state.workspace_display_name().to_uppercase()),
                                 ),
                         )
-                        .children(state.has_workspace.then(|| {
+                        .children(state.workspace.is_open.then(|| {
                             div()
                                 .cursor_pointer()
                                 .px_1()
@@ -157,7 +157,7 @@ pub fn render_explorer_panel(
                         })),
                 )
                 // File Tree List or Empty Workspace or No Folder Opened
-                .child(if !state.has_workspace {
+                .child(if !state.workspace.is_open {
                     div()
                         .flex()
                         .flex_col()
@@ -217,15 +217,15 @@ pub fn render_explorer_panel(
                         )
                         .into_any_element()
                 } else {
-                    let is_empty = state.file_tree.is_empty();
-                    let is_creating_at_root = state.explorer_create.as_ref().map(|c| {
+                    let is_empty = state.workspace.tree.is_empty();
+                    let is_creating_at_root = state.workspace.explorer_create.as_ref().map(|c| {
                         match c.parent_dir.as_deref() {
                             None => true,
-                            Some(p) => crate::state::file_tree::paths_match(p, &state.workspace_root),
+                            Some(p) => crate::state::file_tree::paths_match(p, &state.workspace.root),
                         }
                     }).unwrap_or(false);
 
-                    let ws_root_str = state.workspace_root.to_string_lossy().to_string();
+                    let ws_root_str = state.workspace.root.to_string_lossy().to_string();
 
                     div()
                         .id("explorer_file_tree_scroll")
@@ -249,10 +249,10 @@ pub fn render_explorer_panel(
                             }),
                         )
                         .children(
-                            state.explorer_create.as_ref().filter(|c| {
+                            state.workspace.explorer_create.as_ref().filter(|c| {
                                 match c.parent_dir.as_deref() {
                                     None => true,
-                                    Some(p) => crate::state::file_tree::paths_match(p, &state.workspace_root),
+                                    Some(p) => crate::state::file_tree::paths_match(p, &state.workspace.root),
                                 }
                             }).map(|c| {
                                 render_inline_create_node(c, theme, 0, cx)
@@ -260,7 +260,7 @@ pub fn render_explorer_panel(
                         )
                         .children(
                             state
-                                .file_tree
+                                .workspace.tree
                                 .iter()
                                 .map(|node| render_file_node(node, state, 0, cx)),
                         )
@@ -298,10 +298,10 @@ pub fn render_explorer_panel(
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme.bg_hover))
                                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, window, cx| {
-                                                    this.state.explorer_create = Some(ExplorerCreateState {
+                                                    this.state.workspace.explorer_create = Some(ExplorerCreateState {
                                                         is_dir: false,
                                                         name: String::new(),
-                                                        parent_dir: Some(this.state.workspace_root.clone()),
+                                                        parent_dir: Some(this.state.workspace.root.clone()),
                                                     });
                                                     this.state.layout.focused = FocusedPanel::Explorer;
                                                     window.focus(&this.focus_handle, cx);
@@ -327,10 +327,10 @@ pub fn render_explorer_panel(
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme.bg_hover))
                                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, window, cx| {
-                                                    this.state.explorer_create = Some(ExplorerCreateState {
+                                                    this.state.workspace.explorer_create = Some(ExplorerCreateState {
                                                         is_dir: true,
                                                         name: String::new(),
-                                                        parent_dir: Some(this.state.workspace_root.clone()),
+                                                        parent_dir: Some(this.state.workspace.root.clone()),
                                                     });
                                                     this.state.layout.focused = FocusedPanel::Explorer;
                                                     window.focus(&this.focus_handle, cx);
@@ -438,7 +438,7 @@ fn render_file_node(
             MouseButton::Left,
             cx.listener(move |this, _event, window, cx| {
                 if is_dir {
-                    toggle_expand(&mut this.state.file_tree, &click_path);
+                    toggle_expand(&mut this.state.workspace.tree, &click_path);
                 } else {
                     this.open_file(&click_path, window, cx);
                     this.state.layout.focused = FocusedPanel::Editor;
@@ -519,7 +519,7 @@ fn render_file_node(
             .children((node.is_expanded).then(|| {
                 let node_path = std::path::PathBuf::from(&node.path);
                 div().flex().flex_col().w_full()
-                    .children(state.explorer_create.as_ref().filter(|c| {
+                    .children(state.workspace.explorer_create.as_ref().filter(|c| {
                         match c.parent_dir.as_deref() {
                             Some(p) => crate::state::file_tree::paths_match(p, &node_path),
                             None => false,

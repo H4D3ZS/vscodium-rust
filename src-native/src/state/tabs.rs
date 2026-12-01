@@ -42,8 +42,8 @@ impl HadesNativeState {
         let p = Path::new(path);
         let resolved = if p.is_absolute() {
             p.to_path_buf()
-        } else if self.has_workspace {
-            self.workspace_root.join(p)
+        } else if self.workspace.is_open {
+            self.workspace.root.join(p)
         } else {
             p.to_path_buf()
         };
@@ -204,7 +204,7 @@ impl HadesNativeState {
     }
 
     pub fn refresh_canvases(&mut self) {
-        self.canvases = load_canvases(&self.workspace_root);
+        self.canvases = load_canvases(&self.workspace.root);
     }
 
     pub fn select_tab(&mut self, idx: usize) {

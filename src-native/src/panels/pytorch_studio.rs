@@ -128,7 +128,7 @@ pub fn render_pytorch_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let assets = cached_workspace_ml_assets(&state.workspace_root);
+    let assets = cached_workspace_ml_assets(&state.workspace.root);
 
     div()
         .flex()

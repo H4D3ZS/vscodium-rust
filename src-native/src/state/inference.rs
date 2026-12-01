@@ -135,8 +135,8 @@ impl HadesNativeState {
             }
 
             // 2. Workspace root (if open)
-            if self.has_workspace && self.workspace_root.is_dir() {
-                search_roots.push(self.workspace_root.clone());
+            if self.workspace.is_open && self.workspace.root.is_dir() {
+                search_roots.push(self.workspace.root.clone());
             }
 
             // 3. Current working directory

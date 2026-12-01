@@ -132,7 +132,7 @@ impl HadesNativeState {
         if let Ok(mut live) = self.acp.live.lock() {
             *live = AcpLive::default();
         }
-        let (acp, turn, root) = (self.acp.clone(), self.ai_turn.clone(), self.workspace_root.clone());
+        let (acp, turn, root) = (self.acp.clone(), self.ai_turn.clone(), self.workspace.root.clone());
         self.acp.runtime().spawn(drive_turn(acp, spec, root, text, turn));
         true
     }

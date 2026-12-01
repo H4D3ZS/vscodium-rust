@@ -418,7 +418,7 @@ pub fn render_git_graph(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _event, _window, cx| {
-                                                let root = this.state.workspace_root.clone();
+                                                let root = this.state.workspace.root.clone();
                                                 this.state
                                                     .scm
                                                     .git_graph

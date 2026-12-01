@@ -213,13 +213,17 @@ impl HadesNativeState {
             editing_msg_idx: None,
             edit_msg_input: String::new(),
             thinking_start_instant: None,
-            has_workspace,
-            workspace_root: root.clone(),
-            recent_workspaces,
-            file_tree,
-            explorer_create: None,
-            is_reloading: false,
-            reloading_message: None,
+            workspace: WorkspaceState {
+                is_open: has_workspace,
+                root: root.clone(),
+                recent: recent_workspaces,
+                tree: file_tree,
+                explorer_create: None,
+                is_reloading: false,
+                reloading_message: None,
+                trusted: true,
+                trust_dismissed: false,
+            },
             search: crate::panels::SearchState::default(),
             scm: crate::panels::ScmState::default(),
             problems: crate::panels::ProblemsState::default(),
@@ -246,8 +250,6 @@ impl HadesNativeState {
             android_avds_loaded: false,
             selected_avd: String::new(),
             text_capture: TextFieldCapture::None,
-            workspace_trusted: true,
-            workspace_trust_dismissed: false,
             pending_tool_permission: None,
             terminal: TerminalState {
                 lines: terminal_lines,
@@ -363,8 +365,8 @@ impl HadesNativeState {
         }
         if !opened_initial_file {
             let restored = state.load_session();
-            if !restored && state.has_workspace && state.workspace_root.join("src-native").exists() {
-                let main_rs = state.workspace_root.join("src-native").join("src").join("main.rs");
+            if !restored && state.workspace.is_open && state.workspace.root.join("src-native").exists() {
+                let main_rs = state.workspace.root.join("src-native").join("src").join("main.rs");
                 if main_rs.exists() {
                     state.open_file(&main_rs.to_string_lossy());
                 }

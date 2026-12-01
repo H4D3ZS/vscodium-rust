@@ -39,7 +39,7 @@ pub fn render_workspace(
         .child(render_titlebar(state, cx))
         // Workspace Trust Warning Banner (Restricted Mode)
         .children(
-            (!state.workspace_trusted && !state.workspace_trust_dismissed)
+            (!state.workspace.trusted && !state.workspace.trust_dismissed)
                 .then(|| render_workspace_trust_banner(state, cx)),
         )
         // Center Area: Activity Bar + Left Sidebar + Main Editor Area + Right Agent Sidebar
@@ -159,7 +159,7 @@ pub fn render_workspace(
                 .then(|| crate::ui::render_inference_health_dashboard(state, cx)),
         )
         // VS Code Workbench Reloading Overlay
-        .children(state.is_reloading.then(|| render_reloading_overlay(state, theme, cx)))
+        .children(state.workspace.is_reloading.then(|| render_reloading_overlay(state, theme, cx)))
 }
 
 fn render_reloading_overlay(
@@ -168,7 +168,7 @@ fn render_reloading_overlay(
     _cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let msg = state
-        .reloading_message
+        .workspace.reloading_message
         .clone()
         .unwrap_or_else(|| "Reloading workspace...".to_string());
 
@@ -1777,7 +1777,7 @@ fn render_workspace_trust_banner(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let root_name = state
-        .workspace_root
+        .workspace.root
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| "workspace".to_string());

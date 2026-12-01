@@ -277,8 +277,8 @@ fn test_purge_conversation_cache_removes_aim_and_clears_threads() {
     let _ = std::fs::write(aim_dir.join("keep.txt"), b"x");
 
     let mut state = HadesNativeState::new();
-    state.workspace_root = temp_dir.clone();
-    state.has_workspace = true;
+    state.workspace.root = temp_dir.clone();
+    state.workspace.is_open = true;
     state.chat_messages.push(ChatMessage::user("hello"));
 
     let removed = state.purge_conversation_cache();
@@ -311,8 +311,8 @@ fn test_workspace_workflows_and_rules_scan() {
     let _ = std::fs::write(rules_dir.join("style.md"), "# House Style\n");
 
     let mut state = HadesNativeState::new();
-    state.workspace_root = temp_dir.clone();
-    state.has_workspace = true;
+    state.workspace.root = temp_dir.clone();
+    state.workspace.is_open = true;
 
     let workflows = state.workspace_workflows();
     assert_eq!(workflows.len(), 1);
@@ -410,8 +410,8 @@ fn test_dynamic_end_user_model_discovery_and_location() {
     );
 
     let mut state = HadesNativeState::new();
-    state.workspace_root = temp_dir.clone();
-    state.has_workspace = true;
+    state.workspace.root = temp_dir.clone();
+    state.workspace.is_open = true;
 
     let located = state.locate_local_model_file("user-downloaded-coder-7b-q4_k_m.gguf");
     assert!(located.is_some(), "user downloaded model must be locatable");

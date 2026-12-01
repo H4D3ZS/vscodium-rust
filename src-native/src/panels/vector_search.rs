@@ -252,7 +252,7 @@ pub fn render_vector_search_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                let root = this.state.workspace_root.clone();
+                                let root = this.state.workspace.root.clone();
                                 refresh_stats(&mut this.state.vector_search, &root);
                                 cx.notify();
                             }),
@@ -419,7 +419,7 @@ pub fn render_vector_search_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
+                                        let root = this.state.workspace.root.clone();
                                         execute_search(&mut this.state.vector_search, &root);
                                         this.state.vector_search.query_focused = false;
                                         cx.notify();

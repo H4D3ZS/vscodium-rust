@@ -1,17 +1,32 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct WorkspaceState {
+    // File tree & Workspace
+    pub(crate) is_open: bool,
+    pub(crate) root: PathBuf,
+    pub(crate) recent: Vec<PathBuf>,
+    pub(crate) tree: Vec<FileNode>,
+    pub(crate) explorer_create: Option<ExplorerCreateState>,
+    pub(crate) is_reloading: bool,
+    pub(crate) reloading_message: Option<String>,
+    // Security & Trust
+    pub(crate) trusted: bool,
+    pub(crate) trust_dismissed: bool,
+}
+
 impl HadesNativeState {
     /// Real agent skills: workflow definitions discovered in the workspace,
     /// mirroring the backend WorkflowEngine scan (`.agents/workflows` and the
     /// legacy `.agent/workflows` directory). Returns (name, description, steps).
     pub fn workspace_workflows(&self) -> Vec<(String, String, usize)> {
         let mut out: Vec<(String, String, usize)> = Vec::new();
-        if !self.has_workspace {
+        if !self.workspace.is_open {
             return out;
         }
         for dir in [
-            self.workspace_root.join(".agents").join("workflows"),
-            self.workspace_root.join(".agent").join("workflows"),
+            self.workspace.root.join(".agents").join("workflows"),
+            self.workspace.root.join(".agent").join("workflows"),
         ] {
             let entries = match std::fs::read_dir(&dir) {
                 Ok(e) => e,
@@ -52,13 +67,13 @@ impl HadesNativeState {
     /// `.cursor/rules`). Returns (file, first-line-title).
     pub fn workspace_rules(&self) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = Vec::new();
-        if !self.has_workspace {
+        if !self.workspace.is_open {
             return out;
         }
         for dir in [
-            self.workspace_root.join(".agents").join("rules"),
-            self.workspace_root.join(".agent").join("rules"),
-            self.workspace_root.join(".cursor").join("rules"),
+            self.workspace.root.join(".agents").join("rules"),
+            self.workspace.root.join(".agent").join("rules"),
+            self.workspace.root.join(".cursor").join("rules"),
         ] {
             let entries = match std::fs::read_dir(&dir) {
                 Ok(e) => e,
@@ -70,7 +85,7 @@ impl HadesNativeState {
                     continue;
                 }
                 let rel = p
-                    .strip_prefix(&self.workspace_root)
+                    .strip_prefix(&self.workspace.root)
                     .map(|r| r.to_string_lossy().to_string())
                     .unwrap_or_else(|_| p.to_string_lossy().to_string());
                 if out.iter().any(|(r, _)| *r == rel) {
@@ -91,13 +106,13 @@ impl HadesNativeState {
     }
 
     pub fn workspace_display_name(&self) -> String {
-        if !self.has_workspace || self.workspace_root.as_os_str().is_empty() {
+        if !self.workspace.is_open || self.workspace.root.as_os_str().is_empty() {
             "NO FOLDER OPENED".to_string()
         } else {
-            self.workspace_root
+            self.workspace.root
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| self.workspace_root.to_string_lossy().to_string())
+                .unwrap_or_else(|| self.workspace.root.to_string_lossy().to_string())
         }
     }
 
@@ -115,10 +130,10 @@ impl HadesNativeState {
 
     pub fn add_recent_workspace(&mut self, path: &Path) {
         let p = path.to_path_buf();
-        self.recent_workspaces.retain(|existing| existing != &p);
-        self.recent_workspaces.insert(0, p);
-        if self.recent_workspaces.len() > 10 {
-            self.recent_workspaces.truncate(10);
+        self.workspace.recent.retain(|existing| existing != &p);
+        self.workspace.recent.insert(0, p);
+        if self.workspace.recent.len() > 10 {
+            self.workspace.recent.truncate(10);
         }
         let dir = self
             .session_dir
@@ -126,7 +141,7 @@ impl HadesNativeState {
             .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
         let _ = std::fs::create_dir_all(&dir);
         let file = dir.join("recent_workspaces.json");
-        if let Ok(json) = serde_json::to_string_pretty(&self.recent_workspaces) {
+        if let Ok(json) = serde_json::to_string_pretty(&self.workspace.recent) {
             let _ = std::fs::write(file, json);
         }
     }
@@ -138,8 +153,8 @@ impl HadesNativeState {
     /// Detect which cross-platform mobile framework the current workspace is,
     /// for the mobile Build panel. Cheap (reads a few manifest files).
     pub fn refresh_mobile_framework(&mut self) {
-        self.mobile_build.detected = if self.has_workspace {
-            ::engine::domain::mobile::frameworks::detect(&self.workspace_root).map(|p| {
+        self.mobile_build.detected = if self.workspace.is_open {
+            ::engine::domain::mobile::frameworks::detect(&self.workspace.root).map(|p| {
                 let fw = p.framework.display_name();
                 match p.app_name {
                     Some(name) => format!("{fw} · {name}"),
@@ -152,34 +167,34 @@ impl HadesNativeState {
     }
 
     pub fn refresh_file_tree(&mut self) {
-        if !self.has_workspace || !self.workspace_root.is_dir() {
-            self.file_tree.clear();
+        if !self.workspace.is_open || !self.workspace.root.is_dir() {
+            self.workspace.tree.clear();
             return;
         }
-        let root = self.workspace_root.clone();
+        let root = self.workspace.root.clone();
         let mut tree = Vec::new();
         FileNode::populate_tree(&root, &mut tree, 1);
-        self.file_tree = tree;
+        self.workspace.tree = tree;
     }
 
     pub fn open_workspace(&mut self, path: PathBuf) {
         if path.is_dir() {
             // 1. If currently in a valid workspace, save its session state first
-            if self.has_workspace && self.workspace_root.is_dir() {
-                self.save_workspace_session(&self.workspace_root.clone());
+            if self.workspace.is_open && self.workspace.root.is_dir() {
+                self.save_workspace_session(&self.workspace.root.clone());
             }
 
-            self.is_reloading = true;
+            self.workspace.is_reloading = true;
             let folder_name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("folder")
                 .to_string();
-            self.reloading_message = Some(format!("Loading workspace: {folder_name}"));
+            self.workspace.reloading_message = Some(format!("Loading workspace: {folder_name}"));
 
             // 2. Switch workspace root
-            self.has_workspace = true;
-            self.workspace_root = path.clone();
+            self.workspace.is_open = true;
+            self.workspace.root = path.clone();
             self.add_recent_workspace(&path);
             self.refresh_file_tree();
 
@@ -220,7 +235,7 @@ impl HadesNativeState {
                 self.editor.is_split = false;
             }
 
-            self.toast_manager.push_info(&format!("Opened folder: {}", self.workspace_root.display()));
+            self.toast_manager.push_info(&format!("Opened folder: {}", self.workspace.root.display()));
 
             // 4. Save to both per-workspace storage and active session
             self.save_session();
@@ -231,16 +246,16 @@ impl HadesNativeState {
     /// Saves the leaving workspace session, resets file tree, tabs, terminal,
     /// SCM, and restores the pristine no-workspace workbench state.
     pub fn close_workspace(&mut self) {
-        if self.has_workspace && self.workspace_root.is_dir() {
-            self.save_workspace_session(&self.workspace_root.clone());
+        if self.workspace.is_open && self.workspace.root.is_dir() {
+            self.save_workspace_session(&self.workspace.root.clone());
         }
 
-        self.is_reloading = true;
-        self.reloading_message = Some("Closing folder...".to_string());
+        self.workspace.is_reloading = true;
+        self.workspace.reloading_message = Some("Closing folder...".to_string());
 
-        self.has_workspace = false;
-        self.workspace_root = PathBuf::default();
-        self.file_tree.clear();
+        self.workspace.is_open = false;
+        self.workspace.root = PathBuf::default();
+        self.workspace.tree.clear();
         self.editor.tabs.clear();
         self.editor.active_idx = None;
         self.editor.secondary_tabs.clear();
@@ -274,14 +289,14 @@ impl HadesNativeState {
     /// Refreshes the file tree, SCM git status, launch/task configs, canvases,
     /// language services, and re-reads open files from disk.
     pub fn reload_workspace(&mut self) {
-        if !self.has_workspace || !self.workspace_root.is_dir() {
+        if !self.workspace.is_open || !self.workspace.root.is_dir() {
             self.toast_manager.push_warning("No workspace folder is currently open to reload");
             return;
         }
-        let root = self.workspace_root.clone();
+        let root = self.workspace.root.clone();
         let display = self.workspace_display_name();
-        self.is_reloading = true;
-        self.reloading_message = Some(format!("Reloading workspace: {display}"));
+        self.workspace.is_reloading = true;
+        self.workspace.reloading_message = Some(format!("Reloading workspace: {display}"));
 
         self.refresh_file_tree();
         // git status refreshed asynchronously by the app.rs wrapper (see
@@ -335,8 +350,8 @@ impl HadesNativeState {
     /// `PathBuf::default()` silently lands files in the app's launch directory
     /// where the explorer can't show them.
     pub fn workspace_or_home(&self) -> PathBuf {
-        if self.has_workspace && self.workspace_root.is_dir() {
-            self.workspace_root.clone()
+        if self.workspace.is_open && self.workspace.root.is_dir() {
+            self.workspace.root.clone()
         } else {
             dirs::home_dir().unwrap_or_default()
         }
@@ -390,10 +405,10 @@ impl HadesNativeState {
     }
 
     pub fn workspace_quick_commands(&self) -> Vec<&'static str> {
-        if !self.has_workspace {
+        if !self.workspace.is_open {
             return vec!["git status", "ls -la", "pwd", "whoami"];
         }
-        let root = &self.workspace_root;
+        let root = &self.workspace.root;
         if root.join("Cargo.toml").is_file() {
             vec!["cargo check", "cargo test", "git status", "git diff", "ls -la"]
         } else if root.join("package.json").is_file() {
@@ -408,13 +423,13 @@ impl HadesNativeState {
     }
 
     pub fn trust_workspace(&mut self) {
-        self.workspace_trusted = true;
-        self.workspace_trust_dismissed = true;
+        self.workspace.trusted = true;
+        self.workspace.trust_dismissed = true;
         self.status_message = "Workspace trusted. Full features enabled.".to_string();
     }
 
     pub fn dismiss_workspace_trust(&mut self) {
-        self.workspace_trust_dismissed = true;
+        self.workspace.trust_dismissed = true;
     }
 
     /// Resolve a possibly-relative proposal path against the workspace.
@@ -423,12 +438,12 @@ impl HadesNativeState {
         if p.is_absolute() {
             p
         } else {
-            self.workspace_root.join(p)
+            self.workspace.root.join(p)
         }
     }
 
     pub fn toggle_folder(&mut self, path: &str) {
-        FileNode::toggle_in_nodes(&mut self.file_tree, path);
+        FileNode::toggle_in_nodes(&mut self.workspace.tree, path);
     }
 
     pub fn toggle_hook(&mut self, id: &str) {
@@ -477,10 +492,10 @@ impl HadesNativeState {
 
     /// Create a starter canvas spec on disk under `.agent/canvases`.
     pub fn create_canvas(&mut self) -> Result<String, String> {
-        if !self.has_workspace {
+        if !self.workspace.is_open {
             return Err("No folder open".to_string());
         }
-        let dir = self.workspace_root.join(".agent").join("canvases");
+        let dir = self.workspace.root.join(".agent").join("canvases");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let now = chrono::Local::now().timestamp_millis();
         let id = format!("canvas-{now}");
@@ -496,21 +511,21 @@ impl HadesNativeState {
         };
         let json = serde_json::to_string_pretty(&spec).map_err(|e| e.to_string())?;
         std::fs::write(dir.join(format!("{id}.canvas.json")), json).map_err(|e| e.to_string())?;
-        self.canvases = load_canvases(&self.workspace_root);
+        self.canvases = load_canvases(&self.workspace.root);
         Ok(id)
     }
 
     /// Whether a `.cursorrules` file currently exists in the workspace root.
     pub fn cursorrules_exists(&self) -> bool {
-        self.has_workspace && self.workspace_root.join(".cursorrules").is_file()
+        self.workspace.is_open && self.workspace.root.join(".cursorrules").is_file()
     }
 
     /// Persist the current steering rules to `.cursorrules` in the workspace root.
     pub fn save_global_rules(&mut self) -> Result<(), String> {
-        if !self.has_workspace {
+        if !self.workspace.is_open {
             return Err("No folder open".to_string());
         }
-        std::fs::write(self.workspace_root.join(".cursorrules"), &self.global_rules)
+        std::fs::write(self.workspace.root.join(".cursorrules"), &self.global_rules)
             .map_err(|e| e.to_string())
     }
 }

@@ -203,15 +203,15 @@ pub fn execute_context_menu_action(
                 } else {
                     p.parent().map(|d| d.to_path_buf())
                 }
-            } else if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            } else if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
             if let Some(ref p) = parent {
-                crate::state::file_tree::FileNode::expand_path(&mut view.state.file_tree, p);
+                crate::state::file_tree::FileNode::expand_path(&mut view.state.workspace.tree, p);
             }
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: false,
                 name: String::new(),
                 parent_dir: parent,
@@ -439,15 +439,15 @@ pub fn execute_context_menu_action(
                 } else {
                     p.parent().map(|d| d.to_path_buf())
                 }
-            } else if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            } else if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
             if let Some(ref p) = parent {
-                crate::state::file_tree::FileNode::expand_path(&mut view.state.file_tree, p);
+                crate::state::file_tree::FileNode::expand_path(&mut view.state.workspace.tree, p);
             }
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: true,
                 name: String::new(),
                 parent_dir: parent,
@@ -489,7 +489,7 @@ pub fn execute_context_menu_action(
                     .push_warning("No path to copy");
             } else {
                 let rel = std::path::Path::new(path_str)
-                    .strip_prefix(&view.state.workspace_root)
+                    .strip_prefix(&view.state.workspace.root)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|_| path_str.to_string());
                 cx.write_to_clipboard(ClipboardItem::new_string(rel.clone()));
@@ -533,7 +533,7 @@ pub fn execute_context_menu_action(
             let target = if !context.is_empty() {
                 std::path::PathBuf::from(context)
             } else {
-                view.state.workspace_root.clone()
+                view.state.workspace.root.clone()
             };
             #[cfg(target_os = "windows")]
             {

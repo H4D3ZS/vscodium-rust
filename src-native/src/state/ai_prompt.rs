@@ -200,7 +200,7 @@ impl HadesNativeState {
                 let clean_path = rest.trim_matches(|c: char| {
                     !c.is_alphanumeric() && c != '.' && c != '/' && c != '\\' && c != '_'
                 });
-                let full_path = self.workspace_root.join(clean_path);
+                let full_path = self.workspace.root.join(clean_path);
                 if full_path.exists() && full_path.is_file() {
                     if let Ok(c) = std::fs::read_to_string(&full_path) {
                         let snippet = if c.len() > 4000 {

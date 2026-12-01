@@ -70,9 +70,9 @@ impl HadesNativeState {
             // Point the freshly-created engine at the currently open workspace so
             // the AI root + per-project .aim memory match the folder on screen
             // from the very first prompt (lazy init — no heavy work at startup).
-            if self.has_workspace && self.workspace_root.is_dir() {
+            if self.workspace.is_open && self.workspace.root.is_dir() {
                 let engine = self.services.as_ref().unwrap().state.ai.engine.clone();
-                engine.set_root_path(self.workspace_root.clone());
+                engine.set_root_path(self.workspace.root.clone());
             }
         }
         self.services.as_ref().unwrap()
@@ -282,17 +282,17 @@ impl HadesNativeState {
         if !self.terminal.cwd.as_os_str().is_empty() && self.terminal.cwd.is_dir() {
             self.terminal.cwd.clone()
         } else {
-            self.workspace_root.clone()
+            self.workspace.root.clone()
         }
     }
 
     /// Deterministic terminal command suggestion based on the real workspace layout.
     /// Returns None when nothing sensible can be suggested.
     pub fn suggest_terminal_command(&self) -> Option<String> {
-        if !self.has_workspace {
+        if !self.workspace.is_open {
             return None;
         }
-        let root = &self.workspace_root;
+        let root = &self.workspace.root;
         if root.join("Cargo.toml").is_file() {
             return Some("cargo check".to_string());
         }

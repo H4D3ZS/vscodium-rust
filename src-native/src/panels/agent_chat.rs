@@ -234,7 +234,7 @@ pub fn render_agent_chat_body(
                             .unwrap_or("@")
                             .trim_start_matches('@');
                         let matching_files: Vec<_> = state
-                            .file_tree
+                            .workspace.tree
                             .iter()
                             .filter(|f| {
                                 !f.is_dir
@@ -2345,7 +2345,7 @@ fn render_chat_message(
                                                 text_for_report
                                             );
                                             cx.write_to_clipboard(ClipboardItem::new_string(report.clone()));
-                                            let reports_dir = this.state.workspace_root.join("reports");
+                                            let reports_dir = this.state.workspace.root.join("reports");
                                             let _ = std::fs::create_dir_all(&reports_dir);
                                             let file_stamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
                                             let report_file = reports_dir.join(format!("qwen_ambassador_report_{}.md", file_stamp));
@@ -2430,8 +2430,8 @@ fn render_chat_message(
                         .hover(|s| s.bg(theme.bg_hover))
                         .text_color(theme.text_primary)
                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                            if this.state.has_workspace {
-                                let root = this.state.workspace_root.clone();
+                            if this.state.workspace.is_open {
+                                let root = this.state.workspace.root.clone();
                                 let target_cp = cp_id_clone.clone();
                                 let target_cp_spawn = target_cp.clone();
                                 std::thread::spawn(move || {

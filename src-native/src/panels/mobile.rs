@@ -1905,9 +1905,9 @@ fn render_android_emulator(
                                         cx.notify();
                                         return;
                                     }
-                                    let out = if this.state.has_workspace {
+                                    let out = if this.state.workspace.is_open {
                                         this.state
-                                            .workspace_root
+                                            .workspace.root
                                             .join("adb-screenshot.png")
                                             .to_string_lossy()
                                             .to_string()

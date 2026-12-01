@@ -1617,7 +1617,7 @@ fn render_studio_session(
                 .child("SESSION ARTIFACTS"),
         )
         .children(FILES.iter().map(|f| {
-            let path = state.workspace_root.join(".agent").join(f);
+            let path = state.workspace.root.join(".agent").join(f);
             let exists = path.exists();
             div()
                 .flex()

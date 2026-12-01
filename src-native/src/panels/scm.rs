@@ -422,7 +422,7 @@ pub fn scm_run_async(
     cx: &mut Context<HadesAppView>,
     op: impl FnOnce(&Path) -> Option<String> + Send + 'static,
 ) {
-    let root = view.state.workspace_root.clone();
+    let root = view.state.workspace.root.clone();
     if root.as_os_str().is_empty() {
         return;
     }
@@ -756,7 +756,7 @@ fn render_changes_tab(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        let root = this.state.workspace_root.clone();
+                                        let root = this.state.workspace.root.clone();
                                         this.state.scm.generate_ai_commit_message(&root);
                                         cx.notify();
                                     }),
@@ -892,7 +892,7 @@ fn render_changes_tab(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _event, _window, cx| {
-                                                let root = this.state.workspace_root.clone();
+                                                let root = this.state.workspace.root.clone();
                                                 this.diff_viewer.open_diff(&root, &p_str);
                                                 this.state.layout.focused = FocusedPanel::Editor;
                                                 cx.notify();
@@ -932,7 +932,7 @@ fn render_changes_tab(
                                                     cx.listener(
                                                         move |this, _event, _window, cx| {
                                                             let root =
-                                                                this.state.workspace_root.clone();
+                                                                this.state.workspace.root.clone();
                                                             this.state.scm
                                                                 .toggle_inline_diff(&root, &p_diff);
                                                             cx.notify();

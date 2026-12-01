@@ -64,8 +64,8 @@ impl HadesNativeState {
             .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
         let _ = std::fs::create_dir_all(&dir);
         self.save_session_to(&dir.join("session.json"));
-        if self.has_workspace && self.workspace_root.is_dir() {
-            self.save_workspace_session(&self.workspace_root);
+        if self.workspace.is_open && self.workspace.root.is_dir() {
+            self.save_workspace_session(&self.workspace.root);
         }
     }
 
@@ -86,8 +86,8 @@ impl HadesNativeState {
                 })
                 .collect(),
             active_tab_idx: self.editor.active_idx,
-            workspace_root: if self.has_workspace && self.workspace_root.is_dir() {
-                Some(self.workspace_root.clone())
+            workspace_root: if self.workspace.is_open && self.workspace.root.is_dir() {
+                Some(self.workspace.root.clone())
             } else {
                 None
             },
@@ -149,8 +149,8 @@ impl HadesNativeState {
             if let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) {
                 if let Some(ref ws) = session.workspace_root {
                     if ws.is_dir() {
-                        self.workspace_root = ws.clone();
-                        self.has_workspace = true;
+                        self.workspace.root = ws.clone();
+                        self.workspace.is_open = true;
                         self.refresh_file_tree();
                         self.sync_engine_root(ws.clone());
                     }
@@ -160,8 +160,8 @@ impl HadesNativeState {
                     let p = Path::new(&tab_sess.path);
                     let resolved = if p.is_absolute() {
                         p.to_path_buf()
-                    } else if self.has_workspace {
-                        self.workspace_root.join(p)
+                    } else if self.workspace.is_open {
+                        self.workspace.root.join(p)
                     } else {
                         p.to_path_buf()
                     };
@@ -195,7 +195,7 @@ impl HadesNativeState {
                     let resolved = if p.is_absolute() {
                         p.to_path_buf()
                     } else {
-                        self.workspace_root.join(p)
+                        self.workspace.root.join(p)
                     };
                     if resolved.exists() {
                         if let Ok(content) = std::fs::read_to_string(&resolved) {

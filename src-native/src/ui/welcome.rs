@@ -223,7 +223,7 @@ pub fn render_branded_welcome_screen(
                                             let id = chrono::Local::now().timestamp_subsec_millis();
                                             let filename = format!("untitled_{id}.rs");
                                             this.state.create_new_file(&filename);
-                                            let full = this.state.workspace_root.join(&filename);
+                                            let full = this.state.workspace.root.join(&filename);
                                             this.open_file(&full.to_string_lossy(), window, cx);
                                             cx.notify();
                                         })
@@ -318,7 +318,7 @@ pub fn render_branded_welcome_screen(
                                         .mb_1()
                                         .child("RECENT WORKSPACES")
                                 )
-                                .children(if state.recent_workspaces.is_empty() {
+                                .children(if state.workspace.recent.is_empty() {
                                     vec![
                                         render_welcome_action_row(
                                             IconName::Folder,
@@ -345,7 +345,7 @@ pub fn render_branded_welcome_screen(
                                         ).into_any_element(),
                                     ]
                                 } else {
-                                    state.recent_workspaces.iter().take(5).map(|ws_path| {
+                                    state.workspace.recent.iter().take(5).map(|ws_path| {
                                         let p_clone = ws_path.clone();
                                         let name = p_clone
                                             .file_name()

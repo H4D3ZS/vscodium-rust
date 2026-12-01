@@ -217,18 +217,18 @@ fn test_test_explorer_lifecycle() {
 #[test]
 fn test_workspace_trust_and_permission_lifecycle() {
     let mut state = HadesNativeState::new();
-    assert!(state.workspace_trusted);
-    assert!(!state.workspace_trust_dismissed);
+    assert!(state.workspace.trusted);
+    assert!(!state.workspace.trust_dismissed);
     assert!(state.pending_tool_permission.is_none());
 
     // Revoke trust
-    state.workspace_trusted = false;
-    assert!(!state.workspace_trusted);
+    state.workspace.trusted = false;
+    assert!(!state.workspace.trusted);
 
     // Trust folder
     state.trust_workspace();
-    assert!(state.workspace_trusted);
-    assert!(state.workspace_trust_dismissed);
+    assert!(state.workspace.trusted);
+    assert!(state.workspace.trust_dismissed);
 
     // Tool permission request in non-YOLO mode
     state.is_yolo_mode = false;

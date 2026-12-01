@@ -37,8 +37,8 @@ impl HadesNativeState {
         let mut a = Automation::new(name, prompt, schedule, now);
         // Scope to the open project when there is one: a standing instruction
         // about this repo should not run against whatever is open later.
-        if self.has_workspace && self.workspace_root.is_dir() {
-            a.workspace = Some(self.workspace_root.clone());
+        if self.workspace.is_open && self.workspace.root.is_dir() {
+            a.workspace = Some(self.workspace.root.clone());
         }
         self.automations.push(a);
         self.save_automations();
@@ -141,8 +141,8 @@ impl HadesNativeState {
 
     pub(crate) fn whiteboard_path(&self) -> PathBuf {
         // Per workspace: a board belongs to the project it was drawn for.
-        let dir = if self.has_workspace && self.workspace_root.is_dir() {
-            self.workspace_root.join(".vscodium")
+        let dir = if self.workspace.is_open && self.workspace.root.is_dir() {
+            self.workspace.root.join(".vscodium")
         } else {
             dirs::home_dir().unwrap_or_default().join(".vscodium-rust")
         };

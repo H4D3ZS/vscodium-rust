@@ -71,7 +71,7 @@ impl HadesNativeState {
     /// plus the workspace `.aim/` memory files that back persisted sessions.
     pub fn purge_conversation_cache(&mut self) -> usize {
         let mut removed = 0usize;
-        let aim_dir = self.workspace_root.join(".aim");
+        let aim_dir = self.workspace.root.join(".aim");
         if aim_dir.is_dir() {
             if let Ok(entries) = std::fs::read_dir(&aim_dir) {
                 for entry in entries.flatten() {
@@ -138,8 +138,8 @@ impl HadesNativeState {
     /// any change to `chat_messages`.
     pub fn sync_active_thread(&mut self) {
         let messages = self.chat_messages.clone();
-        let workspace = (self.has_workspace && self.workspace_root.is_dir())
-            .then(|| self.workspace_root.clone());
+        let workspace = (self.workspace.is_open && self.workspace.root.is_dir())
+            .then(|| self.workspace.root.clone());
         if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
             t.messages = messages;
             t.updated_at = chat_store::now_secs();
@@ -203,8 +203,8 @@ impl HadesNativeState {
     /// workspace when one is open — a conversation about another project is
     /// noise here — plus anything not tagged with a workspace yet.
     pub fn visible_threads(&self) -> Vec<(usize, &AgentThread)> {
-        let root = (self.has_workspace && self.workspace_root.is_dir())
-            .then(|| self.workspace_root.clone());
+        let root = (self.workspace.is_open && self.workspace.root.is_dir())
+            .then(|| self.workspace.root.clone());
         let mut rows: Vec<(usize, &AgentThread)> = self
             .agent_threads
             .iter()
@@ -277,8 +277,8 @@ impl HadesNativeState {
             title: format!("New Conversation {count}"),
             created_at: chrono::Local::now().format("%H:%M:%S").to_string(),
             updated_at: chat_store::now_secs(),
-            workspace: (self.has_workspace && self.workspace_root.is_dir())
-                .then(|| self.workspace_root.clone()),
+            workspace: (self.workspace.is_open && self.workspace.root.is_dir())
+                .then(|| self.workspace.root.clone()),
             ..Default::default()
         };
         self.agent_threads.push(thread);

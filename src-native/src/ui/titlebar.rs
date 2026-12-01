@@ -9,7 +9,7 @@ pub fn render_titlebar(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let workspace_label = state
-        .workspace_root
+        .workspace.root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .filter(|n| !n.is_empty())

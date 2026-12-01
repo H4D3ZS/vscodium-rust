@@ -535,7 +535,7 @@ fn render_editor_section(
                     .border_color(rgba(0xffffff1a))
                     .text_xs()
                     .text_color(theme.text_primary)
-                    .child(state.workspace_root.to_string_lossy().to_string()),
+                    .child(state.workspace.root.to_string_lossy().to_string()),
                 theme,
             ))
             .child(render_clean_row(
@@ -2405,7 +2405,7 @@ fn render_advanced_section(
                                     });
                                     crate::panels::vector_search::refresh_stats(
                                         &mut this.state.vector_search,
-                                        &this.state.workspace_root,
+                                        &this.state.workspace.root,
                                     );
                                     this.state
                                         .toast_manager
@@ -2427,9 +2427,9 @@ fn render_advanced_section(
             let embed_dims = 1024usize;
             let embed_url = std::env::var("LEMONADE_URL")
                 .unwrap_or_else(|_| "http://localhost:13305".to_string());
-            let aim_files = state.workspace_root.join(".aim");
+            let aim_files = state.workspace.root.join(".aim");
             let persisted_msgs = HadesNativeState::load_persisted_kortex_messages(
-                &state.workspace_root,
+                &state.workspace.root,
             )
             .len();
             div()
@@ -2525,7 +2525,7 @@ fn render_advanced_section(
             let (files, persisted) = {
                 let mut cached = None;
                 if let Ok(guard) = cache_lock.lock() {
-                    if let Some((ts, f, p)) = guard.get(&state.workspace_root) {
+                    if let Some((ts, f, p)) = guard.get(&state.workspace.root) {
                         if ts.elapsed() < std::time::Duration::from_secs(5) {
                             cached = Some((f.clone(), *p));
                         }
@@ -2534,7 +2534,7 @@ fn render_advanced_section(
                 if let Some(res) = cached {
                     res
                 } else {
-                    let aim_dir = state.workspace_root.join(".aim");
+                    let aim_dir = state.workspace.root.join(".aim");
                     let mut fresh_files = Vec::new();
                     if let Ok(entries) = std::fs::read_dir(&aim_dir) {
                         for e in entries.flatten() {
@@ -2551,12 +2551,12 @@ fn render_advanced_section(
                         }
                     }
                     let p_count = HadesNativeState::load_persisted_kortex_messages(
-                        &state.workspace_root,
+                        &state.workspace.root,
                     )
                     .len();
                     if let Ok(mut guard) = cache_lock.lock() {
                         guard.insert(
-                            state.workspace_root.clone(),
+                            state.workspace.root.clone(),
                             (std::time::Instant::now(), fresh_files.clone(), p_count),
                         );
                     }
@@ -2594,7 +2594,7 @@ fn render_advanced_section(
                         pill_button("Delete", false, theme, {
                             let name = name.clone();
                             move |this, _w, cx| {
-                                let p = this.state.workspace_root.join(".aim").join(&name);
+                                let p = this.state.workspace.root.join(".aim").join(&name);
                                 if std::fs::remove_file(&p).is_ok() {
                                     this.state.toast_manager.push_success(&format!(
                                         "Deleted {name}"

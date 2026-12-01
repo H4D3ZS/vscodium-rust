@@ -188,8 +188,8 @@ impl HadesAppView {
 
         // Initial git status refresh, off the UI thread so startup never blocks
         // on git subprocesses for the restored workspace.
-        if state.has_workspace {
-            let startup_root = state.workspace_root.clone();
+        if state.workspace.is_open {
+            let startup_root = state.workspace.root.clone();
             cx.spawn_in(window, async move |this, cx| {
                 let snap = cx
                     .background_executor()
@@ -312,7 +312,7 @@ impl HadesAppView {
                     // Judge the setup from what this cycle found, so the panel
                     // can say "context is 4096, reload with 32k" instead of
                     // just "disconnected".
-                    let workspace_open = app.state.has_workspace;
+                    let workspace_open = app.state.workspace.is_open;
                     app.state.inference_health.update_readiness(
                         connected,
                         probe_error,
@@ -440,7 +440,7 @@ impl HadesAppView {
         }
 
         let params = self.search.params();
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         self.search.is_searching = true;
         self.search_gen += 1;
         let gen = self.search_gen;
@@ -778,8 +778,8 @@ impl HadesAppView {
                 .timer(std::time::Duration::from_millis(160))
                 .await;
             let _ = this.update_in(cx, |this, _window, cx| {
-                this.state.is_reloading = false;
-                this.state.reloading_message = None;
+                this.state.workspace.is_reloading = false;
+                this.state.workspace.reloading_message = None;
                 cx.notify();
             });
         })
@@ -798,8 +798,8 @@ impl HadesAppView {
                 .timer(std::time::Duration::from_millis(160))
                 .await;
             let _ = this.update_in(cx, |this, _window, cx| {
-                this.state.is_reloading = false;
-                this.state.reloading_message = None;
+                this.state.workspace.is_reloading = false;
+                this.state.workspace.reloading_message = None;
                 cx.notify();
             });
         })
@@ -826,8 +826,8 @@ impl HadesAppView {
                 .timer(std::time::Duration::from_millis(160))
                 .await;
             let _ = this.update_in(cx, |this, _window, cx| {
-                this.state.is_reloading = false;
-                this.state.reloading_message = None;
+                this.state.workspace.is_reloading = false;
+                this.state.workspace.reloading_message = None;
                 cx.notify();
             });
         })
@@ -835,8 +835,8 @@ impl HadesAppView {
     }
 
     pub fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current_dir = if self.state.has_workspace && self.state.workspace_root.is_dir() {
-            Some(self.state.workspace_root.clone())
+        let current_dir = if self.state.workspace.is_open && self.state.workspace.root.is_dir() {
+            Some(self.state.workspace.root.clone())
         } else {
             dirs::home_dir()
         };
@@ -862,8 +862,8 @@ impl HadesAppView {
     }
 
     pub fn prompt_open_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current_dir = if self.state.has_workspace && self.state.workspace_root.is_dir() {
-            Some(self.state.workspace_root.clone())
+        let current_dir = if self.state.workspace.is_open && self.state.workspace.root.is_dir() {
+            Some(self.state.workspace.root.clone())
         } else {
             dirs::home_dir()
         };
@@ -1041,7 +1041,7 @@ impl HadesAppView {
             }
             ui::InputBoxMode::Rename => {
                 if let Some(target) = self.input_box.target_path.clone() {
-                    let parent = target.parent().unwrap_or(&self.state.workspace_root);
+                    let parent = target.parent().unwrap_or(&self.state.workspace.root);
                     let new_path = parent.join(&trimmed);
 
                     if new_path != target && new_path.exists() {
@@ -1231,14 +1231,14 @@ impl HadesAppView {
         if self.state.mobile_build.is_building {
             return;
         }
-        if !self.state.has_workspace || self.state.mobile_build.detected.is_none() {
+        if !self.state.workspace.is_open || self.state.mobile_build.detected.is_none() {
             self.state.toast_manager.push_error(
                 "No Flutter / React Native / KMP / Xamarin / Cordova project detected here",
             );
             cx.notify();
             return;
         }
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         let platform = if self.state.mobile_build.target_ios {
             Platform::Ios
         } else {
@@ -1301,7 +1301,7 @@ impl HadesAppView {
         if self.state.mobile_build.is_building {
             return;
         }
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         let framework = match frameworks::detect(&root) {
             Some(p) => p.framework,
             None => {
@@ -1408,7 +1408,7 @@ impl HadesAppView {
             cx.notify();
             return;
         }
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         match frameworks::start_dev_server(&root) {
             Ok(Some(ds)) => {
                 self.state
@@ -1990,10 +1990,10 @@ impl HadesAppView {
         }
 
         // VS Code-Style Inline File/Folder Creation in Explorer
-        if let Some(mut create) = self.state.explorer_create.clone() {
+        if let Some(mut create) = self.state.workspace.explorer_create.clone() {
             match key {
                 "escape" => {
-                    self.state.explorer_create = None;
+                    self.state.workspace.explorer_create = None;
                     cx.notify();
                     return;
                 }
@@ -2011,7 +2011,7 @@ impl HadesAppView {
                             } else {
                                 self.state.refresh_file_tree();
                                 if let Some(ref p) = create.parent_dir {
-                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.file_tree, p);
+                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.workspace.tree, p);
                                 }
                                 self.state.toast_manager.push_success(&format!("Created folder: {trimmed}"));
                             }
@@ -2024,7 +2024,7 @@ impl HadesAppView {
                             } else {
                                 self.state.refresh_file_tree();
                                 if let Some(ref p) = create.parent_dir {
-                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.file_tree, p);
+                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.workspace.tree, p);
                                 }
                                 let target_str = target.to_string_lossy().to_string();
                                 self.open_file(&target_str, window, cx);
@@ -2033,19 +2033,19 @@ impl HadesAppView {
                             }
                         }
                     }
-                    self.state.explorer_create = None;
+                    self.state.workspace.explorer_create = None;
                     cx.notify();
                     return;
                 }
                 "backspace" => {
                     create.name.pop();
-                    self.state.explorer_create = Some(create);
+                    self.state.workspace.explorer_create = Some(create);
                     cx.notify();
                     return;
                 }
                 "space" => {
                     create.name.push(' ');
-                    self.state.explorer_create = Some(create);
+                    self.state.workspace.explorer_create = Some(create);
                     cx.notify();
                     return;
                 }
@@ -2054,7 +2054,7 @@ impl HadesAppView {
                         if let Some(text) = item.text() {
                             let single = text.lines().next().unwrap_or("").trim();
                             create.name.push_str(single);
-                            self.state.explorer_create = Some(create);
+                            self.state.workspace.explorer_create = Some(create);
                             cx.notify();
                         }
                     }
@@ -2062,7 +2062,7 @@ impl HadesAppView {
                 }
                 c if c.chars().count() == 1 && !ctrl && !alt => {
                     create.name.push_str(c);
-                    self.state.explorer_create = Some(create);
+                    self.state.workspace.explorer_create = Some(create);
                     cx.notify();
                     return;
                 }
@@ -2299,7 +2299,7 @@ impl HadesAppView {
                     if let Some(task) = self.state.run_configs.tasks.first().cloned() {
                         let ctx = crate::panels::run_configs::VarContext {
                             workspace_folder: Some(
-                                self.state.workspace_root.to_string_lossy().to_string(),
+                                self.state.workspace.root.to_string_lossy().to_string(),
                             ),
                             file: self.state.active_tab().map(|t| t.path.clone()),
                             line_number: self.state.active_tab().map(|t| t.cursor_row + 1),
@@ -2447,7 +2447,7 @@ impl HadesAppView {
                 "n" => {
                     self.state.set_activity(app_state::ActivityTab::Explorer);
                     self.state.layout.left_open = true;
-                    self.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+                    self.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                         is_dir: false,
                         name: String::new(),
                         parent_dir: None,
@@ -2681,7 +2681,7 @@ impl HadesAppView {
                     return;
                 }
                 "enter" => {
-                    let root = self.state.workspace_root.clone();
+                    let root = self.state.workspace.root.clone();
                     match self.search.focused_field {
                         panels::search::SearchFocusedField::Query => {
                             self.run_workspace_search(window, cx);
@@ -2774,7 +2774,7 @@ impl HadesAppView {
         {
             match key {
                 "enter" => {
-                    let root = self.state.workspace_root.clone();
+                    let root = self.state.workspace.root.clone();
                     if !self.state.vector_search.query.trim().is_empty() {
                         crate::panels::vector_search::execute_search(
                             &mut self.state.vector_search,

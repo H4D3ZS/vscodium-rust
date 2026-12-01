@@ -168,12 +168,12 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+Alt+N"),
         icon: IconName::Plus,
         handler: Arc::new(|view, window, cx| {
-            let parent = if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            let parent = if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: false,
                 name: String::new(),
                 parent_dir: parent,
@@ -193,12 +193,12 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::FolderPlus,
         handler: Arc::new(|view, window, cx| {
-            let parent = if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            let parent = if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: true,
                 name: String::new(),
                 parent_dir: parent,
@@ -417,7 +417,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         handler: Arc::new(|view, _window, cx| {
             if let Some(tab) = view.state.active_tab() {
                 let path = tab.path.clone();
-                let root = view.state.workspace_root.clone();
+                let root = view.state.workspace.root.clone();
                 let rel_path = if let Ok(rel) = std::path::Path::new(&path).strip_prefix(&root) {
                     rel.to_string_lossy().to_string()
                 } else {
@@ -770,7 +770,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
             view.state.layout.left_open = true;
             if let Some(task) = view.state.run_configs.tasks.first().cloned() {
                 let ctx = crate::panels::run_configs::VarContext {
-                    workspace_folder: Some(view.state.workspace_root.to_string_lossy().to_string()),
+                    workspace_folder: Some(view.state.workspace.root.to_string_lossy().to_string()),
                     file: view.state.active_tab().map(|t| t.path.clone()),
                     line_number: view.state.active_tab().map(|t| t.cursor_row + 1),
                     selected_text: None,
@@ -800,7 +800,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::RefreshCw,
         handler: Arc::new(|view, _window, cx| {
-            let root = view.state.workspace_root.clone();
+            let root = view.state.workspace.root.clone();
             view.state.run_configs.reload(&root);
             view.state
                 .toast_manager

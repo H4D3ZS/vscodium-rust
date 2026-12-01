@@ -115,14 +115,14 @@ fn test_empty_workspace_create_new_file_and_folder() {
     state.session_dir = Some(sessions_dir);
     state.open_workspace(ws.clone());
 
-    assert!(state.has_workspace);
-    assert!(state.file_tree.is_empty(), "newly opened empty folder has empty file tree");
+    assert!(state.workspace.is_open);
+    assert!(state.workspace.tree.is_empty(), "newly opened empty folder has empty file tree");
 
     // Create folder
     state.create_new_folder("src");
     assert!(ws.join("src").is_dir());
-    assert_eq!(state.file_tree.len(), 1);
-    assert_eq!(state.file_tree[0].name, "src");
+    assert_eq!(state.workspace.tree.len(), 1);
+    assert_eq!(state.workspace.tree[0].name, "src");
 
     // Create file inside folder
     state.create_new_file("src/main.rs");
@@ -155,25 +155,25 @@ fn test_close_workspace_and_reload_lifecycle() {
     state.session_dir = Some(sessions_dir.clone());
     state.open_workspace(ws.clone());
     state.open_file(&test_file.to_string_lossy());
-    assert!(state.has_workspace);
+    assert!(state.workspace.is_open);
     assert_eq!(state.editor.tabs.len(), 1);
     assert_eq!(state.editor.tabs[0].title, "main.rs");
-    assert!(state.is_reloading);
+    assert!(state.workspace.is_reloading);
 
     // Reset reload flag to simulate transition end
-    state.is_reloading = false;
+    state.workspace.is_reloading = false;
 
     // Close workspace
     state.close_workspace();
-    assert!(!state.has_workspace);
-    assert_eq!(state.workspace_root, std::path::PathBuf::default());
-    assert!(state.file_tree.is_empty());
+    assert!(!state.workspace.is_open);
+    assert_eq!(state.workspace.root, std::path::PathBuf::default());
+    assert!(state.workspace.tree.is_empty());
     assert!(state.editor.tabs.is_empty());
-    assert!(state.is_reloading);
+    assert!(state.workspace.is_reloading);
 
     // Re-open workspace and verify session persistence
     state.open_workspace(ws.clone());
-    assert!(state.has_workspace);
+    assert!(state.workspace.is_open);
     assert_eq!(state.editor.tabs.len(), 1);
     assert_eq!(state.editor.tabs[0].title, "main.rs");
 
