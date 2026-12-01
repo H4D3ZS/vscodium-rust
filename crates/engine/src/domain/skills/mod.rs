@@ -118,13 +118,6 @@ pub fn search_with(workspace_root: &Path, query: &str, trust: &SkillTrust) -> Ve
         .collect()
 }
 
-/// The SKILL.md body (frontmatter stripped) of an APPROVED skill.
-pub fn load_body(workspace_root: &Path, name: &str) -> Option<String> {
-    load_body_with(workspace_root, name, &SkillTrust::default_store())
-        .ok()
-        .map(|(b, _)| b)
-}
-
 /// Body plus its `allowed-tools`, or why it cannot be loaded. The hash is
 /// re-checked after reading, so an edit between listing and loading is refused.
 pub fn load_body_with(

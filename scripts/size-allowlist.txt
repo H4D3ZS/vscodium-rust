@@ -7,11 +7,9 @@ crates/engine/src/domain/ai/gpu_offload.rs 739
 crates/engine/src/domain/ai/grounding.rs 504
 crates/engine/src/domain/ai/lemonade.rs 1767
 crates/engine/src/domain/ai/verify.rs 736
-crates/engine/src/domain/compat/antigravity_compat.rs 616
 crates/engine/src/domain/compat/cursor_compat.rs 555
 crates/engine/src/domain/cua/mod.rs 558
 crates/engine/src/domain/editor/lsp_bundle.rs 965
-crates/engine/src/domain/extensions/module_registry.rs 546
 crates/engine/src/domain/indexing/context_indexer.rs 616
 crates/engine/src/domain/indexing/ripgrep_search.rs 541
 crates/engine/src/domain/indexing/vector_indexer.rs 1072
