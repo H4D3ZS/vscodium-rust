@@ -8,6 +8,7 @@ name = "vscodium-rust"
 path = "src/main.rs"
 
 [dependencies]
+core-kit = { path = "../crates/core" }
 engine = { path = "../crates/engine", default-features = false }
 gpui-kit = "0.6.1"
 gpui-kit-assets = "0.6.1"

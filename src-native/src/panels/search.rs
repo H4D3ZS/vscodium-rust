@@ -182,7 +182,7 @@ impl SearchState {
                                 relative_path: rel.clone(),
                                 line_number: line_idx + 1,
                                 // Minified files have enormous lines.
-                                line_content: crate::domain::capped::clip(
+                                line_content: core_kit::clip(
                                     line.trim(),
                                     MAX_MATCH_LINE_BYTES,
                                 )

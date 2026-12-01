@@ -1,6 +1,6 @@
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use ::engine::domain::terminal::vt::Color;
-use crate::domain::capped::CappedLines;
+use core_kit::CappedLines;
 use crate::domain::terminal::{
     WarpEvent, MAX_BLOCK_BYTES, MAX_BLOCK_LINES, MAX_BLOCK_LINE_BYTES, WARP_EVENT_QUEUE,
 };

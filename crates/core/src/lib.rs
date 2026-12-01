@@ -1,0 +1,10 @@
+//! Shared building blocks: bounded buffers and size-capped file reads.
+//! Dependency-free so every other crate can use it.
+
+pub mod capped_io;
+pub mod ring;
+pub mod text;
+
+pub use capped_io::{read_bytes_capped, read_searchable_text, read_text_capped};
+pub use ring::CappedLines;
+pub use text::{clip, drain_front_to_cap};

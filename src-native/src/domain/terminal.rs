@@ -1,4 +1,4 @@
-use crate::domain::capped::CappedLines;
+use core_kit::CappedLines;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 

@@ -8,6 +8,7 @@ edition = "2021"
 name = "engine"
 
 [dependencies]
+core-kit = { path = "../core" }
 boa_engine = "0.20"
 
 serde = { version = "1", features = ["derive"] }
