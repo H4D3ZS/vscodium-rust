@@ -202,20 +202,3 @@ pub async fn kortex_kvcache_stats() -> Result<KvCacheStats, String> {
     s.tier2_bytes = bytes as u64;
     Ok(s)
 }
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct RunningCacheInfo {
-    pub proxy_url: String,
-    pub upstream_url: String,
-    pub index_dir: String,
-    pub slot_dir: String,
-    pub max_bytes: u64,
-    pub slot_id: u32,
-    /// Model identity the proxy currently binds saved entries to. Surfaced so
-    /// the IDE can show a "cache bound to <model>" indicator.
-    pub model_id: String,
-    pub quant_signature: String,
-    pub tokenizer_hash: String,
-    /// Concrete tier the proxy resolved to at startup (Kv / Response / Off).
-    pub tier: CacheTier,
-}

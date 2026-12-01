@@ -4,7 +4,7 @@
 // This eliminates hundreds of lines of duplicated styling across panel modules.
 
 use crate::theme::Theme;
-use crate::ui::icons::{icon_12, icon_14, IconName};
+use crate::ui::icons::{icon_14, IconName};
 use gpui_kit::gpui::*;
 
 // ─── Glow & Shadows ─────────────────────────────────────────────────────────
@@ -80,15 +80,6 @@ pub fn icon_button(icon: IconName, color: Rgba, theme: &Theme) -> impl IntoEleme
         .cursor_pointer()
         .hover(|s| s.bg(theme.bg_hover))
         .child(icon_14(icon, color))
-}
-
-pub fn icon_button_sm(icon: IconName, color: Rgba, theme: &Theme) -> impl IntoElement {
-    div()
-        .p_0p5()
-        .rounded(px(2.0))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme.bg_hover))
-        .child(icon_12(icon, color))
 }
 
 // ─── Card Container ─────────────────────────────────────────────────────────

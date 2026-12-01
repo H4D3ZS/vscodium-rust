@@ -81,29 +81,6 @@ impl ExtensionManifest {
     }
 }
 
-/// Helper to parse hex colors into GPUI Rgba (#RGB, #RRGGBB, #RRGGBBAA)
-pub fn parse_hex_color(hex: &str) -> Option<gpui_kit::gpui::Rgba> {
-    let clean = hex.trim().trim_start_matches('#');
-    if clean.len() == 6 {
-        u32::from_str_radix(clean, 16).ok().map(gpui_kit::gpui::rgb)
-    } else if clean.len() == 8 {
-        u32::from_str_radix(clean, 16)
-            .ok()
-            .map(gpui_kit::gpui::rgba)
-    } else if clean.len() == 3 {
-        let mut expanded = String::with_capacity(6);
-        for c in clean.chars() {
-            expanded.push(c);
-            expanded.push(c);
-        }
-        u32::from_str_radix(&expanded, 16)
-            .ok()
-            .map(gpui_kit::gpui::rgb)
-    } else {
-        None
-    }
-}
-
 /// Load and parse extension manifest from a directory containing package.json
 pub fn load_manifest_from_dir(dir: &Path) -> Result<ExtensionManifest> {
     let pkg_path = dir.join("package.json");
