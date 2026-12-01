@@ -1,0 +1,184 @@
+use super::*;
+
+impl HadesNativeState {
+    pub(crate) fn automations_path(&self) -> std::path::PathBuf {
+        ::engine::domain::services::automation::automations_path(self.session_dir.as_deref())
+    }
+
+    pub fn load_automations(&mut self) {
+        self.automations =
+            ::engine::domain::services::automation::load(&self.automations_path());
+    }
+
+    pub fn save_automations(&self) {
+        ::engine::domain::services::automation::save(
+            &self.automations_path(),
+            &self.automations,
+        );
+    }
+
+    /// Add the draft as an automation. Returns the error to show inline when
+    /// the schedule or the fields do not make sense — a scheduled run is not
+    /// something to create from a half-filled form.
+    pub fn add_automation_from_draft(&mut self) -> Result<(), String> {
+        use ::engine::domain::services::automation::{Automation, Schedule};
+
+        let name = self.automation_draft_name.trim();
+        let prompt = self.automation_draft_prompt.trim();
+        if name.is_empty() {
+            return Err("Give it a name.".to_string());
+        }
+        if prompt.is_empty() {
+            return Err("Say what the agent should do.".to_string());
+        }
+        let schedule = Schedule::parse(&self.automation_draft_schedule)?;
+
+        let now = chat_store::now_secs();
+        let mut a = Automation::new(name, prompt, schedule, now);
+        // Scope to the open project when there is one: a standing instruction
+        // about this repo should not run against whatever is open later.
+        if self.has_workspace && self.workspace_root.is_dir() {
+            a.workspace = Some(self.workspace_root.clone());
+        }
+        self.automations.push(a);
+        self.save_automations();
+        self.automation_draft_name.clear();
+        self.automation_draft_prompt.clear();
+        self.automation_draft_error = None;
+        Ok(())
+    }
+
+    pub fn toggle_automation(&mut self, id: &str) {
+        if let Some(a) = self.automations.iter_mut().find(|a| a.id == id) {
+            a.enabled = !a.enabled;
+            self.save_automations();
+        }
+    }
+
+    pub fn remove_automation(&mut self, id: &str) {
+        self.automations.retain(|a| a.id != id);
+        self.save_automations();
+    }
+
+    /// Ids of automations due now, at most one per check.
+    ///
+    /// One at a time on purpose: they share a single local model, and firing
+    /// three standing instructions at once would queue three agent loops behind
+    /// each other while the user is trying to work.
+    pub fn due_automation(&mut self) -> Option<String> {
+        // Only worth checking a few times a minute.
+        let due_for_check = self
+            .automation_checked_at
+            .map(|t| t.elapsed() >= std::time::Duration::from_secs(20))
+            .unwrap_or(true);
+        if !due_for_check || self.automations.is_empty() {
+            return None;
+        }
+        self.automation_checked_at = Some(std::time::Instant::now());
+
+        // Never start one on top of a turn the user is waiting for.
+        if self.is_agent_thinking {
+            return None;
+        }
+
+        let now = chat_store::now_secs();
+        let id = ::engine::domain::services::automation::due_now(&self.automations, now)
+            .first()
+            .map(|a| a.id.clone())?;
+        // Stamp before running: a run that crashes must not re-fire in a loop.
+        if let Some(a) = self.automations.iter_mut().find(|a| a.id == id) {
+            a.mark_ran(now);
+        }
+        self.save_automations();
+        Some(id)
+    }
+
+    /// Start the due automation's run, if any. Returns its name so the caller
+    /// can say what fired.
+    ///
+    /// Each run gets its **own** conversation: appending a scheduled run to
+    /// whatever the user last had open would interleave machine-initiated work
+    /// with theirs and poison that thread's context.
+    pub fn run_due_automation(&mut self) -> Option<String> {
+        let id = self.due_automation()?;
+        let (name, prompt) = self
+            .automations
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| (a.name.clone(), a.prompt.clone()))?;
+
+        self.create_agent_thread();
+        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
+            t.title = format!("Automation: {name}");
+        }
+        if self.send_ai_prompt(&prompt) {
+            self.toast_manager
+                .push_info(&format!("Automation \"{name}\" started"));
+            Some(name)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn usage_path(&self) -> std::path::PathBuf {
+        usage_stats::usage_path(self.session_dir.as_deref())
+    }
+
+    pub fn load_usage(&mut self) {
+        self.usage = usage_stats::load(&self.usage_path());
+    }
+
+    /// Written on each completed turn rather than per token, so this needs no
+    /// debounce of its own — a turn is seconds apart at best.
+    pub fn save_usage(&self) {
+        usage_stats::save(&self.usage_path(), &self.usage);
+    }
+
+    pub fn reset_usage(&mut self) {
+        self.usage.clear();
+        self.save_usage();
+    }
+
+    pub(crate) fn whiteboard_path(&self) -> PathBuf {
+        // Per workspace: a board belongs to the project it was drawn for.
+        let dir = if self.has_workspace && self.workspace_root.is_dir() {
+            self.workspace_root.join(".vscodium")
+        } else {
+            dirs::home_dir().unwrap_or_default().join(".vscodium-rust")
+        };
+        dir.join("whiteboard.json")
+    }
+
+    pub fn whiteboard_begin(&mut self, p: ::engine::domain::workspace::whiteboard::Point) {
+        let (c, w) = (self.whiteboard_color, self.whiteboard_width);
+        self.whiteboard.begin(c, w, p);
+        self.whiteboard_drawing = true;
+    }
+
+    pub fn whiteboard_end(&mut self) {
+        if !self.whiteboard_drawing {
+            return;
+        }
+        self.whiteboard.end();
+        self.whiteboard_drawing = false;
+        // Save per stroke rather than per point: cheap, and a crash loses at
+        // most the stroke in progress.
+        let _ = self.whiteboard.save(&self.whiteboard_path());
+    }
+
+    pub fn whiteboard_undo(&mut self) {
+        if self.whiteboard.undo() {
+            let _ = self.whiteboard.save(&self.whiteboard_path());
+        }
+    }
+
+    pub fn whiteboard_clear(&mut self) {
+        self.whiteboard.clear();
+        let _ = self.whiteboard.save(&self.whiteboard_path());
+    }
+
+    pub fn load_whiteboard(&mut self) {
+        self.whiteboard =
+            ::engine::domain::workspace::whiteboard::Board::load(&self.whiteboard_path());
+    }
+}

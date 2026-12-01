@@ -1,0 +1,441 @@
+use super::*;
+
+impl HadesNativeState {
+    pub fn load_persisted_kortex_messages(workspace_root: &Path) -> Vec<ChatMessage> {
+        let aim_path = workspace_root.join(".aim").join("memory.aim");
+        if !aim_path.exists() {
+            return Vec::new();
+        }
+        if let Ok(bytes) = std::fs::read(&aim_path) {
+            let mut header_end = 0;
+            let mut depth = 0;
+            let mut in_string = false;
+            let mut escaped = false;
+            for (i, &b) in bytes.iter().enumerate() {
+                if escaped { escaped = false; continue; }
+                match b {
+                    b'\\' => escaped = true,
+                    b'"' => in_string = !in_string,
+                    b'{' if !in_string => depth += 1,
+                    b'}' if !in_string => {
+                        depth -= 1;
+                        if depth == 0 {
+                            header_end = i + 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if header_end > 0 {
+                if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes[..header_end]) {
+                    if let Some(msgs_val) = val.get("kortex").and_then(|k| k.get("session_messages")).and_then(|m| m.as_array()) {
+                        let mut msgs = Vec::new();
+                        for item in msgs_val {
+                            let role = item.get("role").and_then(|r| r.as_str()).unwrap_or("user");
+                            if role == "system" {
+                                continue;
+                            }
+                            let content_str = if let Some(s) = item.get("content").and_then(|c| c.as_str()) {
+                                s.to_string()
+                            } else if let Some(obj) = item.get("content").and_then(|c| c.as_object()) {
+                                obj.get("Text").or_else(|| obj.get("text")).and_then(|v| v.as_str()).unwrap_or("").to_string()
+                            } else {
+                                String::new()
+                            };
+                            let trimmed = content_str.trim();
+                            if trimmed.is_empty() {
+                                continue;
+                            }
+                            // Guard: Skip if content is internal prompt preamble
+                            if trimmed.starts_with("PROJECT ROOT:") || trimmed.starts_with("You are a coding agent") || trimmed.contains("Behaviour\n- Do the work") {
+                                continue;
+                            }
+                            let is_user = role == "user";
+                            let m = if is_user {
+                                ChatMessage::user(content_str)
+                            } else {
+                                ChatMessage::assistant(content_str)
+                            };
+                            msgs.push(m);
+                        }
+                        return msgs;
+                    }
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    /// Permanently delete local agent conversation data: in-memory threads
+    /// plus the workspace `.aim/` memory files that back persisted sessions.
+    pub fn purge_conversation_cache(&mut self) -> usize {
+        let mut removed = 0usize;
+        let aim_dir = self.workspace_root.join(".aim");
+        if aim_dir.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(&aim_dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.extension().map(|x| x == "aim").unwrap_or(false)
+                        && std::fs::remove_file(&p).is_ok()
+                    {
+                        removed += 1;
+                    }
+                }
+            }
+        }
+        self.chat_messages.clear();
+        for t in &mut self.agent_threads {
+            t.messages.clear();
+        }
+        self.active_thread_idx = 0;
+        // Empty threads are dropped on save, so this also empties chats.json.
+        self.flush_chats_now();
+        let note = if removed == 0 {
+            "Conversation cache cleared (no .aim memory files found).".to_string()
+        } else {
+            format!("Purged {removed} .aim memory file(s) and cleared all threads.")
+        };
+        self.toast_manager.push_success(&note);
+        removed
+    }
+
+    pub fn clear_ai_chat(&mut self) {
+        self.chat_messages.clear();
+    }
+
+    pub fn set_thought(&mut self, logic: &str, action: &str, confidence: Option<f32>) {
+        self.current_thought = Some(crate::ui::AiThought::new(logic, action, confidence));
+    }
+
+    pub fn clear_thought(&mut self) {
+        self.current_thought = None;
+    }
+
+    pub(crate) fn chats_path(&self) -> std::path::PathBuf {
+        chat_store::history_path(self.session_dir.as_deref())
+    }
+
+    /// Restore conversations from disk. The in-memory placeholder thread is
+    /// kept only when there is no history to show.
+    pub fn load_chats(&mut self) {
+        let threads = chat_store::load(&self.chats_path());
+        if threads.is_empty() {
+            return;
+        }
+        self.agent_threads = threads;
+        // Resume the most recent live conversation; archived ones stay put.
+        let idx = self
+            .agent_threads
+            .iter()
+            .position(|t| !t.archived)
+            .unwrap_or(0);
+        self.active_thread_idx = idx;
+        self.chat_messages = self.agent_threads[idx].messages.clone();
+    }
+
+    /// Copy the live transcript into the active thread and stamp it. Call after
+    /// any change to `chat_messages`.
+    pub fn sync_active_thread(&mut self) {
+        let messages = self.chat_messages.clone();
+        let workspace = (self.has_workspace && self.workspace_root.is_dir())
+            .then(|| self.workspace_root.clone());
+        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
+            t.messages = messages;
+            t.updated_at = chat_store::now_secs();
+            if t.workspace.is_none() {
+                t.workspace = workspace;
+            }
+            t.retitle_from_first_message();
+        }
+        self.chats_dirty = true;
+    }
+
+    /// Write history if it changed and the last write was long enough ago.
+    /// Driven by the render tick, so a streaming turn costs one write every
+    /// couple of seconds instead of one per token.
+    pub fn flush_chats_if_due(&mut self) {
+        if !self.chats_dirty {
+            return;
+        }
+        let due = self
+            .chats_saved_at
+            .map(|t| t.elapsed() >= std::time::Duration::from_secs(2))
+            .unwrap_or(true);
+        if due {
+            self.flush_chats_now();
+        }
+    }
+
+    pub fn flush_chats_now(&mut self) {
+        chat_store::save(&self.chats_path(), &self.agent_threads);
+        self.chats_dirty = false;
+        self.chats_saved_at = Some(std::time::Instant::now());
+    }
+
+    /// Pull in every Claude Code session on this machine.
+    ///
+    /// Idempotent: a session already imported is refreshed in place, keeping
+    /// whatever the user pinned or archived, so pressing this twice does not
+    /// double the history.
+    pub fn import_claude_sessions(&mut self) {
+        let report = ::engine::domain::shell::claude_import::import_from_home(
+            &mut self.agent_threads,
+        );
+        if report.imported == 0 && report.replaced == 0 {
+            self.toast_manager
+                .push_info("No Claude Code sessions found under ~/.claude/projects");
+            return;
+        }
+        chat_store::sort(&mut self.agent_threads);
+        self.flush_chats_now();
+        let mut msg = format!("Imported {} conversation(s)", report.imported);
+        if report.replaced > 0 {
+            msg.push_str(&format!(", refreshed {}", report.replaced));
+        }
+        if report.unreadable > 0 {
+            msg.push_str(&format!(", {} unreadable", report.unreadable));
+        }
+        self.toast_manager.push_success(&msg);
+    }
+
+    /// Threads to draw, newest first, pinned on top. Scoped to the current
+    /// workspace when one is open — a conversation about another project is
+    /// noise here — plus anything not tagged with a workspace yet.
+    pub fn visible_threads(&self) -> Vec<(usize, &AgentThread)> {
+        let root = (self.has_workspace && self.workspace_root.is_dir())
+            .then(|| self.workspace_root.clone());
+        let mut rows: Vec<(usize, &AgentThread)> = self
+            .agent_threads
+            .iter()
+            .enumerate()
+            .filter(|(idx, t)| {
+                if t.archived && !self.show_archived_chats {
+                    // The active conversation stays visible even if archived,
+                    // so the list can never disagree with the open transcript.
+                    return *idx == self.active_thread_idx;
+                }
+                match (&root, &t.workspace) {
+                    (Some(root), Some(ws)) => ws == root,
+                    _ => true,
+                }
+            })
+            .collect();
+        rows.sort_by(|(_, a), (_, b)| {
+            b.pinned.cmp(&a.pinned).then(b.updated_at.cmp(&a.updated_at))
+        });
+        rows
+    }
+
+    /// Write a conversation to `~/Downloads/<title>.md` (or the home dir) and
+    /// report where it went.
+    pub fn export_thread(&mut self, idx: usize) {
+        let Some(thread) = self.agent_threads.get(idx).cloned() else {
+            return;
+        };
+        let md = chat_store::to_markdown(&thread);
+        let stem: String = thread
+            .title
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+            .collect();
+        let stem = stem.trim_matches('-').to_string();
+        let name = if stem.is_empty() { "conversation".to_string() } else { stem };
+        let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from("."));
+        let path = dir.join(format!("{name}.md"));
+        match std::fs::write(&path, md) {
+            Ok(()) => self
+                .toast_manager
+                .push_success(&format!("Exported to {}", path.display())),
+            Err(e) => self.toast_manager.push_error(&format!("Export failed: {e}")),
+        }
+    }
+
+    pub fn toggle_pin_thread(&mut self, idx: usize) {
+        if let Some(t) = self.agent_threads.get_mut(idx) {
+            t.pinned = !t.pinned;
+            self.chats_dirty = true;
+            self.flush_chats_now();
+        }
+    }
+
+    pub fn toggle_archive_thread(&mut self, idx: usize) {
+        if let Some(t) = self.agent_threads.get_mut(idx) {
+            t.archived = !t.archived;
+            self.chats_dirty = true;
+            self.flush_chats_now();
+        }
+    }
+
+    pub fn create_agent_thread(&mut self) {
+        // Save current messages to active thread before creating new one
+        self.sync_active_thread();
+
+        let count = self.agent_threads.len() + 1;
+        let thread = AgentThread {
+            id: format!("thread-{}", chat_store::now_secs()),
+            title: format!("New Conversation {count}"),
+            created_at: chrono::Local::now().format("%H:%M:%S").to_string(),
+            updated_at: chat_store::now_secs(),
+            workspace: (self.has_workspace && self.workspace_root.is_dir())
+                .then(|| self.workspace_root.clone()),
+            ..Default::default()
+        };
+        self.agent_threads.push(thread);
+        self.active_thread_idx = self.agent_threads.len() - 1;
+        self.chat_messages.clear();
+        self.flush_chats_now();
+    }
+
+    pub fn select_agent_thread(&mut self, idx: usize) {
+        if idx < self.agent_threads.len() {
+            self.sync_active_thread();
+            self.active_thread_idx = idx;
+            self.chat_messages = self.agent_threads[idx].messages.clone();
+            self.flush_chats_now();
+        }
+    }
+
+    /// Open a thread by its id. Returns false when no thread has that id.
+    ///
+    /// Search results are ranked, so a hit's position says nothing about its
+    /// index in `agent_threads` — selecting by position would open whichever
+    /// conversation happened to sit there.
+    pub fn select_agent_thread_by_id(&mut self, id: &str) -> bool {
+        match self.agent_threads.iter().position(|t| t.id == id) {
+            Some(idx) => {
+                self.select_agent_thread(idx);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Close thread `idx`. Keeps the transcript bookkeeping consistent:
+    /// indices after a removal shift correctly, and the live `chat_messages`
+    /// is re-synced when the active thread is the one being closed (so the
+    /// removed thread's messages cannot bleed into another conversation).
+    pub fn close_agent_thread(&mut self, idx: usize) {
+        if idx >= self.agent_threads.len() {
+            return;
+        }
+        if self.agent_threads.len() == 1 {
+            // Last thread: reset it to a fresh conversation instead of deleting.
+            self.agent_threads[0].messages.clear();
+            self.chat_messages.clear();
+            self.active_thread_idx = 0;
+            self.status_message = "Chat history cleared.".to_string();
+            self.flush_chats_now();
+            return;
+        }
+        let was_active = idx == self.active_thread_idx;
+        self.agent_threads.remove(idx);
+        if was_active {
+            if self.active_thread_idx >= self.agent_threads.len() {
+                self.active_thread_idx = self.agent_threads.len() - 1;
+            }
+            self.chat_messages = self.agent_threads[self.active_thread_idx].messages.clone();
+        } else if idx < self.active_thread_idx {
+            self.active_thread_idx -= 1;
+        }
+        self.flush_chats_now();
+    }
+
+    pub(crate) fn active_thread_id(&self) -> &str {
+        self.agent_threads
+            .get(self.active_thread_idx)
+            .map(|t| t.id.as_str())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn chat_revealed_count(&self) -> usize {
+        match &self.chat_revealed {
+            Some((id, count)) if id.as_str() == self.active_thread_id() => *count,
+            _ => 0,
+        }
+    }
+
+    /// Index of the first chat message the panel draws.
+    pub fn chat_window_start(&self) -> usize {
+        self.chat_messages
+            .len()
+            .saturating_sub(CHAT_WINDOW_MESSAGES + self.chat_revealed_count())
+    }
+
+    pub fn show_earlier_messages(&mut self) {
+        let count = self.chat_revealed_count() + CHAT_WINDOW_MESSAGES;
+        self.chat_revealed = Some((self.active_thread_id().to_string(), count));
+    }
+
+    /// The end of the streaming answer. Only this much is copied and parsed per
+    /// frame; the full buffer becomes the finished message.
+    pub fn current_streaming_text(&self) -> String {
+        if let Ok(t) = self.ai_turn.lock() {
+            if let Ok(sc) = t.streamed_content.lock() {
+                return stream_tail(&sc, STREAM_VIEW_BYTES);
+            }
+        }
+        String::new()
+    }
+
+    pub fn current_streaming_thoughts(&self) -> String {
+        if let Ok(t) = self.ai_turn.lock() {
+            if let Ok(st) = t.streamed_thoughts.lock() {
+                return stream_tail(&st, STREAM_VIEW_BYTES);
+            }
+        }
+        String::new()
+    }
+
+    pub fn current_live_metrics(&self) -> (usize, f64, f64, Option<f64>) {
+        if let Ok(t) = self.ai_turn.lock() {
+            let tokens = t.live_tokens_count.lock().map(|c| *c).unwrap_or(0);
+            let tps = t.live_tokens_per_sec.lock().map(|s| *s).unwrap_or(0.0);
+            let elapsed = t.live_elapsed_secs.lock().map(|e| *e).unwrap_or(0.0);
+            let mtp = t.live_mtp_rate.lock().ok().and_then(|m| *m);
+            return (tokens, tps, elapsed, mtp);
+        }
+        (0, 0.0, 0.0, None)
+    }
+
+    pub fn start_edit_message(&mut self, idx: usize) {
+        if idx < self.chat_messages.len() && self.chat_messages[idx].is_user {
+            self.editing_msg_idx = Some(idx);
+            self.edit_msg_input = self.chat_messages[idx].text.clone();
+        }
+    }
+
+    pub fn cancel_edit_message(&mut self) {
+        self.editing_msg_idx = None;
+        self.edit_msg_input.clear();
+    }
+
+    pub fn save_and_resend_message(&mut self, idx: usize) {
+        let new_text = self.edit_msg_input.trim().to_string();
+        if new_text.is_empty() || self.is_agent_thinking {
+            return;
+        }
+        self.cancel_edit_message();
+        if idx < self.chat_messages.len() {
+            self.chat_messages.truncate(idx);
+        }
+        self.send_ai_prompt(&new_text);
+    }
+
+    pub fn toggle_message_thoughts(&mut self, idx: usize) {
+        if self.expanded_thoughts.contains(&idx) {
+            self.expanded_thoughts.remove(&idx);
+        } else {
+            self.expanded_thoughts.insert(idx);
+        }
+    }
+
+    pub fn toggle_live_thought(&mut self) {
+        self.live_thought_expanded = !self.live_thought_expanded;
+    }
+
+    pub fn clear_chat(&mut self) {
+        self.chat_messages.clear();
+        self.status_message = "Chat history cleared.".to_string();
+    }
+}
