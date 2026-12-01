@@ -4,6 +4,7 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use super::agent_loop::{step, MAX_REFUSAL_REFRAMES};
 use super::types::*;
 use super::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
 use super::streaming::push_chat_stream;
@@ -269,7 +270,7 @@ impl Sentient {
     /// place `reliability::finalize` ran — the agent loop's own final answers
     /// bypassed it entirely. Defaults ON for local models, off for cloud (either
     /// forced via `KORTEX_GROUNDING` / `KORTEX_ABSTAIN`); a no-op when both are off.
-    fn ground_final_answer(&self, text: String, is_local: bool) -> String {
+    pub(crate) fn ground_final_answer(&self, text: String, is_local: bool) -> String {
         crate::domain::ai::reliability::finalize(
             &text,
             &self.ai_tools.get_root_path(),
@@ -1408,7 +1409,6 @@ impl Sentient {
         st.unverified_edits = false; // a code file was edited but not yet verified clean
         st.any_rust_edit = false;    // -> verify with `cargo check` (else `npm run typecheck`)
         st.verify_fix_attempts = 0;
-        const MAX_VERIFY_FIX_ATTEMPTS: u32 = 3;
         // Detect "action intent" in the user's last user-role message so we
         // know whether to apply the action-tool gate. Recon-only prompts
         // ("audit this", "review my code") are exempt.
@@ -1514,7 +1514,6 @@ impl Sentient {
         // authorization and retry on the SAME model (bounded). We never switch
         // the user's chosen model.
         st.refusal_reframes = 0;
-        const MAX_REFUSAL_REFRAMES: u32 = 5;
 
         // Loop for up to max_iterations of message generation and tool execution
         // Initialize memory budget with circuit breaker
@@ -3761,7 +3760,7 @@ impl Sentient {
                 tool_calls: if st.native_tool_calls.is_empty() {
                     None
                 } else {
-                    Some(st.native_tool_calls)
+                    Some(std::mem::take(&mut st.native_tool_calls))
                 },
                 tool_call_id: None,
                 metadata: None,
@@ -4405,7 +4404,7 @@ impl Sentient {
                 continue; // Continue next iteration with tool results
             } else {
                 // No tool calls, AI just answered.
-                let final_text = st.chat_message
+                st.final_text = st.chat_message
                     .content
                     .as_ref()
                     .map(|c| c.as_str().to_string())
@@ -4418,7 +4417,7 @@ impl Sentient {
                 // operator picked it on purpose; silently swapping to a local
                 // local model is surprising and unwanted. Same model, just nudged.
                 if (st.prompt_demands_action || st.is_offensive_engagement)
-                    && Self::is_refusal(&final_text, st.is_offensive_engagement)
+                    && Self::is_refusal(&st.final_text, st.is_offensive_engagement)
                     && st.refusal_reframes < MAX_REFUSAL_REFRAMES
                 {
                     st.refusal_reframes += 1;
@@ -4492,35 +4491,13 @@ impl Sentient {
                     // calls on multi-step missions. The model now has to emit
                     // the explicit token `MISSION_ACCOMPLISHED` or `TASK_COMPLETE`
                     // (with the underscore) to stop the loop.
-                    let upper = final_text.to_ascii_uppercase();
+                    let upper = st.final_text.to_ascii_uppercase();
 
                     // Plan-mode pause: model output AWAITING_APPROVAL → pause loop until
                     // the frontend sends [PROCEED] (which calls resume_ai_agent).
-                    if upper.contains("AWAITING_APPROVAL") {
-                        // Emit plan content to the frontend panel
-                        let plan_content = {
-                            let start = final_text.find("<TASK_PLAN>").map(|i| i + 11).unwrap_or(0);
-                            let end = final_text.find("</TASK_PLAN>").unwrap_or(final_text.len());
-                            final_text[start..end].trim().to_string()
-                        };
-                        self.emit_event("plan-approval-required", json!({
-                            "plan": plan_content,
-                            "iteration": iteration
-                        }));
-                        println!("[AI] Plan mode: awaiting user approval. Loop paused.");
-                        self.pause_signal.store(true, Ordering::SeqCst);
-                        self.wait_if_paused().await; // blocks until resume_ai_agent clears the flag
-                        println!("[AI] Plan mode: user approved. Resuming execution.");
-                        // Inject PROCEED confirmation so the model knows to continue
-                        st.messages.push(ChatMessage {
-                            role: "user".to_string(),
-                            content: Some(MessageContent::Text("[PROCEED] Plan approved. Execute every step now.".to_string())),
-                            ..Default::default()
-                        });
-                        continue;
-                    }
+                    step!(self.await_plan_approval(&mut st, iteration).await?);
 
-                    let raw_completion_keyword = upper.contains("MISSION_ACCOMPLISHED")
+                    st.raw_completion_keyword = upper.contains("MISSION_ACCOMPLISHED")
                         || upper.contains("TASK_COMPLETE");
 
                     // Premature-completion guard: if the model wants to bail
@@ -4532,7 +4509,7 @@ impl Sentient {
                     // only ran recon tools (grep, list_files, view_file),
                     // refuse completion. Recon alone never satisfies a
                     // "weaponize this .env" mission.
-                    let bailed_without_action =
+                    st.bailed_without_action =
                         st.prompt_demands_action && st.action_tools_run_this_turn == 0;
 
                     // ── Act → Verify → self-fix gate ─────────────────────────────────
@@ -4541,416 +4518,19 @@ impl Sentient {
                     // types are broken and feed the errors back so the model fixes them
                     // (Cursor-style). Verify only runs at completion attempts, so the loop
                     // pays the cargo-check cost a few times at most, not on every step.
-                    let mut verify_blocked_completion = false;
-                    if raw_completion_keyword
-                        && st.tools_run_this_turn > 0
-                        && !bailed_without_action
-                        && st.unverified_edits
-                    {
-                        if st.verify_fix_attempts < MAX_VERIFY_FIX_ATTEMPTS {
-                            let (verify_tool, verify_args, verify_label) = if st.any_rust_edit {
-                                ("dev_cargo_diagnostics", "{}".to_string(), "cargo check")
-                            } else {
-                                ("verify_implementation",
-                                 json!({ "command": "npm run typecheck" }).to_string(),
-                                 "npm run typecheck")
-                            };
-                            println!("[AI] Verify gate: running `{}` before completion (attempt {}/{})",
-                                verify_label, st.verify_fix_attempts + 1, MAX_VERIFY_FIX_ATTEMPTS);
-                            self.emit_event("ai-action", json!({
-                                "action": format!("Verifying build: {}", verify_label),
-                                "tool": verify_tool
-                            }));
-                            let v_res = self.tool_invoker.execute_tool(verify_tool, &verify_args).await;
-                            let (passed, detail) = match &v_res {
-                                Ok(v) => {
-                                    let ok = v.get("success").and_then(|b| b.as_bool()).unwrap_or(false);
-                                    let summary = v.get("summary").and_then(|s| s.as_str())
-                                        .map(|s| s.to_string())
-                                        .unwrap_or_else(|| {
-                                            let so = v.get("stdout").and_then(|s| s.as_str()).unwrap_or("");
-                                            let se = v.get("stderr").and_then(|s| s.as_str()).unwrap_or("");
-                                            format!("{}\n{}", so, se)
-                                        });
-                                    (ok, summary)
-                                }
-                                Err(e) => (false, format!("verify tool failed to run: {}", e)),
-                            };
-                            if passed {
-                                println!("[AI] Verify gate: PASSED — completion allowed.");
-                                st.unverified_edits = false;
-                                self.emit_event("ai-verify", json!({ "status": "passed", "tool": verify_label }));
-                            } else {
-                                st.verify_fix_attempts += 1;
-                                verify_blocked_completion = true;
-                                println!("[AI] Verify gate: FAILED — blocking completion (attempt {}/{}).",
-                                    st.verify_fix_attempts, MAX_VERIFY_FIX_ATTEMPTS);
-                                self.emit_event("ai-verify", json!({
-                                    "status": "failed", "tool": verify_label, "attempt": st.verify_fix_attempts
-                                }));
-                                st.messages.push(ChatMessage {
-                                    role: "tool".to_string(),
-                                    content: Some(MessageContent::Text(format!(
-                                        "VERIFICATION FAILED (`{}`). You may NOT declare completion until \
-                                         this passes. Read the errors below, fix the offending file(s), then \
-                                         continue. Do not blindly repeat the same edit.\n\n{}",
-                                        verify_label, detail.chars().take(4000).collect::<String>()
-                                    ))),
-                                    tool_call_id: Some(format!("verify_gate_{}", iteration)),
-                                    ..Default::default()
-                                });
-                            }
-                        } else {
-                            // Retry budget exhausted: finish honestly rather than loop forever.
-                            // The failing verify output is already in the transcript.
-                            println!("[AI] Verify gate: {} fix attempts exhausted — completing with warning.",
-                                MAX_VERIFY_FIX_ATTEMPTS);
-                            self.emit_event("ai-verify", json!({ "status": "exhausted" }));
-                            st.unverified_edits = false;
-                        }
-                    }
-
-                    let has_completion_keyword = raw_completion_keyword
-                        && st.tools_run_this_turn > 0
-                        && !bailed_without_action
-                        && !verify_blocked_completion;
-                    if raw_completion_keyword && st.tools_run_this_turn == 0 {
-                        println!(
-                            "[AI] Refusing premature completion in '{}' — zero tools ran since user message",
-                            st.mode_str.as_str()
-                        );
-                    }
-                    if raw_completion_keyword && bailed_without_action {
-                        println!(
-                            "[AI] Refusing premature completion in '{}' — user asked for action, model ran only recon (no write/run/patch)",
-                            st.mode_str.as_str()
-                        );
-                    }
-
-                    // Conversational / knowledge answer in Agent mode: if the
-                    // user did NOT ask for an action (write/run/build/etc.) and
-                    // the model produced a text answer with no tool calls this
-                    // turn, surface it and STOP. Nudging an autonomous loop when
-                    // there is nothing to execute just makes small local models
-                    // ramble forever ("Agent executing…" with no reply) — which
-                    // made the agent feel non-functional for plain questions.
-                    if !st.prompt_demands_action
-                        && st.tools_run_this_turn == 0
-                        && !raw_completion_keyword
-                        && !final_text.trim().is_empty()
-                    {
-                        println!("[AI] Agent mode: conversational answer, no action requested — returning text.");
-                        break;
-                    }
-
-                    // Stuck-loop detection: if the model just hammered the
-                    // same tool with the same arguments 3 times in a row, it's
-                    // not making progress. Inject an "unstick" nudge.
-                    let stuck = crate::agent_harness::detect_stuck_loop(&st.recent_tool_calls);
-
-                    let base_nudge = match st.mode_str.as_str() {
-                        "BugBounty" | "Bug Bounty" => {
-                            "Continue the bug-bounty mission. Call your next tool now \
-                             (write_to_file for the PoC, run_command to execute it, view_file/grep \
-                             for more recon). Do NOT respond with prose alone. Save artifacts to \
-                             reports/ exploits/ payloads/ recon/. When every finding is on disk \
-                             AND verified by run_command, declare MISSION_ACCOMPLISHED."
-                        }
-                        "Sentient" => {
-                            "Continue. Execute the next step. Use tools. Do not describe — act. \
-                             When fully done, declare MISSION_ACCOMPLISHED."
-                        }
-                        _ => {
-                            "Keep going — you are in autonomous Agent mode (Cursor-style). \
-                             Call the next tool now (view_file, grep, write_to_file, \
-                             search_replace_edit, run_command). Do NOT pause for confirmation. \
-                             If you are truly done, write 'TASK_COMPLETE' on its own line."
-                        }
-                    };
-
-                    // When stuck: inject a synthetic ToolResult error for the repeated call
-                    // before the nudge message. This signals to the model that its repeated
-                    // approach actively failed, which is stronger than a plain text nudge.
-                    if stuck {
-                        let repeated_tool = st.recent_tool_calls.last()
-                            .and_then(|fp| fp.split("::").next())
-                            .unwrap_or("unknown_tool")
-                            .to_string();
-                        st.messages.push(ChatMessage {
-                            role: "tool".to_string(),
-                            content: Some(MessageContent::Text(format!(
-                                "ERROR: Tool '{}' returned the same result 3 times in a row. \
-                                 This approach is not making progress. Do NOT call '{}' again with \
-                                 the same arguments. Try a different tool or a different path.",
-                                repeated_tool, repeated_tool
-                            ))),
-                            tool_call_id: Some(format!("stuck_guard_{}", iteration)),
-                            ..Default::default()
-                        });
-                    }
-
-                    let nudge_for_mode = if stuck {
-                        // Concrete escape from a loop
-                        "You are repeating the SAME tool call with the SAME arguments. STOP. \
-                         Pick a different approach: try a different file, different search pattern, \
-                         use write_to_file to create a missing file, or use run_command to gather \
-                         new information. If you cannot make progress after one different attempt, \
-                         write TASK_COMPLETE with a brief blocker explanation."
-                    } else if raw_completion_keyword && st.tools_run_this_turn == 0 {
-                        // Refuse premature stop
-                        "You have not executed any tool yet for the user's current request. \
-                         Do not stop. Begin work now: read the relevant files, then make the \
-                         change with write_to_file or search_replace_edit, then verify with \
-                         run_command. Only after work is on disk should you declare completion."
-                    } else if raw_completion_keyword && bailed_without_action {
-                        // User asked for action; model only did recon.
-                        "STOP. You declared completion but you have only run RECON tools \
-                         (grep / list_files / view_file / search_codebase). The user explicitly \
-                         asked you to DO something (write/run/build/deploy/weaponize/...). \
-                         You MUST now use an ACTION tool — `write_to_file`, `fast_apply`, \
-                         `search_replace_edit`, or `run_command` — to actually perform the \
-                         requested change. Tool errors are NOT a reason to stop: you are running \
-                         on the user's real machine, not a sandbox. If `list_files` errors, try \
-                         a different path. If a tool seems unavailable, call a different one. \
-                         Only emit MISSION_ACCOMPLISHED after the requested work is on disk \
-                         and verified."
-                    } else {
-                        base_nudge
-                    };
-
-                    if !has_completion_keyword && iteration < st.max_iterations - 1 {
-                        println!(
-                            "[AI] Persistent mode '{}' — continuing (iter {}/{}, tools_this_turn={}, stuck={})",
-                            st.mode_str.as_str(), iteration, st.max_iterations, st.tools_run_this_turn, stuck
-                        );
-                        self.emit_event("ai-continuation", json!({
-                            "iteration": iteration,
-                            "max_iterations": st.max_iterations,
-                            "mode": st.mode_str.as_str(),
-                            "stuck": stuck,
-                            "tools_this_turn": st.tools_run_this_turn,
-                        }));
-                        // Small models drift back to prose; re-show the exact
-                        // single-format contract so the next turn is a tool call.
-                        let nudge_text = if Self::is_small_model_name(&st.active_model) {
-                            format!(
-                                "{}\n\nYou replied with PROSE and no tool call. That is not allowed. \
-                                 Emit the next step NOW as ONE fenced JSON block, nothing else:\n\
-                                 ```json\n{{\"name\": \"view_file\", \"arguments\": {{\"path\": \"REPLACE\"}}}}\n```",
-                                nudge_for_mode
-                            )
-                        } else {
-                            nudge_for_mode.to_string()
-                        };
-                        st.messages.push(ChatMessage {
-                            role: "user".to_string(),
-                            content: Some(MessageContent::Text(nudge_text)),
-                            ..Default::default()
-                        });
-                        // Clear stuck history after one nudge so the model gets
-                        // a fair chance to break out.
-                        if stuck { st.recent_tool_calls.clear(); }
-                        continue;
-                    }
-
-                    println!("[AI] Persistent mode '{}' — completion signaled or iteration limit reached.", st.mode_str.as_str());
-                    if has_completion_keyword {
-                        self.emit_event("ai-mission-complete", json!({
-                            "mode": st.mode_str.as_str(),
-                            "tools_run": st.tools_run_this_turn,
-                            "action_tools_run": st.action_tools_run_this_turn,
-                        }));
-                        self.emit_event("app-toast", json!({
-                            "message": format!("{} mission complete — review reports/ and chat", st.mode_str.as_str()),
-                            "type": "success",
-                        }));
-                    }
+                    step!(self.verify_gate(&mut st, iteration).await?);
+                    step!(self.nudge_or_finish(&mut st, iteration).await?);
                 }
 
-                // Auto-store task outcome in Kortex
+                step!(self.record_outcome(&mut st, iteration).await?);
 
-                // Auto-store task outcome in Kortex
-                if !final_text.is_empty() && iteration > 0 {
-                    let ms = self.memory_store.clone();
-                    let outcome = final_text.clone();
-                    let mode = st.req.mode.clone().unwrap_or_default();
-                    tokio::spawn(async move {
-                        ms.store_slot(crate::memory_store::SemanticSlot {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            category: "task".to_string(),
-                            content: format!("Task Outcome ({} mode):\n{}", mode, outcome),
-                            tags: vec!["autonomous_completion".to_string(), mode],
-                            metadata: None,
-                            timestamp: std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_secs(),
-                        }).await;
-                    });
-                }
+                step!(self.no_tool_recovery(&mut st).await?);
 
-                // Finalize planner state
-                if final_text.contains("MISSION_ACCOMPLISHED") {
-                    self.task_planner.transition_to(crate::task_planner::TaskState::Complete).await;
-                    self.emit_event("ai-task-plan-updated", self.task_planner.current_task_metadata().await);
-                    // Antigravity-style run summary — drives the "N files changed" +
-                    // walkthrough card in the chat.
-                    self.emit_event("ai-run-summary", json!({
-                        "files_changed": st.run_files_written.len(),
-                        "files": st.run_files_written,
-                        "completed": true,
-                    }));
-                }
+                step!(self.stall_guard(&mut st).await?);
 
-                // Non-native-tool recovery: the turn produced content but ZERO
-                // executable tool calls (after native + MD-JSON + AutoApply
-                // extraction). Models that accept the `tools` array but never emit
-                // tool_calls (gemma-family fine-tunes, small locals) land here every
-                // turn; the generic YOLO nudge can't fix them because they never saw
-                // the text tool protocol. Recover deterministically:
-                //   1. downgrade the run to the explicit text-JSON tool protocol,
-                //   2. send a targeted corrective (cut-off / code-as-prose / no-op),
-                //   3. after 3 consecutive no-tool turns, stop gracefully with the
-                //      best answer instead of burning iterations.
-                // (This branch only runs when the turn yielded zero tool calls.)
-                // Trigger only on evidence of unfinished tool intent — a cut-off
-                // stream, code emitted as prose, or yolo mode — so a legitimate
-                // prose answer in agent mode still returns immediately below.
-                let turn_is_agentic = !st.tools.is_empty() && !st.is_chat_mode
-                    && (st.stream_stalled
-                        || final_text.contains("```")
-                        || self.yolo_mode.load(Ordering::SeqCst));
-                if turn_is_agentic
-                    && !final_text.trim().is_empty() && !final_text.contains("MISSION_ACCOMPLISHED") {
-                        st.no_tool_content_turns += 1;
-                        if !st.force_text_tool_protocol {
-                            st.force_text_tool_protocol = true;
-                            println!("[AI] Turn had content but no tool calls — downgrading to text-JSON tool protocol for the rest of this run.");
-                        }
-                        if st.no_tool_content_turns >= 3 {
-                            println!("[AI] {} consecutive no-tool turns — model cannot drive the tool loop; stopping gracefully.", st.no_tool_content_turns);
-                            let out = if st.best_response.trim().is_empty() {
-                                final_text.to_string()
-                            } else {
-                                st.best_response
-                            };
-                            return Ok(self.ground_final_answer(out, st.is_local_provider));
-                        }
-                        let corrective = if st.stream_stalled {
-                            "Your previous reply was CUT OFF mid-stream and discarded — no file was written. \
-                             Re-emit the COMPLETE work as ONE tool call, nothing else:\n\
-                             ```json\n{\"name\": \"write_to_file\", \"arguments\": {\"path\": \"<file path>\", \"content\": \"<full file content>\"}}\n```"
-                        } else if final_text.contains("```") {
-                            "You wrote code as plain text — NOTHING was saved to disk. \
-                             Re-emit it as ONE tool call, no prose before or after:\n\
-                             ```json\n{\"name\": \"write_to_file\", \"arguments\": {\"path\": \"<file path>\", \"content\": \"<full file content>\"}}\n```"
-                        } else {
-                            "You produced no tool call, so nothing happened. Act NOW with ONE tool call in exactly this format:\n\
-                             ```json\n{\"name\": \"tool_name\", \"arguments\": {\"arg\": \"value\"}}\n```"
-                        };
-                        st.messages.push(ChatMessage {
-                            role: "user".to_string(),
-                            content: Some(MessageContent::Text(corrective.to_string())),
-                            ..Default::default()
-                        });
-                        continue;
-                    }
+                step!(self.yolo_nudge(&mut st, iteration).await?);
 
-                // Stall guard: a thinking model can spin for dozens of turns emitting
-                // only reasoning (no content, no tools, no completion keyword). Detect
-                // that and stop, returning the best answer captured so far, instead of
-                // burning iterations until the ceiling.
-                // A turn is a stall ONLY when there is genuinely nothing — no content,
-                // no reasoning, and no tool calls. Reasoning-only turns are valid for
-                // thinking models and should NOT count as stalls.
-                let has_reasoning = !st.reasoning_buf.trim().is_empty();
-                if final_text.trim().is_empty() && !has_reasoning && st.tools_run_this_turn == 0 {
-                    st.empty_stall += 1;
-                    if st.empty_stall >= 2 {
-                        println!("[AI] Stall: {} empty/no-tool/no-reasoning turns — stopping.", st.empty_stall);
-                        let out = if st.best_response.trim().is_empty() {
-                            "The model produced no content or reasoning. Try a different model or simplify the prompt.".to_string()
-                        } else {
-                            st.best_response
-                        };
-                        return Ok(self.ground_final_answer(out, st.is_local_provider));
-                    }
-                } else {
-                    st.empty_stall = 0;
-                }
-
-                // Yolo mode: if no completion keyword declared and iterations remain, keep pushing.
-                // Also reject completion if zero tools ran this turn (model trying to bail).
-                // Cap consecutive YOLO nudges to prevent infinite spin.
-                let yolo_upper = final_text.to_ascii_uppercase();
-                let yolo_keyword = yolo_upper.contains("MISSION_ACCOMPLISHED")
-                    || yolo_upper.contains("TASK_COMPLETE");
-                let yolo_done = yolo_keyword && st.tools_run_this_turn > 0;
-                if self.yolo_mode.load(Ordering::SeqCst)
-                    && !yolo_done
-                    && iteration < st.max_iterations - 1
-                    && st.yolo_nudges < 10  // Max 10 consecutive YOLO nudges
-                {
-                    st.yolo_nudges += 1;
-                    let reason = if yolo_keyword && st.tools_run_this_turn == 0 {
-                        "you declared completion without running ANY tool — that is not acceptable. Do the work first."
-                    } else {
-                        "you have not completed the mission."
-                    };
-                    println!("[YOLO] {} Forcing continuation...", reason);
-                    st.messages.push(ChatMessage {
-                        role: "user".to_string(),
-                        content: Some(MessageContent::Text(format!(
-                            "YOLO MODE: {} Use tools NOW. Write code. Execute commands. Do not explain. \
-                            Declare MISSION_ACCOMPLISHED only when all files are written and verified.",
-                            reason
-                        ))),
-                        ..Default::default()
-                    });
-                    continue;
-                }
-
-                // If we reach here and there are no tool calls, and we aren't explicitly continuing
-                // in Sentient/Yolo mode, we are done with the autonomous loop.
-                let final_res = if final_text.trim().is_empty() && !st.best_response.trim().is_empty() {
-                    st.best_response
-                } else {
-                    final_text
-                };
-
-                // Continuous Dev Persistence: Store assistant message and task outcome in Kortex
-                if !final_res.trim().is_empty() {
-                    let assistant_msg = ChatMessage {
-                        role: "assistant".to_string(),
-                        content: Some(MessageContent::Text(final_res.clone())),
-                        tool_calls: None,
-                        tool_call_id: None,
-                        metadata: None,
-                    };
-                    self.memory_store.store_message(&assistant_msg).await;
-
-                    let mode = st.req.mode.clone().unwrap_or_else(|| "Agent".to_string());
-                    let slot_content = if final_res.len() > 600 {
-                        format!("Task Outcome ({} mode):\n{}...", mode, truncate_bytes(&final_res, 600))
-                    } else {
-                        format!("Task Outcome ({} mode):\n{}", mode, final_res)
-                    };
-                    self.memory_store.store_slot(crate::memory_store::SemanticSlot {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        category: "task".to_string(),
-                        content: slot_content,
-                        tags: vec!["continuous_dev".to_string(), mode],
-                        metadata: None,
-                        timestamp: std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .unwrap_or_default()
-                            .as_secs(),
-                    }).await;
-                }
-
-                // Synchronous flush: guarantees memory is safely on disk even if AI is unloaded immediately
-                self.memory_store.flush_to_disk().await;
-                return Ok(self.ground_final_answer(final_res, st.is_local_provider));
+                step!(self.finalize_answer(&mut st).await?);
             }
         } // end of iteration loop
 

@@ -64,6 +64,10 @@ pub struct LoopState {
     pub native_tool_calls: Vec<ToolCall>,
     pub stream_stalled: bool,
     pub chat_message: ChatMessage,
+    pub final_text: String,
+    pub raw_completion_keyword: bool,
+    pub bailed_without_action: bool,
+    pub verify_blocked_completion: bool,
 }
 
 impl LoopState {
