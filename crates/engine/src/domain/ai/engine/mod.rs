@@ -4,6 +4,8 @@
 pub mod autonomous;
 pub mod prefix_cache;
 pub mod prompt;
+#[cfg(test)]
+mod loop_tests;
 pub mod providers;
 pub mod sentient;
 pub mod streaming;
