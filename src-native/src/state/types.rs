@@ -111,6 +111,10 @@ pub enum TextFieldCapture {
     VisualSearch,
     /// Filter box of the Reverse Engineering panel.
     ReFilter,
+    /// Debugger fields, typed through `crate::debug::input`.
+    DebugWatch,
+    DebugConsole,
+    DebugCondition,
 }
 
 impl AutoSaveMode {

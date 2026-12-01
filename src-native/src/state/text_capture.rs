@@ -104,6 +104,9 @@ impl HadesNativeState {
             TextFieldCapture::ReFilter => &mut self.re.filter,
             TextFieldCapture::VphoneLabel => &mut self.devices.vphone_label,
             TextFieldCapture::VphonePairing => &mut self.devices.vphone_pairing_draft,
+            TextFieldCapture::DebugWatch => &mut self.debug.new_watch_input,
+            TextFieldCapture::DebugConsole => &mut self.debug_console.input,
+            TextFieldCapture::DebugCondition => &mut self.debug.cond_input,
         })
     }
 

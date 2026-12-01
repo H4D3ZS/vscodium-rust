@@ -63,6 +63,11 @@ impl DebugConsoleState {
         self.entries.clear();
     }
 
+    /// Show an expression the user sent to a live session.
+    pub fn echo(&mut self, expr: &str) {
+        self.push_entry(ConsoleEntryKind::Input, expr.trim().to_string());
+    }
+
     pub fn evaluate(&mut self, expr: &str, _session_status: &DebugSessionStatus) {
         let trimmed = expr.trim();
         if trimmed.is_empty() {
@@ -265,12 +270,21 @@ impl BottomPanelTab for DebugConsolePanel {
                             .flex()
                             .flex_1()
                             .items_center()
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
+                                this.state.text_capture = crate::app_state::TextFieldCapture::DebugConsole;
+                                cx.notify();
+                            }))
                             .child(
                                 div()
                                     .text_xs()
                                     .font_family("Consolas")
                                     .text_color(if console_state.input.is_empty() { theme.text_muted } else { theme.text_primary })
-                                    .child(if console_state.input.is_empty() { "Evaluate expression in active frame... (Click to evaluate 2 + 2)".to_string() } else { console_state.input.clone() })
+                                    .child(if console_state.input.is_empty() {
+                                        "Evaluate expression in the paused frame (Enter)".to_string()
+                                    } else {
+                                        console_state.input.clone()
+                                    })
                             )
                     )
                     .child(
@@ -285,13 +299,7 @@ impl BottomPanelTab for DebugConsolePanel {
                             .cursor_pointer()
                             .hover(|s| s.opacity(0.85))
                             .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                let expr = if this.state.debug_console.input.is_empty() {
-                                    "2 + 2".to_string()
-                                } else {
-                                    this.state.debug_console.input.clone()
-                                };
-                                let session = this.state.debug.session_status.clone();
-                                this.state.debug_console.evaluate(&expr, &session);
+                                this.state.debug_console_submit();
                                 cx.notify();
                             }))
                             .child(icon_12(IconName::Play, theme.text_primary))

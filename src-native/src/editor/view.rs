@@ -469,6 +469,10 @@ fn render_active_editor_tab(
             let visible_count = 50;
             let scroll_row = tab.scroll_row.min(total_lines.saturating_sub(1));
             let end_row = (scroll_row + visible_count).min(total_lines);
+            // Breakpoint and stopped-line lookups once per frame, not per line.
+            let bp_lines = debug.lines_in(&tab.path);
+            let stopped_line = debug.stopped_line_in(&tab.path);
+            let bp_path: std::sync::Arc<str> = tab.path.as_str().into();
             let sticky_headers = sticky_scroll.compute_headers(&tab.lines, &tab.model.folding.ranges, scroll_row);
 
             // Compute bracket pair colorization for visible range
@@ -568,8 +572,7 @@ fn render_active_editor_tab(
                                     let num = line_idx + 1;
                                     let is_cursor_line = line_idx == cursor_row;
                                     let fold_range = tab.model.folding.range_at(line_idx);
-                                    let has_bp = debug.has_breakpoint_at(&tab.path, num);
-                                    let tab_path_clone = tab.path.clone();
+                                    let has_bp = bp_lines.binary_search(&num).is_ok();
                                     let code_lens = tab.model.code_lenses.iter().find(|l| l.row == line_idx);
 
                                     div()
@@ -590,40 +593,7 @@ fn render_active_editor_tab(
                                                 .cursor_pointer()
                                                 .text_color(if is_cursor_line { theme.accent } else { theme.text_subtle })
                                                 .font_weight(if is_cursor_line { FontWeight::BOLD } else { FontWeight::NORMAL })
-                                                // Breakpoint Dot Target (Click to toggle)
-                                                .child(
-                                                    div()
-                                                        .w(px(12.0))
-                                                        .h(px(22.0))
-                                                        .flex()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .cursor_pointer()
-                                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
-                                                            let added = this.state.debug.toggle_breakpoint(&tab_path_clone, num);
-                                                            if added {
-                                                                this.state.toast_manager.push_success(&format!("Breakpoint added at line {}", num));
-                                                            } else {
-                                                                this.state.toast_manager.push_info(&format!("Breakpoint removed at line {}", num));
-                                                            }
-                                                            cx.notify();
-                                                        }))
-                                                        .child(if has_bp {
-                                                            div()
-                                                                .w(px(8.0))
-                                                                .h(px(8.0))
-                                                                .rounded_full()
-                                                                .bg(theme.status_red)
-                                                                .into_any_element()
-                                                        } else {
-                                                            div()
-                                                                .w(px(8.0))
-                                                                .h(px(8.0))
-                                                                .rounded_full()
-                                                                .hover(|s| s.bg(theme.status_red.opacity(0.35)))
-                                                                .into_any_element()
-                                                        })
-                                                )
+                                                .child(crate::debug::gutter::marker(theme, has_bp, stopped_line == Some(num), &bp_path, num, cx))
                                                 // Folding toggle chevron
                                                 .child(
                                                     div()
@@ -817,7 +787,7 @@ fn render_active_editor_tab(
                                                 .h(px(22.0))
                                                 .w_full()
                                                 .cursor_text()
-                                                .bg(if is_cursor_line { theme.active_line_bg } else { theme.bg_editor })
+                                                .bg(if stopped_line == Some(line_idx + 1) { theme.status_yellow.opacity(0.2) } else if is_cursor_line { theme.active_line_bg } else { theme.bg_editor })
                                                 .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
                                                     if let Some(tab) = this.state.active_tab_mut() {
                                                         let max_col = tab.current_line().chars().count();
