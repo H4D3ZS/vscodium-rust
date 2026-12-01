@@ -240,3 +240,13 @@ fn reasoning_deltas_emit_one_thinking_event_each() {
         .count();
     assert_eq!(n, 1, "ai-thinking emitted {n} times for one reasoning delta");
 }
+
+#[test]
+fn conversational_answer_completes_normally() {
+    let (url, _s) = serve(vec![sse_text("Plain reply.")]);
+    let o = run_with(request(&url, "Agent", "What is two plus two?"), None);
+    assert!(o.res.unwrap().contains("Plain reply."));
+    // The normal completion path persists the outcome; the old
+    // "max iterations reached" exit did not.
+    assert!(o.slot_tags.iter().any(|t| t == "continuous_dev"), "{:?}", o.slot_tags);
+}

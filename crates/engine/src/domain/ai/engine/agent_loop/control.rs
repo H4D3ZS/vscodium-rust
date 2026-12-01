@@ -155,7 +155,7 @@ impl Sentient {
                         && !st.final_text.trim().is_empty()
                     {
                         println!("[AI] Agent mode: conversational answer, no action requested — returning text.");
-                        return Ok(Flow::Break);
+                        return self.finalize_answer(st).await;
                     }
 
                     // Stuck-loop detection: if the model just hammered the
@@ -311,13 +311,13 @@ impl Sentient {
                         "message": "Plan ready. Send 'execute' or switch to Execution mode to proceed.",
                         "open_file": "task.md"
                     }));
-                    return Ok(Flow::Break); // Return plan to user — do not auto-execute
+                    return self.finalize_answer(st).await;
                 } else if iteration == 0 && st.turn_tools.is_empty() && st.is_small_model {
                     // KNOWLEDGE RETURN: Small models often ramble or hallucinate when they have 
                     // a multi-turn history with no tools. If Turn 0 answered the question 
                     // from memory, return now to keep latency sub-second and avoid Turn 1 timeout.
                     println!("[AI] Knowledge turn complete. Returning results from memory.");
-                    return Ok(Flow::Break);
+                    return self.finalize_answer(st).await;
                 } else if st.is_persistent_mode {
 
                     // Cursor-style autonomous continuation. The model returned a
