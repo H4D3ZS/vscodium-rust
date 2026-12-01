@@ -114,6 +114,20 @@ async fn keep_stderr_tail(stderr: tokio::process::ChildStderr, tail: Arc<std::sy
     }
 }
 
+/// A server that dies at startup can make the handshake fail with a bare
+/// "broken pipe" before its stderr has been read; attach that stderr so the
+/// user sees why it exited (e.g. "No such container").
+async fn with_stderr_reason(error: anyhow::Error, tail: &Arc<std::sync::Mutex<String>>) -> anyhow::Error {
+    for _ in 0..20 {
+        let reason = tail.lock().map(|t| t.trim().to_string()).unwrap_or_default();
+        if !reason.is_empty() {
+            return if format!("{error:#}").contains(&reason) { error } else { error.context(reason) };
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    error
+}
+
 impl McpClient {
     /// Back-compat shim. New code should call `spawn_with_env` so the MCP
     /// server actually receives the `env` (and `cwd`) declared in mcp.json.
@@ -187,9 +201,11 @@ impl McpClient {
 
         let tail = Arc::new(std::sync::Mutex::new(String::new()));
         runtime.spawn(keep_stderr_tail(stderr, tail.clone()));
-        runtime.spawn(read_responses(stdout, client.pending_requests.clone(), tail));
+        runtime.spawn(read_responses(stdout, client.pending_requests.clone(), tail.clone()));
 
-        client.initialize().await?;
+        if let Err(error) = client.initialize().await {
+            return Err(with_stderr_reason(error, &tail).await);
+        }
         Ok(client)
     }
 
