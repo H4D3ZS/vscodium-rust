@@ -29,7 +29,6 @@ crates/engine/src/domain/sentinel/jbops.rs 1510
 crates/engine/src/domain/sentinel/mobile.rs 912
 crates/engine/src/domain/sentinel/mod.rs 547
 crates/engine/src/domain/services/automation.rs 587
-crates/engine/src/domain/services/runtime_env.rs 588
 crates/engine/src/domain/services/workflow.rs 574
 crates/engine/src/domain/shell/editor_engine/bracket_pairs.rs 631
 crates/engine/src/domain/shell/editor_engine/diff.rs 612
@@ -56,7 +55,6 @@ crates/engine/src/domain/workspace/ide_shell.rs 591
 crates/engine/src/domain/workspace/specs_db.rs 567
 crates/engine/src/infrastructure/browser.rs 507
 crates/engine/src/infrastructure/mcp_resolver.rs 515
-crates/engine/src/kortex_gac/launcher.rs 719
 crates/engine/src/kortex_kvcache/anthropic.rs 593
 crates/engine/src/kortex_kvcache/proxy.rs 970
 crates/engine/src/kortex_kvcache/response_cache.rs 584

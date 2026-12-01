@@ -214,13 +214,13 @@ impl Sentient {
                     // Kortex harness (opt-in, KORTEX_HARNESS=1): for local models,
                     // fold the long tail of tool schemas into a compact Hermes
                     if st.is_native_api {
-                        let mut hcfg = crate::kortex_harness::HarnessConfig::from_env();
+                        let mut hcfg = kortex_harness::HarnessConfig::from_env();
                         // Default grammar-constrained tool-call JSON ON for the
                         // local/native backend (this branch is `is_native_api`
                         hcfg.constrain_grammar =
                             crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
                         if hcfg.enabled {
-                            let rpt = crate::kortex_harness::compress_openai_request(&mut st.payload, &hcfg);
+                            let rpt = crate::domain::ai::reliability_stats::compress_recorded(&mut st.payload, &hcfg);
                             if rpt.applied {
                                 println!(
                                     "[AI] kortex-harness: {} tools -> {} inline + {} compacted (~{} tok saved)",

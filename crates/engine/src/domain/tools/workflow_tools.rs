@@ -144,7 +144,7 @@ impl AiTools {
         if id.is_empty() {
             return Ok(json!({ "error": "recall needs an 'id' (from a '[… compacted]' marker)" }));
         }
-        match crate::kortex_harness::turn_stash::get(id) {
+        match kortex_harness::turn_stash::get(id) {
             Some(text) => Ok(json!({ "id": id, "content": text })),
             None => Ok(json!({
                 "id": id,
@@ -171,7 +171,7 @@ impl AiTools {
             Some(st) => st.ai.current_model.lock().await.clone(),
             None => String::new(),
         };
-        match crate::kortex_harness::expand_tool(&model, &tool) {
+        match kortex_harness::expand_tool(&model, &tool) {
             Some(schema) => Ok(json!({
                 "tool": tool,
                 "schema": schema,

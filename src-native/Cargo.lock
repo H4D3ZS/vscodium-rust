@@ -2153,12 +2153,14 @@ dependencies = [
  "futures",
  "futures-util",
  "glob",
- "hades-harness",
  "half",
  "idevice",
  "ignore",
  "jsonwebtoken",
  "keyring",
+ "kortex-gac",
+ "kortex-harness",
+ "kortex-verify",
  "libaim",
  "lz4_flex",
  "notify 6.1.1",
@@ -3758,23 +3760,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hades-harness"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rand 0.8.6",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tree-sitter",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
-]
-
-[[package]]
 name = "half"
 version = "2.7.1"
 dependencies = [
@@ -4851,6 +4836,44 @@ name = "khronos_api"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
+
+[[package]]
+name = "kortex-gac"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "candle-core",
+ "core-kit",
+ "dirs 5.0.1",
+ "half",
+ "rand 0.8.6",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "walkdir",
+]
+
+[[package]]
+name = "kortex-harness"
+version = "0.1.0"
+dependencies = [
+ "core-kit",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kortex-verify"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "kqueue"

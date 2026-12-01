@@ -9,6 +9,9 @@ name = "engine"
 
 [dependencies]
 core-kit = { path = "../core" }
+kortex-gac = { path = "../kortex-gac" }
+kortex-harness = { path = "../kortex-harness" }
+kortex-verify = { path = "../kortex-verify" }
 boa_engine = "0.20"
 
 serde = { version = "1", features = ["derive"] }
@@ -66,7 +69,6 @@ jsonwebtoken = { version = "10.3", default-features = false, features = ["aws_lc
 # OS-native secure credential storage (ASC key, GitHub token, signing identities).
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tempfile = "3"
-hades-harness = { path = "../../kortex/harness" }
 turbovec = { path = "../../turbovec/turbovec" }
 tgrep-core = { path = "../../tgrep/tgrep-core" }
 tokio-tungstenite = "0.20"
@@ -92,11 +94,6 @@ harness = false
 [[bin]]
 name = "vscodium-rust-acp"
 path = "src/bin/vscodium_rust_acp.rs"
-
-# Standalone CLI shim around the kortex_gac llama-server launcher.
-[[bin]]
-name = "kortex-gac-cli"
-path = "src/bin/kortex_gac_cli.rs"
 
 # Standalone CLI shim around the kortex_kvcache proxy, so the launch script can
 # spawn the disk-persistent KV cache without the IDE.

@@ -1,7 +1,7 @@
 //! Headless CLI wrapper around `kortex_kvcache`.
 //!
 //! Lets users start the KV-cache proxy
-//! without booting the IDE. Mirrors the layout of `kortex_gac_cli.rs`.
+//! without booting the IDE. Mirrors the layout of `kortex-gac-cli.rs` in the kortex-gac crate.
 //!
 //! Usage:
 //!   kortex-kvcache-cli serve --upstream http://127.0.0.1:8081 \

@@ -119,14 +119,7 @@ impl Sentient {
                 let has_completion_keyword = final_text.contains("MISSION_ACCOMPLISHED");
 
                 if has_completion_keyword {
-                    println!("[Harness] Mission accomplished signal detected. Synchronizing memories...");
-                    let h_arc_opt = self.editor_state().map(|s| s.ai.harness.clone());
-
-                    if let Some(h_arc) = h_arc_opt {
-                        tokio::spawn(async move {
-                            let _ = h_arc.execute_agent_step("Final Mission Review").await;
-                        });
-                    }
+                    println!("[Harness] Mission accomplished signal detected.");
                 }
 
                 st.use_top_level_system =

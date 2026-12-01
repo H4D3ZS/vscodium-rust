@@ -1252,12 +1252,14 @@ dependencies = [
  "futures",
  "futures-util",
  "glob",
- "hades-harness",
  "half",
  "idevice",
  "ignore",
  "jsonwebtoken",
  "keyring",
+ "kortex-gac",
+ "kortex-harness",
+ "kortex-verify",
  "libaim",
  "lz4_flex",
  "notify",
@@ -1903,23 +1905,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
-]
-
-[[package]]
-name = "hades-harness"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rand 0.8.6",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tree-sitter",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -2725,6 +2710,44 @@ dependencies = [
  "security-framework 3.7.0",
  "windows-sys 0.60.2",
  "zeroize",
+]
+
+[[package]]
+name = "kortex-gac"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "candle-core",
+ "core-kit",
+ "dirs",
+ "half",
+ "rand 0.8.6",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "walkdir",
+]
+
+[[package]]
+name = "kortex-harness"
+version = "0.1.0"
+dependencies = [
+ "core-kit",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kortex-verify"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

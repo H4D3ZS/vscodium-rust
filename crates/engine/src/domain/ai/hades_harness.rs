@@ -39,19 +39,13 @@ impl HadesHarness {
         }
     }
 
-    pub async fn execute_agent_step(&self, step: &str) -> anyhow::Result<()> {
-        println!("[HadesHarness] Executing mission step: {}", step);
-        let calculative_seed = hades_harness::vedic::VedicBrain::fold_address(0xDEADBEEF, 0x1337);
-        println!("[Hades-Vedic] Computational seed for step: 0x{:X}", calculative_seed);
-        Ok(())
-    }
-
-    /// Validates a code candidate using the Stoic Katalepsis filter.
-    pub async fn validate_verity(&self, diagnostics: &[hades_harness::Diagnostic]) -> f32 {
-        let verity_score = hades_harness::KatalepsisFilter::evaluate_verity(diagnostics);
+    /// Scores compiler diagnostics (1.0 = clean, 0.0 = any error) and emits
+    /// the score as a `hades://verity` event.
+    pub async fn validate_verity(&self, diagnostics: &[kortex_verify::Diagnostic]) -> f32 {
+        let verity_score = kortex_verify::diagnostics_score(diagnostics);
         self.sentient.emit_event("hades://verity", serde_json::json!({
             "score": verity_score,
-            "status": if verity_score >= 1.0 { "Katalepsis" } else { "Doxa" },
+            "status": if verity_score >= 1.0 { "clean" } else { "errors" },
             "count": diagnostics.len()
         }));
         verity_score
@@ -69,8 +63,8 @@ impl HadesHarness {
         lemonade_url: &str,
         model: &str,
     ) -> CorrectionResult {
-        use hades_harness::verify::{CodePatch, CorrectionLoop, LoopConfig};
-        use hades_harness::lemonade::LemonadeAgent;
+        use kortex_verify::verify::{CodePatch, CorrectionLoop, LoopConfig};
+        use kortex_verify::lemonade::LemonadeAgent;
 
         let patch = CodePatch::new(file_path, content);
         let loop_config = LoopConfig {
@@ -82,7 +76,7 @@ impl HadesHarness {
         let url = lemonade_url.to_string();
         let mdl = model.to_string();
 
-        let result = tokio::task::spawn_blocking(move || -> Result<hades_harness::verify::Outcome, String> {
+        let result = tokio::task::spawn_blocking(move || -> Result<kortex_verify::verify::Outcome, String> {
             let mut agent = LemonadeAgent::new(&url, &mdl)
                 .map_err(|e| format!("Lemonade agent: {e}"))?;
             CorrectionLoop::new(root)
@@ -94,7 +88,7 @@ impl HadesHarness {
 
         match result {
             Ok(Ok(outcome)) => {
-                use hades_harness::verify::Outcome;
+                use kortex_verify::verify::Outcome;
                 match outcome {
                     Outcome::Compiles { attempts, warnings, committed, .. } => {
                         println!("[HadesHarness] Correction succeeded in {attempts} attempt(s), {} warnings", warnings.len());

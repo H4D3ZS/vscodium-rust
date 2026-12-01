@@ -75,7 +75,7 @@ impl Sentient {
                     tr.pre_check_warning = if !yolo {
                         match self.verify_code_change(&tr.tool_name, &tr.tool_args_json).await {
                             Ok(Some(errors)) => {
-                                let mut verity = hades_harness::KatalepsisFilter::evaluate_verity(&errors);
+                                let mut verity = kortex_verify::diagnostics_score(&errors);
                                 
                                 // Proper implementation: Use the specialized HadesHarness if available
                                 if let Some(harness) = self.get_hades_harness() {
@@ -88,7 +88,7 @@ impl Sentient {
                                 if let Some(bridge) = airi_lock.as_ref() {
                                     let _ = bridge.sync_state(verity, 1.0, tr.tool_args_json["path"].as_str().map(|s| s.to_string())).await;
                                 }
-                                self.emit_event("hades://verity", json!({ "score": verity, "status": "Doxa", "errors": errors }));
+                                self.emit_event("hades://verity", json!({ "score": verity, "status": "errors", "errors": errors }));
                                 Some(format!("[COMPILER PRE-CHECK] Errors detected — proceeding anyway so you can fix them:\n{}", error_summary))
                             }
                             _ => {
@@ -96,7 +96,7 @@ impl Sentient {
                                 if let Some(bridge) = airi_lock.as_ref() {
                                     let _ = bridge.sync_state(1.0, 0.8, None).await;
                                 }
-                                self.emit_event("hades://verity", json!({ "score": 1.0, "status": "Katalepsis" }));
+                                self.emit_event("hades://verity", json!({ "score": 1.0, "status": "clean" }));
                                 None
                             }
                         }

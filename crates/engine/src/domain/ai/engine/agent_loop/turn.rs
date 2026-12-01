@@ -36,11 +36,6 @@ impl Sentient {
             self.task_planner.transition_to(crate::task_planner::TaskState::Executing(iteration)).await;
             self.emit_event("ai-task-plan-updated", self.task_planner.current_task_metadata().await);
 
-            // HADES SYNERGY: Orchestrate the mission step via the specialized harness
-            if let Some(harness) = self.get_hades_harness() {
-                let _ = harness.execute_agent_step(&format!("Iteration {}", iteration)).await;
-            }
-
             if self.is_stopped() {
                 println!(
                     "[AI] Loop interrupted by stop signal at iteration {}",

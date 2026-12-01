@@ -128,7 +128,7 @@ pub struct Sentient {
     pub(crate) project_files_cache: tokio::sync::Mutex<Option<String>>,
     pub(crate) workspace_memory_cache: tokio::sync::Mutex<Option<String>>,
     pub(crate) global_brain_cache: tokio::sync::Mutex<Option<String>>,
-    pub harness: Arc<hades_harness::ReasoningLoop>,
+    pub harness: Arc<kortex_verify::ReasoningLoop>,
     pub airi: Arc<tokio::sync::Mutex<Option<crate::airi_bridge::AiriBridge>>>,
     /// Shared with EditorState::tool_permission_senders.
     /// The frontend resolves dangerous-tool approvals by sending the bool here.
@@ -282,7 +282,7 @@ impl Sentient {
             project_files_cache: tokio::sync::Mutex::new(None),
             workspace_memory_cache: tokio::sync::Mutex::new(None),
             global_brain_cache: tokio::sync::Mutex::new(None),
-            harness: Arc::new(hades_harness::ReasoningLoop::new(&root_path)),
+            harness: Arc::new(kortex_verify::ReasoningLoop::new(&root_path)),
             airi: Arc::new(tokio::sync::Mutex::new(None)),
             permission_senders: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         }
@@ -421,7 +421,7 @@ impl Sentient {
     }
 
     /// Verifies if a code modification (patch or write) is valid according to the compiler.
-    pub(crate) async fn verify_code_change(&self, tool_name: &str, args: &Value) -> Result<Option<Vec<hades_harness::Diagnostic>>> {
+    pub(crate) async fn verify_code_change(&self, tool_name: &str, args: &Value) -> Result<Option<Vec<kortex_verify::Diagnostic>>> {
         let path_str = match tool_name {
             "patch_file_content" | "write_to_file" | "search_replace_edit" => args["path"].as_str(),
             _ => return Ok(None),

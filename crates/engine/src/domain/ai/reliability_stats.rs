@@ -62,6 +62,26 @@ counters!(
 /// Bump one counter by name. A silent no-op for an unknown name (never a
 /// panic — this is instrumentation, not a control path) so a typo can't take
 /// down whatever called it.
+/// `kortex_harness::compress_openai_request`, then count what it did.
+pub fn compress_recorded(
+    body: &mut serde_json::Value,
+    cfg: &kortex_harness::HarnessConfig,
+) -> kortex_harness::HarnessReport {
+    let report = kortex_harness::compress_openai_request(body, cfg);
+    if report.tools_compacted > 0 {
+        bump("HARNESS_SCHEMA_COMPACTED");
+    }
+    if report.tool_output.messages_compacted > 0 {
+        bump("HARNESS_TOOL_OUTPUT_COMPACTED");
+    }
+    // Not `applied`: that stays true on an idempotent resend, and this counter
+    // should reflect new applications only.
+    if report.steer.directive_injected {
+        bump("HARNESS_STEER_APPLIED");
+    }
+    report
+}
+
 pub fn bump(name: &str) {
     let cell: Option<&AtomicU64> = match name {
         "SEMCACHE_HITS" => Some(&SEMCACHE_HITS),
@@ -158,7 +178,7 @@ pub fn full_status() -> Vec<LeverStatus> {
         },
         LeverStatus {
             name: "harness",
-            enabled: crate::kortex_harness::HarnessConfig::from_env().enabled,
+            enabled: kortex_harness::HarnessConfig::from_env().enabled,
             counters: pick(&[
                 "HARNESS_TOOL_OUTPUT_COMPACTED",
                 "HARNESS_STEER_APPLIED",

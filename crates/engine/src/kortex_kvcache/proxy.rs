@@ -55,7 +55,7 @@ pub struct ProxyState {
     pub resolved_tier: super::types::CacheTier,
     /// Deterministic request-compression (tool-schema digest + Hermes contract).
     /// Off unless `KORTEX_HARNESS=1`; when off the body is forwarded verbatim.
-    pub harness: crate::kortex_harness::HarnessConfig,
+    pub harness: kortex_harness::HarnessConfig,
     /// Tier 2 exact-match response cache. Off unless `KORTEX_TIER2=1`; when off
     /// every request flows straight through to the tier logic below.
     pub tier2: Arc<super::response_cache::ResponseCache>,
@@ -77,7 +77,7 @@ impl ProxyState {
             .timeout(std::time::Duration::from_secs(600))
             .build()
             .expect("reqwest client build");
-        let mut harness = crate::kortex_harness::HarnessConfig::from_env();
+        let mut harness = kortex_harness::HarnessConfig::from_env();
         // Never insert a grammar the upstream won't honour (would silently
         // break generation on a plain OpenAI proxy).
         harness.constrain_grammar = harness.constrain_grammar && grammar_ok;
@@ -456,7 +456,7 @@ async fn handle_intercepted(
     // n_ctx. Runs BEFORE prefix extraction so the KV cache keys on what is
     // actually sent upstream. `body` is replaced with the rewritten bytes.
     let body: Bytes = if matches!(kind, IntercepKind::Chat) && state.harness.enabled {
-        let report = crate::kortex_harness::compress_openai_request(&mut parsed, &state.harness);
+        let report = crate::domain::ai::reliability_stats::compress_recorded(&mut parsed, &state.harness);
         if report.applied {
             tracing::info!(
                 "[kortex-harness] {} tools -> {} inline + {} compacted (~{} tok saved)",
