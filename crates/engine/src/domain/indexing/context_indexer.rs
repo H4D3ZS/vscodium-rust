@@ -15,14 +15,12 @@ use sha2::{Sha256, Digest};
 /// Indexing-only ignores via `cursor_compat` (excludes `.cursorignore`).
 #[derive(Clone)]
 struct IgnoreSet {
-    root: PathBuf,
     matcher: crate::cursor_compat::CursorIgnoreSet,
 }
 
 impl IgnoreSet {
     fn load(root: &Path) -> Self {
         Self {
-            root: root.to_path_buf(),
             matcher: crate::cursor_compat::CursorIgnoreSet::load(
                 root,
                 crate::cursor_compat::IgnoreScope::Indexing,

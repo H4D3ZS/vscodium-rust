@@ -1,0 +1,32 @@
+# Non-Rust code files allowed by scripts/check-rust-only.sh.
+# Path prefix (ends in "/") or exact file. Every line needs a reason.
+# New entries need owner sign-off; the list may only shrink.
+
+# --- owner-approved runtime exceptions ---
+crates/engine/resources/vega/   # Frida JS payloads
+crates/engine/ext-host/         # VS Code extension host (Node)
+packages/hades-extension-api/   # extension API typings
+examples/hello-extension/       # extension sample
+mobile/                         # Flutter app
+
+# --- vendored / external trees ---
+third_party/                    # pinned upstream submodules
+kortex/                         # owner's kortex workspace (incl. neuraldrive; owner decides)
+tgrep/                          # tgrep fork
+turbovec/                       # turbovec fork
+src-native/vendor/              # vendored gpui patches
+
+# --- CI shell gates (POSIX sh) ---
+scripts/check-fn-length.sh
+scripts/check-rust-only.sh
+scripts/check-size.sh
+scripts/clippy-ratchet.sh
+scripts/fmt-ratchet.sh
+scripts/soak.sh
+scripts/verify-live.sh          # runs the engine's live-verify cargo examples
+
+# --- cannot be Rust (no equivalent) ---
+crates/engine/sidecars/browser_agent.py   # drives the third-party Python lib invisible_playwright (patched stealth Firefox)
+scripts/build-sidecar.ps1                 # freezes browser_agent.py with PyInstaller (goes away with it)
+tools/ios-simulator/helpers/sim-capture.swift   # private CoreSimulator/SimulatorKit framebuffer API, compiled at runtime by ios_simulator.rs
+tools/ios-simulator/helpers/sim-input.m         # private SimulatorKit Indigo HID API, compiled at runtime by ios_simulator.rs

@@ -46,6 +46,8 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - name: file length (no new files over 500 lines)
         run: scripts/check-size.sh
+      - name: pure Rust (no non-Rust code outside scripts/rust-only-exceptions.txt)
+        run: scripts/check-rust-only.sh
 
   gitleaks:
     runs-on: ubuntu-24.04

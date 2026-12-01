@@ -1373,17 +1373,6 @@ mod throughput {
     use super::*;
     use std::time::Instant;
 
-    /// Which build these numbers came from — they differ by ~2x, so a figure
-    /// without it is not a figure.
-    fn build_kind() -> &'static str {
-        if cfg!(debug_assertions) { "debug build" } else { "release build" }
-    }
-
-    /// Megabytes per second, given a payload and how long it took.
-    fn mbs(bytes: usize, elapsed: std::time::Duration) -> f64 {
-        (bytes as f64 / (1024.0 * 1024.0)) / elapsed.as_secs_f64().max(1e-9)
-    }
-
     /// Cost per byte, measured against a baseline taken in the same test on
     /// the same machine at the same moment.
     ///

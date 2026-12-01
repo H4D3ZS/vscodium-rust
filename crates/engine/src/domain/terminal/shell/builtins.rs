@@ -10,7 +10,6 @@
 //! built in is a large part of what makes the same script run on all three
 //! platforms.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::exec::{Flow, Shell, Sinks};

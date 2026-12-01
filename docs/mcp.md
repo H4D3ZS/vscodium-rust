@@ -8,8 +8,8 @@ Sources: [Google Cloud — Connect Antigravity to Data Cloud](https://cloud.goog
 
 | Antigravity | VSCodium-Rust |
 |-------------|---------------|
-| Agent panel **"..."** menu → **MCP Servers** | Agent panel **"..."** → MCP Servers (`AgentMcpMenu.tsx`) |
-| **MCP Store** editor pane (browse + Install) | **MCP Store** editor tab (`McpStorePanel.tsx`) |
+| Agent panel **"..."** menu → **MCP Servers** | Agent panel **"..."** → MCP Servers |
+| **MCP Store** editor pane (browse + Install) | **MCP Store** editor tab |
 | **Manage MCP Servers** link (top-right of store) | Same — toggles manage view |
 | **View raw config** | Inline JSON editor in MCP Store (`read_mcp_config` / `write_mcp_config`) |
 | Config: `~/.gemini/antigravity/mcp_config.json` | Config: app data `mcp_servers.json` (same `mcpServers` root key) |
@@ -82,7 +82,7 @@ After install: **Manage → Refresh**. Agent system prompt includes `{MCP_SUMMAR
 
 - Antigravity's OAuth-gated Google catalog install wizard (we use env-field modal instead)
 - Bundling 150+ pentest CLIs (HexStrike stays optional store entry)
-- Private workbench bundle (`workbench.input.antigravityConfigurePluginsPageInput`) — we use a first-class React editor tab
+- Private workbench bundle (`workbench.input.antigravityConfigurePluginsPageInput`) — we use a first-class native editor tab
 
 ## Open MCP Store in this IDE
 

@@ -271,7 +271,6 @@ pub fn probe_daemon(forwarded_port: u16) -> Result<HelloAck, String> {
 pub struct IoscpySession {
     stream: TcpStream,
     seq_control: u64,
-    seq_video: u64,
 }
 
 impl IoscpySession {
@@ -308,7 +307,7 @@ impl IoscpySession {
             session_ack.session_token.as_bytes(),
         )?;
 
-        let session = Self { stream, seq_control: 1, seq_video: 0 };
+        let session = Self { stream, seq_control: 1 };
         Ok((session, session_ack))
     }
 

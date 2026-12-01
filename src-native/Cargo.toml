@@ -29,6 +29,10 @@ smallvec = "1"
 rfd = "0.17.2"
 gpui-pre-windows = "0.3.4"
 
+[package.metadata.cargo-machete]
+# Never imported: declared so the [patch.crates-io] to vendor/gpui-pre-windows below applies.
+ignored = ["gpui-pre-windows"]
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
