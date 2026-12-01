@@ -91,7 +91,7 @@ pub struct ToolFunction {
     pub arguments: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Default)]
 pub struct AiRequest {
     pub provider: String,
     pub model: String,
