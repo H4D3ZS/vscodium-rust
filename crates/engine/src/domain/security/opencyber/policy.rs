@@ -2,6 +2,7 @@
 
 use super::argv;
 use super::engagement::LoadedEngagement;
+use crate::domain::security::scope::Tier;
 use serde_json::{Map, Value};
 
 /// No target and no engagement namespace.
@@ -99,6 +100,37 @@ pub fn apply(loaded: &LoadedEngagement, tool: &str, args: Value) -> Result<Value
     }
     args.insert("engagement_id".into(), Value::String(id.to_string()));
     Ok(Value::Object(args))
+}
+
+/// The safety tier of a call that already passed [`apply`].
+pub fn tier_of(tool: &str, cleared: &Value) -> Tier {
+    let name = match tool {
+        "oc_execute" => cleared["tool"].as_str().unwrap_or_default(),
+        other => other,
+    };
+    match name {
+        "oc_subfinder" => Tier::Passive,
+        "oc_httpx" | "oc_nmap" | "oc_http_request" => Tier::Active,
+        "oc_nuclei" | "oc_ffuf" => Tier::Intrusive,
+        n if PASSIVE.contains(&n) || ENGAGEMENT_BOUND.contains(&n) || BEFORE_ID.contains(&n) => {
+            Tier::Passive
+        }
+        _ => Tier::Intrusive,
+    }
+}
+
+/// Host keys of a cleared call, for per-target rate limiting.
+pub fn targets_of(cleared: &Value) -> Vec<String> {
+    let host_of = |raw: &str| match url::Url::parse(raw) {
+        Ok(url) if raw.contains("://") => url.host_str().map(str::to_string),
+        _ => Some(raw.to_string()),
+    };
+    let mut out: Vec<String> = cleared["url"].as_str().and_then(host_of).into_iter().collect();
+    if let Some(argv) = cleared["arguments"].as_array() {
+        let tokens = argv.iter().filter_map(Value::as_str).filter(|t| !t.starts_with('-'));
+        out.extend(tokens.filter(|t| t.contains('.') || t.contains(':')).filter_map(host_of));
+    }
+    out
 }
 
 fn not_covered(tool: &str) -> String {

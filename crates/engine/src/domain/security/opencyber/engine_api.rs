@@ -22,6 +22,16 @@ impl Sentient {
             .await
     }
 
+    /// Enables or disables any guarded harness's MCP preset by name.
+    pub async fn set_harness_enabled(&self, server: &str, enabled: bool) -> anyhow::Result<()> {
+        self.mcp_registry.set_server_enabled(server, enabled).await
+    }
+
+    /// `(enabled in config, connected)` for any MCP server by name.
+    pub async fn harness_server_state(&self, server: &str) -> (bool, bool) {
+        self.mcp_registry.server_state(server).await
+    }
+
     /// `(enabled in config, connected)`.
     pub async fn opencyber_server_state(&self) -> (bool, bool) {
         self.mcp_registry.server_state(SERVER_NAME).await

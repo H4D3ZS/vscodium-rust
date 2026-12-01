@@ -9,7 +9,7 @@ that way (GitHub reports no SPDX id) and are from upstream docs.
 
 ```
 git clone --recursive <repo> && cd vscodium-rust
-cargo xtask setup [--only go-ios,wda,hermes-skills,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
+cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
 ```
 
 ## Managed by `cargo xtask setup`
@@ -19,6 +19,8 @@ cargo xtask setup [--only go-ios,wda,hermes-skills,ripgrep,rust-analyzer] [--tar
 | go-ios | https://github.com/danielpaulus/go-ios | submodule, tag `v1.3.2` | MIT | 20 MB | Go (`go.mod` wants a recent toolchain) | Optional: physical iOS devices (tunnel, mirror, pair, jailbreak ops). Output `tools/bin/ios[.exe]` |
 | WebDriverAgent | https://github.com/appium/WebDriverAgent | submodule, tag `v16.15.3` | BSD-3-style (`LICENSE` + `PATENTS`) | 4 MB | macOS + Xcode + Apple Team ID (`WDA_TEAM_ID`) | Optional: touch/keyboard on physical iOS (`wda_client.rs` talks to it over HTTP :8100). Built and signed on a Mac only |
 | hermes-agent | https://github.com/NousResearch/hermes-agent | submodule, tag `v0.23.5` (`update = none`) | MIT | 29 MB sparse (upstream repo is ~1.5 GB, so only `skills/` + `optional-skills/` are fetched, depth 1, blobless) | git | Runtime content: skills catalog read in place from `third_party/hermes-agent` (no copy) |
+| claude-bug-bounty | https://github.com/shuvonsec/claude-bug-bounty (GitHub redirects it to awarexone/Agentic-Bug-Hunter, same history) | submodule, commit `94636a4` (`update = none`, fetched by xtask) | MIT | 9 MB shallow | Python >= 3.10 (WSL on Windows) | Optional, **off by default**, untrusted: its stdio MCP server runs from the isolated venv `tools/venvs/bug-bounty` (`cargo xtask setup --only bug-bounty`, pins in `xtask/data/bug-bounty-requirements.txt`: mcp 2.2.0, requests 2.34.2, wheels only) behind the scope guard. `install_tools.sh` is never run. See `docs/bug-hunting.md` |
+| bounty-harness | https://github.com/zyphr-labs/bounty-harness (formerly Mr-Neutr0n/bounty-harness, which redirects) | submodule, commit `d594684` (`update = none`) | MIT | 0.5 MB sparse | git | Runtime content: only `.claude/skills/*/SKILL.md` is checked out (`--only bounty-skills`) and read in place, tagged `bug-bounty`. Its scripts, payloads and `references/` (incl. `shuvonsec-arsenal`, license unclear) are never fetched or run |
 | ripgrep | https://github.com/BurntSushi/ripgrep | release `16.0.0`, sha256 pinned in `xtask/src/main.rs` | Unlicense OR MIT | 6 MB download | none (release asset; curl + tar) | Runtime: agent grep; lands in `crates/engine/bundles/ripgrep/` |
 | rust-analyzer | https://github.com/rust-lang/rust-analyzer | `rustup component add rust-analyzer` | MIT OR Apache-2.0 | n/a | rustup | Optional: Rust IntelliSense |
 
@@ -48,6 +50,7 @@ cargo xtask setup [--only go-ios,wda,hermes-skills,ripgrep,rust-analyzer] [--tar
 | zsign | https://github.com/zhlynn/zsign | MIT | sign `.ipa` with real certs | Optional (`ZSIGN_PATH`) |
 | ldid | https://github.com/ProcursusTeam/ldid | AGPL-3.0 | ad-hoc signing | Optional (`LDID_PATH`) |
 | ideviceinstaller, idevice_id | https://github.com/libimobiledevice/ideviceinstaller | GPL-2.0 (idevice_id: libimobiledevice, LGPL-2.1) | install to device | Optional |
+| CyberStrike | https://github.com/CyberStrikeus/CyberStrike (opencode fork) | user-installed (`npm i -g @cyberstrike-io/cyberstrike`); not bundled, vendored or submoduled | AGPL-3.0-only | n/a | Optional ACP agent (`cyberstrike acp`), off until opted in. Runs outside our MCP scope guard |
 | Xcode (`xcrun`, `xcodebuild`, `swiftc`, `simctl`) | Apple | proprietary | iOS simulator, WDA build | Optional, macOS only |
 | Android SDK (`adb`, `emulator`) | https://source.android.com | Apache-2.0 | Android devices | Optional |
 | Flutter / Dart | https://github.com/flutter/flutter | BSD-3-Clause | Flutter framework support | Optional |

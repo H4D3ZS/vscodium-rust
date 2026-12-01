@@ -18,10 +18,12 @@ pub mod convert;
 pub mod convert_out;
 pub mod echo;
 pub mod events;
+pub mod external;
 pub mod fs;
 pub mod handlers;
 pub mod registry;
 pub mod server;
+pub mod target_guard;
 pub mod terminal;
 
 pub mod builtin;
@@ -33,3 +35,6 @@ pub use backend::{AgentBackend, EventSink};
 pub use client::AcpBackend;
 pub use events::{AcpEvent, PermissionOption, PermissionPrompt, PlanItem, StopKind, ToolInfo};
 pub use registry::{AcpError, AgentSpec};
+
+#[cfg(test)]
+mod tests_security;

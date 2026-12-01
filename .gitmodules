@@ -26,3 +26,21 @@
 	path = third_party/omarchy-iphone-mirror
 	url = https://github.com/daniellemky/omarchy-iphone-mirror.git
 	shallow = true
+# Bug-hunting harnesses. External code is UNTRUSTED: nothing in these checkouts
+# is ever executed by the IDE except claude-bug-bounty's stdio MCP server, in an
+# isolated venv, behind the scope guard (docs/bug-hunting.md).
+# claude-bug-bounty: original shuvonsec repo (github now redirects it to
+# awarexone/Agentic-Bug-Hunter, same history), pinned to the last commit before
+# the pip repackaging.
+[submodule "third_party/claude-bug-bounty"]
+	path = third_party/claude-bug-bounty
+	url = https://github.com/shuvonsec/claude-bug-bounty.git
+	shallow = true
+	update = none
+# bounty-harness (zyphr-labs, formerly Mr-Neutr0n): only .claude/skills/*/SKILL.md
+# is checked out (sparse, by `cargo xtask setup --only bounty-skills`).
+[submodule "third_party/bounty-harness"]
+	path = third_party/bounty-harness
+	url = https://github.com/zyphr-labs/bounty-harness.git
+	shallow = true
+	update = none

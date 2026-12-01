@@ -10,10 +10,11 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod hunting;
 mod release;
 mod tools;
 
-const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer"];
+const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills"];
 
 /// Pinned ripgrep release (sha256 as published by the release, verified here).
 const RG_VERSION: &str = "16.0.0";
@@ -83,6 +84,8 @@ fn main() {
             "hermes-skills" => hermes_skills(&ctx),
             "wda" => wda(&ctx),
             "ripgrep" => ripgrep(&ctx),
+            "bug-bounty" => hunting::bug_bounty(&ctx),
+            "bounty-skills" => hunting::bounty_skills(&ctx),
             _ => rust_analyzer(),
         };
         let (tag, msg) = match &out {

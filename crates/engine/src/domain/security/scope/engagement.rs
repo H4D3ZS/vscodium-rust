@@ -1,7 +1,10 @@
-//! The per-workspace engagement file, `.opencyber/engagement.toml`.
+//! The one per-workspace engagement file, `.opencyber/engagement.toml`. Every
+//! harness (OpenCyber, claude-bug-bounty, ...) is held to this same file.
 
-use super::scope::Scope;
+use super::matcher::Scope;
+use super::tier::Tier;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -25,6 +28,14 @@ authorized = false
 # "203.0.113.0/24", "203.0.113.7", or "https://api.example.com/v1/" (URL prefix).
 in_scope = []
 out_of_scope = []
+
+# Optional. Tiers: passive < active < intrusive < destructive-manual.
+# Calls above the cap are refused; destructive-manual is always asked per call.
+# max_tier = "intrusive"
+# rate_limit_per_min = 60   # per target; the default depends on the tier
+# breaker_threshold = 5     # consecutive failures before a harness pauses
+# [harness_tier]
+# claude-bug-bounty = "active"
 "#;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -38,6 +49,27 @@ pub struct Engagement {
     pub in_scope: Vec<String>,
     #[serde(default)]
     pub out_of_scope: Vec<String>,
+    /// Highest tier that runs without a per-call prompt. Destructive-manual
+    /// is never covered by this cap: it is always asked, call by call.
+    #[serde(default)]
+    pub max_tier: Tier,
+    /// Lower caps for individual harnesses (`[harness_tier]`).
+    #[serde(default)]
+    pub harness_tier: BTreeMap<String, Tier>,
+    /// Overrides the per-target calls per minute of the tier.
+    #[serde(default)]
+    pub rate_limit_per_min: Option<u32>,
+    /// Consecutive failures that open a harness's circuit breaker.
+    #[serde(default)]
+    pub breaker_threshold: Option<u32>,
+}
+
+impl Engagement {
+    /// The tier cap for `harness`: the lower of the global and its own cap.
+    pub fn cap_for(&self, harness: &str) -> Tier {
+        let own = self.harness_tier.get(harness).copied();
+        own.map_or(self.max_tier, |t| t.min(self.max_tier))
+    }
 }
 
 #[derive(Debug)]

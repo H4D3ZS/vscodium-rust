@@ -259,3 +259,4 @@ bundle_components.wxs
 /xtask/target/
 /tools/build/
 tools/vphone-hostcap/target/
+/tools/venvs/

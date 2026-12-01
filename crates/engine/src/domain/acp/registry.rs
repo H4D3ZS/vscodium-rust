@@ -102,9 +102,12 @@ pub fn load_user_agents(path: &Path) -> Result<Vec<AgentSpec>, AcpError> {
         .map_err(|e| AcpError::Config(format!("{}: {e}", path.display())))
 }
 
-/// Presets merged with user agents (user wins on equal `id`).
+/// Presets, opted-in external agents (see [`super::external`]) and user
+/// agents (user wins on equal `id`).
 pub fn all_agents(config: &Path) -> Result<Vec<AgentSpec>, AcpError> {
     let mut agents = presets();
+    let on = super::external::opted_in(config);
+    agents.extend(super::external::catalog().into_iter().map(|a| a.spec).filter(|s| on.contains(&s.id)));
     for user in load_user_agents(config)? {
         match agents.iter_mut().find(|a| a.id == user.id) {
             Some(slot) => *slot = user,

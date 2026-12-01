@@ -5,6 +5,7 @@ use super::backend::EventSink;
 use super::convert;
 use super::events::AcpEvent;
 use super::fs;
+use super::target_guard;
 use super::terminal::{ExitInfo, Terminals};
 use agent_client_protocol::v1::schema as acp;
 use std::collections::HashMap;
@@ -59,6 +60,7 @@ impl Shared {
     }
 
     pub fn create_terminal(&self, req: &acp::CreateTerminalRequest) -> Result<acp::CreateTerminalResponse, String> {
+        target_guard::check(&self.root, &req.command, &req.args)?;
         let env: Vec<(String, String)> = req.env.iter().map(|e| (e.name.clone(), e.value.clone())).collect();
         let id = self.terminals.create(
             &self.root,

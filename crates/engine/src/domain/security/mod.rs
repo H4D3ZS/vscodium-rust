@@ -11,6 +11,8 @@ pub mod intercept_proxy;
 pub mod intruder;
 pub mod oast;
 pub mod opencyber;
+pub mod scope;
+pub mod bug_bounty;
 pub mod pentest_executor;
 pub mod pentest_report;
 pub mod pentest_scope;

@@ -1,6 +1,7 @@
 //! Size-capped JSONL evidence under `.opencyber/evidence/<engagement>/`.
 
 use super::engagement::is_valid_id;
+use super::redact::redact;
 use serde_json::{json, Value};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -13,12 +14,8 @@ pub const ROTATIONS: u32 = 3;
 const TAIL_BYTES: u64 = 256 * 1024;
 const FILE_NAME: &str = "evidence.jsonl";
 const UNASSIGNED: &str = "unassigned";
-const SECRET_HEADERS: &[&str] = &[
-    "authorization",
-    "cookie",
-    "proxy-authorization",
-    "x-api-key",
-];
+/// Records written before the `harness` field existed were all OpenCyber.
+pub const LEGACY_HARNESS: &str = "opencyber";
 
 pub fn dir(workspace: &Path, engagement_id: &str) -> PathBuf {
     let id = if is_valid_id(engagement_id) {
@@ -47,35 +44,6 @@ pub fn outcome_of(response: &Value) -> &'static str {
         "error"
     } else {
         "ok"
-    }
-}
-
-fn is_secret_header(name: &str) -> bool {
-    SECRET_HEADERS
-        .iter()
-        .any(|h| name.trim().eq_ignore_ascii_case(h))
-}
-
-/// Strips credentials from request arguments (headers object or `-H` argv).
-fn redact(args: &Value) -> Value {
-    match args {
-        Value::Object(map) => map
-            .iter()
-            .map(|(k, v)| match is_secret_header(k) {
-                true => (k.clone(), json!("[redacted]")),
-                false => (k.clone(), redact(v)),
-            })
-            .collect::<serde_json::Map<_, _>>()
-            .into(),
-        Value::Array(items) => items.iter().map(redact).collect(),
-        Value::String(s) => {
-            let line = s.strip_prefix("-H=").unwrap_or(s);
-            match line.split_once(':') {
-                Some((name, _)) if is_secret_header(name) => json!(format!("{name}: [redacted]")),
-                _ => args.clone(),
-            }
-        }
-        other => other.clone(),
     }
 }
 
@@ -143,7 +111,7 @@ pub fn append(workspace: &Path, engagement_id: &str, record: &Value) -> io::Resu
     Ok(path)
 }
 
-/// Builds and appends one record. Returns false if it could not be saved.
+/// OpenCyber's call shape; see [`record_as`].
 pub fn record(
     workspace: &Path,
     engagement_id: &str,
@@ -152,10 +120,26 @@ pub fn record(
     args: &Value,
     result: &Value,
 ) -> bool {
+    let harness = LEGACY_HARNESS;
+    record_as(harness, workspace, engagement_id, tool, outcome, args, result)
+}
+
+/// Builds and appends one redacted, capped record for `harness`. Returns
+/// false if it could not be saved.
+pub fn record_as(
+    harness: &str,
+    workspace: &Path,
+    engagement_id: &str,
+    tool: &str,
+    outcome: &str,
+    args: &Value,
+    result: &Value,
+) -> bool {
     let (arguments, args_cut) = cap(redact(args), MAX_ARGS_BYTES);
-    let (result, result_cut) = cap(result.clone(), MAX_RESULT_BYTES);
+    let (result, result_cut) = cap(redact(result), MAX_RESULT_BYTES);
     let entry = json!({
         "timestamp": chrono::Utc::now().to_rfc3339(),
+        "harness": harness,
         "engagement_id": engagement_id,
         "tool": tool,
         "outcome": outcome,
@@ -164,7 +148,7 @@ pub fn record(
         "truncated": args_cut || result_cut,
     });
     append(workspace, engagement_id, &entry)
-        .map_err(|e| eprintln!("[opencyber] evidence not saved: {e}"))
+        .map_err(|e| eprintln!("[hunting] evidence not saved: {e}"))
         .is_ok()
 }
 

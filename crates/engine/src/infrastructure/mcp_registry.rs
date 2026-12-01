@@ -1,4 +1,6 @@
+use crate::domain::security::bug_bounty::{policy::BugBountyPolicy, preset as bounty_preset};
 use crate::domain::security::opencyber::{docker, guard::ScopeGuard, preset};
+use crate::domain::security::scope::Guard;
 use crate::mcp_client::McpClient;
 use anyhow::Result;
 use tracing::instrument;
@@ -87,6 +89,10 @@ impl McpRegistry {
             .mcp_servers
             .entry(preset::SERVER_NAME.to_string())
             .or_insert_with(preset::preset);
+        config
+            .mcp_servers
+            .entry(bounty_preset::SERVER_NAME.to_string())
+            .or_insert_with(bounty_preset::preset);
 
         Self {
             guard: ScopeGuard::default(),
@@ -238,6 +244,13 @@ impl McpRegistry {
             if guarded {
                 let send = |cleared| async move { server.call_tool(name, cleared).await };
                 return self.guard.run(workspace, name, arguments, send).await;
+            }
+            let bounty = bounty_preset::advertises_bug_bounty(&tools)
+                || self.config.read().await.mcp_servers.get(&server_name)
+                    .is_some_and(|c| bounty_preset::is_bug_bounty_config(&server_name, c));
+            if bounty {
+                let send = |cleared| async move { server.call_tool(name, cleared).await };
+                return Guard::run(&self.guard, &BugBountyPolicy, workspace, name, arguments, send).await;
             }
             return server.call_tool(name, arguments).await;
         }
