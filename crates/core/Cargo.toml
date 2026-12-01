@@ -1,0 +1,8 @@
+[package]
+name = "core-kit"
+version = "0.1.0"
+description = "Shared bounded-buffer and capped-I/O building blocks"
+edition = "2021"
+
+[lib]
+name = "core_kit"

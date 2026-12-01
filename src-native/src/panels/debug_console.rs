@@ -1,5 +1,5 @@
 use crate::app_state::HadesNativeState;
-use crate::domain::capped::clip;
+use core_kit::clip;
 use crate::panels::debug::DebugSessionStatus;
 use crate::panels::traits::BottomPanelTab;
 use crate::ui::icons::{icon_12, icon_14, IconName};

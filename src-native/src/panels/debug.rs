@@ -1,5 +1,5 @@
 use crate::app_state::HadesNativeState;
-use crate::domain::capped::CappedLines;
+use core_kit::CappedLines;
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;

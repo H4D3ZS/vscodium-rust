@@ -24,18 +24,7 @@ pub const MAX_CMD_OUTPUT: usize = 100_000;
 /// Maximum terminal output buffer (500KB).
 pub const MAX_TERM_BUFFER: usize = 500_000;
 
-/// Drop the oldest text so `s` is at most `cap` bytes. The cut moves forward to
-/// the next char boundary, because `String::drain` panics inside a character.
-pub fn drain_front_to_cap(s: &mut String, cap: usize) {
-    if s.len() <= cap {
-        return;
-    }
-    let mut cut = s.len() - cap;
-    while !s.is_char_boundary(cut) {
-        cut += 1;
-    }
-    s.drain(..cut);
-}
+pub use core_kit::{clip, drain_front_to_cap};
 
 /// Directories that should never be traversed by the agent.
 pub const SKIP_DIRS: &[&str] = &[
@@ -54,52 +43,26 @@ pub fn should_skip_path(path: &Path) -> bool {
 /// Safe file read with size limit. Returns the file content if under the limit,
 /// or an error with the file size. This is the ONLY way agent tools should read files.
 pub fn safe_read(path: &Path) -> Result<String> {
-    let meta = std::fs::metadata(path)?;
-    if meta.len() > MAX_TEXT_FILE_SIZE {
-        return Err(anyhow!(
-            "File too large ({}MB > {}MB limit). Use read_head_tail for preview.",
-            meta.len() / 1_000_000,
-            MAX_TEXT_FILE_SIZE / 1_000_000
-        ));
-    }
     if should_skip_path(path) {
         return Err(anyhow!("Path is in a skipped directory: {}", path.display()));
     }
-    std::fs::read_to_string(path).map_err(|e| anyhow!("Failed to read {}: {e}", path.display()))
+    core_kit::read_text_capped(path, MAX_TEXT_FILE_SIZE)
+        .map_err(|e| anyhow!("Failed to read {}: {e}", path.display()))
 }
 
-/// How much of a file is inspected for NUL bytes before treating it as text.
-const BINARY_SNIFF_BYTES: usize = 8 * 1024;
-
-/// A file's text, for searching. `None` for anything not worth searching: not a
-/// regular file, over `MAX_TEXT_FILE_SIZE`, binary, or not UTF-8. The size is
-/// checked before anything is read.
+/// A file's text, for searching: `None` unless a regular, non-binary, UTF-8
+/// file within `MAX_TEXT_FILE_SIZE`.
 pub fn read_searchable_text(path: &Path) -> Option<String> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_TEXT_FILE_SIZE {
-        return None;
-    }
-    let bytes = std::fs::read(path).ok()?;
-    if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
-        return None;
-    }
-    String::from_utf8(bytes).ok()
+    core_kit::read_searchable_text(path, MAX_TEXT_FILE_SIZE)
 }
 
 /// Safe binary read with size limit.
 pub fn safe_read_bytes(path: &Path) -> Result<Vec<u8>> {
-    let meta = std::fs::metadata(path)?;
-    if meta.len() > MAX_BINARY_FILE_SIZE {
-        return Err(anyhow!(
-            "File too large ({}MB > {}MB limit).",
-            meta.len() / 1_000_000,
-            MAX_BINARY_FILE_SIZE / 1_000_000
-        ));
-    }
     if should_skip_path(path) {
         return Err(anyhow!("Path is in a skipped directory: {}", path.display()));
     }
-    std::fs::read(path).map_err(|e| anyhow!("Failed to read {}: {e}", path.display()))
+    core_kit::read_bytes_capped(path, MAX_BINARY_FILE_SIZE)
+        .map_err(|e| anyhow!("Failed to read {}: {e}", path.display()))
 }
 
 /// Read head + tail of a large file for preview. Returns the first `head_lines`
@@ -169,51 +132,6 @@ mod tests {
         assert!(should_skip_path(Path::new("/project/node_modules/package/index.js")));
         assert!(should_skip_path(Path::new("/project/target/debug/binary")));
         assert!(!should_skip_path(Path::new("/project/src/main.rs")));
-    }
-
-    #[test]
-    fn read_searchable_text_skips_large_and_binary_files() {
-        let dir = std::env::temp_dir().join(format!("searchable-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let write = |name: &str, bytes: &[u8]| {
-            let path = dir.join(name);
-            std::fs::write(&path, bytes).unwrap();
-            path
-        };
-        let text = write("a.txt", "héllo".as_bytes());
-        let binary = write("a.bin", b"ab\0cd");
-        let large = write("a.log", &vec![b'a'; MAX_TEXT_FILE_SIZE as usize + 1]);
-
-        assert_eq!(read_searchable_text(&text).as_deref(), Some("héllo"));
-        assert_eq!(read_searchable_text(&binary), None);
-        assert_eq!(read_searchable_text(&large), None);
-        assert_eq!(read_searchable_text(&dir), None);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn drain_front_to_cap_keeps_the_newest_text() {
-        let mut s = String::from("abcdef");
-        drain_front_to_cap(&mut s, 10);
-        assert_eq!(s, "abcdef");
-        drain_front_to_cap(&mut s, 4);
-        assert_eq!(s, "cdef");
-        drain_front_to_cap(&mut s, 0);
-        assert_eq!(s, "");
-    }
-
-    #[test]
-    fn drain_front_to_cap_never_splits_a_multibyte_char() {
-        for text in ["éééé", "a€b€c€", "🦀🦀🦀", "héllo wörld ✓"] {
-            for cap in 0..=text.len() {
-                let mut s = text.to_string();
-                drain_front_to_cap(&mut s, cap);
-                assert!(s.len() <= cap, "{text} cap {cap} left {s}");
-                assert!(text.ends_with(&s));
-                // Nothing beyond the one straddling character is dropped.
-                assert!(s.len() + 4 > cap.min(text.len()));
-            }
-        }
     }
 
     #[test]
