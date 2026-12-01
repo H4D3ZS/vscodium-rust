@@ -573,8 +573,8 @@ impl AiTools {
                obj_schema(&["message"], json!({ "message": str_prop("Notification message") }))),
             td("skill", "Load a skill's instructions from .claude/skills or .agent/skills by name. Call search_skills first if you don't know the exact name.",
                obj_schema(&["name"], json!({ "name": str_prop("Skill name") }))),
-            td("search_skills", "List available skills (name + description). Empty query returns all.",
-               obj_schema(&[], json!({ "query": opt_str("Substring to match against name/description") }))),
+            td("search_skills", "Find skills: workspace skills plus the integrated catalog (tags offense, defense, audit, bounty, threat-model), top matches only. Load one with use_skill.",
+               obj_schema(&[], json!({ "query": opt_str("Keywords to match against name/description"), "tag": opt_str("Restrict integrated results to one tag"), "limit": json!({ "type": "integer", "description": "Max integrated matches (default 8, max 25)" }) }))),
 
             // ── Offensive / Exploit ──
             td("generate_0day_exploit", "Generate an exploit scaffold (educational).",

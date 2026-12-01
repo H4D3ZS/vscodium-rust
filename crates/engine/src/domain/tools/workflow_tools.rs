@@ -117,7 +117,7 @@ impl AiTools {
     pub(crate) async fn handle_search_skills(&self, args: Value) -> Result<Value> {
         let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
         let skills = crate::domain::skills::search(&self.get_root_path(), query);
-        Ok(json!({ "status": "success", "query": query, "skills": skills }))
+        Ok(json!({ "status": "success", "query": query, "skills": skills, "integrated": crate::hermes_skills::search_json(&args) }))
     }
 
     /// `recall({"id": ...})` — restore a tool result that history compaction

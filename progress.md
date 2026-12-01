@@ -13,6 +13,7 @@ Updated: 2026-12-01
   - fix/agency-injection: YOLO stays auto-on (user-only toggle, ends with the run; taint guard setting default on), unknown tools Dangerous, fence all untrusted text, kortex out of system role, taint gate, brief path traversal, budgets.
   - fix/exfil-secrets-supply: web_fetch SSRF/TLS/approval, secret redaction + env allowlist + keyring, skills hash lock + approval + allowed-tools, pinned runtime digests.
   - feat/owasp-ai-hunting: OWASP-based LLM/agentic hunting skill pack (CC BY-SA).
+- feat/cybersec-skills: nine pinned, sparse, hash-locked cybersecurity skill packs (`cargo xtask setup --only cyber-skills`; 662 skills tagged offense/defense/audit/bounty/threat-model). Pack `allowed-tools`/`hooks`/`context` ignored; offensive skills get the scope rule; prompt catalog is tag counts + `search_skills` (about 120 tokens vs about 29,600 listed). Checks: xtask 7 tests, engine lib 1317 pass, acp_server 2 pass, src-native green, soak short green. Open: owner review of `xtask/data/skill-scan-allow.txt`; merge into `unified`.
 - Build-cache fix: replace huacnlee cargo fork with kache; profiles set in `.cargo/config.toml`.
 
 ## Open issues
