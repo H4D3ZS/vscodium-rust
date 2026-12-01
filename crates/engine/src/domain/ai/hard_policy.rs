@@ -78,6 +78,11 @@ fn resolve(root: &Path, raw: &str) -> Vec<PathBuf> {
     if let Ok(c) = full.canonicalize() {
         v.push(c);
     }
+    // Resolves symlinks on the existing prefix, so `alias/hooks/new` with
+    // `alias -> .git` is seen as `.git/hooks/new` even before the file exists.
+    if let Ok(c) = core_kit::resolve_within(root, &full) {
+        v.push(c);
+    }
     v
 }
 
@@ -123,6 +128,7 @@ fn secret_hits(root: &Path, name: &str, args: &Value) -> Vec<PathBuf> {
 }
 
 fn protected_hit(root: &Path, name: &str, args: &Value) -> Option<PathBuf> {
+    let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let canonical = crate::tool_aliases::canonical_tool_name(name);
     let mut cands: Vec<&str> = Vec::new();
     if is_shell(canonical) {
@@ -139,7 +145,7 @@ fn protected_hit(root: &Path, name: &str, args: &Value) -> Option<PathBuf> {
     cands
         .into_iter()
         .flat_map(|raw| resolve(root, raw))
-        .find(|p| p.starts_with(root) && is_protected(root, p))
+        .find(|p| (p.starts_with(root) || p.starts_with(&canon_root)) && is_protected(root, p))
 }
 
 /// Why this call must be confirmed no matter the mode, or None.
@@ -215,5 +221,42 @@ mod tests {
         )
         .is_some());
         assert!(r("run_command", json!({ "command": "git status" })).is_none());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod alias_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A symlink to `.git` must not hide a new hook from the protected-path gate,
+    /// and a workspace reached through a symlinked root is still checked.
+    #[test]
+    fn protected_writes_through_symlinks_ask() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("ws");
+        std::fs::create_dir_all(root.join(".git/hooks")).unwrap();
+        std::os::unix::fs::symlink(root.join(".git"), root.join("g")).unwrap();
+        let alias = tmp.path().join("ws-alias");
+        std::os::unix::fs::symlink(&root, &alias).unwrap();
+        for r in [&root, &alias] {
+            assert!(
+                reason(r, "write_to_file", &json!({ "path": "g/hooks/pre-commit" })).is_some(),
+                "{r:?}"
+            );
+            assert!(
+                reason(
+                    r,
+                    "write_to_file",
+                    &json!({ "path": ".git/hooks/pre-commit" })
+                )
+                .is_some(),
+                "{r:?}"
+            );
+            assert!(
+                reason(r, "write_to_file", &json!({ "path": "src/new.rs" })).is_none(),
+                "{r:?}"
+            );
+        }
     }
 }
