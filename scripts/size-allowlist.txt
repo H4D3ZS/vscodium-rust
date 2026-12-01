@@ -12,14 +12,14 @@ crates/engine/src/domain/compat/cursor_compat.rs 555
 crates/engine/src/domain/cua/mod.rs 558
 crates/engine/src/domain/editor/lsp_bundle.rs 1066
 crates/engine/src/domain/extensions/module_registry.rs 546
-crates/engine/src/domain/indexing/context_indexer.rs 624
+crates/engine/src/domain/indexing/context_indexer.rs 616
 crates/engine/src/domain/indexing/ripgrep_search.rs 541
 crates/engine/src/domain/indexing/vector_indexer.rs 1072
 crates/engine/src/domain/memory/memory_store.rs 1560
 crates/engine/src/domain/mobhunt/mod.rs 688
 crates/engine/src/domain/mobhunt/validation/secret_verifier.rs 598
-crates/engine/src/domain/mobile/coredevice/mirror_core.rs 760
-crates/engine/src/domain/mobile/ios_simulator.rs 996
+crates/engine/src/domain/mobile/coredevice/mirror_core.rs 754
+crates/engine/src/domain/mobile/ios_simulator.rs 994
 crates/engine/src/domain/mobile/vphone_cli.rs 1483
 crates/engine/src/domain/security/apex_orchestrator.rs 920
 crates/engine/src/domain/security/finding_ledger.rs 538
@@ -32,7 +32,7 @@ crates/engine/src/domain/services/automation.rs 587
 crates/engine/src/domain/services/workflow.rs 574
 crates/engine/src/domain/shell/editor_engine/bracket_pairs.rs 631
 crates/engine/src/domain/shell/editor_engine/diff.rs 612
-crates/engine/src/domain/shell/editor_engine/lsp/client.rs 1353
+crates/engine/src/domain/shell/editor_engine/lsp/client.rs 1349
 crates/engine/src/domain/shell/editor_engine/model.rs 895
 crates/engine/src/domain/shell/editor_engine/tokenizer.rs 930
 crates/engine/src/domain/shell/editor_engine/vsx/ext_host.rs 754
@@ -40,7 +40,7 @@ crates/engine/src/domain/shell/editor_engine/vsx/languages.rs 938
 crates/engine/src/domain/shell/task_index.rs 524
 crates/engine/src/domain/terminal/session.rs 995
 crates/engine/src/domain/terminal/shell/arith.rs 566
-crates/engine/src/domain/terminal/shell/builtins.rs 721
+crates/engine/src/domain/terminal/shell/builtins.rs 720
 crates/engine/src/domain/terminal/shell/exec.rs 2157
 crates/engine/src/domain/terminal/shell/expand.rs 1072
 crates/engine/src/domain/terminal/shell/lexer.rs 1886
