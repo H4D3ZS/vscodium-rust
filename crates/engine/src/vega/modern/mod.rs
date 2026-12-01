@@ -3,7 +3,7 @@
 //! Vega's 2016 modules miss SSRF cloud metadata, GraphQL, JWT confusion, NoSQL
 //! operators, SSTI, IDOR/BOLA, and LLM-gateway probes. This layer adds:
 //! - Static payload packs (`payloads.rs`) usable by Rust-native scanners
-//! - Optional JS modules under `resources/vega/scripts/modules/modern/`
+//! - The SSRF/cloud-metadata indicator rule lives in `rules::passive_pages`
 //! - Local LLM assist for payload mutation + FP triage (`ai_assist.rs`)
 
 pub mod ai_assist;
