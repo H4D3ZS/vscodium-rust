@@ -398,7 +398,8 @@ const WARP_SNAPSHOT_INTERVAL: Duration = Duration::from_millis(33);
 /// the last one wins. This turns a progress bar (`10%\r20%\r30%`) into its
 /// final state and strips the `\r` of a CRLF, while leaving SGR colour escapes
 /// untouched for `parse_ansi_line`.
-struct WarpOutput {
+#[doc(hidden)] // public only so the soak/perf tests can drive it headlessly
+pub struct WarpOutput {
     /// An incomplete trailing UTF-8 sequence, at most three bytes between reads.
     tail: Vec<u8>,
     current: String,
@@ -422,7 +423,7 @@ impl Default for WarpOutput {
 }
 
 impl WarpOutput {
-    fn feed(&mut self, bytes: &[u8]) {
+    pub fn feed(&mut self, bytes: &[u8]) {
         let mut data = std::mem::take(&mut self.tail);
         data.extend_from_slice(bytes);
         let mut rest = data.as_slice();
@@ -474,7 +475,7 @@ impl WarpOutput {
     }
 
     /// The output so far, if it changed and the last snapshot is old enough.
-    fn take_snapshot(&mut self, now: Instant) -> Option<Vec<String>> {
+    pub fn take_snapshot(&mut self, now: Instant) -> Option<Vec<String>> {
         let too_soon = self
             .snapshot_at
             .is_some_and(|at| now.duration_since(at) < WARP_SNAPSHOT_INTERVAL);
@@ -491,7 +492,7 @@ impl WarpOutput {
     }
 
     /// The complete output; leaves this empty and clean.
-    fn finish(&mut self) -> Vec<String> {
+    pub fn finish(&mut self) -> Vec<String> {
         if !std::mem::take(&mut self.tail).is_empty() {
             self.push_text("\u{FFFD}");
         }
