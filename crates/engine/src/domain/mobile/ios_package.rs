@@ -217,11 +217,11 @@ fn zip_dir(dir: &Path, out: &Path, base: &Path) -> std::io::Result<()> {
     let file = std::fs::File::create(out)?;
     let mut zip = zip::ZipWriter::new(file);
     let opts =
-        zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
     fn walk(
         zip: &mut zip::ZipWriter<std::fs::File>,
-        opts: &zip::write::FileOptions,
+        opts: &zip::write::SimpleFileOptions,
         dir: &Path,
         base: &Path,
     ) -> std::io::Result<()> {
@@ -308,7 +308,7 @@ mod tests {
         let f = std::fs::File::open(&out).unwrap();
         let mut z = zip::ZipArchive::new(f).unwrap();
         let names: Vec<String> = (0..z.len())
-            .map(|i| z.by_index(i).unwrap().name().to_string())
+            .map(|i| z.by_index(i).unwrap().name().unwrap_or_default().to_string())
             .collect();
         assert!(
             names.iter().any(|n| n.starts_with("Payload/")),

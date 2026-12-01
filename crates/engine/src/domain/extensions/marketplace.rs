@@ -121,7 +121,7 @@ pub async fn install_extension(
             None => continue,
         };
 
-        if file.name().ends_with('/') {
+        if file.is_dir() {
             fs::create_dir_all(&outpath)?;
         } else {
             if let Some(p) = outpath.parent() {
@@ -152,7 +152,7 @@ fn extract_vsix_entries(archive: &mut ZipArchive<impl Read + Seek>, target_dir: 
             None => continue,
         };
 
-        if file.name().ends_with('/') {
+        if file.is_dir() {
             fs::create_dir_all(&outpath)?;
         } else {
             if let Some(p) = outpath.parent() {
@@ -178,7 +178,7 @@ pub fn install_vsix_from_path(vsix_path: &Path, extensions_dir: &Path) -> Result
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
-        if entry.name() == "extension/package.json" {
+        if entry.name().is_ok_and(|n| n == "extension/package.json") {
             let mut content = String::new();
             entry.read_to_string(&mut content)?;
             let pkg: serde_json::Value = serde_json::from_str(&content)?;

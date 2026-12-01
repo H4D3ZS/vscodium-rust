@@ -77,7 +77,7 @@ fn main() {
         let f = std::fs::File::open(&ipa_path).unwrap();
         let mut zip = zip::ZipArchive::new(f).expect("ipa is a valid zip");
         let names: Vec<String> = (0..zip.len())
-            .map(|i| zip.by_index(i).unwrap().name().to_string())
+            .map(|i| zip.by_index(i).unwrap().name().unwrap_or_default().to_string())
             .collect();
         check(
             "contains Payload/DemoApp.app/Info.plist",

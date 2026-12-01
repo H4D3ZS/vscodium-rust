@@ -20,7 +20,12 @@ fn extract_zip(file: std::fs::File, dest: &Path) -> Result<(), String> {
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         // `enclosed_name` rejects `..` and absolute paths (zip-slip).
-        let Some(rel) = entry.enclosed_name().map(Path::to_path_buf) else { continue };
+        let Some(rel) = entry.enclosed_name() else { continue };
+        // Never materialise symlinks: a link entry could point outside `dest` and a later
+        // entry would then write through it.
+        if entry.is_symlink() {
+            continue;
+        }
         let out = dest.join(rel);
         if entry.is_dir() {
             std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -29,12 +34,17 @@ fn extract_zip(file: std::fs::File, dest: &Path) -> Result<(), String> {
         if let Some(parent) = out.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        // Replace a pre-existing symlink rather than writing through it.
+        if std::fs::symlink_metadata(&out).is_ok_and(|m| m.file_type().is_symlink()) {
+            std::fs::remove_file(&out).map_err(|e| e.to_string())?;
+        }
         let mut f = std::fs::File::create(&out).map_err(|e| e.to_string())?;
         std::io::copy(&mut entry, &mut f).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         if let Some(mode) = entry.unix_mode() {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode));
+            // Strip SUID/SGID/sticky; keep rwx only.
+            let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode & 0o777));
         }
     }
     Ok(())
@@ -85,7 +95,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let arc = dir.path().join("x.zip");
         let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
-        let opts = zip::write::FileOptions::default().unix_permissions(0o755);
+        let opts = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
         w.start_file("tool", opts).unwrap();
         w.write_all(b"x").unwrap();
         w.start_file("../evil.txt", opts).unwrap();
@@ -96,6 +106,68 @@ mod tests {
         extract(&arc, &out).unwrap();
         assert!(find_file(&out, "tool").is_some());
         assert!(!dir.path().join("evil.txt").exists());
+    }
+
+    #[test]
+    fn zip_rejects_absolute_entry_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim");
+        std::fs::create_dir_all(&victim).unwrap();
+        let abs_name = format!("{}/abs.txt", victim.display());
+        let arc = dir.path().join("x.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        w.start_file(abs_name, opts).unwrap();
+        w.write_all(b"x").unwrap();
+        w.finish().unwrap();
+
+        let out = dir.path().join("out");
+        extract(&arc, &out).unwrap();
+        assert!(!victim.join("abs.txt").exists());
+        assert!(find_file(&out, "abs.txt").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn zip_symlink_escape_is_neutralized() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let arc = dir.path().join("x.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        // A symlink pointing out of the destination, then a file written "through" it.
+        w.add_symlink("link", outside.to_str().unwrap(), opts).unwrap();
+        w.start_file("link/pwn.txt", opts).unwrap();
+        w.write_all(b"x").unwrap();
+        w.finish().unwrap();
+
+        let out = dir.path().join("out");
+        let _ = extract(&arc, &out);
+        assert!(!outside.join("pwn.txt").exists(), "wrote through symlink");
+        let link = out.join("link");
+        assert!(
+            std::fs::symlink_metadata(&link).map(|m| !m.file_type().is_symlink()).unwrap_or(true),
+            "symlink was created"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn zip_strips_suid_and_sgid_bits() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let arc = dir.path().join("x.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
+        w.start_file("tool", zip::write::SimpleFileOptions::default().unix_permissions(0o6755)).unwrap();
+        w.write_all(b"x").unwrap();
+        w.finish().unwrap();
+
+        let out = dir.path().join("out");
+        extract(&arc, &out).unwrap();
+        let mode = std::fs::metadata(out.join("tool")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7000, 0, "special bits survived: {mode:o}");
+        assert_eq!(mode & 0o111, 0o111, "exec bit kept");
     }
 
     #[test]
