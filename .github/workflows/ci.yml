@@ -25,7 +25,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2.7.7
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: ${{ matrix.crate }}
       - name: cargo fmt --check (unformatted hunks must not increase)
