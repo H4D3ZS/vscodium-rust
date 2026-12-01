@@ -1,8 +1,8 @@
 use super::{Flow, LoopState};
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 
 impl Sentient {
     pub(crate) async fn check_json_error(&self, st: &mut LoopState) -> Result<Flow> {

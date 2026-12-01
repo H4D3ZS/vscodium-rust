@@ -3,7 +3,7 @@ use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::streaming::push_chat_stream;
 use crate::domain::ai::engine::types::*;
 use crate::domain::safe_io::drain_front_to_cap;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 impl Sentient {
     pub(crate) async fn parse_anthropic_blocks(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>) {
@@ -162,7 +162,7 @@ impl Sentient {
                         }
     }
 
-    pub(crate) async fn parse_anthropic_text(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>) {
+    pub(crate) fn log_anthropic_usage(&self, val: &Value) {
                         // Anthropic: prompt-cache telemetry. message_start carries token
                         // usage incl. cache_read (billed ~0.1x) and cache_creation (~1.25x).
                         if val["type"] == "message_start" {

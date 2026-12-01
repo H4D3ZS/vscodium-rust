@@ -1,4 +1,4 @@
-use super::{sub, Flow, LoopState, ToolRun};
+use super::{Flow, LoopState, ToolRun, sub};
 use crate::domain::ai::engine::guards::*;
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;

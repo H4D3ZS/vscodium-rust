@@ -1,6 +1,6 @@
 //! Aggregate phases: each runs a fixed sequence of the step functions in the
 //! sibling modules, so `autonomous_loop` reads as the list of phases.
-use super::{sub, Flow, LoopState, PromptParts};
+use super::{Flow, LoopState, PromptParts, sub};
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;

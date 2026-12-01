@@ -1,7 +1,7 @@
 use super::LoopState;
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 impl Sentient {
     pub(crate) async fn openai_body(&self, st: &mut LoopState) -> Value {

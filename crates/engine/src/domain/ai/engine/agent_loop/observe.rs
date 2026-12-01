@@ -1,4 +1,4 @@
-use super::{sub, Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS};
+use super::{Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS, sub};
 use crate::domain::ai::engine::guards::*;
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;

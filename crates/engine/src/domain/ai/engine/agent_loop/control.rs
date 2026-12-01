@@ -1,4 +1,4 @@
-use super::{sub, Flow, LoopState, MAX_NUDGES};
+use super::{Flow, LoopState, MAX_NUDGES, sub};
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;
