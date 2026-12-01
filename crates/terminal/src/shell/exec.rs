@@ -116,7 +116,7 @@ impl Shell {
         }
         vars.insert(
             "PATH".into(),
-            crate::domain::services::runtime_env::augmented_path(),
+            core_kit::runtime_env::augmented_path(),
         );
         vars.insert("PWD".into(), cwd.to_string_lossy().into_owned());
         let exported = vars.keys().cloned().collect();
@@ -143,7 +143,7 @@ impl Shell {
         s.vars.clear();
         s.exported.clear();
         s.vars
-            .insert("PATH".into(), crate::domain::services::runtime_env::augmented_path());
+            .insert("PATH".into(), core_kit::runtime_env::augmented_path());
         s
     }
 
@@ -319,7 +319,7 @@ impl Shell {
                 let pb = PathBuf::from(program);
                 pb.is_file().then_some(pb)
             } else {
-                crate::domain::services::runtime_env::resolve_tool(&[program.as_str()], None)
+                core_kit::runtime_env::resolve_tool(&[program.as_str()], None)
             };
             let Some(exe) = resolved else {
                 let _ = writeln!(sinks.err, "vrsh: {program}: command not found");
@@ -342,7 +342,7 @@ impl Shell {
                 }
             }
             cmd.env("PWD", self.cwd.to_string_lossy().to_string());
-            crate::domain::services::runtime_env::apply_to(&mut cmd);
+            core_kit::runtime_env::apply_to(&mut cmd);
 
             // stdin: the previous stage, or a file, or inherited.
             match prev_stdout.take() {
@@ -1184,7 +1184,7 @@ impl Shell {
             let p = PathBuf::from(program);
             p.is_file().then_some(p)
         } else {
-            crate::domain::services::runtime_env::resolve_tool(&[program.as_str()], None)
+            core_kit::runtime_env::resolve_tool(&[program.as_str()], None)
         };
         let Some(exe) = resolved else {
             let _ = writeln!(sinks.err, "vrsh: {program}: command not found");
@@ -1206,7 +1206,7 @@ impl Shell {
         for (k, v) in env_overrides {
             cmd.env(k, v);
         }
-        crate::domain::services::runtime_env::apply_to(&mut cmd);
+        core_kit::runtime_env::apply_to(&mut cmd);
 
         // Redirections. A file target wins over the pipe.
         let mut stdin_text: Option<Vec<u8>> = piped_stdin;
@@ -2116,7 +2116,7 @@ mod toolchain_tests {
     fn version_manager_tools_resolve_and_run() {
         for tool in ["node", "npm", "npx", "yarn", "flutter", "git", "cargo"] {
             let resolved =
-                crate::domain::services::runtime_env::resolve_tool(&[tool], None);
+                core_kit::runtime_env::resolve_tool(&[tool], None);
             let Some(path) = resolved else {
                 continue; // not installed here
             };

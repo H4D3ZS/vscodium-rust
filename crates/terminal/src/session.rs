@@ -917,7 +917,7 @@ mod tests {
 #[cfg(test)]
 mod demo {
     use super::*;
-    use crate::domain::terminal::vt::Color;
+    use crate::vt::Color;
 
     #[test]
     #[ignore = "prints a rendered session; run with --ignored --nocapture"]
