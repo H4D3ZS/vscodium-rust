@@ -203,40 +203,6 @@ pub async fn kortex_kvcache_stats() -> Result<KvCacheStats, String> {
     Ok(s)
 }
 
-pub async fn kortex_kvcache_status() -> Result<Option<RunningCacheInfo>, String> {
-    Ok(current_proxy().map(|state| RunningCacheInfo {
-        proxy_url: format!("http://{}:{}", state.opts.proxy_host, state.opts.proxy_port),
-        upstream_url: state.opts.upstream_url.clone(),
-        index_dir: state.opts.index_dir.to_string_lossy().into_owned(),
-        slot_dir: state.opts.slot_dir.to_string_lossy().into_owned(),
-        max_bytes: state.opts.max_bytes,
-        slot_id: state.opts.slot_id,
-        model_id: state.opts.model.model_id.clone(),
-        quant_signature: state.opts.model.quant_signature.clone(),
-        tokenizer_hash: state.opts.model.tokenizer_hash.clone(),
-        tier: state.resolved_tier,
-    }))
-}
-
-pub async fn kortex_kvcache_clear() -> Result<u32, String> {
-    let Some(state) = current_proxy() else {
-        return Ok(0);
-    };
-    let n = {
-        let store = state.store.lock().await;
-        store.entries_iter().count() as u32
-    };
-    let index_dir = state.opts.index_dir.clone();
-    let slot_dir = state.opts.slot_dir.clone();
-    let _ = std::fs::remove_dir_all(&index_dir);
-    let _ = std::fs::remove_dir_all(&slot_dir);
-    let _ = std::fs::create_dir_all(&index_dir);
-    let _ = std::fs::create_dir_all(&slot_dir);
-    let mut store = state.store.lock().await;
-    store.reload_index().map_err(|e| e.to_string())?;
-    Ok(n)
-}
-
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct RunningCacheInfo {
     pub proxy_url: String,

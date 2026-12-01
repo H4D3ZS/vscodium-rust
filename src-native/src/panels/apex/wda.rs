@@ -49,57 +49,6 @@ pub fn start_wda_forward_background(udid: String) {
 // Cairn AI Pentest Engine Integration (Blackboard Architecture)
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub fn install_wda_to_device_background(udid: String) {
-    let u = udid.clone();
-    std::thread::spawn(move || {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!(
-                "[wda-install] Deploying WebDriverAgent to physical device ({u})..."
-            ));
-        }
-
-        // Look for common WDA ipa locations
-        let candidates = [
-            std::path::PathBuf::from("WebDriverAgentRunner.ipa"),
-            std::path::PathBuf::from("binaries/WebDriverAgentRunner.ipa"),
-            std::path::PathBuf::from("resources/WebDriverAgentRunner.ipa"),
-        ];
-        let wda_ipa = candidates.into_iter().find(|p| p.exists());
-
-        if let Some(ipa_path) = wda_ipa {
-            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = hidden_cmd(go_ios);
-                cmd.args([
-                    "install",
-                    "--path",
-                    &ipa_path.to_string_lossy(),
-                    "--udid",
-                    &u,
-                ]);
-                let out = cmd.output();
-                if let Ok(o) = out {
-                    if o.status.success() {
-                        if let Ok(mut a) = get_apex_state().lock() {
-                            a.jb_console.push("[wda-install] ✓ WebDriverAgentRunner installed successfully on iOS device".to_string());
-                        }
-                    } else {
-                        let err = String::from_utf8_lossy(&o.stderr);
-                        if let Ok(mut a) = get_apex_state().lock() {
-                            a.jb_console
-                                .push(format!("[wda-install] ✗ Install returned non-zero: {err}"));
-                        }
-                    }
-                }
-            }
-        } else {
-            if let Ok(mut a) = get_apex_state().lock() {
-                a.jb_console.push("[wda-install] Notice: WebDriverAgentRunner.ipa not found in repo root or binaries/".to_string());
-                a.jb_console.push("[wda-install] Place WebDriverAgentRunner.ipa in workspace root to enable 1-click install".to_string());
-            }
-        }
-    });
-}
-
 pub fn inspect_wda_ui_hierarchy_background(udid: String) {
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {

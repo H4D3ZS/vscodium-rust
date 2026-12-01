@@ -172,20 +172,6 @@ pub fn tab_context_menu_for(is_pinned: bool) -> Vec<ContextMenuItem> {
     ]
 }
 
-#[allow(dead_code)]
-pub fn terminal_context_menu() -> Vec<ContextMenuItem> {
-    vec![
-        ContextMenuItem::action("Copy").with_shortcut("Ctrl+C"),
-        ContextMenuItem::action("Paste").with_shortcut("Ctrl+V"),
-        ContextMenuItem::separator(),
-        ContextMenuItem::action("Select All").with_shortcut("Ctrl+A"),
-        ContextMenuItem::action("Clear Terminal"),
-        ContextMenuItem::separator(),
-        ContextMenuItem::action("Split Terminal"),
-        ContextMenuItem::action("Kill Terminal"),
-    ]
-}
-
 /// Execute an action triggered from a context menu item.
 pub fn execute_context_menu_action(
     view: &mut HadesAppView,

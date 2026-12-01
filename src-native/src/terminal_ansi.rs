@@ -234,10 +234,3 @@ pub fn parse_ansi_line(line: &str) -> Vec<StyledSegment> {
 
     segments
 }
-
-/// Strip all ANSI escape sequences from a line, returning only the visible text.
-#[allow(dead_code)]
-pub fn strip_ansi(line: &str) -> String {
-    let segments = parse_ansi_line(line);
-    segments.into_iter().map(|s| s.text).collect()
-}

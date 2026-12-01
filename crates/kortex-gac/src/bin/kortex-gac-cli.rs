@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use kortex_gac::{
-    build_argv, default_profile_path, launcher, plan_tiers, planner, profile_gguf, read_profile,
+    build_argv, default_profile_path, launcher, plan_tiers, profile_gguf, read_profile,
     render_args, resolve_server_binary, write_profile, LaunchOpts, PlanOptions, ProfilerConfig,
     TierPlan,
 };
@@ -224,11 +224,4 @@ fn arg_value(args: &[String], i: &mut usize) -> anyhow::Result<String> {
     let v = args[*i].clone();
     *i += 1;
     Ok(v)
-}
-
-// Force the planner module to stay linked even though we don't call it directly
-// at the top level (rust-analyzer otherwise warns about unused import paths).
-#[allow(dead_code)]
-fn _keep_planner_link() {
-    let _ = planner::backend_buffer_name;
 }

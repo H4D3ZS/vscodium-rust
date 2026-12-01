@@ -8,7 +8,6 @@
 //! map keyed by SHA. Lookup is O(1); LRU eviction is O(n log n) and rare.
 
 use anyhow::{anyhow, Result};
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
@@ -47,16 +46,6 @@ pub fn sha256_tokens_hex(tokens: &[u32]) -> String {
         out.push_str(&format!("{:02x}", b));
     }
     out
-}
-
-/// File representation: 8 bytes header + JSON-serialised KvCacheEntry.
-/// Reserved for the v2 binary index format (currently we use plain JSON files
-/// keyed by SHA-256). Marked dead_code so it doesn't show up as a build warning.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct KkvHeader {
-    magic: [u8; 4],
-    version: u32,
 }
 
 /// In-memory store. Holds every index file's metadata, plus aggregate stats.

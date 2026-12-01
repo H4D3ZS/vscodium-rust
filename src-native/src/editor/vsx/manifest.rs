@@ -5,7 +5,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::editor::engine::completion::{CompletionItem, CompletionKind};
-use crate::theme::Theme;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ContributedTheme {
@@ -193,76 +192,4 @@ pub fn load_snippets_from_file(file_path: &Path) -> Result<Vec<CompletionItem>> 
     }
 
     Ok(completions)
-}
-
-/// Parse a VS Code Theme JSON file into color overrides and apply to Theme
-pub fn load_theme_from_file(file_path: &Path, base_theme: &Theme) -> Result<Theme> {
-    let content = fs::read_to_string(file_path)
-        .with_context(|| format!("Failed to read theme file {:?}", file_path))?;
-
-    let data: serde_json::Value = serde_json::from_str(&content)
-        .with_context(|| format!("Failed to parse theme JSON {:?}", file_path))?;
-
-    let mut theme = base_theme.clone();
-
-    if let Some(colors) = data.get("colors").and_then(|c| c.as_object()) {
-        if let Some(c) = colors
-            .get("editor.background")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.bg_editor = c;
-        }
-        if let Some(c) = colors
-            .get("editor.foreground")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.text_primary = c;
-        }
-        if let Some(c) = colors
-            .get("activityBar.background")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.bg_activity_bar = c;
-        }
-        if let Some(c) = colors
-            .get("sideBar.background")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.bg_sidebar = c;
-        }
-        if let Some(c) = colors
-            .get("statusBar.background")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.bg_status_bar = c;
-        }
-        if let Some(c) = colors
-            .get("titleBar.activeBackground")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.bg_titlebar = c;
-        }
-        if let Some(c) = colors
-            .get("editorLineNumber.foreground")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.text_subtle = c;
-        }
-        if let Some(c) = colors
-            .get("editorCursor.foreground")
-            .and_then(|v| v.as_str())
-            .and_then(parse_hex_color)
-        {
-            theme.accent = c;
-        }
-    }
-
-    Ok(theme)
 }

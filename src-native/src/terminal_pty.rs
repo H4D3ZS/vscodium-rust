@@ -609,35 +609,6 @@ fn escalate_kill(id: String, proc: Arc<WarpProc>) {
     let _ = (id, proc);
 }
 
-/// Whether a block's process is still registered as running.
-#[allow(dead_code)]
-pub fn warp_is_running(id: &str) -> bool {
-    WARP_PROCS
-        .lock()
-        .map(|m| m.contains_key(id))
-        .unwrap_or(false)
-}
-
-#[allow(dead_code)]
-fn strip_ansi_codes(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut in_escape = false;
-
-    for c in s.chars() {
-        if c == '\x1b' {
-            in_escape = true;
-        } else if in_escape {
-            if c.is_ascii_alphabetic() {
-                in_escape = false;
-            }
-        } else {
-            out.push(c);
-        }
-    }
-
-    out
-}
-
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
