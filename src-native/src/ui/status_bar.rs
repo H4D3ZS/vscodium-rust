@@ -344,8 +344,8 @@ pub fn render_status_bar(
                 )
                 // Indexed Status
                 .child({
-                    let chunks = state.kortex_chunks_indexed;
-                    let indexing = state.kortex_indexing_status.to_lowercase().contains("indexing");
+                    let chunks = state.inference.chunks_indexed;
+                    let indexing = state.inference.indexing_status.to_lowercase().contains("indexing");
                     let display = if indexing {
                         "Indexing…".to_string()
                     } else if chunks >= 1000 {

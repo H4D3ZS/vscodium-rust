@@ -3,14 +3,14 @@ use super::*;
 #[derive(Clone)]
 pub struct EditorState {
     // Editor tabs & buffer state
-    pub(crate) tabs: Vec<OpenTab>,
-    pub(crate) active_idx: Option<usize>,
-    pub(crate) is_split: bool,
-    pub(crate) active_pane: usize,
-    pub(crate) secondary_tabs: Vec<OpenTab>,
-    pub(crate) active_secondary_idx: Option<usize>,
-    pub(crate) split_ratio: f32,
-    pub(crate) split_horizontal: bool,
+    pub tabs: Vec<OpenTab>,
+    pub active_idx: Option<usize>,
+    pub is_split: bool,
+    pub active_pane: usize,
+    pub secondary_tabs: Vec<OpenTab>,
+    pub active_secondary_idx: Option<usize>,
+    pub split_ratio: f32,
+    pub split_horizontal: bool,
 }
 
 impl HadesNativeState {

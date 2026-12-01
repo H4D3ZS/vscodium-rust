@@ -3,16 +3,16 @@ use super::*;
 #[derive(Clone)]
 pub struct WorkspaceState {
     // File tree & Workspace
-    pub(crate) is_open: bool,
-    pub(crate) root: PathBuf,
-    pub(crate) recent: Vec<PathBuf>,
-    pub(crate) tree: Vec<FileNode>,
-    pub(crate) explorer_create: Option<ExplorerCreateState>,
-    pub(crate) is_reloading: bool,
-    pub(crate) reloading_message: Option<String>,
+    pub is_open: bool,
+    pub root: PathBuf,
+    pub recent: Vec<PathBuf>,
+    pub tree: Vec<FileNode>,
+    pub explorer_create: Option<ExplorerCreateState>,
+    pub is_reloading: bool,
+    pub reloading_message: Option<String>,
     // Security & Trust
-    pub(crate) trusted: bool,
-    pub(crate) trust_dismissed: bool,
+    pub trusted: bool,
+    pub trust_dismissed: bool,
 }
 
 impl HadesNativeState {

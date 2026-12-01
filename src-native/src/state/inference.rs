@@ -1,12 +1,30 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct InferenceState {
+    // Kortex Services
+    pub chunks_indexed: usize,
+    pub indexing_status: String,
+    pub kv_running: bool,
+    // Inference Backend & Engine Runtime
+    pub backend: String,
+    pub server_running: bool,
+    pub server_pid: Option<u32>,
+    pub selected_model: String,
+    pub claude_code_cli: bool,
+    pub route_via: String,
+    pub openai_url: String,
+    pub model_picker_open: bool,
+    pub route_dropdown_open: bool,
+}
+
 impl HadesNativeState {
     pub fn toggle_inference_health(&mut self) {
         self.inference_health.toggle_visibility();
     }
 
     pub fn set_ai_inference_backend(&mut self, backend: &str) {
-        self.ai_inference_backend = backend.to_string();
+        self.inference.backend = backend.to_string();
         let name = match backend {
             "kortex" => "Kortex ROCmFPX / Vulkan Ternary (127.0.0.1:8001)",
             "lemonade" => "Lemonade Local Daemon (127.0.0.1:13305)",
@@ -24,13 +42,13 @@ impl HadesNativeState {
     }
 
     pub fn set_kortex_model(&mut self, model: &str) {
-        self.kortex_selected_model = model.to_string();
+        self.inference.selected_model = model.to_string();
         self.models.agent_model = model.to_string();
-        self.ai_inference_backend = "kortex".to_string();
+        self.inference.backend = "kortex".to_string();
         if Self::is_ternary_bonsai(model) {
             self.ensure_kortex_server_running();
         }
-        self.inference_model_picker_open = false;
+        self.inference.model_picker_open = false;
         self.toast_manager.push_info(&format!("Model selected: {model}"));
     }
 
@@ -45,13 +63,13 @@ impl HadesNativeState {
             .unwrap_or(false);
 
         if is_up {
-            self.kortex_server_running = true;
-            self.ai_inference_backend = "kortex".to_string();
+            self.inference.server_running = true;
+            self.inference.backend = "kortex".to_string();
             self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
             return true;
         }
 
-        self.kortex_server_running = false;
+        self.inference.server_running = false;
         self.toggle_kortex_server();
 
         // Brief poll for server ready (up to 3s)
@@ -63,39 +81,39 @@ impl HadesNativeState {
             for _ in 0..12 {
                 std::thread::sleep(std::time::Duration::from_millis(250));
                 if c.get("http://127.0.0.1:8001/health").send().map(|r| r.status().is_success()).unwrap_or(false) {
-                    self.kortex_server_running = true;
-                    self.ai_inference_backend = "kortex".to_string();
+                    self.inference.server_running = true;
+                    self.inference.backend = "kortex".to_string();
                     self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
                     return true;
                 }
             }
         }
-        self.kortex_server_running
+        self.inference.server_running
     }
 
     pub fn toggle_inference_model_picker(&mut self) {
-        self.inference_model_picker_open = !self.inference_model_picker_open;
+        self.inference.model_picker_open = !self.inference.model_picker_open;
     }
 
     pub fn toggle_claude_code_cli(&mut self) {
-        self.claude_code_cli_enabled = !self.claude_code_cli_enabled;
-        let status = if self.claude_code_cli_enabled { "enabled" } else { "disabled" };
+        self.inference.claude_code_cli = !self.inference.claude_code_cli;
+        let status = if self.inference.claude_code_cli { "enabled" } else { "disabled" };
         self.toast_manager.push_info(&format!("Claude Code CLI: {status}"));
     }
 
     pub fn toggle_route_dropdown(&mut self) {
-        self.route_dropdown_open = !self.route_dropdown_open;
+        self.inference.route_dropdown_open = !self.inference.route_dropdown_open;
     }
 
     pub fn set_route_messages_via(&mut self, route: &str) {
-        self.route_messages_via = route.to_string();
-        self.route_dropdown_open = false;
+        self.inference.route_via = route.to_string();
+        self.inference.route_dropdown_open = false;
         self.toast_manager.push_info(&format!("Route: {route}"));
     }
 
     pub fn toggle_kortex_server(&mut self) {
-        if self.kortex_server_running {
-            if let Some(pid) = self.kortex_server_pid.take() {
+        if self.inference.server_running {
+            if let Some(pid) = self.inference.server_pid.take() {
                 #[cfg(windows)]
                 {
                     let _ = std::process::Command::new("taskkill")
@@ -116,7 +134,7 @@ impl HadesNativeState {
                         .output();
                 }
             }
-            self.kortex_server_running = false;
+            self.inference.server_running = false;
             self.toast_manager.push_info("Kortex engine stopped.");
         } else {
             let mut search_roots = Vec::new();
@@ -152,8 +170,8 @@ impl HadesNativeState {
             // Selected model, else the first GGUF this machine actually has.
             // Never invent a name: an empty selection with no local file is a
             // hard error reported to the user, not a silent substitution.
-            let raw_model = if !self.kortex_selected_model.is_empty() {
-                self.kortex_selected_model.clone()
+            let raw_model = if !self.inference.selected_model.is_empty() {
+                self.inference.selected_model.clone()
             } else if !self.models.agent_model.is_empty() {
                 self.models.agent_model.clone()
             } else {
@@ -434,9 +452,9 @@ impl HadesNativeState {
             }
             match cmd.spawn() {
                 Ok(child) => {
-                    self.kortex_server_pid = Some(child.id());
-                    self.kortex_server_running = true;
-                    self.ai_inference_backend = "kortex".to_string();
+                    self.inference.server_pid = Some(child.id());
+                    self.inference.server_running = true;
+                    self.inference.backend = "kortex".to_string();
                     self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
                     self.toast_manager.push_info(&format!("Kortex active on :8001 · {}", model_name));
                 }

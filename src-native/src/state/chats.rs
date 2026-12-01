@@ -2,40 +2,40 @@ use super::*;
 
 #[derive(Clone)]
 pub struct ChatState {
-    pub(crate) composer: String,
-    pub(crate) messages: Vec<ChatMessage>,
-    pub(crate) thinking: bool,
-    pub(crate) turn: Arc<Mutex<AiTurnState>>,
-    pub(crate) threads: Vec<AgentThread>,
-    pub(crate) active_thread: usize,
+    pub composer: String,
+    pub messages: Vec<ChatMessage>,
+    pub thinking: bool,
+    pub turn: Arc<Mutex<AiTurnState>>,
+    pub threads: Vec<AgentThread>,
+    pub active_thread: usize,
     /// Conversation history has unsaved changes. A streaming answer mutates the
     /// transcript on every token, so the write is debounced rather than
     /// immediate (see `flush_chats_if_due`).
-    pub(crate) dirty: bool,
-    pub(crate) saved_at: Option<std::time::Instant>,
+    pub dirty: bool,
+    pub saved_at: Option<std::time::Instant>,
     /// Search text for the conversation history. Empty means "list by recency",
     /// which is what the panel showed before search existed.
-    pub(crate) history_query: String,
+    pub history_query: String,
     /// Show archived conversations in the thread list.
-    pub(crate) show_archived: bool,
+    pub show_archived: bool,
     /// Highlighted row in the slash-command palette.
-    pub(crate) slash_selected: usize,
-    pub(crate) yolo: bool,
-    pub(crate) continuous: bool,
-    pub(crate) model_picker_open: bool,
-    pub(crate) mode_picker_open: bool,
-    pub(crate) expanded_thoughts: std::collections::HashSet<usize>,
-    pub(crate) live_thought_expanded: bool,
-    pub(crate) copied_msg_idx: Option<usize>,
+    pub slash_selected: usize,
+    pub yolo: bool,
+    pub continuous: bool,
+    pub model_picker_open: bool,
+    pub mode_picker_open: bool,
+    pub expanded_thoughts: std::collections::HashSet<usize>,
+    pub live_thought_expanded: bool,
+    pub copied_msg_idx: Option<usize>,
     /// Extra history revealed in the chat panel: thread id and message count.
     pub(crate) revealed: Option<(String, usize)>,
-    pub(crate) editing_msg_idx: Option<usize>,
-    pub(crate) edit_msg_input: String,
-    pub(crate) thinking_start: Option<std::time::Instant>,
-    pub(crate) current_thought: Option<crate::ui::AiThought>,
-    pub(crate) reasoning_active: bool,
+    pub editing_msg_idx: Option<usize>,
+    pub edit_msg_input: String,
+    pub thinking_start: Option<std::time::Instant>,
+    pub current_thought: Option<crate::ui::AiThought>,
+    pub reasoning_active: bool,
     /// Model edits awaiting review, newest last.
-    pub(crate) proposals: Vec<crate::panels::proposals::EditProposal>,
+    pub proposals: Vec<crate::panels::proposals::EditProposal>,
 }
 
 impl HadesNativeState {

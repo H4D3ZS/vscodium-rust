@@ -214,7 +214,7 @@ impl HadesAppView {
             cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
             loop {
                 let endpoint = this.update_in(cx, |app, _w, _cx| {
-                    if app.state.kortex_server_running || app.state.ai_inference_backend == "kortex" {
+                    if app.state.inference.server_running || app.state.inference.backend == "kortex" {
                         "http://127.0.0.1:8001".to_string()
                     } else {
                         app.state.inference_health.endpoint.clone()
@@ -258,8 +258,8 @@ impl HadesAppView {
                         (::engine::gpu_offload::detect_vram_gb().unwrap_or(0.0) * 1024.0)
                             as u64;
                     app.state.inference_health.vram_total_mb = total_mb;
-                    app.state.inference_health.backend = if app.state.kortex_server_running
-                        || app.state.ai_inference_backend == "kortex"
+                    app.state.inference_health.backend = if app.state.inference.server_running
+                        || app.state.inference.backend == "kortex"
                     {
                         "Kortex".to_string()
                     } else {

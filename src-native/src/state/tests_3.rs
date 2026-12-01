@@ -213,14 +213,14 @@ fn test_escha_model_resolution_and_file_location() {
     }
 
     let mut state = HadesNativeState::new();
-    state.ai_inference_backend = "kortex".to_string();
+    state.inference.backend = "kortex".to_string();
     let (provider, url) = state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
     assert_eq!(provider, "kortex");
     assert_eq!(url, Some("http://127.0.0.1:8001".to_string()));
 
     // Also test Lemonade routing when backend is explicitly lemonade
-    state.ai_inference_backend = "lemonade".to_string();
-    state.kortex_server_running = false;
+    state.inference.backend = "lemonade".to_string();
+    state.inference.server_running = false;
     let (provider_lem, url_lem) = state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
     assert_eq!(provider_lem, "lemonade");
     assert_eq!(url_lem, Some("http://127.0.0.1:13305".to_string()));
@@ -247,15 +247,15 @@ fn test_block_outbound_network_forces_local_backend() {
 
     // Security policy overrides even an explicitly-selected cloud provider.
     state.block_outbound_network = true;
-    state.ai_inference_backend = "lemonade".to_string();
-    state.kortex_server_running = false;
+    state.inference.backend = "lemonade".to_string();
+    state.inference.server_running = false;
     let (p, url) = state.resolve_ai_provider_and_url("gpt-4o");
     assert_eq!(p, "lemonade");
     assert_eq!(url.as_deref(), Some("http://127.0.0.1:13305"));
 
     // A kortex-backed local setup prefers the 8001 route.
-    state.ai_inference_backend = "kortex".to_string();
-    state.kortex_server_running = true;
+    state.inference.backend = "kortex".to_string();
+    state.inference.server_running = true;
     let (p, url) = state.resolve_ai_provider_and_url("gpt-4o");
     assert_eq!(p, "kortex");
     assert_eq!(url.as_deref(), Some("http://127.0.0.1:8001"));
@@ -348,11 +348,11 @@ fn test_agent_mode_switching() {
 #[test]
 fn test_agent_model_routing_lemonade_preservation() {
     let mut state = HadesNativeState::new();
-    state.ai_inference_backend = "lemonade".to_string();
+    state.inference.backend = "lemonade".to_string();
 
     // Selecting a GGUF / Tartarus model must not force kortex when user chose lemonade
     state.set_agent_model("tartarus_0.5b_reflex_merged-Q8_0.gguf");
-    assert_eq!(state.ai_inference_backend, "lemonade");
+    assert_eq!(state.inference.backend, "lemonade");
 
     let (provider, url) = state.resolve_ai_provider_and_url("tartarus_0.5b_reflex_merged-Q8_0.gguf");
     assert_eq!(provider, "lemonade");

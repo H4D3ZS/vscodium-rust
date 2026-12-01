@@ -71,12 +71,12 @@ pub fn render_kortex_panel(
                                 .rounded(px(3.0))
                                 .bg(theme.bg_raised)
                                 .text_xs()
-                                .text_color(if state.kortex_server_running {
+                                .text_color(if state.inference.server_running {
                                     theme.status_green
                                 } else {
                                     theme.text_subtle
                                 })
-                                .child(if state.kortex_server_running {
+                                .child(if state.inference.server_running {
                                     "Daemon Running"
                                 } else {
                                     "Daemon Stopped"
@@ -148,7 +148,7 @@ pub fn render_kortex_panel(
                                         .text_base()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.accent)
-                                        .child(format!("{}", state.kortex_chunks_indexed))
+                                        .child(format!("{}", state.inference.chunks_indexed))
                                 )
                         )
                         .child(
@@ -172,7 +172,7 @@ pub fn render_kortex_panel(
                                         .text_base()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.status_green)
-                                        .child(state.kortex_indexing_status.clone())
+                                        .child(state.inference.indexing_status.clone())
                                 )
                         )
                 )
@@ -204,7 +204,7 @@ pub fn render_kortex_panel(
                                         .text_xs()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(theme.text_on_accent)
-                                        .child(if state.kortex_server_running {
+                                        .child(if state.inference.server_running {
                                             "Stop Kortex Server"
                                         } else {
                                             "Start Kortex Server"
@@ -256,7 +256,7 @@ pub fn render_kortex_panel(
                                                 .w(px(7.0))
                                                 .h(px(7.0))
                                                 .rounded_full()
-                                                .bg(if state.kortex_server_running {
+                                                .bg(if state.inference.server_running {
                                                     theme.status_green
                                                 } else {
                                                     theme.text_subtle
@@ -286,7 +286,7 @@ pub fn render_kortex_panel(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child(if state.kortex_server_running {
+                                .child(if state.inference.server_running {
                                     "llama-server is reachable on port 8001 and serving the selected Kortex model."
                                 } else {
                                     "llama-server is not running. Use Start Kortex Server to launch it."

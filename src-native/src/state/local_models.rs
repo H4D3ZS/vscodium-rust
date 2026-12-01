@@ -3,23 +3,23 @@ use super::*;
 #[derive(Clone)]
 pub struct ModelState {
     // AI Agent (Cursor-like) state
-    pub(crate) agent_mode: String,
-    pub(crate) agent_model: String,
-    pub(crate) available: Vec<String>,
-    pub(crate) anthropic_key: String,
-    pub(crate) openai_key: String,
-    pub(crate) gemini_key: String,
-    pub(crate) deepseek_key: String,
-    pub(crate) modelscope_key: String,
+    pub agent_mode: String,
+    pub agent_model: String,
+    pub available: Vec<String>,
+    pub anthropic_key: String,
+    pub openai_key: String,
+    pub gemini_key: String,
+    pub deepseek_key: String,
+    pub modelscope_key: String,
     /// Live model listings per keyed provider, fetched from the provider's own
     /// /models endpoint (Sentient::list_models) — never hardcoded.
-    pub(crate) byok: std::collections::HashMap<String, Vec<String>>,
-    pub(crate) byok_loading: bool,
-    pub(crate) byok_error: String,
+    pub byok: std::collections::HashMap<String, Vec<String>>,
+    pub byok_loading: bool,
+    pub byok_error: String,
     /// Provider explicitly recorded when the model was picked from the live
     /// BYOK listing. Routing trusts this over name-pattern guessing, so a pasted
     /// key always drives the cloud provider — no silent local fallback.
-    pub(crate) provider: Option<String>,
+    pub provider: Option<String>,
 }
 
 impl HadesNativeState {
@@ -394,27 +394,27 @@ impl HadesNativeState {
         self.models.provider = None;
         self.models.agent_model = model.to_string();
         if model.to_lowercase().contains("tartarus") {
-            self.kortex_selected_model = "tartarus_0.5b_reflex_merged-Q8_0.gguf".to_string();
-            if self.ai_inference_backend != "lemonade" {
-                self.ai_inference_backend = "kortex".to_string();
+            self.inference.selected_model = "tartarus_0.5b_reflex_merged-Q8_0.gguf".to_string();
+            if self.inference.backend != "lemonade" {
+                self.inference.backend = "kortex".to_string();
                 self.ensure_kortex_server_running();
             }
         } else if model.to_lowercase().contains("escha") {
-            self.kortex_selected_model = "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string();
-            if self.ai_inference_backend != "lemonade" {
-                self.ai_inference_backend = "kortex".to_string();
+            self.inference.selected_model = "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf".to_string();
+            if self.inference.backend != "lemonade" {
+                self.inference.backend = "kortex".to_string();
                 self.ensure_kortex_server_running();
             }
         } else if Self::is_ternary_bonsai(model) {
-            self.kortex_selected_model = "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string();
-            if self.ai_inference_backend != "lemonade" {
-                self.ai_inference_backend = "kortex".to_string();
+            self.inference.selected_model = "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf".to_string();
+            if self.inference.backend != "lemonade" {
+                self.inference.backend = "kortex".to_string();
                 self.ensure_kortex_server_running();
             }
         } else if model.to_lowercase().ends_with(".gguf") {
-            self.kortex_selected_model = model.to_string();
-            if self.ai_inference_backend != "lemonade" {
-                self.ai_inference_backend = "kortex".to_string();
+            self.inference.selected_model = model.to_string();
+            if self.inference.backend != "lemonade" {
+                self.inference.backend = "kortex".to_string();
                 self.ensure_kortex_server_running();
             }
         }
@@ -621,7 +621,7 @@ impl HadesNativeState {
         // every request is forced onto a localhost backend — BYOK providers,
         // name hints, and explicit selections are all overridden.
         if self.block_outbound_network {
-            if self.ai_inference_backend == "kortex" || self.kortex_server_running {
+            if self.inference.backend == "kortex" || self.inference.server_running {
                 return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
             }
             return ("lemonade".to_string(), Some("http://127.0.0.1:13305".to_string()));
@@ -634,7 +634,7 @@ impl HadesNativeState {
         }
         // Ternary Bonsai & Tartarus Reflex require the custom Kortex / ROCmFPX / Prism llama fork (port 8001)
         // when Kortex is the active backend.
-        if self.ai_inference_backend != "lemonade"
+        if self.inference.backend != "lemonade"
             && (Self::is_ternary_bonsai(model)
                 || Self::is_ternary_bonsai(&self.models.agent_model)
                 || m.contains("tartarus")
@@ -666,17 +666,17 @@ impl HadesNativeState {
         }
 
         // 2. Local / GGUF backend routing based on user setting & server state
-        if self.ai_inference_backend == "lemonade" {
+        if self.inference.backend == "lemonade" {
             let u = std::env::var("LEMONADE_URL")
                 .unwrap_or_else(|_| "http://127.0.0.1:13305".to_string());
             return ("lemonade".to_string(), Some(u));
         }
-        if self.ai_inference_backend == "kortex" || self.kortex_server_running {
+        if self.inference.backend == "kortex" || self.inference.server_running {
             return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
         }
-        if self.ai_inference_backend == "openai" {
-            let url = if !self.openai_custom_url.trim().is_empty() {
-                self.openai_custom_url.clone()
+        if self.inference.backend == "openai" {
+            let url = if !self.inference.openai_url.trim().is_empty() {
+                self.inference.openai_url.clone()
             } else {
                 "http://127.0.0.1:8000/v1".to_string()
             };

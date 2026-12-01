@@ -3482,7 +3482,7 @@ fn render_bundle_intel_tab(
 
 fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) -> impl IntoElement {
     let workspace_open = state.workspace.is_open;
-    let kortex_up = state.kortex_server_running;
+    let kortex_up = state.inference.server_running;
     let gate_summary = format!(
         "Terminal: {} · File write: {} · Plan approval: {}",
         if state.agent_auto_approve_terminal {

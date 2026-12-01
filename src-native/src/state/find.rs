@@ -3,14 +3,14 @@ use super::*;
 #[derive(Clone)]
 pub struct FindState {
     // Editor Find Bar
-    pub(crate) open: bool,
-    pub(crate) query: String,
-    pub(crate) match_count: usize,
-    pub(crate) case_sensitive: bool,
-    pub(crate) regex: bool,
-    pub(crate) whole_word: bool,
-    pub(crate) replace: String,
-    pub(crate) replace_mode: bool,
+    pub open: bool,
+    pub query: String,
+    pub match_count: usize,
+    pub case_sensitive: bool,
+    pub regex: bool,
+    pub whole_word: bool,
+    pub replace: String,
+    pub replace_mode: bool,
 }
 
 impl HadesNativeState {

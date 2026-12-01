@@ -69,14 +69,14 @@ impl HadesNativeState {
                             .get("elapsed_secs")
                             .and_then(|v| v.as_u64())
                             .unwrap_or(0);
-                        let model = self.kortex_selected_model.clone();
+                        let model = self.inference.selected_model.clone();
                         self.usage.record_turn(&model, tokens, secs);
                         self.save_usage();
                         changed = true;
                     }
                 }
                 "ai-tool-call" => {
-                    let model = self.kortex_selected_model.clone();
+                    let model = self.inference.selected_model.clone();
                     self.usage.record_tool_call(&model);
                     changed = true;
                 }

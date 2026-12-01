@@ -3,25 +3,25 @@ use super::*;
 #[derive(Clone)]
 pub struct LayoutState {
     // Layout visibility toggles
-    pub(crate) left_open: bool,
-    pub(crate) right_open: bool,
-    pub(crate) iphone_open: bool,
-    pub(crate) bottom_open: bool,
+    pub left_open: bool,
+    pub right_open: bool,
+    pub iphone_open: bool,
+    pub bottom_open: bool,
     // Active tab selectors
-    pub(crate) activity: ActivityTab,
-    pub(crate) right_tab: RightSidebarTab,
-    pub(crate) bottom_tab: BottomPanelTab,
-    pub(crate) emulator_subtab: EmulatorSubTab,
-    pub(crate) focused: FocusedPanel,
+    pub activity: ActivityTab,
+    pub right_tab: RightSidebarTab,
+    pub bottom_tab: BottomPanelTab,
+    pub emulator_subtab: EmulatorSubTab,
+    pub focused: FocusedPanel,
     // Panel Dimensions & Splitter Resizing
-    pub(crate) sidebar_width: f32,
-    pub(crate) right_sidebar_width: f32,
-    pub(crate) iphone_width: f32,
-    pub(crate) bottom_height: f32,
-    pub(crate) resizing_sidebar: bool,
-    pub(crate) resizing_right: bool,
-    pub(crate) resizing_iphone: bool,
-    pub(crate) resizing_bottom: bool,
+    pub sidebar_width: f32,
+    pub right_sidebar_width: f32,
+    pub iphone_width: f32,
+    pub bottom_height: f32,
+    pub resizing_sidebar: bool,
+    pub resizing_right: bool,
+    pub resizing_iphone: bool,
+    pub resizing_bottom: bool,
 }
 
 impl HadesNativeState {

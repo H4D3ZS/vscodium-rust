@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use inference::InferenceState;
 pub use local_models::ModelState;
 pub use chats::ChatState;
 pub use workspace::WorkspaceState;
@@ -112,22 +113,7 @@ pub struct HadesNativeState {
     pub specs_prompt: String,
     pub specs_projects: Vec<SpecsProject>,
     pub active_specs_project_idx: Option<usize>,
-
-    // Kortex Services
-    pub kortex_chunks_indexed: usize,
-    pub kortex_indexing_status: String,
-    pub kortex_kv_running: bool,
-
-    // Inference Backend & Engine Runtime
-    pub ai_inference_backend: String,
-    pub kortex_server_running: bool,
-    pub kortex_server_pid: Option<u32>,
-    pub kortex_selected_model: String,
-    pub claude_code_cli_enabled: bool,
-    pub route_messages_via: String,
-    pub openai_custom_url: String,
-    pub inference_model_picker_open: bool,
-    pub route_dropdown_open: bool,
+    pub inference: InferenceState,
     pub models: ModelState,
     pub chat: ChatState,
     /// ACP agent picker/session (see `panels::acp_chat`).

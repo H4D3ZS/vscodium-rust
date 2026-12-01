@@ -316,8 +316,8 @@ impl HadesNativeState {
             || display_model.to_lowercase().contains("escha")
             || Self::is_ternary_bonsai(&model)
             || Self::is_ternary_bonsai(&display_model))
-            && self.ai_inference_backend != "lemonade" {
-                self.ai_inference_backend = "kortex".to_string();
+            && self.inference.backend != "lemonade" {
+                self.inference.backend = "kortex".to_string();
                 self.ensure_kortex_server_running();
             }
         let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);

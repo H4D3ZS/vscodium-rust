@@ -138,20 +138,22 @@ impl HadesNativeState {
             active_specs_project_idx: None,
 
             // Kortex Services (populated from live index stats)
-            kortex_chunks_indexed: 0,
-            kortex_indexing_status: "Idle".to_string(),
-            kortex_kv_running: false,
+            inference: InferenceState {
+                chunks_indexed: 0,
+                indexing_status: "Idle".to_string(),
+                kv_running: false,
+                backend: "kortex".to_string(),
+                server_running: false,
+                server_pid: None,
+                selected_model: default_model.clone(),
+                claude_code_cli: true,
+                route_via: "Auto (Kortex proxy if running)".to_string(),
+                openai_url: "http://127.0.0.1:8000/v1".to_string(),
+                model_picker_open: false,
+                route_dropdown_open: false,
+            },
 
             // Inference Backend & Engine Runtime
-            ai_inference_backend: "kortex".to_string(),
-            kortex_server_running: false,
-            kortex_server_pid: None,
-            kortex_selected_model: default_model.clone(),
-            claude_code_cli_enabled: true,
-            route_messages_via: "Auto (Kortex proxy if running)".to_string(),
-            openai_custom_url: "http://127.0.0.1:8000/v1".to_string(),
-            inference_model_picker_open: false,
-            route_dropdown_open: false,
 
             models: ModelState {
                 agent_mode: "Agent".to_string(),

@@ -1028,16 +1028,16 @@ fn render_ai_models_section(
         5 => super::local_ai_view::render_settings_card(state, cx),
         4 => {
             // ── Inference Backend (fully interactive) ──────────────────────────────
-            let backend = state.ai_inference_backend.clone();
+            let backend = state.inference.backend.clone();
             let is_kortex = backend == "kortex";
             let is_lemonade = backend == "lemonade";
             let is_openai = backend == "openai";
-            let server_running = state.kortex_server_running;
-            let model_picker_open = state.inference_model_picker_open;
-            let route_open = state.route_dropdown_open;
-            let route_label = state.route_messages_via.clone();
-            let claude_enabled = state.claude_code_cli_enabled;
-            let selected_model = state.kortex_selected_model.clone();
+            let server_running = state.inference.server_running;
+            let model_picker_open = state.inference.model_picker_open;
+            let route_open = state.inference.route_dropdown_open;
+            let route_label = state.inference.route_via.clone();
+            let claude_enabled = state.inference.claude_code_cli;
+            let selected_model = state.inference.selected_model.clone();
             let models_list = state.models.available.clone();
 
             // Helper closures — Div doesn't implement Clone so we construct fresh each call
@@ -1410,7 +1410,7 @@ fn render_ai_models_section(
                                         .text_xs()
                                         .text_color(theme.text_primary)
                                         .flex_1()
-                                        .child(state.openai_custom_url.clone()),
+                                        .child(state.inference.openai_url.clone()),
                                 )
                         })),
                 )
