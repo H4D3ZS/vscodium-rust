@@ -205,6 +205,38 @@ impl HadesNativeState {
         self.save_session();
     }
 
+    /// The directory a Save-As defaults to: the open workspace, else None (home).
+    pub fn workspace_save_dir(&self) -> Option<std::path::PathBuf> {
+        (self.workspace.is_open && self.workspace.root.is_dir())
+            .then(|| self.workspace.root.clone())
+    }
+
+    /// Save the active untitled buffer as `name` under `dir` (default: workspace/
+    /// home). Writes the file, re-points the tab, refreshes the tree. Returns the
+    /// success toast text, or an error message for the input box.
+    pub fn save_untitled_as(
+        &mut self,
+        name: &str,
+        dir: Option<std::path::PathBuf>,
+    ) -> Result<String, String> {
+        let base = dir.unwrap_or_else(|| self.workspace_or_home());
+        let resolved = base.join(name);
+        if resolved.exists() {
+            return Err("File already exists".to_string());
+        }
+        if let Some(parent) = resolved.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let content = self
+            .active_tab_mut()
+            .map(|t| t.model.content())
+            .unwrap_or_default();
+        std::fs::write(&resolved, &content).map_err(|e| format!("Failed to save: {e}"))?;
+        self.repoint_active_tab(&resolved.to_string_lossy(), name);
+        self.refresh_file_tree();
+        Ok(format!("Saved {name}"))
+    }
+
     /// Turn the active (untitled) buffer into a real saved file at `path` with
     /// `title`; keeps content/cursor, re-detects language, clears untitled.
     pub fn repoint_active_tab(&mut self, path: &str, title: &str) {
