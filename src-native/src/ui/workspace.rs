@@ -766,6 +766,8 @@ fn render_center_area(
                     if tab.is_settings || tab.path == "hades://settings" {
                         crate::panels::settings::render_settings_page_view(state, cx)
                             .into_any_element()
+                    } else if let Some(view) = crate::panels::visual::render_active_tab(state, cx) {
+                        view
                     } else if tab.preview.is_some() {
                         render_file_preview(state, cx).into_any_element()
                     } else if tab.path.starts_with("canvas://") {

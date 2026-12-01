@@ -35,6 +35,7 @@ impl CommandRegistry {
             commands: Vec::new(),
         };
         actions::register_all_commands(&mut registry);
+        crate::panels::visual::register_commands(&mut registry);
         registry
     }
 

@@ -118,6 +118,7 @@ pub struct HadesNativeState {
     pub session_dir: Option<std::path::PathBuf>,
     pub layout: LayoutState,
     pub devices: DeviceState,
+    pub visual: crate::panels::visual::VisualState,
     pub editor: EditorState,
     pub find: FindState,
 

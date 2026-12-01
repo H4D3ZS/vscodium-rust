@@ -38,6 +38,7 @@ impl HadesNativeState {
             session_dir: None,
             layout: LayoutState::default(),
             devices: DeviceState::default(),
+            visual: Default::default(),
             editor: EditorState::default(),
             find: FindState::default(),
 

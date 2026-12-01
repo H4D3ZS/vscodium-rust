@@ -58,6 +58,7 @@ pub mod automations;
 pub mod computer_use;
 pub mod whiteboard;
 pub mod vision;
+pub mod visual;
 pub mod vphone;
 
 pub use agent_chat::{

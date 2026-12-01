@@ -66,6 +66,10 @@ impl HadesNativeState {
             .to_string_lossy()
             .to_string();
 
+        if crate::panels::visual::is_mermaid_file(&resolved_str) && self.open_mermaid_file(&resolved) {
+            return;
+        }
+
         // Images and Office containers are not text; opening one used to fail
         // with "stream did not contain valid UTF-8" and no preview at all.
         let kind = doc_preview::classify(&resolved);

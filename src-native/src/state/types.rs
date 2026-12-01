@@ -105,6 +105,8 @@ pub enum TextFieldCapture {
     AutomationName,
     AutomationPrompt,
     AutomationSchedule,
+    /// Search box of the JSON visualiser.
+    VisualSearch,
 }
 
 impl AutoSaveMode {

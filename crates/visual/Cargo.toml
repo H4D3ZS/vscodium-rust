@@ -1,0 +1,17 @@
+[package]
+name = "visual"
+version = "0.1.0"
+description = "Pure-logic Mermaid and JSON visualisation helpers"
+edition = "2021"
+
+[lib]
+name = "visual"
+
+[dependencies]
+# 0.3.1 is the latest 0.3.x; it has no `scene` feature, so we render to SVG and
+# rasterise with resvg.
+mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+resvg = "0.46"
+regex = "1.10"
+serde = "1"
+serde_json = "1.0"
