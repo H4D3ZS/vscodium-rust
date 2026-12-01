@@ -8,6 +8,7 @@ Updated: 2026-12-01
 
 ## In progress
 - craft-anything native integration (`feat/craft-anything`).
+- OWASP GenAI audit: LLM Top 10 2026, Agentic Top 10 2026, Agentic Skills Top 10 mapped to our agent, skills, retrieval, ACP, YOLO. Fixes follow, plus an OWASP-based "LLM/agentic app hunting" pack (CC BY-SA, attribution).
 - Build-cache fix: replace huacnlee cargo fork with kache; profiles set in `.cargo/config.toml`.
 
 ## Open issues
