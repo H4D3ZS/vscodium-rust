@@ -144,4 +144,155 @@ impl Sentient {
         }
 
     }
+
+    pub(crate) async fn recall_context(&self, st: &mut LoopState) {
+        // Retrieve relevant Kortex context based on the user's latest message.
+        // This is already compact via retrieve_context (top-5 slots, ~800 chars max each).
+        if !st.is_social_turn {
+            if let Some(last_msg) = st.req.messages.last() {
+                if let Some(content) = &last_msg.content {
+                    let query = content.as_str();
+                    if !query.is_empty() {
+                        let relevant = self.memory_store.retrieve_context(query).await;
+                        if !relevant.is_empty() {
+                            st.project_memory.push_str(&format!(
+                                "\n### RELEVANT PRIOR KNOWLEDGE:\n{}\n",
+                                relevant
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+    }
+
+    pub(crate) async fn knowledge_briefs(&self, st: &mut LoopState) {
+        // Load Knowledge Briefs — query-relevant + recency-ranked, capped for
+        // local models. Skip for social turns.
+        if !st.is_social_turn {
+            let kb_query = st.req
+                .messages
+                .iter()
+                .rev()
+                .find(|m| m.role == "user")
+                .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_string()))
+                .unwrap_or_default();
+            let kb_cap = if st.is_ultra_small { 200 } else if st.is_local_provider { 1000 } else { 5_000 };
+            if let Ok(distilled) = self.knowledge_distiller.load_relevant(&kb_query, kb_cap) {
+                if !distilled.is_empty() {
+                    st.project_memory.push_str(&distilled);
+                }
+            }
+        }
+
+    }
+
+    pub(crate) async fn brain_memory(&self, st: &mut LoopState) {
+        // Load Global Brain Memory (Cached) - skip for social turns or ultra small models
+        if !st.is_social_turn && !st.is_ultra_small {
+            let mut cache = self.global_brain_cache.lock().await;
+            if let Some(c) = &*cache {
+                st.project_memory.push_str(c);
+            } else {
+                let mut brain_mem = String::new();
+                let brain_file_cap = if st.is_local_provider { 400 } else { 2_500 };
+                if let Ok(entries) = std::fs::read_dir(&self.brain_dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("md") {
+                            if let Ok(content) = std::fs::read_to_string(&path) {
+                                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                                let snippet = if content.len() > brain_file_cap {
+                                    let t: String = content.chars().take(brain_file_cap).collect();
+                                    format!("{}...", t)
+                                } else {
+                                    content
+                                };
+                                brain_mem.push_str(&format!("\n### Brain ({}):\n{}\n", name, snippet));
+                            }
+                        }
+                    }
+                }
+                *cache = Some(brain_mem.clone());
+                st.project_memory.push_str(&brain_mem);
+            }
+        }
+
+    }
+
+    pub(crate) async fn memory_files(&self, st: &mut LoopState) {
+        st.project_memory = if st.is_social_turn {
+            String::new()
+        } else {
+            let mut cache = self.workspace_memory_cache.lock().await;
+            if let Some(c) = &*cache {
+                c.clone()
+            } else {
+                let mut mem = String::new();
+                let memory_files = ["MEMORY.md", "GEMINI.md", "AGENTS.md", "CLAUDE.md", ".agent/memory.md"];
+                for file_name in memory_files {
+                    let memory_path = st.root.join(file_name);
+                    if memory_path.exists() {
+                        if let Ok(content) = std::fs::read_to_string(&memory_path) {
+                            let max_f = if st.is_ultra_small { 300 } else { 3000 };
+                            let snippet = if content.len() > max_f {
+                                format!("{}...(truncated)", truncate_bytes(&content, max_f))
+                            } else { content };
+                            mem.push_str(&format!("\n### Workspace Memory: {}\n{}\n", file_name, snippet));
+                        }
+                    }
+                }
+                
+                // Inject file tree summary — skip for ultra-small models to limit prompt tokens
+                let tree = self.memory_store.get_project_tree().await;
+                if !tree.is_empty() && !st.is_ultra_small {
+                    let display = tree.iter().take(50).cloned().collect::<Vec<_>>();
+                    let tree_summary = format!(
+                        "Project ({} files total, top 50 shown):\n{}{}",
+                        tree.len(),
+                        display.join("\n"),
+                        if tree.len() > 50 { format!("\n... +{} more", tree.len() - 50) } else { String::new() }
+                    );
+                    mem.push_str(&format!("\n### codebase_index:\n{}\n", tree_summary));
+                }
+
+                *cache = Some(mem.clone());
+                mem
+            }
+        };
+
+    }
+
+    pub(crate) async fn project_listing(&self, st: &mut LoopState) {
+        (st.project_path, st.project_name, st.files_list) = {
+            let root_inner = self.ai_tools.get_root_path();
+            let path = root_inner.to_string_lossy().to_string();
+            let name = root_inner
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "this project".to_string());
+
+        let mut files = self.memory_store.get_project_tree().await;
+        if files.is_empty() {
+            // Fallback: root listing if index is dormant
+            if let Ok(entries) = std::fs::read_dir(&root_inner) {
+                for entry in entries.flatten() {
+                    if let Ok(n) = entry.file_name().into_string() {
+                        files.push(n);
+                    }
+                }
+            }
+        }
+        files.sort();
+        let list = files.join(", ");
+        {
+            let mut cache = self.project_files_cache.lock().await;
+            *cache = Some(list.clone());
+        }
+        (path, name, list)
+        };
+        st.root = self.ai_tools.get_root_path();
+
+    }
 }

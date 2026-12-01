@@ -12,6 +12,8 @@ mod route;
 mod prompt;
 mod toolset;
 mod context;
+mod aim;
+mod setup;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};
