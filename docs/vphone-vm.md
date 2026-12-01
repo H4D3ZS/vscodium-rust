@@ -1,4 +1,4 @@
-# Running a real iOS guest in the IDE (build it yourself)
+# vphone VM: a real iOS guest on macOS (build it yourself)
 
 vscodium-rust can drive a **real iOS guest** — a full iOS kernel booted in Apple's
 Virtualization.framework — from its **vPhone (VM)** panel: live screen, touch,
