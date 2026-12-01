@@ -250,3 +250,24 @@ fn conversational_answer_completes_normally() {
     // "max iterations reached" exit did not.
     assert!(o.slot_tags.iter().any(|t| t == "continuous_dev"), "{:?}", o.slot_tags);
 }
+
+#[test]
+fn answer_after_tools_without_keyword_completes() {
+    let (url, script) = serve(vec![
+        sse_tool("view_file", json!({"path": "hello.txt"})),
+        sse_text("The file holds marker-contents-42."),
+    ]);
+    // "analyze" is an action verb: this used to demand a completion keyword.
+    let out = run(request(&url, "Agent", "Analyze hello.txt for me.")).unwrap();
+    assert!(out.contains("marker-contents-42"), "{out}");
+    let n = script.lock().unwrap().1.len();
+    assert_eq!(n, 2, "expected tool turn + answer turn, got {n} model calls");
+}
+
+#[test]
+fn completion_claim_without_any_tool_is_nudged_at_most_a_few_times() {
+    let (url, script) = serve(vec![sse_text("All done. MISSION_ACCOMPLISHED")]);
+    let _ = run(request(&url, "Agent", "Please build the project."));
+    let n = script.lock().unwrap().1.len();
+    assert!(n <= 4, "model was called {n} times for an answer that never uses tools");
+}

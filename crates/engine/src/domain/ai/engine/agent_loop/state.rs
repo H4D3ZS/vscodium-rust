@@ -78,7 +78,6 @@ pub struct LoopState {
     pub stream: StreamStats,
     pub prefetched: std::collections::HashMap<usize, Result<Value, String>>,
     pub raw_completion_keyword: bool,
-    pub bailed_without_action: bool,
     pub verify_blocked_completion: bool,
 }
 

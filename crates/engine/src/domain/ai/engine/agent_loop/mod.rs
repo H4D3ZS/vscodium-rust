@@ -33,6 +33,8 @@ pub(crate) const COLD_START_SECS: u64 = 120;
 pub(crate) const WARM_TOKEN_SECS: u64 = 180;
 /// Verify-gate retries before completion is allowed with a warning.
 pub(crate) const MAX_VERIFY_FIX_ATTEMPTS: u32 = 3;
+/// Corrective nudges for text-only turns before the loop accepts the answer.
+pub(crate) const MAX_NUDGES: u32 = 3;
 /// Same-model authorization reframes after a refusal.
 pub(crate) const MAX_REFUSAL_REFRAMES: u32 = 5;
 

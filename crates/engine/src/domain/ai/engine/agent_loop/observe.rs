@@ -92,11 +92,7 @@ impl Sentient {
 
     pub(crate) async fn verify_gate(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
                     st.verify_blocked_completion = false;
-                    if st.raw_completion_keyword
-                        && st.tools_run_this_turn > 0
-                        && !st.bailed_without_action
-                        && st.unverified_edits
-                    {
+                    if st.tools_run_this_turn > 0 && st.unverified_edits {
                         if st.verify_fix_attempts < MAX_VERIFY_FIX_ATTEMPTS {
                             let (verify_tool, verify_args, verify_label) = if st.any_rust_edit {
                                 ("dev_cargo_diagnostics", "{}".to_string(), "cargo check")

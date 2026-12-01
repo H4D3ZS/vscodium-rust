@@ -1,4 +1,4 @@
-use super::{sub, Flow, LoopState};
+use super::{sub, Flow, LoopState, MAX_NUDGES};
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;
@@ -14,11 +14,11 @@ impl Sentient {
                 let yolo_upper = st.final_text.to_ascii_uppercase();
                 let yolo_keyword = yolo_upper.contains("MISSION_ACCOMPLISHED")
                     || yolo_upper.contains("TASK_COMPLETE");
-                let yolo_done = yolo_keyword && st.tools_run_this_turn > 0;
+                let yolo_done = st.tools_run_this_turn > 0;
                 if self.yolo_mode.load(Ordering::SeqCst)
                     && !yolo_done
                     && iteration < st.max_iterations - 1
-                    && st.yolo_nudges < 10  // Max 10 consecutive YOLO nudges
+                    && st.yolo_nudges < MAX_NUDGES
                 {
                     st.yolo_nudges += 1;
                     let reason = if yolo_keyword && st.tools_run_this_turn == 0 {
@@ -82,7 +82,7 @@ impl Sentient {
                 // Trigger only on evidence of unfinished tool intent — a cut-off
                 // stream, code emitted as prose, or yolo mode — so a legitimate
                 // prose answer in agent mode still returns immediately below.
-                let turn_is_agentic = !st.tools.is_empty() && !st.is_chat_mode
+                let turn_is_agentic = !st.tools.is_empty() && !st.is_chat_mode && st.tools_run_this_turn == 0
                     && (st.stream_stalled
                         || st.final_text.contains("```")
                         || self.yolo_mode.load(Ordering::SeqCst));
@@ -124,181 +124,90 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
+    /// Text-only turn in a persistent mode. Once tools have run, a final answer
+    /// is the completion; before that the model gets a few bounded nudges.
     pub(crate) async fn nudge_or_finish(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
-                    let has_completion_keyword = st.raw_completion_keyword
-                        && st.tools_run_this_turn > 0
-                        && !st.bailed_without_action
-                        && !st.verify_blocked_completion;
-                    if st.raw_completion_keyword && st.tools_run_this_turn == 0 {
-                        println!(
-                            "[AI] Refusing premature completion in '{}' — zero tools ran since user message",
-                            st.mode_str.as_str()
-                        );
-                    }
-                    if st.raw_completion_keyword && st.bailed_without_action {
-                        println!(
-                            "[AI] Refusing premature completion in '{}' — user asked for action, model ran only recon (no write/run/patch)",
-                            st.mode_str.as_str()
-                        );
-                    }
-
-                    // Conversational / knowledge answer in Agent mode: if the
-                    // user did NOT ask for an action (write/run/build/etc.) and
-                    // the model produced a text answer with no tool calls this
-                    // turn, surface it and STOP. Nudging an autonomous loop when
-                    // there is nothing to execute just makes small local models
-                    // ramble forever ("Agent executing…" with no reply) — which
-                    // made the agent feel non-functional for plain questions.
-                    if !st.prompt_demands_action
-                        && st.tools_run_this_turn == 0
-                        && !st.raw_completion_keyword
-                        && !st.final_text.trim().is_empty()
-                    {
-                        println!("[AI] Agent mode: conversational answer, no action requested — returning text.");
-                        return self.finalize_answer(st).await;
-                    }
-
-                    // Stuck-loop detection: if the model just hammered the
-                    // same tool with the same arguments 3 times in a row, it's
-                    // not making progress. Inject an "unstick" nudge.
-                    let stuck = crate::agent_harness::detect_stuck_loop(&st.recent_tool_calls);
-
-                    let base_nudge = Self::base_nudge(st.mode_str.as_str());
-
-                    // When stuck: inject a synthetic ToolResult error for the repeated call
-                    // before the nudge message.
-                    if stuck {
-                        Self::push_stuck_error(st, iteration);
-                    }
-
-                    let nudge_for_mode = Self::nudge_for(st, stuck, base_nudge);
-
-                    if !has_completion_keyword && iteration < st.max_iterations - 1 {
-                        println!(
-                            "[AI] Persistent mode '{}' — continuing (iter {}/{}, tools_this_turn={}, stuck={})",
-                            st.mode_str.as_str(), iteration, st.max_iterations, st.tools_run_this_turn, stuck
-                        );
-                        self.emit_event("ai-continuation", json!({
-                            "iteration": iteration,
-                            "max_iterations": st.max_iterations,
-                            "mode": st.mode_str.as_str(),
-                            "stuck": stuck,
-                            "tools_this_turn": st.tools_run_this_turn,
-                        }));
-                        // Small models drift back to prose; re-show the exact
-                        // single-format contract so the next turn is a tool call.
-                        let nudge_text = if Self::is_small_model_name(&st.active_model) {
-                            format!(
-                                "{}\n\nYou replied with PROSE and no tool call. That is not allowed. \
-                                 Emit the next step NOW as ONE fenced JSON block, nothing else:\n\
-                                 ```json\n{{\"name\": \"view_file\", \"arguments\": {{\"path\": \"REPLACE\"}}}}\n```",
-                                nudge_for_mode
-                            )
-                        } else {
-                            nudge_for_mode.to_string()
-                        };
-                        st.messages.push(ChatMessage {
-                            role: "user".to_string(),
-                            content: Some(MessageContent::Text(nudge_text)),
-                            ..Default::default()
-                        });
-                        // Clear stuck history after one nudge so the model gets
-                        // a fair chance to break out.
-                        if stuck { st.recent_tool_calls.clear(); }
-                        return Ok(Flow::Continue);
-                    }
-
-                    self.announce_completion(st, has_completion_keyword);
-        Ok(Flow::Next)
+        let tools_ran = st.tools_run_this_turn > 0;
+        // A plain question gets a plain answer.
+        if !st.prompt_demands_action && !tools_ran && !st.raw_completion_keyword && !st.final_text.trim().is_empty() {
+            return self.finalize_answer(st).await;
+        }
+        let blocked = st.verify_blocked_completion;
+        let room = iteration + 1 < st.max_iterations;
+        if !room || !(blocked || (!tools_ran && st.yolo_nudges < MAX_NUDGES)) {
+            self.announce_completion(st, tools_ran && !blocked);
+            return Ok(Flow::Next);
+        }
+        if !blocked {
+            st.yolo_nudges += 1;
+        }
+        self.emit_event("ai-continuation", json!({
+            "iteration": iteration,
+            "max_iterations": st.max_iterations,
+            "mode": st.mode_str.as_str(),
+            "tools_this_turn": st.tools_run_this_turn,
+        }));
+        let nudge = if st.raw_completion_keyword && !tools_ran {
+            "You have not executed any tool yet for the user's current request. Do not stop. \
+             Begin work now: read the relevant files, then make the change with write_to_file \
+             or search_replace_edit, then verify with run_command."
+        } else {
+            Self::base_nudge(st.mode_str.as_str())
+        };
+        // Small models drift back to prose; re-show the exact single-format contract.
+        let text = if Self::is_small_model_name(&st.active_model) {
+            format!(
+                "{nudge}\n\nYou replied with PROSE and no tool call. That is not allowed. \
+                 Emit the next step NOW as ONE fenced JSON block, nothing else:\n\
+                 ```json\n{{\"name\": \"view_file\", \"arguments\": {{\"path\": \"REPLACE\"}}}}\n```"
+            )
+        } else {
+            nudge.to_string()
+        };
+        st.messages.push(ChatMessage {
+            role: "user".to_string(),
+            content: Some(MessageContent::Text(text)),
+            ..Default::default()
+        });
+        Ok(Flow::Continue)
     }
 
     /// Fixed continuation prompt per mode.
     fn base_nudge(mode: &str) -> &'static str {
         match mode {
-                        "BugBounty" | "Bug Bounty" => {
-                            "Continue the bug-bounty mission. Call your next tool now \
-                             (write_to_file for the PoC, run_command to execute it, view_file/grep \
-                             for more recon). Do NOT respond with prose alone. Save artifacts to \
-                             reports/ exploits/ payloads/ recon/. When every finding is on disk \
-                             AND verified by run_command, declare MISSION_ACCOMPLISHED."
-                        }
-                        "Sentient" => {
-                            "Continue. Execute the next step. Use tools. Do not describe — act. \
-                             When fully done, declare MISSION_ACCOMPLISHED."
-                        }
-                        _ => {
-                            "Keep going — you are in autonomous Agent mode (Cursor-style). \
-                             Call the next tool now (view_file, grep, write_to_file, \
-                             search_replace_edit, run_command). Do NOT pause for confirmation. \
-                             If you are truly done, write 'TASK_COMPLETE' on its own line."
-                        }
+            "BugBounty" | "Bug Bounty" => {
+                "Continue the bug-bounty mission. Call your next tool now \
+                 (write_to_file for the PoC, run_command to execute it, view_file/grep \
+                 for more recon). Do NOT respond with prose alone. Save artifacts to \
+                 reports/ exploits/ payloads/ recon/. When every finding is on disk \
+                 AND verified by run_command, declare MISSION_ACCOMPLISHED."
+            }
+            "Sentient" => {
+                "Continue. Execute the next step. Use tools. Do not describe — act. \
+                 When fully done, declare MISSION_ACCOMPLISHED."
+            }
+            _ => {
+                "Keep going — you are in autonomous Agent mode (Cursor-style). \
+                 Call the next tool now (view_file, grep, write_to_file, \
+                 search_replace_edit, run_command). Do NOT pause for confirmation. \
+                 If you are truly done, write 'TASK_COMPLETE' on its own line."
+            }
         }
     }
 
-    /// Synthetic tool error that tells the model its repeated call is not working.
-    fn push_stuck_error(st: &mut LoopState, iteration: usize) {
-                        let repeated_tool = st.recent_tool_calls.last()
-                            .and_then(|fp| fp.split("::").next())
-                            .unwrap_or("unknown_tool")
-                            .to_string();
-                        st.messages.push(ChatMessage {
-                            role: "tool".to_string(),
-                            content: Some(MessageContent::Text(format!(
-                                "ERROR: Tool '{}' returned the same result 3 times in a row. \
-                                 This approach is not making progress. Do NOT call '{}' again with \
-                                 the same arguments. Try a different tool or a different path.",
-                                repeated_tool, repeated_tool
-                            ))),
-                            tool_call_id: Some(format!("stuck_guard_{}", iteration)),
-                            ..Default::default()
-                        });
-    }
-
-    /// Picks the corrective message for a text-only turn in persistent mode.
-    fn nudge_for(st: &LoopState, stuck: bool, base_nudge: &'static str) -> &'static str {
-                    if stuck {
-                        // Concrete escape from a loop
-                        "You are repeating the SAME tool call with the SAME arguments. STOP. \
-                         Pick a different approach: try a different file, different search pattern, \
-                         use write_to_file to create a missing file, or use run_command to gather \
-                         new information. If you cannot make progress after one different attempt, \
-                         write TASK_COMPLETE with a brief blocker explanation."
-                    } else if st.raw_completion_keyword && st.tools_run_this_turn == 0 {
-                        // Refuse premature stop
-                        "You have not executed any tool yet for the user's current request. \
-                         Do not stop. Begin work now: read the relevant files, then make the \
-                         change with write_to_file or search_replace_edit, then verify with \
-                         run_command. Only after work is on disk should you declare completion."
-                    } else if st.raw_completion_keyword && st.bailed_without_action {
-                        // User asked for action; model only did recon.
-                        "STOP. You declared completion but you have only run RECON tools \
-                         (grep / list_files / view_file / search_codebase). The user explicitly \
-                         asked you to DO something (write/run/build/deploy/weaponize/...). \
-                         You MUST now use an ACTION tool — `write_to_file`, `fast_apply`, \
-                         `search_replace_edit`, or `run_command` — to actually perform the \
-                         requested change. Tool errors are NOT a reason to stop: you are running \
-                         on the user's real machine, not a sandbox. If `list_files` errors, try \
-                         a different path. If a tool seems unavailable, call a different one. \
-                         Only emit MISSION_ACCOMPLISHED after the requested work is on disk \
-                         and verified."
-                    } else {
-                        base_nudge
-                    }
-    }
-
-    fn announce_completion(&self, st: &LoopState, has_completion_keyword: bool) {
-                    println!("[AI] Persistent mode '{}' — completion signaled or iteration limit reached.", st.mode_str.as_str());
-                    if has_completion_keyword {
-                        self.emit_event("ai-mission-complete", json!({
-                            "mode": st.mode_str.as_str(),
-                            "tools_run": st.tools_run_this_turn,
-                            "action_tools_run": st.action_tools_run_this_turn,
-                        }));
-                        self.emit_event("app-toast", json!({
-                            "message": format!("{} mission complete — review reports/ and chat", st.mode_str.as_str()),
-                            "type": "success",
-                        }));
-                    }
+    fn announce_completion(&self, st: &LoopState, completed: bool) {
+        println!("[AI] Persistent mode '{}' — completed.", st.mode_str.as_str());
+        if completed {
+            self.emit_event("ai-mission-complete", json!({
+                "mode": st.mode_str.as_str(),
+                "tools_run": st.tools_run_this_turn,
+                "action_tools_run": st.action_tools_run_this_turn,
+            }));
+            self.emit_event("app-toast", json!({
+                "message": format!("{} mission complete — review reports/ and chat", st.mode_str.as_str()),
+                "type": "success",
+            }));
+        }
     }
 
     pub(crate) async fn text_turn_policy(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
@@ -341,18 +250,6 @@ impl Sentient {
 
                     st.raw_completion_keyword = upper.contains("MISSION_ACCOMPLISHED")
                         || upper.contains("TASK_COMPLETE");
-
-                    // Premature-completion guard: if the model wants to bail
-                    // before running ANY tool this turn, refuse — that's a
-                    // small model giving up instead of working.
-                    //
-                    // Action-tool guard: if the user prompt demands action
-                    // (write/run/build/deploy/weaponize/...) and the model
-                    // only ran recon tools (grep, list_files, view_file),
-                    // refuse completion. Recon alone never satisfies a
-                    // "weaponize this .env" mission.
-                    st.bailed_without_action =
-                        st.prompt_demands_action && st.action_tools_run_this_turn == 0;
 
                     // ── Act → Verify → self-fix gate ─────────────────────────────────
                     // Before honoring a completion keyword, if the executor edited code this
