@@ -12,6 +12,8 @@ Updated: 2026-12-01
 - feat/cybersec-skills: 9 vetted packs as pinned, sparse, hash-locked submodules (claude-red minus malware-dev; mukul975 ~300 allowlist); compact skill search instead of a giant catalog.
 - feat/craft-anything: finishing (rustc SIGBUS rerun, build-size numbers).
 - Build-cache fix: replace huacnlee cargo fork with kache after workers finish.
+- Parity batch 1 (daily-driver blockers): feat/debugger (DAP client + panel), feat/nav-watcher (navigation, line ops, file watcher). Next batch: git blame/conflicts/checkpoints, terminal split, Deno extension host.
+- Owner direction: finish everything first, then the Mac smoke test and dogfooding ("make it better time by time").
 
 ## Open issues
 - Windows + real iPhone check of the split device panels (mirror, tap, start/stop, no stray processes).
