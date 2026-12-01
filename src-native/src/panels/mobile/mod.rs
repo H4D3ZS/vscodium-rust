@@ -91,46 +91,7 @@ pub fn render_mobile_panel(
                         (EmulatorSubTab::Gradle, "Gradle", IconName::Settings),
                     ]
                     .into_iter()
-                    .map(|(tab, label, ic)| {
-                        let is_sel = active_subtab == tab;
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1p5()
-                            .px_3()
-                            .py_1()
-                            .rounded(px(5.0))
-                            .cursor_pointer()
-                            .bg(if is_sel {
-                                rgb(0x007acc)
-                            } else {
-                                rgba(0x00000000)
-                            })
-                            .text_color(if is_sel { rgb(0xffffff) } else { rgb(0x94a3b8) })
-                            .text_xs()
-                            .font_weight(if is_sel {
-                                FontWeight::BOLD
-                            } else {
-                                FontWeight::MEDIUM
-                            })
-                            .hover(|s| {
-                                s.bg(if is_sel { rgb(0x0066aa) } else { rgb(0x1e2436) })
-                                    .text_color(rgb(0xffffff))
-                            })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _event, _window, cx| {
-                                    this.state.layout.emulator_subtab = tab;
-                                    cx.notify();
-                                }),
-                            )
-                            .child(icon_12(
-                                ic,
-                                if is_sel { rgb(0xffffff) } else { rgb(0x64748b) },
-                            ))
-                            .child(label)
-                    }),
+                    .map(|(tab, label, ic)| subtab_button(tab, label, ic, active_subtab, cx)),
                 ),
         )
         // ── 2. Active Tab Content Switcher ──
@@ -164,3 +125,50 @@ pub fn render_mobile_panel(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CROSS-PLATFORM BUILD (Flutter / React Native / KMP / Xamarin / Cordova)
+
+fn subtab_button(
+    tab: EmulatorSubTab,
+    label: &'static str,
+    ic: IconName,
+    active_subtab: EmulatorSubTab,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let is_sel = active_subtab == tab;
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .px_3()
+        .py_1()
+        .rounded(px(5.0))
+        .cursor_pointer()
+        .bg(if is_sel {
+            rgb(0x007acc)
+        } else {
+            rgba(0x00000000)
+        })
+        .text_color(if is_sel { rgb(0xffffff) } else { rgb(0x94a3b8) })
+        .text_xs()
+        .font_weight(if is_sel {
+            FontWeight::BOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .hover(|s| {
+            s.bg(if is_sel { rgb(0x0066aa) } else { rgb(0x1e2436) })
+                .text_color(rgb(0xffffff))
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _event, _window, cx| {
+                this.state.layout.emulator_subtab = tab;
+                cx.notify();
+            }),
+        )
+        .child(icon_12(
+            ic,
+            if is_sel { rgb(0xffffff) } else { rgb(0x64748b) },
+        ))
+        .child(label)
+}
