@@ -2,11 +2,11 @@
 //!
 //! Lookup order: `LLAMA_SERVER_PATH`, a build we installed earlier, then
 //! `PATH`. Installing downloads the official llama.cpp release archive for
-//! this hardware (checksum from the GitHub asset digest), extracts it under
+//! this hardware (pinned tag and sha256 in `pins.rs`), extracts it under
 //! `<data dir>/vscodium-rust/runtime/<tag>-<flavor>/` and records it.
 
 use super::super::archive::{extract, find_file};
-use super::super::download::{download, ProgressFn};
+use super::super::download::{download, ModelSource, ProgressFn};
 use super::super::hardware::HardwareProfile;
 use super::super::paths;
 use super::release;
@@ -41,10 +41,13 @@ pub async fn install(
     on_progress: ProgressFn<'_>,
     cancel: &AtomicBool,
 ) -> Result<PathBuf, String> {
-    let (tag, flavor, assets) = release::latest_for(hw).await?;
+    let (tag, flavor, assets) = release::pinned_for(hw)?;
     let dest = paths::runtime_dir().join(format!("{tag}-{flavor:?}").to_lowercase());
     let archives = paths::runtime_dir().join("downloads");
     for asset in &assets {
+        if asset.sha256().is_none() {
+            return Err(format!("refusing to install {}: no pinned sha256", asset.name));
+        }
         let file = download(asset, &archives, on_progress, cancel).await.map_err(|e| e.to_string())?;
         let (src, to) = (file.clone(), dest.clone());
         tokio::task::spawn_blocking(move || extract(&src, &to)).await.map_err(|e| e.to_string())??;
