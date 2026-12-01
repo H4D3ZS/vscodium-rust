@@ -105,14 +105,16 @@ impl HadesNativeState {
             split_horizontal: false,
 
             // Editor Find Bar
-            find_bar_open: false,
-            find_query: String::new(),
-            find_match_count: 0,
-            find_case_sensitive: false,
-            find_regex: false,
-            find_whole_word: false,
-            replace_query: String::new(),
-            find_replace_mode: false,
+            find: FindState {
+                open: false,
+                query: String::new(),
+                match_count: 0,
+                case_sensitive: false,
+                regex: false,
+                whole_word: false,
+                replace: String::new(),
+                replace_mode: false,
+            },
 
             // Steering Rules & Hooks (loaded from real workspace rule files)
             global_rules: load_global_rules(&root, has_workspace),

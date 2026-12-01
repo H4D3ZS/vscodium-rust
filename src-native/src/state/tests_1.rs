@@ -312,10 +312,10 @@ fn test_auto_save_mode_cycle_and_prefs() {
 #[test]
 fn test_state_find_bar() {
     let mut state = HadesNativeState::new();
-    assert!(!state.find_bar_open);
+    assert!(!state.find.open);
 
     state.toggle_find_bar();
-    assert!(state.find_bar_open);
+    assert!(state.find.open);
 
     // Put a tab with text to find
     state.tabs.push(OpenTab::new(
@@ -325,9 +325,9 @@ fn test_state_find_bar() {
     ));
     state.active_tab_idx = Some(state.tabs.len() - 1);
 
-    state.find_query = "foo".into();
+    state.find.query = "foo".into();
     state.update_find_matches();
-    assert_eq!(state.find_match_count, 2);
+    assert_eq!(state.find.match_count, 2);
 }
 
 #[test]

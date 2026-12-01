@@ -2623,21 +2623,21 @@ impl HadesAppView {
         }
 
         // In-Editor Find Bar typing
-        if self.state.find_bar_open {
+        if self.state.find.open {
             match key {
                 "escape" => {
-                    self.state.find_bar_open = false;
+                    self.state.find.open = false;
                     cx.notify();
                     return;
                 }
                 "backspace" => {
-                    self.state.find_query.pop();
+                    self.state.find.query.pop();
                     self.state.update_find_matches();
                     cx.notify();
                     return;
                 }
                 c if c.chars().count() == 1 && !ctrl => {
-                    self.state.find_query.push_str(c);
+                    self.state.find.query.push_str(c);
                     self.state.update_find_matches();
                     cx.notify();
                     return;

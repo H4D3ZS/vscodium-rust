@@ -56,7 +56,7 @@ pub fn render_editor_pane(
                 &state.bracket_pairs,
                 &state.multi_cursor,
                 &state.debug,
-                &state.find_query,
+                &state.find.query,
                 &state.markdown_preview,
                 &state.minimap_hover,
                 theme,

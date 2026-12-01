@@ -785,7 +785,7 @@ fn render_center_area(
                     crate::editor::render_native_editor(state, cx).into_any_element()
                 })
                 // Floating In-Editor Find Bar (Ctrl+F)
-                .children((state.find_bar_open).then(|| render_in_editor_find_bar(state, cx))),
+                .children((state.find.open).then(|| render_in_editor_find_bar(state, cx))),
         )
         // Collapsible Bottom Panel (Interactive Terminal, Diagnostics, Problems, Output)
         .children((state.bottom_panel_open).then(|| render_bottom_panel(state, registry, cx)))
@@ -1150,11 +1150,11 @@ fn render_in_editor_find_bar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.find_replace_mode = !this.state.find_replace_mode;
+                                this.state.find.replace_mode = !this.state.find.replace_mode;
                                 cx.notify();
                             }),
                         )
-                        .child(if state.find_replace_mode {
+                        .child(if state.find.replace_mode {
                             icon_12(IconName::ChevronDown, theme.text_primary)
                         } else {
                             icon_12(IconName::ChevronRight, theme.text_muted)
@@ -1177,31 +1177,31 @@ fn render_in_editor_find_bar(
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(if state.find_query.is_empty() {
+                                .text_color(if state.find.query.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
                                 })
-                                .child(if state.find_query.is_empty() {
+                                .child(if state.find.query.is_empty() {
                                     "Find in document (Ctrl+F)...".to_string()
                                 } else {
-                                    state.find_query.clone()
+                                    state.find.query.clone()
                                 }),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(if state.find_match_count > 0 {
+                                .text_color(if state.find.match_count > 0 {
                                     theme.status_green
                                 } else {
                                     theme.text_subtle
                                 })
-                                .child(if state.find_query.is_empty() {
+                                .child(if state.find.query.is_empty() {
                                     "".to_string()
-                                } else if state.find_match_count == 0 {
+                                } else if state.find.match_count == 0 {
                                     "No results".to_string()
                                 } else {
-                                    format!("{} matches", state.find_match_count)
+                                    format!("{} matches", state.find.match_count)
                                 }),
                         ),
                 )
@@ -1251,13 +1251,13 @@ fn render_in_editor_find_bar(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.find_case_sensitive {
+                                .bg(if state.find.case_sensitive {
                                     theme.accent
                                 } else {
                                     theme.bg_input
                                 })
                                 .text_xs()
-                                .text_color(if state.find_case_sensitive {
+                                .text_color(if state.find.case_sensitive {
                                     theme.text_on_accent
                                 } else {
                                     theme.text_muted
@@ -1265,8 +1265,8 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_case_sensitive =
-                                            !this.state.find_case_sensitive;
+                                        this.state.find.case_sensitive =
+                                            !this.state.find.case_sensitive;
                                         this.state.update_find_matches();
                                         cx.notify();
                                     }),
@@ -1280,13 +1280,13 @@ fn render_in_editor_find_bar(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.find_whole_word {
+                                .bg(if state.find.whole_word {
                                     theme.accent
                                 } else {
                                     theme.bg_input
                                 })
                                 .text_xs()
-                                .text_color(if state.find_whole_word {
+                                .text_color(if state.find.whole_word {
                                     theme.text_on_accent
                                 } else {
                                     theme.text_muted
@@ -1294,7 +1294,7 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_whole_word = !this.state.find_whole_word;
+                                        this.state.find.whole_word = !this.state.find.whole_word;
                                         this.state.update_find_matches();
                                         cx.notify();
                                     }),
@@ -1308,13 +1308,13 @@ fn render_in_editor_find_bar(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.find_regex {
+                                .bg(if state.find.regex {
                                     theme.accent
                                 } else {
                                     theme.bg_input
                                 })
                                 .text_xs()
-                                .text_color(if state.find_regex {
+                                .text_color(if state.find.regex {
                                     theme.text_on_accent
                                 } else {
                                     theme.text_muted
@@ -1322,7 +1322,7 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_regex = !this.state.find_regex;
+                                        this.state.find.regex = !this.state.find.regex;
                                         this.state.update_find_matches();
                                         cx.notify();
                                     }),
@@ -1339,7 +1339,7 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_bar_open = false;
+                                        this.state.find.open = false;
                                         cx.notify();
                                     }),
                                 )
@@ -1348,7 +1348,7 @@ fn render_in_editor_find_bar(
                 ),
         )
         // Row 2: Replace Input & Action Buttons (when replace mode is active)
-        .children(state.find_replace_mode.then(|| {
+        .children(state.find.replace_mode.then(|| {
             div()
                 .flex()
                 .flex_row()
@@ -1369,15 +1369,15 @@ fn render_in_editor_find_bar(
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(if state.replace_query.is_empty() {
+                                .text_color(if state.find.replace.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
                                 })
-                                .child(if state.replace_query.is_empty() {
+                                .child(if state.find.replace.is_empty() {
                                     "Replace with ($1)...".to_string()
                                 } else {
-                                    state.replace_query.clone()
+                                    state.find.replace.clone()
                                 }),
                         ),
                 )

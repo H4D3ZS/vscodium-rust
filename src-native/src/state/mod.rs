@@ -7,12 +7,14 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use find::FindState;
 pub use terminal::TerminalState;
 mod ai_prompt;
 mod automations;
 mod chats;
 mod cursor_ops;
 mod engine_events;
+mod find;
 mod inference;
 mod init;
 mod layout;
@@ -116,16 +118,7 @@ pub struct HadesNativeState {
     pub active_secondary_tab_idx: Option<usize>,
     pub split_ratio: f32,
     pub split_horizontal: bool,
-
-    // Editor Find Bar
-    pub find_bar_open: bool,
-    pub find_query: String,
-    pub find_match_count: usize,
-    pub find_case_sensitive: bool,
-    pub find_regex: bool,
-    pub find_whole_word: bool,
-    pub replace_query: String,
-    pub find_replace_mode: bool,
+    pub find: FindState,
 
     // Steering Rules & Hooks
     pub global_rules: String,
