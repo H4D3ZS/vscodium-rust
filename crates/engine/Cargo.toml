@@ -12,6 +12,7 @@ core-kit = { path = "../core" }
 kortex-gac = { path = "../kortex-gac" }
 kortex-harness = { path = "../kortex-harness" }
 kortex-verify = { path = "../kortex-verify" }
+re = { path = "../re" }
 boa_engine = "0.20"
 
 serde = { version = "1", features = ["derive"] }
@@ -75,6 +76,10 @@ futures-util = "0.3"
 bytes = "1"
 agent-client-protocol = { version = "=5.6.1", features = ["process", "stdio"] }
 enigo = "0.6.1"
+
+[features]
+# Build the IDA Pro (idalib) decompiler backend. Needs the IDA SDK, LLVM and a licensed IDA; see docs/third-party.md.
+ida = ["re/ida"]
 
 [package.metadata.cargo-machete]
 # half is only a feature-unification pin so candle-core builds (see above).

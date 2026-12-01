@@ -768,6 +768,8 @@ fn render_center_area(
                             .into_any_element()
                     } else if let Some(view) = crate::panels::visual::render_active_tab(state, cx) {
                         view
+                    } else if let Some(view) = crate::panels::re::render_active_tab(state, cx) {
+                        view
                     } else if tab.preview.is_some() {
                         render_file_preview(state, cx).into_any_element()
                     } else if tab.path.starts_with("canvas://") {

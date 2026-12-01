@@ -10,6 +10,7 @@ path = "src/main.rs"
 [dependencies]
 core-kit = { path = "../crates/core" }
 visual = { path = "../crates/visual" }
+re = { path = "../crates/re" }
 engine = { path = "../crates/engine", default-features = false }
 gpui-kit = "0.6.1"
 gpui-kit-assets = "0.6.1"
@@ -29,6 +30,10 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 smallvec = "1"
 rfd = "0.17.2"
 gpui-pre-windows = "0.3.4"
+
+[features]
+# IDA Pro (idalib) decompiler backend; needs the IDA SDK + LLVM + your own IDA 9 licence.
+ida = ["engine/ida"]
 
 [package.metadata.cargo-machete]
 # Never imported: declared so the [patch.crates-io] to vendor/gpui-pre-windows below applies.

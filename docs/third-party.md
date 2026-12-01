@@ -59,10 +59,46 @@ cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,ripg
 | semgrep | https://github.com/semgrep/semgrep | LGPL-2.1 | security scans | Optional |
 | radare2 (`r2`) | https://github.com/radareorg/radare2 | LGPL-3.0 ? | binary analysis | Optional |
 | tgrep | in-repo (`tgrep/`, `cargo xtask tgrep`) | repo license | trigram search | Optional |
+| Ghidra (`analyzeHeadless`) | https://github.com/NationalSecurityAgency/ghidra | Apache-2.0 | `re_decompile` / RE panel decompiler (default fallback); ephemeral read-only project per call, script generated at run time | Optional (`ANALYZEHEADLESS_PATH`, `GHIDRA_INSTALL_DIR`, or PATH). Never bundled |
+| IDA Pro 9 (idalib) | https://hex-rays.com/ida-pro | proprietary (user's licence) | Preferred decompiler backend when built with `--features ida` | Optional (`IDADIR`). Never bundled; see "Reverse engineering" below |
+
+## Reverse engineering (`crates/re`)
+
+Pure Rust and read-only: a target is parsed, never executed. Nothing below is
+bundled or fetched at build time unless noted.
+
+| Dep | Upstream | License | Role |
+|---|---|---|---|
+| REA (Reverse Engineer Anything) | https://github.com/morluto/rea, reference commit `93cc3d3` | MIT, (c) 2026 morluto | **Design and methodology reference, credited.** Its evidence model (observation vs inference vs unknown, source provenance, explicit limitations, never executing the target) shaped `re::model`; its investigation guidance was rewritten into the `re-*` SKILL.md pack in `crates/engine/bundles/re-skills/` (licence text in its `NOTICE.md`). No REA code, MCP server or Node runtime is used; the repo was read as untrusted data and never run. |
+| ida-pro-mcp | https://github.com/mrexodia/ida-pro-mcp, reference commit `13e480c` | MIT, (c) 2025 Duncan Ogilvie | **Design reference only**: its tool list guided which operations the curated `re_*` tools expose (decompile, disassemble, xrefs, rename/comment, function lookup). No code used; no MCP. |
+| goblin | https://crates.io/crates/goblin (0.10) | MIT | PE / ELF / Mach-O parsing |
+| zip | https://crates.io/crates/zip (9) | MIT | APK container, read in memory with path/symlink/size/ratio guards |
+| idalib | https://crates.io/crates/idalib (0.11.1+9.5.261026; repo https://github.com/idalib-rs/idalib) | MIT OR Apache-2.0 | Optional feature `ida` (off by default): in-process IDA 9 headless library for the IDA decompiler backend |
+
+The .NET metadata reader (ECMA-335), AXML decoder, DEX class reader, ASAR
+reader and signature scanner are written in-tree.
+
+### Enabling the IDA backend
+
+IDA is the user's own licensed install; it is never bundled. The default build
+needs none of it. To enable:
+
+1. Install IDA Pro 9.5 with Hex-Rays and the matching IDA SDK, plus LLVM/Clang
+   (bindgen). `idalib` 0.11.x targets IDA 9.5 (0.10.x: 9.4, 0.9.x: 9.3sp1, 0.7.x:
+   9.2; pick the matching `idalib` in `crates/re/Cargo.toml`).
+2. `export IDADIR=<dir containing the ida executable>` (and the SDK location as
+   idalib's README describes).
+3. `CARGO_SHARED_DEPS=0 cargo build --features ida` in `src-native/` (or
+   `cargo test --features ida` in `crates/re`).
+
+Backend selection for `re_decompile` and the RE panel: IDA (feature on and an
+install found), then Ghidra, else the message "no decompiler installed".
+`idalib` 0.11 has no rename API, so `re_annotate` renames fail with a clear
+message; comments work. The `ida` module has not been linked in CI (no SDK).
 
 ## Environment overrides
 
-`GO_IOS_PATH`, `FRIDA_PATH`, `ZSIGN_PATH`, `LDID_PATH`, `WDA_PATH` (a signed
+`GO_IOS_PATH`, `FRIDA_PATH`, `ZSIGN_PATH`, `LDID_PATH`, `ANALYZEHEADLESS_PATH`, `GHIDRA_INSTALL_DIR`, `IDADIR`, `WDA_PATH` (a signed
 `WebDriverAgentRunner-Runner.app` or `.ipa`), `WDA_TEAM_ID` / `WDA_BUNDLE_ID`
 (xtask WDA build). Any other tool: `<NAME>_PATH`.
 

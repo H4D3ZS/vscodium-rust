@@ -232,6 +232,9 @@ impl AiTools {
             "computer_use" | "computer" | "cua" => self.handle_computer_use(arguments).await,
             "see_the_screen" => self.handle_see_the_screen_cua(arguments).await,
 
+            // Static reverse engineering; each call is scope-guarded per target.
+            n if super::re_schemas::RE_TOOLS.contains(&n) => self.handle_re_tool(n, arguments).await,
+
             // System & Multimedia
             "generate_image" => self.generate_image(arguments).await,
             "analyze_image" => self.analyze_image(arguments).await,

@@ -119,6 +119,7 @@ pub struct HadesNativeState {
     pub layout: LayoutState,
     pub devices: DeviceState,
     pub visual: crate::panels::visual::VisualState,
+    pub re: crate::panels::re::ReState,
     pub editor: EditorState,
     pub find: FindState,
 

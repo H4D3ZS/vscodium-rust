@@ -36,6 +36,7 @@ impl CommandRegistry {
         };
         actions::register_all_commands(&mut registry);
         crate::panels::visual::register_commands(&mut registry);
+        crate::panels::re::register_commands(&mut registry);
         registry
     }
 

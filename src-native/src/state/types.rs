@@ -107,6 +107,8 @@ pub enum TextFieldCapture {
     AutomationSchedule,
     /// Search box of the JSON visualiser.
     VisualSearch,
+    /// Filter box of the Reverse Engineering panel.
+    ReFilter,
 }
 
 impl AutoSaveMode {

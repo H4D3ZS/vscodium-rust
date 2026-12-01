@@ -101,6 +101,7 @@ impl HadesNativeState {
             TextFieldCapture::AutomationPrompt => &mut self.automation.draft_prompt,
             TextFieldCapture::AutomationSchedule => &mut self.automation.draft_schedule,
             TextFieldCapture::VisualSearch => &mut self.visual.search,
+            TextFieldCapture::ReFilter => &mut self.re.filter,
             TextFieldCapture::VphoneLabel => &mut self.devices.vphone_label,
             TextFieldCapture::VphonePairing => &mut self.devices.vphone_pairing_draft,
         })

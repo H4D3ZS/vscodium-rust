@@ -42,6 +42,9 @@ pub fn classify_tool(name: &str) -> ToolLevel {
         // A workflow is a saved sequence of those same agent loops.
         | "run_workflow" | "workflow" => ToolLevel::Dangerous,
 
+        // Writes the RE analysis database (renames/comments); other `re_*` tools only read.
+        "re_annotate" => ToolLevel::Caution,
+
         // Write operations
         "write_to_file"
         | "str_replace"

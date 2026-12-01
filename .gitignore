@@ -259,3 +259,8 @@ bundle_components.wxs
 /tools/build/
 tools/vphone-hostcap/target/
 /tools/venvs/
+
+# The RE skill pack is source, not a build artifact (rest of bundles/ stays ignored).
+!/crates/engine/bundles/
+/crates/engine/bundles/*
+!/crates/engine/bundles/re-skills/
