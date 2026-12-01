@@ -232,3 +232,16 @@ async fn client_serves_fs_terminal_and_permission_requests() {
     assert_eq!(std::fs::read_to_string(root.join("out/agent.txt")).unwrap(), "from agent");
     assert!(!root.parent().unwrap().join("escape.txt").exists());
 }
+
+/// `link/..` is resolved by the OS through the link's target, not lexically.
+#[cfg(unix)]
+#[test]
+fn fs_scope_rejects_parent_through_symlink() {
+    let (dir, outside) = (temp_root(), temp_root());
+    let deep = outside.path().join("a/b");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(outside.path().join("a/secret.txt"), "x").unwrap();
+    std::os::unix::fs::symlink(&deep, dir.path().join("link")).unwrap();
+    assert!(resolve_in_root(dir.path(), Path::new("link/../secret.txt")).is_err());
+    assert!(resolve_in_root(dir.path(), Path::new("link/../new.txt")).is_err());
+}

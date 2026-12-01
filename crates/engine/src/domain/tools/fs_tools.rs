@@ -76,62 +76,9 @@ pub(crate) fn is_long_running_command(command: &str) -> bool {
 }
 
 impl AiTools {
+    /// Workspace-confined path for agent file tools; see [`super::path_confine`].
     pub(crate) fn validate_path_core(&self, root: &std::path::Path, path_str: &str) -> Result<PathBuf> {
-        let path = PathBuf::from(path_str);
-        let full_path = if path.is_absolute() {
-            path
-        } else {
-            root.join(path)
-        };
-
-        // Prevent path traversal — the resolved path must stay within workspace root.
-        let canon_root = std::fs::canonicalize(root)
-            .unwrap_or_else(|_| root.to_path_buf());
-        if full_path.exists() {
-            if let Ok(canon) = std::fs::canonicalize(&full_path) {
-                if !canon.starts_with(&canon_root) {
-                    return Err(anyhow::anyhow!(
-                        "Path escapes workspace root: {}",
-                        full_path.display()
-                    ));
-                }
-                let ignore = crate::cursor_compat::CursorIgnoreSet::load(
-                    root,
-                    crate::cursor_compat::IgnoreScope::AiAccess,
-                );
-                if ignore.is_ignored(&canon) {
-                    return Err(anyhow::anyhow!(
-                        "Path blocked by .cursorignore: {}",
-                        canon.display()
-                    ));
-                }
-                return Ok(canon);
-            }
-        }
-        // For non-existent paths, check the parent directory chain stays within root.
-        let mut parent = full_path.parent();
-        while let Some(p) = parent {
-            if p == canon_root { break; }
-            if p.starts_with(&canon_root) {
-                parent = p.parent();
-                continue;
-            }
-            return Err(anyhow::anyhow!(
-                "Path escapes workspace root: {}",
-                full_path.display()
-            ));
-        }
-        let ignore = crate::cursor_compat::CursorIgnoreSet::load(
-            root,
-            crate::cursor_compat::IgnoreScope::AiAccess,
-        );
-        if ignore.is_ignored(&full_path) {
-            return Err(anyhow::anyhow!(
-                "Path blocked by .cursorignore: {}",
-                full_path.display()
-            ));
-        }
-        Ok(full_path)
+        super::path_confine::confine_to_root(root, path_str)
     }
 
     /// Splits a path that might contain wildcards into a base directory and a pattern.

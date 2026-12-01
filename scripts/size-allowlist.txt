@@ -44,7 +44,7 @@ crates/engine/src/domain/terminal/shell/lexer.rs 1886
 crates/engine/src/domain/terminal/shell/parser.rs 1048
 crates/engine/src/domain/terminal/vt.rs 1543
 crates/engine/src/domain/tools/dispatch.rs 1252
-crates/engine/src/domain/tools/fs_tools.rs 2177
+crates/engine/src/domain/tools/fs_tools.rs 2124
 crates/engine/src/domain/tools/schemas.rs 696
 crates/engine/src/domain/tools/security_tools.rs 1921
 crates/engine/src/domain/tools/workflow_tools.rs 651

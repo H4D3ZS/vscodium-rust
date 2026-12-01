@@ -15,8 +15,7 @@ impl VfsBridge {
 
     /// Fetches the raw content of a file from disk (L2) to resolve a Page-Fault.
     pub fn fetch_raw(&self, relative_path: &Path) -> Result<String> {
-        let full_path = self.project_root.join(relative_path);
-        self.assert_within_root(&full_path)?;
+        let full_path = self.confined(relative_path)?;
         Ok(fs::read_to_string(full_path)?)
     }
 
@@ -24,8 +23,7 @@ impl VfsBridge {
     /// Crash-safe: either the old content survives or the new content is visible.
     /// Never leaves a half-written file.
     pub fn write_atomic(&self, relative_path: &Path, content: &str) -> Result<()> {
-        let full_path = self.project_root.join(relative_path);
-        self.assert_within_root(&full_path)?;
+        let full_path = self.confined(relative_path)?;
 
         // Ensure parent directory exists.
         if let Some(parent) = full_path.parent() {
@@ -94,22 +92,29 @@ impl VfsBridge {
         }
     }
 
-    fn assert_within_root(&self, full_path: &Path) -> Result<()> {
-        // Use starts_with on the raw path first (fast path) and canonicalize
-        // only when the fast check fails (symlink traversal defense).
-        if full_path.starts_with(&self.project_root) {
-            return Ok(());
-        }
-        let canonical = full_path
-            .canonicalize()
-            .unwrap_or_else(|_| full_path.to_path_buf());
-        let root = self.project_root
-            .canonicalize()
-            .unwrap_or_else(|_| self.project_root.clone());
-        if canonical.starts_with(&root) {
-            Ok(())
-        } else {
-            Err(anyhow::anyhow!("Access denied: path escapes project root"))
-        }
+    /// `relative_path` resolved inside the project root (symlinks and `..` included).
+    fn confined(&self, relative_path: &Path) -> Result<PathBuf> {
+        core_kit::resolve_within(&self.project_root, relative_path).map_err(anyhow::Error::msg)
+    }
+}
+
+#[cfg(test)]
+mod confinement_tests {
+    use super::*;
+
+    #[test]
+    fn reads_and_writes_cannot_leave_the_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().canonicalize().unwrap();
+        let (root, outside) = (base.join("ws"), base.join("outside"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "x").unwrap();
+        let vfs = VfsBridge::new(root.clone());
+        assert!(vfs.fetch_raw(Path::new("../outside/secret.txt")).is_err());
+        assert!(vfs.write_atomic(Path::new("../outside/new.txt"), "x").is_err());
+        assert!(!outside.join("new.txt").exists());
+        vfs.write_atomic(Path::new("inside.txt"), "ok").unwrap();
+        assert_eq!(vfs.fetch_raw(Path::new("inside.txt")).unwrap(), "ok");
     }
 }

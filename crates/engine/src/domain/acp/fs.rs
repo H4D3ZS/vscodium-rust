@@ -1,34 +1,12 @@
 //! Workspace-scoped file access for `fs/read_text_file` / `fs/write_text_file`.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 /// Resolves `requested` (absolute, or relative to `root`) and rejects anything
-/// that lands outside `root`, including via `..` or symlinks. The target need
-/// not exist (writes): the nearest existing ancestor is canonicalised instead.
+/// that lands outside `root`, including via `..` or symlinks; see
+/// [`core_kit::resolve_within`].
 pub fn resolve_in_root(root: &Path, requested: &Path) -> Result<PathBuf, String> {
-    let root = root
-        .canonicalize()
-        .map_err(|e| format!("workspace root unavailable: {e}"))?;
-    let joined = if requested.is_absolute() {
-        requested.to_path_buf()
-    } else {
-        root.join(requested)
-    };
-    let normalized = normalize(&joined);
-    let (existing, rest) = split_existing(&normalized);
-    let base = existing
-        .canonicalize()
-        .map_err(|e| format!("cannot resolve {}: {e}", requested.display()))?;
-    let resolved = if rest.as_os_str().is_empty() {
-        base
-    } else {
-        base.join(rest)
-    };
-    if resolved.starts_with(&root) {
-        Ok(resolved)
-    } else {
-        Err(format!("{} is outside the workspace", requested.display()))
-    }
+    core_kit::resolve_within(root, requested)
 }
 
 /// Directories whose contents can run code or widen an agent's reach.
@@ -53,37 +31,6 @@ pub fn is_protected(root: &Path, resolved: &Path) -> bool {
         let n = c.as_os_str().to_string_lossy().to_lowercase();
         PROTECTED_DIRS.contains(&n.as_str()) || n == "mcp.json" || n == ".gitmodules"
     })
-}
-
-/// Lexically removes `.` and `..` components.
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
-/// Splits into (deepest existing ancestor, remaining non-existent suffix).
-fn split_existing(path: &Path) -> (PathBuf, PathBuf) {
-    let mut existing = path;
-    let mut missing = Vec::new();
-    while !existing.exists() {
-        match (existing.file_name(), existing.parent()) {
-            (Some(name), Some(parent)) => {
-                missing.push(name);
-                existing = parent;
-            }
-            _ => break,
-        }
-    }
-    (existing.to_path_buf(), missing.into_iter().rev().collect())
 }
 
 /// Reads a UTF-8 file, optionally a 1-based `line` start and `limit` of lines.
