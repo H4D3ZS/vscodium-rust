@@ -1,6 +1,7 @@
 //! Apex "OPENCYBER" tab: engagement, scope, approval, container and evidence.
 
 use super::apex::{get_apex_state, ApexSubTab};
+use super::hunting_model::HuntAction;
 use super::opencyber_model::{self as model, Action, EngagementView, Snapshot};
 use crate::app_state::HadesNativeState;
 use crate::theme::Theme;
@@ -52,7 +53,11 @@ fn dispatch(view: &mut HadesAppView, action: Action, cx: &mut Context<HadesAppVi
                 Err(e) => state.error = e,
             }
         }
-        let _ = this.update(cx, |_, cx| cx.notify());
+        let refresh = HuntAction::Refresh;
+        let _ = this.update(cx, |view, cx| {
+            super::hunting::dispatch(view, refresh, cx);
+            cx.notify();
+        });
     })
     .detach();
 }
@@ -120,7 +125,7 @@ pub fn tab_button(active: ApexSubTab, theme: &Theme, cx: &mut Context<HadesAppVi
         .into_any_element()
 }
 
-fn card(title: &str, theme: &Theme) -> Div {
+pub(super) fn card(title: &str, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
@@ -135,11 +140,11 @@ fn card(title: &str, theme: &Theme) -> Div {
         .child(div().font_weight(FontWeight::BOLD).child(title.to_string()))
 }
 
-fn muted(text: impl Into<SharedString>, theme: &Theme) -> Div {
+pub(super) fn muted(text: impl Into<SharedString>, theme: &Theme) -> Div {
     div().text_color(theme.text_muted).child(text.into())
 }
 
-fn row() -> Div {
+pub(super) fn row() -> Div {
     div().flex().flex_row().flex_wrap().gap_1()
 }
 
@@ -258,6 +263,7 @@ pub fn render_tab(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> A
             body.child(engagement_card(&snap, theme, cx))
                 .child(container_card(&snap, theme, cx))
                 .child(evidence_card(&snap, theme))
+                .child(super::hunting::section(state, cx))
         }
         None => body.child(muted("Press Refresh to load this workspace.", theme).text_xs()),
     }

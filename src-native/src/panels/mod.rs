@@ -28,6 +28,8 @@ pub mod markdown_preview;
 pub mod mcp_store;
 pub mod mobile;
 pub mod mobile_bridge;
+pub mod hunting;
+mod hunting_model;
 pub mod opencyber;
 mod opencyber_model;
 pub mod outline;
