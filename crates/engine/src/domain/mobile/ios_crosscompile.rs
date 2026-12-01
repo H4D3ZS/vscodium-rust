@@ -139,8 +139,8 @@ pub fn ios_crosscompile_status() -> CrossCompileStatus {
     // zsign signs with a real cert/profile; ldid fake-signs for jailbroken or
     // emulator targets. Either is enough to produce a loadable binary.
     let signer = {
-        let bundled: Option<std::path::PathBuf> = None;
-        bundled.or_else(|| which("zsign")).or_else(|| which("ldid"))
+        let tp = crate::domain::tools::tool_paths::find_named;
+        tp("zsign").or_else(|| tp("ldid"))
     };
     let rust_target = rust_ios_target_installed();
 

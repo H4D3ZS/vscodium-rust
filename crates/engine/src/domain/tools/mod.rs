@@ -16,6 +16,7 @@ pub mod sentinel_tools;
 pub mod shell;
 pub mod task_store;
 pub mod terminal_tools;
+pub mod tool_paths;
 pub mod web_edit;
 pub mod web_tools;
 pub mod websearch;

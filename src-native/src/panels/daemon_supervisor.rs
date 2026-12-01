@@ -117,7 +117,7 @@ pub fn start_auto_daemon_supervisor(udid: String) {
 
     std::thread::spawn(move || {
         let ws = find_workspace_root();
-        let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
+        let go_ios = ::engine::domain::tools::tool_paths::go_ios();
         let (mut frida, mut tunnel, mut tss) = (Daemon::new(), Daemon::new(), Daemon::new());
 
         loop {

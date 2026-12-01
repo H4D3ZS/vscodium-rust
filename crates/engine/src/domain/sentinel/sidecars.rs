@@ -1,7 +1,7 @@
 //! Sentinel sidecar manager: spawns/stoops/probes the FlutterSentinel service
 //! stack (fbhbot, backend, mobsf, ai-hunter) as hidden processes, with all
 //! paths resolved through `SentinelSettings` (Windows port of the macOS
-//! hardcoded `/Users/hades/...` launches).
+//! hardcoded `/Users/<name>/...` launches).
 
 use crate::domain::sentinel::settings::SentinelSettings;
 use crate::infrastructure::process_ext::CommandExtHidden;

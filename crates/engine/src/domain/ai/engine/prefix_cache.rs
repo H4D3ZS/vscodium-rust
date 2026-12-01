@@ -146,7 +146,7 @@ mod prefix_cache_tests {
     fn stable_prompt_content_is_not_flagged() {
         let good = format!(
             "### DYNAMIC ENVIRONMENT CONTEXT:\n- **Current OS**: windows\n\
-             - **Project Root**: C:\\Users\\HADES\\Documents\\vscodium-rust\n\
+             - **Project Root**: C:\\Users\\alice\\Documents\\project\n\
              - **Date**: {}\n- **File System Awareness**: AIM BRAIN active (4912 files indexed).\n",
             stable_date_stamp()
         );

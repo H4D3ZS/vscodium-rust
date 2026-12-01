@@ -1,5 +1,5 @@
 //! Sentinel settings: configurable service/workspace paths (Windows port of the
-//! FlutterSentinel stack — no more hardcoded macOS `/Users/hades` paths).
+//! FlutterSentinel stack — no more hardcoded macOS `/Users/<name>` paths).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ impl Default for SentinelSettings {
 }
 
 /// Probe plausible FlutterSentinel roots (env var, cwd, parents). The old
-/// codebase hardcoded `/Users/hades/Desktop/bugbounty/...` — we fix that by
+/// codebase hardcoded `/Users/<name>/Desktop/bugbounty/...` — we fix that by
 /// resolving against the live filesystem on the user's OS.
 pub fn detect_root() -> Option<PathBuf> {
     if let Ok(env_root) = std::env::var("FLUTTERSENTINEL_ROOT") {
