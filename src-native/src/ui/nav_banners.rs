@@ -18,7 +18,10 @@ pub struct TabDrag {
 
 impl TabDrag {
     pub fn new(from: usize, title: &str) -> Self {
-        Self { from, title: title.to_string() }
+        Self {
+            from,
+            title: title.to_string(),
+        }
     }
 
     pub fn ghost(&self, _pos: Point<Pixels>, _w: &mut Window, cx: &mut App) -> Entity<TabGhost> {
@@ -33,7 +36,9 @@ pub struct FileDrag(pub String);
 
 impl FileDrag {
     pub fn ghost(&self, _pos: Point<Pixels>, _w: &mut Window, cx: &mut App) -> Entity<TabGhost> {
-        let name = std::path::Path::new(&self.0).file_name().map_or(self.0.clone(), |n| n.to_string_lossy().into_owned());
+        let name = std::path::Path::new(&self.0)
+            .file_name()
+            .map_or(self.0.clone(), |n| n.to_string_lossy().into_owned());
         cx.new(|_| TabGhost(name))
     }
 }
@@ -100,7 +105,12 @@ fn bar(theme: &Theme, message: String) -> Div {
         .bg(rgba(0xeab30818))
         .border_b_1()
         .border_color(rgba(0xeab30840))
-        .child(div().text_xs().text_color(theme.text_primary).child(message))
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_primary)
+                .child(message),
+        )
 }
 
 /// Banners to show above the editor: a disk conflict on the active tab, and a
@@ -140,8 +150,14 @@ pub fn render(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Vec<A
         out.push(bar(theme, msg).child(buttons).into_any_element());
     }
     if let Some((src, dest)) = &state.workspace.pending_move {
-        let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let to = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = src
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let to = dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let buttons = div()
             .flex()
             .flex_row()
@@ -160,7 +176,11 @@ pub fn render(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Vec<A
                     cx.notify();
                 }),
             ));
-        out.push(bar(theme, format!("Move \"{name}\" into \"{to}\"?")).child(buttons).into_any_element());
+        out.push(
+            bar(theme, format!("Move \"{name}\" into \"{to}\"?"))
+                .child(buttons)
+                .into_any_element(),
+        );
     }
     out
 }

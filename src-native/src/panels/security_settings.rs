@@ -15,10 +15,22 @@ fn chip(label: &str, on: bool, state: &HadesNativeState) -> Div {
         .cursor_pointer()
         .text_xs()
         .font_weight(FontWeight::BOLD)
-        .bg(if on { rgba(0x22c55e20) } else { theme.bg_raised })
+        .bg(if on {
+            rgba(0x22c55e20)
+        } else {
+            theme.bg_raised
+        })
         .border_1()
-        .border_color(if on { theme.status_green } else { theme.border_subtle })
-        .text_color(if on { theme.status_green } else { theme.text_subtle })
+        .border_color(if on {
+            theme.status_green
+        } else {
+            theme.border_subtle
+        })
+        .text_color(if on {
+            theme.status_green
+        } else {
+            theme.text_subtle
+        })
         .hover(|s| s.bg(theme.bg_hover))
         .child(label.to_string())
 }
@@ -48,7 +60,12 @@ pub fn render(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> AnyEl
     let hosts = safe_fetch::approved_hosts();
     let mut list = div().flex().flex_col().gap_1();
     if hosts.is_empty() {
-        list = list.child(div().text_xs().text_color(theme.text_subtle).child("No approved hosts yet."));
+        list = list.child(
+            div()
+                .text_xs()
+                .text_color(theme.text_subtle)
+                .child("No approved hosts yet."),
+        );
     }
     for h in hosts {
         list = list.child(host_row(h, state, cx));

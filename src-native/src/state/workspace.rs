@@ -24,7 +24,8 @@ impl HadesNativeState {
         if !self.workspace.is_open || self.workspace.root.as_os_str().is_empty() {
             "NO FOLDER OPENED".to_string()
         } else {
-            self.workspace.root
+            self.workspace
+                .root
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| self.workspace.root.to_string_lossy().to_string())
@@ -50,10 +51,11 @@ impl HadesNativeState {
         if self.workspace.recent.len() > 10 {
             self.workspace.recent.truncate(10);
         }
-        let dir = self
-            .session_dir
-            .clone()
-            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let dir = self.session_dir.clone().unwrap_or_else(|| {
+            dirs::home_dir()
+                .map(|h| h.join(".vscodium-rust"))
+                .unwrap_or_default()
+        });
         let _ = std::fs::create_dir_all(&dir);
         let file = dir.join("recent_workspaces.json");
         if let Ok(json) = serde_json::to_string_pretty(&self.workspace.recent) {
@@ -124,11 +126,14 @@ impl HadesNativeState {
             self.refresh_mobile_framework();
 
             // Re-instantiate LSP Manager for the new workspace root
-            self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(path.clone())));
+            self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(
+                path.clone(),
+            )));
 
             // Reload native extensions for the new workspace root
             self.lang.ext_host = super::native_ext::new_manager(&path);
-            self.vsx.language_services.active_ext_host = Some(super::native_ext::language_host(&self.lang.ext_host));
+            self.vsx.language_services.active_ext_host =
+                Some(super::native_ext::language_host(&self.lang.ext_host));
 
             // Reset terminals for the new workspace root
             self.terminal.sessions.clear();
@@ -151,7 +156,8 @@ impl HadesNativeState {
                 self.editor.is_split = false;
             }
 
-            self.toast_manager.push_info(&format!("Opened folder: {}", self.workspace.root.display()));
+            self.toast_manager
+                .push_info(&format!("Opened folder: {}", self.workspace.root.display()));
 
             // 4. Save to both per-workspace storage and active session
             self.save_session();
@@ -184,9 +190,12 @@ impl HadesNativeState {
         self.search = crate::panels::SearchState::default();
 
         let home = self.workspace_or_home();
-        self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(home.clone())));
+        self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(
+            home.clone(),
+        )));
         self.lang.ext_host = super::native_ext::new_manager(&home);
-        self.vsx.language_services.active_ext_host = Some(super::native_ext::language_host(&self.lang.ext_host));
+        self.vsx.language_services.active_ext_host =
+            Some(super::native_ext::language_host(&self.lang.ext_host));
 
         self.terminal.sessions.clear();
         self.terminal.pty = None;
@@ -207,7 +216,8 @@ impl HadesNativeState {
     /// language services, and re-reads open files from disk.
     pub fn reload_workspace(&mut self) {
         if !self.workspace.is_open || !self.workspace.root.is_dir() {
-            self.toast_manager.push_warning("No workspace folder is currently open to reload");
+            self.toast_manager
+                .push_warning("No workspace folder is currently open to reload");
             return;
         }
         let root = self.workspace.root.clone();
@@ -222,9 +232,12 @@ impl HadesNativeState {
         self.refresh_canvases();
 
         // Refresh LSP & ExtHost
-        self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone())));
+        self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(
+            root.clone(),
+        )));
         self.lang.ext_host = super::native_ext::new_manager(&root);
-        self.vsx.language_services.active_ext_host = Some(super::native_ext::language_host(&self.lang.ext_host));
+        self.vsx.language_services.active_ext_host =
+            Some(super::native_ext::language_host(&self.lang.ext_host));
 
         for tab in &mut self.editor.tabs {
             let p = Path::new(&tab.path);
@@ -247,7 +260,8 @@ impl HadesNativeState {
             }
         }
         self.save_session();
-        self.toast_manager.push_info(&format!("Reloaded workspace: {display}"));
+        self.toast_manager
+            .push_info(&format!("Reloaded workspace: {display}"));
     }
 
     /// Point the shared Sentient engine at `root` (folder open / session restore).
@@ -338,7 +352,6 @@ impl HadesNativeState {
         self.devices.android_avds = avds;
         self.devices.android_avds_loaded = true;
     }
-
 }
 
 impl WorkspaceState {

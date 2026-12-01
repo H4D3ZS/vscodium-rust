@@ -95,7 +95,8 @@ impl HadesNativeState {
     pub fn due_automation(&mut self) -> Option<String> {
         // Only worth checking a few times a minute.
         let due_for_check = self
-            .automation.checked_at
+            .automation
+            .checked_at
             .map(|t| t.elapsed() >= std::time::Duration::from_secs(20))
             .unwrap_or(true);
         if !due_for_check || self.automation.list.is_empty() {
@@ -129,7 +130,8 @@ impl HadesNativeState {
     pub fn run_due_automation(&mut self) -> Option<String> {
         let id = self.due_automation()?;
         let (name, prompt) = self
-            .automation.list
+            .automation
+            .list
             .iter()
             .find(|a| a.id == id)
             .map(|a| (a.name.clone(), a.prompt.clone()))?;

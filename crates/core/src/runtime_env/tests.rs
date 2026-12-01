@@ -57,9 +57,8 @@ fn parses_a_nul_delimited_env_block() {
 fn profile_noise_before_the_marker_is_ignored() {
     // Login profiles print banners, update notices, `motd` — none of it is
     // environment, and some of it contains '='.
-    let raw = format!(
-        "Welcome!\nnvm: using v20\nTIP: foo=bar\n{START}\0PATH=/bin\0{END}\0trailing junk"
-    );
+    let raw =
+        format!("Welcome!\nnvm: using v20\nTIP: foo=bar\n{START}\0PATH=/bin\0{END}\0trailing junk");
     let env = parse_env_block(&raw);
     assert_eq!(env.len(), 1);
     assert_eq!(env.get("PATH").unwrap(), "/bin");

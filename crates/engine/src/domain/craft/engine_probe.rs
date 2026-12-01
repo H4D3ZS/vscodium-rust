@@ -17,15 +17,24 @@ pub struct EngineProbe {
 
 impl EngineProbe {
     pub fn new() -> Self {
-        let settings = Settings { deep_mode: false, ..Settings::default() };
-        Self { engine: Engine::new(Session::new(settings)) }
+        let settings = Settings {
+            deep_mode: false,
+            ..Settings::default()
+        };
+        Self {
+            engine: Engine::new(Session::new(settings)),
+        }
     }
 
     /// The user starting a study in the panel (or approving the agent tool) is the consent the
     /// engine asks for before it runs a page's scripts.
     fn call(&self, tool: &str, params: serde_json::Value) -> Result<(), String> {
-        let opts = CallOptions::new(Caller::Ui).with_consent(craft_anything_engine::Consent::Granted);
-        self.engine.call(tool, params, opts).map(|_| ()).map_err(|e| format!("{tool}: {}", e.message))
+        let opts =
+            CallOptions::new(Caller::Ui).with_consent(craft_anything_engine::Consent::Granted);
+        self.engine
+            .call(tool, params, opts)
+            .map(|_| ())
+            .map_err(|e| format!("{tool}: {}", e.message))
     }
 
     fn photograph(&self, url: &str, out: &Path, widths: &[u32]) -> Result<(), String> {
@@ -54,7 +63,8 @@ impl SiteProbe for EngineProbe {
             Source::Url(url) => self.photograph(url, out, widths),
             Source::Dir(dir) => {
                 // Serve the build on loopback only for the length of the capture.
-                let server = serve_dir(dir).map_err(|e| format!("could not serve {}: {e}", dir.display()))?;
+                let server = serve_dir(dir)
+                    .map_err(|e| format!("could not serve {}: {e}", dir.display()))?;
                 self.photograph(&server.url(), out, widths)
             }
         }
@@ -75,8 +85,16 @@ impl SiteProbe for EngineProbe {
 }
 
 /// Extends a picture with white rows down to `height` (no-op when it is already that tall).
-fn pad(img: &craft_anything_engine::tools::web_common::Image, height: u32) -> craft_anything_engine::tools::web_common::Image {
-    let mut out = craft_anything_engine::tools::web_common::Image { width: img.width, height: img.height.max(height), rgba: img.rgba.clone() };
-    out.rgba.resize(out.width as usize * out.height as usize * 4, 255);
+fn pad(
+    img: &craft_anything_engine::tools::web_common::Image,
+    height: u32,
+) -> craft_anything_engine::tools::web_common::Image {
+    let mut out = craft_anything_engine::tools::web_common::Image {
+        width: img.width,
+        height: img.height.max(height),
+        rgba: img.rgba.clone(),
+    };
+    out.rgba
+        .resize(out.width as usize * out.height as usize * 4, 255);
     out
 }

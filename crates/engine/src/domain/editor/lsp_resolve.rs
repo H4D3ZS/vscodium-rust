@@ -66,7 +66,6 @@ fn jdtls_workspace_data(config_dir: &Path, workspace_root: &Path) -> PathBuf {
     dir
 }
 
-
 /// Native Rust servers (`vscodium-css-ls`, `vscodium-html-ls`) built next to the IDE binary.
 pub(super) fn native_sibling(id: BundledLspId) -> Option<PathBuf> {
     if !matches!(id, BundledLspId::Css | BundledLspId::Html) {
@@ -115,7 +114,11 @@ pub(super) fn resolve_jdtls_launch(
 }
 
 pub(super) fn resolve_swift_launch(roots: &[PathBuf]) -> Option<ResolvedLaunch> {
-    let leaf = if cfg!(windows) { "sourcekit-lsp.exe" } else { "sourcekit-lsp" };
+    let leaf = if cfg!(windows) {
+        "sourcekit-lsp.exe"
+    } else {
+        "sourcekit-lsp"
+    };
     for root in roots {
         let exe = root.join("sourcekit-lsp").join(leaf);
         if exe.is_file() {
@@ -138,10 +141,12 @@ pub(super) fn resolve_swift_launch(roots: &[PathBuf]) -> Option<ResolvedLaunch> 
             });
         }
     }
-    crate::domain::services::runtime_env::which("sourcekit-lsp").ok().map(|p| ResolvedLaunch {
-        id: BundledLspId::Swift.as_str().to_string(),
-        command: p.to_string_lossy().to_string(),
-        args: vec![],
-        source: "path".into(),
-    })
+    crate::domain::services::runtime_env::which("sourcekit-lsp")
+        .ok()
+        .map(|p| ResolvedLaunch {
+            id: BundledLspId::Swift.as_str().to_string(),
+            command: p.to_string_lossy().to_string(),
+            args: vec![],
+            source: "path".into(),
+        })
 }

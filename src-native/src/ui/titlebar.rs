@@ -9,7 +9,8 @@ pub fn render_titlebar(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let workspace_label = state
-        .workspace.root
+        .workspace
+        .root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .filter(|n| !n.is_empty())
@@ -53,11 +54,7 @@ pub fn render_titlebar(
                         .justify_center()
                         .w(px(20.0))
                         .h(px(20.0))
-                        .child(
-                            img(get_app_icon())
-                                .w(px(18.0))
-                                .h(px(18.0)),
-                        ),
+                        .child(img(get_app_icon()).w(px(18.0)).h(px(18.0))),
                 )
                 // Menus
                 .child(
@@ -86,7 +83,8 @@ pub fn render_titlebar(
                                                     "New File",
                                                 )
                                                 .with_shortcut("Ctrl+N"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Open File...",
                                                 )
@@ -95,7 +93,8 @@ pub fn render_titlebar(
                                                     "Open Folder...",
                                                 )
                                                 .with_shortcut("Ctrl+K Ctrl+O"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Save",
                                                 )
@@ -108,7 +107,8 @@ pub fn render_titlebar(
                                                     "Save All",
                                                 )
                                                 .with_shortcut("Ctrl+K S"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Close Tab",
                                                 )
@@ -120,7 +120,8 @@ pub fn render_titlebar(
                                                     "Close Folder",
                                                 )
                                                 .with_shortcut("Ctrl+K F"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Exit",
                                                 )
@@ -172,7 +173,8 @@ pub fn render_titlebar(
                                                     "Cut",
                                                 )
                                                 .with_shortcut("Ctrl+X"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Select All",
                                                 )
@@ -212,7 +214,8 @@ pub fn render_titlebar(
                                                     "Toggle Agent Studio",
                                                 )
                                                 .with_shortcut("Ctrl+L"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Zoom In",
                                                 )
@@ -272,7 +275,8 @@ pub fn render_titlebar(
                                                     "Run Task",
                                                 )
                                                 .with_shortcut("Ctrl+Shift+B"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Clear Terminal",
                                                 ),
@@ -310,12 +314,14 @@ pub fn render_titlebar(
                                                     "Split Terminal",
                                                 )
                                                 .with_shortcut("Ctrl+Shift+5"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Toggle Bottom Terminal",
                                                 )
                                                 .with_shortcut("Ctrl+J"),
-                                                crate::ui::context_menu::ContextMenuItem::separator(),
+                                                crate::ui::context_menu::ContextMenuItem::separator(
+                                                ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
                                                     "Clear Terminal",
                                                 ),
@@ -339,10 +345,7 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.quick_open.open_commands(
-                                            &this.state,
-                                            &this.commands,
-                                        );
+                                        this.quick_open.open_commands(&this.state, &this.commands);
                                         cx.notify();
                                     }),
                                 )
@@ -351,22 +354,16 @@ pub fn render_titlebar(
                 ),
         )
         // Draggable spacer between Left menus and Center pill
-        .child(
-            div()
-                .flex_1()
-                .h_full()
-                .cursor_move()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
-                        if event.click_count == 2 {
-                            window.zoom_window();
-                        } else {
-                            window.start_window_move();
-                        }
-                    }),
-                ),
-        )
+        .child(div().flex_1().h_full().cursor_move().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
+                if event.click_count == 2 {
+                    window.zoom_window();
+                } else {
+                    window.start_window_move();
+                }
+            }),
+        ))
         // Center: Quick Open Pill with "vscodium-rust" (Signature Cursor Style)
         .child(
             div()
@@ -382,10 +379,7 @@ pub fn render_titlebar(
                 .rounded(px(6.0))
                 .px_3()
                 .cursor_pointer()
-                .hover(|s| {
-                    s.border_color(theme.ring_focus)
-                        .bg(theme.pill_hover_bg)
-                })
+                .hover(|s| s.border_color(theme.ring_focus).bg(theme.pill_hover_bg))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
@@ -434,22 +428,16 @@ pub fn render_titlebar(
                 ),
         )
         // Draggable spacer between Center pill and Right controls
-        .child(
-            div()
-                .flex_1()
-                .h_full()
-                .cursor_move()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
-                        if event.click_count == 2 {
-                            window.zoom_window();
-                        } else {
-                            window.start_window_move();
-                        }
-                    }),
-                ),
-        )
+        .child(div().flex_1().h_full().cursor_move().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
+                if event.click_count == 2 {
+                    window.zoom_window();
+                } else {
+                    window.start_window_move();
+                }
+            }),
+        ))
         // Right: Utility Icons, Layout Toggles, Chat Pill & Window Controls
         .child(
             div()
@@ -515,8 +503,7 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.layout.left_open =
-                                            !this.state.layout.left_open;
+                                        this.state.layout.left_open = !this.state.layout.left_open;
                                         cx.notify();
                                     }),
                                 )
@@ -676,10 +663,7 @@ pub fn render_titlebar(
                         .border_1()
                         .border_color(theme.pill_border)
                         .cursor_pointer()
-                        .hover(|s| {
-                            s.bg(theme.pill_hover_bg)
-                                .border_color(theme.ring_focus)
-                        })
+                        .hover(|s| s.bg(theme.pill_hover_bg).border_color(theme.ring_focus))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {

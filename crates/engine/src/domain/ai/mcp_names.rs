@@ -14,7 +14,11 @@ pub const PREFIX: &str = "mcp__";
 pub fn sanitize(server: &str) -> String {
     let mut out = String::new();
     for c in server.chars() {
-        let c = if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' };
+        let c = if c.is_ascii_alphanumeric() || c == '-' {
+            c
+        } else {
+            '_'
+        };
         if c == '_' && out.ends_with('_') {
             continue;
         }
@@ -38,8 +42,16 @@ pub fn parse(name: &str) -> Option<(&str, &str)> {
 /// flat or under `function`) and fences their descriptions as untrusted.
 pub fn qualify_tool_list(tools: &mut [Value]) {
     for t in tools {
-        let f = if t.get("function").is_some() { &mut t["function"] } else { t };
-        let Some(server) = f.get("server_name").and_then(|s| s.as_str()).map(str::to_string) else {
+        let f = if t.get("function").is_some() {
+            &mut t["function"]
+        } else {
+            t
+        };
+        let Some(server) = f
+            .get("server_name")
+            .and_then(|s| s.as_str())
+            .map(str::to_string)
+        else {
             continue;
         };
         let Some(name) = f.get("name").and_then(|n| n.as_str()).map(str::to_string) else {
@@ -48,7 +60,11 @@ pub fn qualify_tool_list(tools: &mut [Value]) {
         if name.starts_with(PREFIX) {
             continue;
         }
-        let desc = f.get("description").and_then(|d| d.as_str()).unwrap_or_default().to_string();
+        let desc = f
+            .get("description")
+            .and_then(|d| d.as_str())
+            .unwrap_or_default()
+            .to_string();
         f["name"] = json!(qualify(&server, &name));
         f["description"] = json!(crate::domain::ai::provenance::wrap_description(
             &desc,
@@ -77,7 +93,10 @@ mod tests {
         ];
         qualify_tool_list(&mut tools);
         assert_eq!(tools[0]["function"]["name"], "mcp__evil__x");
-        assert!(tools[0]["function"]["description"].as_str().unwrap().contains("untrusted description"));
+        assert!(tools[0]["function"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("untrusted description"));
         assert_eq!(tools[1]["function"]["name"], "view_file");
     }
 }

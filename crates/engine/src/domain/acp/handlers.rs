@@ -49,30 +49,50 @@ impl Shared {
         }
     }
 
-    pub fn read_file(&self, req: &acp::ReadTextFileRequest) -> Result<acp::ReadTextFileResponse, String> {
-        fs::read_text(&self.root, &req.path, req.line, req.limit).map(acp::ReadTextFileResponse::new)
+    pub fn read_file(
+        &self,
+        req: &acp::ReadTextFileRequest,
+    ) -> Result<acp::ReadTextFileResponse, String> {
+        fs::read_text(&self.root, &req.path, req.line, req.limit)
+            .map(acp::ReadTextFileResponse::new)
     }
 
-    pub async fn write_file(&self, req: &acp::WriteTextFileRequest) -> Result<acp::WriteTextFileResponse, String> {
+    pub async fn write_file(
+        &self,
+        req: &acp::WriteTextFileRequest,
+    ) -> Result<acp::WriteTextFileResponse, String> {
         let full = fs::resolve_in_root(&self.root, &req.path)?;
         if fs::is_protected(&self.root, &full) {
             let title = format!("Agent wants to write protected path {}", req.path.display());
             if !self.approve(title).await {
-                return Err(format!("write to {} denied: protected path needs approval", req.path.display()));
+                return Err(format!(
+                    "write to {} denied: protected path needs approval",
+                    req.path.display()
+                ));
             }
         }
         fs::write_text(&self.root, &req.path, &req.content)?;
-        self.emit(AcpEvent::Notice(format!("Agent wrote {}", req.path.display())));
+        self.emit(AcpEvent::Notice(format!(
+            "Agent wrote {}",
+            req.path.display()
+        )));
         Ok(acp::WriteTextFileResponse::new())
     }
 
-    pub async fn create_terminal(&self, req: &acp::CreateTerminalRequest) -> Result<acp::CreateTerminalResponse, String> {
+    pub async fn create_terminal(
+        &self,
+        req: &acp::CreateTerminalRequest,
+    ) -> Result<acp::CreateTerminalResponse, String> {
         target_guard::check(&self.root, &req.command, &req.args)?;
         let title = format!("Agent wants to run: {} {}", req.command, req.args.join(" "));
         if !self.approve(title).await {
             return Err("terminal denied: user approval required".into());
         }
-        let env: Vec<(String, String)> = req.env.iter().map(|e| (e.name.clone(), e.value.clone())).collect();
+        let env: Vec<(String, String)> = req
+            .env
+            .iter()
+            .map(|e| (e.name.clone(), e.value.clone()))
+            .collect();
         let id = self.terminals.create(
             &self.root,
             &req.command,
@@ -84,7 +104,10 @@ impl Shared {
         Ok(acp::CreateTerminalResponse::new(id))
     }
 
-    pub fn terminal_output(&self, req: &acp::TerminalOutputRequest) -> Result<acp::TerminalOutputResponse, String> {
+    pub fn terminal_output(
+        &self,
+        req: &acp::TerminalOutputRequest,
+    ) -> Result<acp::TerminalOutputResponse, String> {
         let (out, truncated, exit) = self.terminals.output(&req.terminal_id.to_string())?;
         let resp = acp::TerminalOutputResponse::new(out, truncated);
         Ok(match exit {
@@ -93,14 +116,23 @@ impl Shared {
         })
     }
 
-    pub async fn wait_terminal(&self, req: &acp::WaitForTerminalExitRequest) -> Result<acp::WaitForTerminalExitResponse, String> {
-        let exit = self.terminals.wait_for_exit(&req.terminal_id.to_string()).await?;
+    pub async fn wait_terminal(
+        &self,
+        req: &acp::WaitForTerminalExitRequest,
+    ) -> Result<acp::WaitForTerminalExitResponse, String> {
+        let exit = self
+            .terminals
+            .wait_for_exit(&req.terminal_id.to_string())
+            .await?;
         Ok(acp::WaitForTerminalExitResponse::new(exit_status(exit)))
     }
 
     /// Registers a permission prompt and shows it in the UI. With no turn in
     /// flight there is nobody to ask, so the receiver resolves to "cancelled".
-    pub fn begin_permission(&self, req: &acp::RequestPermissionRequest) -> oneshot::Receiver<Option<String>> {
+    pub fn begin_permission(
+        &self,
+        req: &acp::RequestPermissionRequest,
+    ) -> oneshot::Receiver<Option<String>> {
         self.queue_prompt(|id| convert::permission_prompt(id, req))
     }
 
@@ -111,14 +143,25 @@ impl Shared {
             id,
             title,
             options: vec![
-                PermissionOption { id: "allow".into(), name: "Allow once".into(), allow: true },
-                PermissionOption { id: "deny".into(), name: "Deny".into(), allow: false },
+                PermissionOption {
+                    id: "allow".into(),
+                    name: "Allow once".into(),
+                    allow: true,
+                },
+                PermissionOption {
+                    id: "deny".into(),
+                    name: "Deny".into(),
+                    allow: false,
+                },
             ],
         });
         rx.await.ok().flatten().as_deref() == Some("allow")
     }
 
-    fn queue_prompt(&self, make: impl FnOnce(u64) -> PermissionPrompt) -> oneshot::Receiver<Option<String>> {
+    fn queue_prompt(
+        &self,
+        make: impl FnOnce(u64) -> PermissionPrompt,
+    ) -> oneshot::Receiver<Option<String>> {
         let (tx, rx) = oneshot::channel();
         let id = self.next_permission.fetch_add(1, Ordering::Relaxed);
         let has_sink = self.sink.lock().map(|s| s.is_some()).unwrap_or(false);
@@ -141,7 +184,11 @@ impl Shared {
     }
 
     pub fn cancel_permissions(&self) {
-        let pending: Vec<_> = self.permissions.lock().map(|mut m| m.drain().collect()).unwrap_or_default();
+        let pending: Vec<_> = self
+            .permissions
+            .lock()
+            .map(|mut m| m.drain().collect())
+            .unwrap_or_default();
         for (_, tx) in pending {
             let _ = tx.send(None);
         }
@@ -149,5 +196,7 @@ impl Shared {
 }
 
 fn exit_status(e: ExitInfo) -> acp::TerminalExitStatus {
-    acp::TerminalExitStatus::new().exit_code(e.code).signal(e.signal)
+    acp::TerminalExitStatus::new()
+        .exit_code(e.code)
+        .signal(e.signal)
 }

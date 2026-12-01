@@ -20,7 +20,11 @@ fn span(a: (usize, usize), b: (usize, usize)) -> Selection {
 }
 
 /// Run a planned edit on a real model and return the resulting text and selection.
-fn run(text: &str, sel: Selection, plan: impl Fn(&[String], Selection) -> Option<LineEdit>) -> Option<(String, Selection)> {
+fn run(
+    text: &str,
+    sel: Selection,
+    plan: impl Fn(&[String], Selection) -> Option<LineEdit>,
+) -> Option<(String, Selection)> {
     let mut model = MonacoModel::new(text.to_string(), "rust".into());
     let rows = model.buffer.lines().to_vec();
     let edit = plan(&rows, sel)?;
@@ -47,14 +51,20 @@ fn move_line_swaps_and_follows_the_cursor() {
 
 #[test]
 fn move_block_moves_every_selected_line() {
-    let (text, sel) = run("a\nb\nc\nd", span((1, 0), (2, 1)), |l, s| move_lines(l, s, true)).unwrap();
+    let (text, sel) = run("a\nb\nc\nd", span((1, 0), (2, 1)), |l, s| {
+        move_lines(l, s, true)
+    })
+    .unwrap();
     assert_eq!(text, "b\nc\na\nd");
     assert_eq!(sel, span((0, 0), (1, 1)));
 }
 
 #[test]
 fn selection_ending_at_column_zero_leaves_that_line_alone() {
-    let (text, _) = run("a\nb\nc", span((0, 0), (1, 0)), |l, s| move_lines(l, s, false)).unwrap();
+    let (text, _) = run("a\nb\nc", span((0, 0), (1, 0)), |l, s| {
+        move_lines(l, s, false)
+    })
+    .unwrap();
     assert_eq!(text, "b\na\nc");
 }
 
@@ -68,7 +78,10 @@ fn move_keeps_crlf_and_the_unterminated_last_line() {
 
 #[test]
 fn move_multibyte_lines_keeps_char_columns() {
-    let (text, sel) = run("héllo\nwörld ✓\nz", at(0, 3), |l, s| move_lines(l, s, false)).unwrap();
+    let (text, sel) = run("héllo\nwörld ✓\nz", at(0, 3), |l, s| {
+        move_lines(l, s, false)
+    })
+    .unwrap();
     assert_eq!(text, "wörld ✓\nhéllo\nz");
     assert_eq!(sel, at(1, 3));
 }
@@ -104,7 +117,11 @@ fn delete_line_first_middle_last_and_only() {
 
 #[test]
 fn delete_line_in_crlf_file() {
-    let del = |row| run("a\r\nb\r\nc", at(row, 0), |l, s| Some(delete_lines(l, s))).unwrap().0;
+    let del = |row| {
+        run("a\r\nb\r\nc", at(row, 0), |l, s| Some(delete_lines(l, s)))
+            .unwrap()
+            .0
+    };
     assert_eq!(del(1), "a\r\nc");
     assert_eq!(del(2), "a\r\nb");
     assert_eq!(del(0), "b\r\nc");
@@ -121,37 +138,81 @@ fn join_drops_leading_whitespace_and_puts_the_cursor_at_the_seam() {
     let (text, sel) = run("a\n   b\nc", at(0, 0), join_lines).unwrap();
     assert_eq!(text, "a b\nc");
     assert_eq!(sel, at(0, 1));
-    assert!(join_lines(&lines("a\nb"), at(1, 0)).is_none(), "last line has nothing to join");
+    assert!(
+        join_lines(&lines("a\nb"), at(1, 0)).is_none(),
+        "last line has nothing to join"
+    );
 }
 
 #[test]
 fn join_handles_multibyte_crlf_and_blank_lines() {
-    assert_eq!(run("é\r\n  ü\r\nz", at(0, 0), join_lines).unwrap().0, "é ü\r\nz");
+    assert_eq!(
+        run("é\r\n  ü\r\nz", at(0, 0), join_lines).unwrap().0,
+        "é ü\r\nz"
+    );
     assert_eq!(run("a\n\nb", at(0, 0), join_lines).unwrap().0, "a\nb");
-    assert_eq!(run("a\nb\nc", span((0, 0), (2, 1)), join_lines).unwrap().0, "a b c");
+    assert_eq!(
+        run("a\nb\nc", span((0, 0), (2, 1)), join_lines).unwrap().0,
+        "a b c"
+    );
 }
 
 #[test]
 fn indent_and_outdent_round_trip_with_spaces() {
-    let (text, sel) = run("a\n\nb", span((0, 0), (2, 1)), |l, s| shift_indent(l, s, 4, false)).unwrap();
+    let (text, sel) = run("a\n\nb", span((0, 0), (2, 1)), |l, s| {
+        shift_indent(l, s, 4, false)
+    })
+    .unwrap();
     assert_eq!(text, "    a\n\n    b", "blank lines stay blank");
     assert_eq!(sel, span((0, 4), (2, 5)));
-    let (back, _) = run(&text, span((0, 0), (2, 1)), |l, s| shift_indent(l, s, 4, true)).unwrap();
+    let (back, _) = run(&text, span((0, 0), (2, 1)), |l, s| {
+        shift_indent(l, s, 4, true)
+    })
+    .unwrap();
     assert_eq!(back, "a\n\nb");
 }
 
 #[test]
 fn outdent_removes_one_level_only_and_never_more_than_exists() {
-    assert_eq!(run("        a", at(0, 8), |l, s| shift_indent(l, s, 4, true)).unwrap().0, "    a");
-    assert_eq!(run("  a", at(0, 2), |l, s| shift_indent(l, s, 4, true)).unwrap().0, "a");
+    assert_eq!(
+        run("        a", at(0, 8), |l, s| shift_indent(l, s, 4, true))
+            .unwrap()
+            .0,
+        "    a"
+    );
+    assert_eq!(
+        run("  a", at(0, 2), |l, s| shift_indent(l, s, 4, true))
+            .unwrap()
+            .0,
+        "a"
+    );
     assert!(shift_indent(&lines("a"), at(0, 0), 4, true).is_none());
-    assert_eq!(run("\ta", at(0, 1), |l, s| shift_indent(l, s, 4, true)).unwrap().0, "a");
+    assert_eq!(
+        run("\ta", at(0, 1), |l, s| shift_indent(l, s, 4, true))
+            .unwrap()
+            .0,
+        "a"
+    );
 }
 
 #[test]
 fn indent_uses_tabs_in_tab_indented_blocks_and_keeps_crlf() {
-    assert_eq!(run("\ta\n\tb", span((0, 0), (1, 1)), |l, s| shift_indent(l, s, 4, false)).unwrap().0, "\t\ta\n\t\tb");
-    assert_eq!(run("é\r\nü", span((0, 0), (1, 1)), |l, s| shift_indent(l, s, 2, false)).unwrap().0, "  é\r\n  ü");
+    assert_eq!(
+        run("\ta\n\tb", span((0, 0), (1, 1)), |l, s| shift_indent(
+            l, s, 4, false
+        ))
+        .unwrap()
+        .0,
+        "\t\ta\n\t\tb"
+    );
+    assert_eq!(
+        run("é\r\nü", span((0, 0), (1, 1)), |l, s| shift_indent(
+            l, s, 2, false
+        ))
+        .unwrap()
+        .0,
+        "  é\r\n  ü"
+    );
 }
 
 #[test]
@@ -174,7 +235,10 @@ fn comment_toggles_per_language() {
 #[test]
 fn comment_toggle_round_trips_and_skips_blank_lines() {
     let sel = span((0, 0), (3, 1));
-    let (text, _) = run("    a\n\n    b\n  c", sel, |l, s| toggle_comment(l, s, "rust")).unwrap();
+    let (text, _) = run("    a\n\n    b\n  c", sel, |l, s| {
+        toggle_comment(l, s, "rust")
+    })
+    .unwrap();
     assert_eq!(text, "  //   a\n\n  //   b\n  // c");
     let (back, _) = run(&text, sel, |l, s| toggle_comment(l, s, "rust")).unwrap();
     assert_eq!(back, "    a\n\n    b\n  c");
@@ -182,10 +246,16 @@ fn comment_toggle_round_trips_and_skips_blank_lines() {
 
 #[test]
 fn comment_toggle_in_crlf_and_multibyte() {
-    let (text, _) = run("é\r\nü", span((0, 0), (1, 1)), |l, s| toggle_comment(l, s, "rust")).unwrap();
+    let (text, _) = run("é\r\nü", span((0, 0), (1, 1)), |l, s| {
+        toggle_comment(l, s, "rust")
+    })
+    .unwrap();
     assert_eq!(text, "// é\r\n// ü");
     // Mixed: one commented line means the block is commented, not uncommented.
-    let (text, _) = run("// a\nb", span((0, 0), (1, 1)), |l, s| toggle_comment(l, s, "rust")).unwrap();
+    let (text, _) = run("// a\nb", span((0, 0), (1, 1)), |l, s| {
+        toggle_comment(l, s, "rust")
+    })
+    .unwrap();
     assert_eq!(text, "// // a\n// b");
 }
 

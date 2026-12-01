@@ -8,7 +8,9 @@ fn setup(tag: &str) -> (HadesNativeState, PathBuf) {
     let dir = std::env::temp_dir().join(format!(
         "vscodium-nav-{tag}-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
@@ -28,7 +30,13 @@ fn file(dir: &Path, name: &str, text: &str) -> String {
 }
 
 fn change(path: &str, kind: ChangeKind) -> FsBatch {
-    FsBatch { changes: vec![FsChange { path: path.into(), kind }], overflow: false }
+    FsBatch {
+        changes: vec![FsChange {
+            path: path.into(),
+            kind,
+        }],
+        overflow: false,
+    }
 }
 
 #[test]
@@ -46,7 +54,11 @@ fn back_and_forward_return_to_files_and_lines() {
     assert!(s.nav_forward());
     assert_eq!(s.active_tab().unwrap().path, b);
     assert!(!s.nav_forward(), "nothing further forward");
-    assert_eq!(s.editor.tabs.len(), 2, "replaying history opens no duplicate tabs");
+    assert_eq!(
+        s.editor.tabs.len(),
+        2,
+        "replaying history opens no duplicate tabs"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -65,7 +77,10 @@ fn back_skips_files_deleted_since() {
 #[test]
 fn reopen_closed_tab_restores_position_cursor_and_pin() {
     let (mut s, dir) = setup("reopen");
-    let paths: Vec<String> = ["a.rs", "b.rs", "c.rs"].iter().map(|n| file(&dir, n, "l0\nl1\nl2")).collect();
+    let paths: Vec<String> = ["a.rs", "b.rs", "c.rs"]
+        .iter()
+        .map(|n| file(&dir, n, "l0\nl1\nl2"))
+        .collect();
     paths.iter().for_each(|p| s.open_file(p));
     s.select_tab(1);
     s.active_tab_mut().unwrap().cursor_row = 2;
@@ -100,13 +115,20 @@ fn reopen_skips_deleted_files_and_pops_newest_first() {
 #[test]
 fn move_tab_reorders_and_keeps_the_active_tab_active() {
     let (mut s, dir) = setup("move");
-    let paths: Vec<String> = ["a", "b", "c", "d"].iter().map(|n| file(&dir, n, n)).collect();
+    let paths: Vec<String> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|n| file(&dir, n, n))
+        .collect();
     paths.iter().for_each(|p| s.open_file(p));
     s.select_tab(1);
     assert!(s.move_tab(3, 0));
     let order: Vec<&str> = s.editor.tabs.iter().map(|t| t.title.as_str()).collect();
     assert_eq!(order, ["d", "a", "b", "c"]);
-    assert_eq!(s.active_tab().unwrap().title, "b", "active tab followed the shuffle");
+    assert_eq!(
+        s.active_tab().unwrap().title,
+        "b",
+        "active tab followed the shuffle"
+    );
     assert!(s.move_tab(2, 3));
     assert_eq!(s.active_tab().unwrap().title, "b");
     assert!(!s.move_tab(1, 1) && !s.move_tab(0, 9));
@@ -158,7 +180,10 @@ fn external_change_on_a_dirty_tab_is_a_conflict_not_a_reload() {
     assert_eq!(s.active_tab().unwrap().lines, ["!base"]);
 
     s.apply_fs_batch(change(&a, ChangeKind::Modify));
-    assert!(s.active_tab().unwrap().conflict, "a later change conflicts again");
+    assert!(
+        s.active_tab().unwrap().conflict,
+        "a later change conflicts again"
+    );
     s.resolve_conflict(ConflictChoice::TakeTheirs);
     let t = s.active_tab().unwrap();
     assert_eq!(t.lines, ["theirs"]);
@@ -188,7 +213,12 @@ fn tree_refreshes_incrementally_keeping_expansion() {
     file(&dir, "src/a.rs", "");
     s.refresh_file_tree();
     {
-        let src = s.workspace.tree.iter_mut().find(|n| n.name == "src").unwrap();
+        let src = s
+            .workspace
+            .tree
+            .iter_mut()
+            .find(|n| n.name == "src")
+            .unwrap();
         src.is_expanded = true;
         FileNode::populate_tree(&dir.join("src"), &mut src.children, 1);
     }
@@ -198,12 +228,18 @@ fn tree_refreshes_incrementally_keeping_expansion() {
     assert!(src.is_expanded);
     assert!(src.children.iter().any(|n| n.name == "b.rs"));
     std::fs::remove_file(dir.join("src/a.rs")).unwrap();
-    s.apply_fs_batch(change(&dir.join("src/a.rs").to_string_lossy(), ChangeKind::Remove));
+    s.apply_fs_batch(change(
+        &dir.join("src/a.rs").to_string_lossy(),
+        ChangeKind::Remove,
+    ));
     let src = s.workspace.tree.iter().find(|n| n.name == "src").unwrap();
     assert!(!src.children.iter().any(|n| n.name == "a.rs"));
     // A change in a collapsed or unknown folder is a no-op rather than an error.
     std::fs::create_dir_all(dir.join("elsewhere/deep")).unwrap();
-    s.apply_fs_batch(change(&dir.join("elsewhere/deep/x").to_string_lossy(), ChangeKind::Create));
+    s.apply_fs_batch(change(
+        &dir.join("elsewhere/deep/x").to_string_lossy(),
+        ChangeKind::Create,
+    ));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -218,7 +254,10 @@ fn switching_workspace_stops_and_drops_the_old_watcher() {
     drop(first);
     s.workspace.root = other.clone();
     s.restart_watcher();
-    assert!(weak.upgrade().is_none(), "old watcher was dropped, not leaked");
+    assert!(
+        weak.upgrade().is_none(),
+        "old watcher was dropped, not leaked"
+    );
     let second = s.workspace.watcher.clone().unwrap();
     assert_eq!(second.root(), other);
     drop(second);
@@ -245,7 +284,10 @@ fn explorer_move_needs_confirmation_and_open_tabs_follow() {
     s.request_move_onto(&a, &dir.join("dest").to_string_lossy());
     assert!(s.confirm_move());
     assert!(!Path::new(&a).exists() && dir.join("dest/a.rs").exists());
-    assert_eq!(s.editor.tabs[0].path, dir.join("dest/a.rs").to_string_lossy());
+    assert_eq!(
+        s.editor.tabs[0].path,
+        dir.join("dest/a.rs").to_string_lossy()
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

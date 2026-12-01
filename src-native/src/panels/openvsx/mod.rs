@@ -40,7 +40,9 @@ pub struct PanelState {
 
 pub fn panel() -> MutexGuard<'static, PanelState> {
     static S: OnceLock<Mutex<PanelState>> = OnceLock::new();
-    S.get_or_init(Default::default).lock().unwrap_or_else(|p| p.into_inner())
+    S.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
 }
 
 /// Re-read the extension cache into `rows`.
@@ -58,7 +60,8 @@ pub fn refresh_rows() {
                 status: l.status(),
                 command: spec.map(|s| s.display()),
                 enabled: l.entry.enabled,
-                awaiting_approval: spec.is_some_and(|s| l.entry.approved.as_deref() != Some(&s.display())),
+                awaiting_approval: spec
+                    .is_some_and(|s| l.entry.approved.as_deref() != Some(&s.display())),
             }
         })
         .collect();

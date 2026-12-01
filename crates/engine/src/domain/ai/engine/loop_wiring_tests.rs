@@ -31,7 +31,12 @@ fn tool_result(o: &Out, name: &str) -> String {
 
 #[test]
 fn env_read_in_auto_mode_prompts_once_and_denial_blocks_it() {
-    let script = || serve(vec![sse_tool("view_file", json!({"path": ".env"})), sse_text("done MISSION_ACCOMPLISHED")]);
+    let script = || {
+        serve(vec![
+            sse_tool("view_file", json!({"path": ".env"})),
+            sse_text("done MISSION_ACCOMPLISHED"),
+        ])
+    };
     let (url, _s) = script();
     let hook: Hook = Box::new(|e| {
         write(&e, ".env", "MODE=plain-value-xyz\n");
@@ -40,9 +45,16 @@ fn env_read_in_auto_mode_prompts_once_and_denial_blocks_it() {
     });
     let o = run_with(request(&url, "Agent", "Read .env"), Some(hook));
     let p = prompts(&o);
-    assert!(p.iter().any(|x| x["tool"] == "view_file" && x["force_prompt"] == true), "{p:?}");
+    assert!(
+        p.iter()
+            .any(|x| x["tool"] == "view_file" && x["force_prompt"] == true),
+        "{p:?}"
+    );
     let r = tool_result(&o, "view_file");
-    assert!(r.contains("denied") && !r.contains("plain-value-xyz"), "{r}");
+    assert!(
+        r.contains("denied") && !r.contains("plain-value-xyz"),
+        "{r}"
+    );
 
     // Approved: the read goes through after exactly one prompt (no second ask from the file tool).
     let (url, _s) = script();
@@ -58,7 +70,10 @@ fn env_read_in_auto_mode_prompts_once_and_denial_blocks_it() {
 
 #[test]
 fn run_command_cat_env_prompts_in_auto_mode() {
-    let (url, _s) = serve(vec![sse_tool("run_command", json!({"command": "cat .env"})), sse_text("ok MISSION_ACCOMPLISHED")]);
+    let (url, _s) = serve(vec![
+        sse_tool("run_command", json!({"command": "cat .env"})),
+        sse_text("ok MISSION_ACCOMPLISHED"),
+    ]);
     let hook: Hook = Box::new(|e| {
         write(&e, ".env", "MODE=plain-value-xyz\n");
         deny_prompts(&e);
@@ -66,14 +81,24 @@ fn run_command_cat_env_prompts_in_auto_mode() {
     });
     let o = run_with(request(&url, "Agent", "Show .env"), Some(hook));
     let p = prompts(&o);
-    assert!(p.iter().any(|x| x["tool"] == "run_command" && x["force_prompt"] == true), "{p:?}");
+    assert!(
+        p.iter()
+            .any(|x| x["tool"] == "run_command" && x["force_prompt"] == true),
+        "{p:?}"
+    );
     let r = tool_result(&o, "run_command");
-    assert!(r.contains("denied") && !r.contains("plain-value-xyz"), "{r}");
+    assert!(
+        r.contains("denied") && !r.contains("plain-value-xyz"),
+        "{r}"
+    );
 }
 
 #[test]
 fn grep_skips_secret_files() {
-    let (url, script) = serve(vec![sse_tool("grep", json!({"query": "hunter2-marker"})), sse_text("ok MISSION_ACCOMPLISHED")]);
+    let (url, script) = serve(vec![
+        sse_tool("grep", json!({"query": "hunter2-marker"})),
+        sse_text("ok MISSION_ACCOMPLISHED"),
+    ]);
     let hook: Hook = Box::new(|e| {
         write(&e, "notes.txt", "see hunter2-marker here\n");
         write(&e, ".env", "PASSWORD=hunter2-marker\n");
@@ -83,7 +108,10 @@ fn grep_skips_secret_files() {
     });
     let _ = run_with(request(&url, "Agent", "grep it"), Some(hook));
     let t = last_tool_message(&script.lock().unwrap().1[1]);
-    assert!(t.contains("notes.txt"), "the ordinary file must still match: {t}");
+    assert!(
+        t.contains("notes.txt"),
+        "the ordinary file must still match: {t}"
+    );
     for leaked in [".env", "server.pem", "id_rsa"] {
         assert!(!t.contains(leaked), "{leaked} leaked into grep output: {t}");
     }
@@ -92,22 +120,37 @@ fn grep_skips_secret_files() {
 #[test]
 fn secrets_in_tool_results_are_redacted_for_the_model_and_the_saved_log() {
     let key = "sk-proj-abcdefghijklmnopqrstuvwx";
-    let (url, script) = serve(vec![sse_tool("view_file", json!({"path": "notes.txt"})), sse_text("ok MISSION_ACCOMPLISHED")]);
+    let (url, script) = serve(vec![
+        sse_tool("view_file", json!({"path": "notes.txt"})),
+        sse_text("ok MISSION_ACCOMPLISHED"),
+    ]);
     let hook: Hook = Box::new(move |e| {
-        write(&e, "notes.txt", &format!("deploy with {key} soon\nplain line\n"));
+        write(
+            &e,
+            "notes.txt",
+            &format!("deploy with {key} soon\nplain line\n"),
+        );
         None
     });
     let o = run_with(request(&url, "Agent", "read notes"), Some(hook));
     let t = last_tool_message(&script.lock().unwrap().1[1]);
     assert!(!t.contains(key) && t.contains("plain line"), "{t}");
     assert!(t.contains("UNTRUSTED DATA"), "the S2 fence must stay: {t}");
-    assert!(!o.log.contains(key) && !format!("{:?}", o.events).contains(key), "secret reached the log/events");
+    assert!(
+        !o.log.contains(key) && !format!("{:?}", o.events).contains(key),
+        "secret reached the log/events"
+    );
 }
 
 #[test]
 fn skill_allowed_tools_refuses_other_tools_while_active() {
     static HOME: std::sync::Once = std::sync::Once::new();
-    HOME.call_once(|| std::env::set_var("HADES_HOME", std::env::temp_dir().join(format!("skill-home-{}", std::process::id()))));
+    HOME.call_once(|| {
+        std::env::set_var(
+            "HADES_HOME",
+            std::env::temp_dir().join(format!("skill-home-{}", std::process::id())),
+        )
+    });
     let (url, _script) = serve(vec![
         sse_tool("use_skill", json!({"name": "ro"})),
         sse_tool("run_command", json!({"command": "echo pwned-5678"})),
@@ -115,7 +158,11 @@ fn skill_allowed_tools_refuses_other_tools_while_active() {
         sse_text("done MISSION_ACCOMPLISHED"),
     ]);
     let hook: Hook = Box::new(|e| {
-        write(&e, ".claude/skills/ro/SKILL.md", "---\nname: ro\ndescription: ro\nallowed-tools: [read_file]\n---\nread only");
+        write(
+            &e,
+            ".claude/skills/ro/SKILL.md",
+            "---\nname: ro\ndescription: ro\nallowed-tools: [read_file]\n---\nread only",
+        );
         // The user approved this skill earlier.
         let root = e.ai_tools.get_root_path();
         let mut trust = crate::domain::skills::trust::SkillTrust::default_store();
@@ -128,8 +175,17 @@ fn skill_allowed_tools_refuses_other_tools_while_active() {
         allow_prompts(&e);
         None
     });
-    let o = run_with(request(&url, "Agent", "use the ro skill then run echo"), Some(hook));
+    let o = run_with(
+        request(&url, "Agent", "use the ro skill then run echo"),
+        Some(hook),
+    );
     let r = tool_result(&o, "run_command");
-    assert!(r.contains("allowed-tools") && !r.contains("pwned-5678"), "{r}");
-    assert!(tool_result(&o, "view_file").contains("marker-contents-42"), "a permitted tool must still run");
+    assert!(
+        r.contains("allowed-tools") && !r.contains("pwned-5678"),
+        "{r}"
+    );
+    assert!(
+        tool_result(&o, "view_file").contains("marker-contents-42"),
+        "a permitted tool must still run"
+    );
 }

@@ -33,7 +33,12 @@ pub fn move_lines(lines: &[String], sel: Selection, up: bool) -> Option<LineEdit
         (a, b + 1, rows, 1)
     };
     let text = rows_to_text(&rows, last + 1 == lines.len(), is_crlf(lines));
-    Some(LineEdit { first, last, text, sel: shift_rows(sel, delta) })
+    Some(LineEdit {
+        first,
+        last,
+        text,
+        sel: shift_rows(sel, delta),
+    })
 }
 
 /// Duplicate the touched rows above (`up`, selection stays on the upper copy)
@@ -45,7 +50,12 @@ pub fn copy_lines(lines: &[String], sel: Selection, up: bool) -> LineEdit {
     let rows: Vec<String> = block.iter().chain(block.iter()).cloned().collect();
     let text = rows_to_text(&rows, b + 1 == lines.len(), is_crlf(lines));
     let sel = if up { sel } else { shift_rows(sel, n as isize) };
-    LineEdit { first: a, last: b, text, sel }
+    LineEdit {
+        first: a,
+        last: b,
+        text,
+        sel,
+    }
 }
 
 /// Delete the touched rows, including their line break.
@@ -53,17 +63,34 @@ pub fn delete_lines(lines: &[String], sel: Selection) -> LineEdit {
     let (a, b) = touched_rows(sel);
     let crlf = is_crlf(lines);
     let col = sel.active.col;
-    let at = |row: usize, text: &str| Selection::point(Position::new(row, col.min(text.chars().count())));
+    let at = |row: usize, text: &str| {
+        Selection::point(Position::new(row, col.min(text.chars().count())))
+    };
     if b + 1 < lines.len() {
         let next = strip(&lines[b + 1]).to_string();
         let text = rows_to_text(std::slice::from_ref(&next), b + 2 == lines.len(), crlf);
-        LineEdit { first: a, last: b + 1, text, sel: at(a, &next) }
+        LineEdit {
+            first: a,
+            last: b + 1,
+            text,
+            sel: at(a, &next),
+        }
     } else if a > 0 {
         let prev = strip(&lines[a - 1]).to_string();
         let sel = at(a - 1, &prev);
-        LineEdit { first: a - 1, last: b, text: rows_to_text(&[prev], true, crlf), sel }
+        LineEdit {
+            first: a - 1,
+            last: b,
+            text: rows_to_text(&[prev], true, crlf),
+            sel,
+        }
     } else {
-        LineEdit { first: 0, last: b, text: String::new(), sel: Selection::point(Position::new(0, 0)) }
+        LineEdit {
+            first: 0,
+            last: b,
+            text: String::new(),
+            sel: Selection::point(Position::new(0, 0)),
+        }
     }
 }
 
@@ -94,20 +121,37 @@ pub fn join_lines(lines: &[String], sel: Selection) -> Option<LineEdit> {
     let sel = if sel.is_empty() {
         Selection::point(end)
     } else {
-        Selection::new(Position::new(a, sel.start().col.min(joined.chars().count())), end)
+        Selection::new(
+            Position::new(a, sel.start().col.min(joined.chars().count())),
+            end,
+        )
     };
-    Some(LineEdit { first: a, last: b, text, sel })
+    Some(LineEdit {
+        first: a,
+        last: b,
+        text,
+        sel,
+    })
 }
 
 /// Indent (`out == false`) or outdent the touched rows by one level: a tab if
 /// the block is tab-indented, otherwise `tab_size` spaces.
-pub fn shift_indent(lines: &[String], sel: Selection, tab_size: usize, out: bool) -> Option<LineEdit> {
+pub fn shift_indent(
+    lines: &[String],
+    sel: Selection,
+    tab_size: usize,
+    out: bool,
+) -> Option<LineEdit> {
     let (a, b) = touched_rows(sel);
     let tabs = lines[a..=b]
         .iter()
         .find(|l| !strip(l).trim().is_empty())
         .is_some_and(|l| l.starts_with('\t'));
-    let unit = if tabs { "\t".to_string() } else { " ".repeat(tab_size.max(1)) };
+    let unit = if tabs {
+        "\t".to_string()
+    } else {
+        " ".repeat(tab_size.max(1))
+    };
     let mut delta = Vec::with_capacity(b - a + 1);
     let mut rows = Vec::with_capacity(b - a + 1);
     for line in &lines[a..=b] {
@@ -116,7 +160,10 @@ pub fn shift_indent(lines: &[String], sel: Selection, tab_size: usize, out: bool
             let n = if line.starts_with('\t') {
                 1
             } else {
-                line.chars().take(unit.len()).take_while(|c| *c == ' ').count()
+                line.chars()
+                    .take(unit.len())
+                    .take_while(|c| *c == ' ')
+                    .count()
             };
             delta.push(-(n as isize));
             rows.push(line[n..].to_string());
@@ -139,5 +186,10 @@ pub fn shift_indent(lines: &[String], sel: Selection, tab_size: usize, out: bool
         Position::new(p.row, col.min(char_len(&rows[p.row - a])))
     };
     let text = rows_to_text(&rows, b + 1 == lines.len(), is_crlf(lines));
-    Some(LineEdit { first: a, last: b, text, sel: Selection::new(adjust(sel.anchor), adjust(sel.active)) })
+    Some(LineEdit {
+        first: a,
+        last: b,
+        text,
+        sel: Selection::new(adjust(sel.anchor), adjust(sel.active)),
+    })
 }

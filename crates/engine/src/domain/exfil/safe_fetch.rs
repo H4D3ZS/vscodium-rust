@@ -25,7 +25,12 @@ fn allowlist() -> &'static RwLock<HashSet<String>> {
     static A: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
     A.get_or_init(|| {
         let env = std::env::var("KORTEX_WEB_ALLOW").unwrap_or_default();
-        RwLock::new(env.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect())
+        RwLock::new(
+            env.split(',')
+                .map(|h| h.trim().to_ascii_lowercase())
+                .filter(|h| !h.is_empty())
+                .collect(),
+        )
     })
 }
 
@@ -55,7 +60,10 @@ pub fn is_allowed_host(host: &str) -> bool {
 
 /// Hosts the user has approved (allowlist plus approved prompts), sorted.
 pub fn approved_hosts() -> Vec<String> {
-    let mut v: Vec<String> = allowlist().read().map(|a| a.iter().cloned().collect()).unwrap_or_default();
+    let mut v: Vec<String> = allowlist()
+        .read()
+        .map(|a| a.iter().cloned().collect())
+        .unwrap_or_default();
     v.extend(approval::granted_subjects(ApprovalKind::WebHost));
     v.sort();
     v.dedup();
@@ -73,7 +81,10 @@ pub fn remove_host(host: &str) {
 
 /// Hook for tier code: does fetching `url` need a user approval?
 pub fn needs_approval(url: &str) -> bool {
-    Url::parse(url).ok().and_then(|u| u.host_str().map(|h| !is_allowed_host(h))).unwrap_or(true)
+    Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| !is_allowed_host(h)))
+        .unwrap_or(true)
 }
 
 #[async_trait::async_trait]
@@ -86,7 +97,10 @@ pub struct SystemResolver;
 #[async_trait::async_trait]
 impl Resolver for SystemResolver {
     async fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<IpAddr>> {
-        Ok(tokio::net::lookup_host((host, port)).await?.map(|a| a.ip()).collect())
+        Ok(tokio::net::lookup_host((host, port))
+            .await?
+            .map(|a| a.ip())
+            .collect())
     }
 }
 
@@ -101,7 +115,12 @@ pub struct FetchPolicy {
 
 impl Default for FetchPolicy {
     fn default() -> Self {
-        Self { max_bytes: 2 * 1024 * 1024, max_redirects: 5, timeout: Duration::from_secs(20), connect_override: None }
+        Self {
+            max_bytes: 2 * 1024 * 1024,
+            max_redirects: 5,
+            timeout: Duration::from_secs(20),
+            connect_override: None,
+        }
     }
 }
 
@@ -120,9 +139,15 @@ async fn checked_addrs(url: &Url, resolver: &dyn Resolver) -> Result<Vec<SocketA
     }
     let host = url.host_str().ok_or_else(|| anyhow!("URL has no host"))?;
     let port = url.port_or_known_default().unwrap_or(443);
-    let ips = match host.trim_matches(|c| c == '[' || c == ']').parse::<IpAddr>() {
+    let ips = match host
+        .trim_matches(|c| c == '[' || c == ']')
+        .parse::<IpAddr>()
+    {
         Ok(ip) => vec![ip],
-        Err(_) => resolver.resolve(host, port).await.map_err(|e| anyhow!("DNS failure for {host}: {e}"))?,
+        Err(_) => resolver
+            .resolve(host, port)
+            .await
+            .map_err(|e| anyhow!("DNS failure for {host}: {e}"))?,
     };
     if ips.is_empty() {
         bail!("DNS returned no addresses for {host}");
@@ -130,7 +155,10 @@ async fn checked_addrs(url: &Url, resolver: &dyn Resolver) -> Result<Vec<SocketA
     if let Some(bad) = ips.iter().find(|ip| is_blocked_ip(**ip)) {
         bail!("blocked: {host} resolves to non-public address {bad}");
     }
-    Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect())
+    Ok(ips
+        .into_iter()
+        .map(|ip| SocketAddr::new(ip, port))
+        .collect())
 }
 
 async fn read_capped(mut resp: reqwest::Response, cap: usize) -> Result<(String, bool)> {
@@ -160,7 +188,10 @@ pub async fn fetch(
         let addrs = checked_addrs(&url, resolver).await?;
         let host = url.host_str().unwrap_or_default().to_string();
         if !is_allowed_host(&host) && !host_approved(&host, &url, approver).await {
-            bail!("approval required: host {host} is not on the web allowlist ({})", approval::why_denied());
+            bail!(
+                "approval required: host {host} is not on the web allowlist ({})",
+                approval::why_denied()
+            );
         }
         let pinned = policy.connect_override.map(|a| vec![a]).unwrap_or(addrs);
         let mut b = reqwest::Client::builder()
@@ -170,16 +201,31 @@ pub async fn fetch(
         if host.parse::<IpAddr>().is_err() {
             b = b.resolve_to_addrs(&host, &pinned);
         }
-        let resp = b.build()?.get(url.clone()).send().await.map_err(|e| anyhow!("Fetch: {}", chain(&e)))?;
+        let resp = b
+            .build()?
+            .get(url.clone())
+            .send()
+            .await
+            .map_err(|e| anyhow!("Fetch: {}", chain(&e)))?;
         if resp.status().is_redirection() {
-            let loc = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok());
+            let loc = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok());
             let loc = loc.ok_or_else(|| anyhow!("redirect without Location"))?;
-            url = url.join(loc).map_err(|e| anyhow!("bad redirect target: {e}"))?;
+            url = url
+                .join(loc)
+                .map_err(|e| anyhow!("bad redirect target: {e}"))?;
             continue;
         }
         let status = resp.status().as_u16();
         let (body, truncated) = read_capped(resp, policy.max_bytes).await?;
-        return Ok(Fetched { final_url: url.to_string(), status, body, truncated });
+        return Ok(Fetched {
+            final_url: url.to_string(),
+            status,
+            body,
+            truncated,
+        });
     }
     bail!("too many redirects")
 }

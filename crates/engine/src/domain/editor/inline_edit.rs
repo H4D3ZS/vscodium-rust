@@ -119,7 +119,10 @@ pub async fn edit_selection(args: InlineEditArgs) -> Result<String, String> {
         "stream": false,
     });
     let resp = client
-        .post(format!("{}/v1/chat/completions", base.trim_end_matches('/')))
+        .post(format!(
+            "{}/v1/chat/completions",
+            base.trim_end_matches('/')
+        ))
         .json(&body)
         .timeout(REQUEST_TIMEOUT)
         .send()
@@ -149,7 +152,10 @@ mod tests {
     #[test]
     fn fences_and_think_blocks_are_stripped() {
         assert_eq!(sanitize_edit("```rust\nlet a = 1;\n```"), "let a = 1;");
-        assert_eq!(sanitize_edit("<think>hmm</think>\nlet a = 1;"), "let a = 1;");
+        assert_eq!(
+            sanitize_edit("<think>hmm</think>\nlet a = 1;"),
+            "let a = 1;"
+        );
         assert_eq!(sanitize_edit("let a = 1;"), "let a = 1;");
     }
 

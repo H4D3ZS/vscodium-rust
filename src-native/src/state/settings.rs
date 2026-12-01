@@ -58,7 +58,11 @@ impl HadesNativeState {
         self.settings.reasoning_effort = p.reasoning_effort.clone();
         self.chat.yolo = p.auto_approve;
         self.active_profile = p.name.clone();
-        let approval = if p.auto_approve { "auto-approve ON" } else { "tools will ask" };
+        let approval = if p.auto_approve {
+            "auto-approve ON"
+        } else {
+            "tools will ask"
+        };
         self.toast_manager
             .push_info(&format!("Profile \"{}\" · {} · {approval}", p.name, p.mode));
     }
@@ -79,7 +83,8 @@ impl HadesNativeState {
         self.agent_profiles.push(profile);
         agent_profiles::save(&self.profiles_path(), &self.agent_profiles);
         self.active_profile = name.clone();
-        self.toast_manager.push_success(&format!("Saved profile \"{name}\""));
+        self.toast_manager
+            .push_success(&format!("Saved profile \"{name}\""));
     }
 
     /// Delete a user profile. Built-ins are kept — they are the floor.
@@ -112,7 +117,9 @@ impl HadesNativeState {
                 "Exported {count} settings file(s) to {}",
                 dest.display()
             )),
-            Err(e) => self.toast_manager.push_error(&format!("Export failed: {e}")),
+            Err(e) => self
+                .toast_manager
+                .push_error(&format!("Export failed: {e}")),
         }
     }
 
@@ -139,7 +146,10 @@ impl HadesNativeState {
             // The toast manager belongs to the UI thread, so the result goes
             // through the engine event queue the tick already drains.
             crate::engine_events::notify(match outcome {
-                Ok(files) => format!("Imported {} settings file(s); restart to apply", files.len()),
+                Ok(files) => format!(
+                    "Imported {} settings file(s); restart to apply",
+                    files.len()
+                ),
                 Err(e) => format!("Import failed: {e}"),
             });
         });
@@ -308,7 +318,6 @@ impl HadesNativeState {
             }
         }
     }
-
 }
 
 impl Default for SettingsState {

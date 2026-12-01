@@ -11,7 +11,9 @@ pub fn render_mcp_approval_banners(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
 ) -> Vec<AnyElement> {
-    let Some(services) = state.services.as_ref() else { return Vec::new() };
+    let Some(services) = state.services.as_ref() else {
+        return Vec::new();
+    };
     let engine = services.state.ai.engine.clone();
     let theme = &state.theme;
     engine
@@ -34,7 +36,10 @@ pub fn render_mcp_approval_banners(
                     div()
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child(format!("This folder wants to start MCP server \"{}\": {}", p.name, p.summary)),
+                        .child(format!(
+                            "This folder wants to start MCP server \"{}\": {}",
+                            p.name, p.summary
+                        )),
                 )
                 .child(
                     div()
@@ -46,11 +51,15 @@ pub fn render_mcp_approval_banners(
                         .text_xs()
                         .text_color(rgb(0xffffff))
                         .child("Approve")
-                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
-                            approve(engine.clone(), name.clone(), hash.clone());
-                            this.state.status_message = format!("Approved MCP server \"{name}\".");
-                            cx.notify();
-                        })),
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _e, _w, cx| {
+                                approve(engine.clone(), name.clone(), hash.clone());
+                                this.state.status_message =
+                                    format!("Approved MCP server \"{name}\".");
+                                cx.notify();
+                            }),
+                        ),
                 )
                 .into_any_element()
         })
@@ -59,7 +68,12 @@ pub fn render_mcp_approval_banners(
 
 fn approve(engine: std::sync::Arc<::engine::ai_engine::Sentient>, name: String, hash: String) {
     std::thread::spawn(move || {
-        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
         if let Err(e) = rt.block_on(engine.approve_workspace_mcp(&name, &hash)) {
             eprintln!("[mcp] approving '{name}' failed: {e:#}");
         }

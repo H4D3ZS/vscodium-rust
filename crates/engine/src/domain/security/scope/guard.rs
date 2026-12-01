@@ -33,7 +33,12 @@ pub trait HarnessPolicy: Send + Sync {
     fn id(&self) -> &'static str;
     /// Display name used in refusal messages.
     fn label(&self) -> &'static str;
-    fn review(&self, loaded: &LoadedEngagement, tool: &str, args: Value) -> Result<Reviewed, String>;
+    fn review(
+        &self,
+        loaded: &LoadedEngagement,
+        tool: &str,
+        args: Value,
+    ) -> Result<Reviewed, String>;
 }
 
 #[derive(Default)]
@@ -63,7 +68,9 @@ impl Guard {
         if loaded.digest != shown_digest {
             return Err("the engagement file changed: refresh and review it again".into());
         }
-        self.state().approvals.approve_engagement(workspace, &loaded.digest);
+        self.state()
+            .approvals
+            .approve_engagement(workspace, &loaded.digest);
         Ok(())
     }
 
@@ -119,9 +126,11 @@ impl Guard {
         let harness = policy.id();
         let mut st = self.state();
         if !st.approvals.is_approved(workspace, &loaded.digest) {
-            return Err("the user has not approved this engagement file in the Hunting \
+            return Err(
+                "the user has not approved this engagement file in the Hunting \
                         panel (any edit revokes approval)"
-                .into());
+                    .into(),
+            );
         }
         let mut reviewed = policy.review(loaded, tool, args)?;
         if is_credential_attack(tool) {
@@ -133,7 +142,13 @@ impl Guard {
         if tier.needs_call_approval() {
             if !st.approvals.has_grant(&fp) {
                 let reason = "destructive-manual: needs your approval for this exact call";
-                let id = st.approvals.enqueue(workspace, fp, (harness, tool, tier), reason, &reviewed.args);
+                let id = st.approvals.enqueue(
+                    workspace,
+                    fp,
+                    (harness, tool, tier),
+                    reason,
+                    &reviewed.args,
+                );
                 return Err(format!(
                     "'{tool}' is {tier} and was queued for the user (approval #{id}). \
                      Ask them to approve it in the Hunting panel, then repeat the identical call."
@@ -141,9 +156,14 @@ impl Guard {
             }
         } else if tier > loaded.engagement.cap_for(harness) {
             let cap = loaded.engagement.cap_for(harness);
-            return Err(format!("'{tool}' is {tier}, above this engagement's {cap} cap for {harness}"));
+            return Err(format!(
+                "'{tool}' is {tier}, above this engagement's {cap} cap for {harness}"
+            ));
         }
-        let per_minute = loaded.engagement.rate_limit_per_min.unwrap_or(tier.default_rate_per_min());
+        let per_minute = loaded
+            .engagement
+            .rate_limit_per_min
+            .unwrap_or(tier.default_rate_per_min());
         for target in &reviewed.targets {
             st.limiter.check(target, per_minute, now)?;
         }
@@ -172,7 +192,10 @@ impl Guard {
             anyhow::bail!("{label} guard refused '{tool}': no workspace is open");
         };
         let loaded = engagement::load(workspace);
-        let id = loaded.as_ref().map(|l| l.engagement.engagement_id.clone()).unwrap_or_default();
+        let id = loaded
+            .as_ref()
+            .map(|l| l.engagement.engagement_id.clone())
+            .unwrap_or_default();
         let reviewed = match self.authorize(policy, &loaded, workspace, tool, args.clone()) {
             Ok(reviewed) => reviewed,
             Err(why) => {
@@ -192,11 +215,16 @@ impl Guard {
             .ok()
             .and_then(|l| l.engagement.breaker_threshold)
             .unwrap_or(DEFAULT_BREAKER_THRESHOLD);
-        self.state().breakers.record(harness, outcome == "ok", threshold, Instant::now());
+        self.state()
+            .breakers
+            .record(harness, outcome == "ok", threshold, Instant::now());
         let saved = evidence::record_as(harness, workspace, &id, tool, outcome, &cleared, &body);
         result.map(|mut value| {
             if let (false, Some(object)) = (saved, value.as_object_mut()) {
-                object.insert("evidence_warning".into(), "result was NOT saved to disk".into());
+                object.insert(
+                    "evidence_warning".into(),
+                    "result was NOT saved to disk".into(),
+                );
             }
             value
         })

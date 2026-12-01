@@ -17,8 +17,7 @@ pub struct DeviceState {
     pub cua_probe: Option<String>,
 }
 
-impl HadesNativeState {
-}
+impl HadesNativeState {}
 
 impl Default for DeviceState {
     fn default() -> Self {

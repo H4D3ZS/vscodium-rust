@@ -68,11 +68,14 @@ impl ScanEngine {
             }
             let mut answered = Vec::with_capacity(batch.len());
             for probe in batch {
-                let res = self.fetch(&probe.req).await.unwrap_or_else(|e| HttpResponse {
-                    fetch_fail: true,
-                    body: e,
-                    ..Default::default()
-                });
+                let res = self
+                    .fetch(&probe.req)
+                    .await
+                    .unwrap_or_else(|e| HttpResponse {
+                        fetch_fail: true,
+                        body: e,
+                        ..Default::default()
+                    });
                 answered.push((probe, res));
             }
             driver.deliver(answered);
@@ -80,10 +83,16 @@ impl ScanEngine {
         let outcome = driver.finish();
         let ts = now_ms();
         let mut seen: HashSet<String> = outcome.findings.iter().map(|f| f.key.clone()).collect();
-        let mut alerts: Vec<Alert> = outcome.findings.into_iter().map(|f| f.into_alert(ts)).collect();
+        let mut alerts: Vec<Alert> = outcome
+            .findings
+            .into_iter()
+            .map(|f| f.into_alert(ts))
+            .collect();
         // Folded passive checks on the responses the rule asked about.
         for idx in outcome.checks {
-            let Some((_, req, res)) = outcome.saved.iter().find(|(i, _, _)| *i == idx) else { continue };
+            let Some((_, req, res)) = outcome.saved.iter().find(|(i, _, _)| *i == idx) else {
+                continue;
+            };
             for a in self.run_passive(req, res) {
                 if a.key.is_empty() || seen.insert(a.key.clone()) {
                     alerts.push(a);
@@ -94,9 +103,17 @@ impl ScanEngine {
     }
 
     /// Run several injection rules against one path, fetching the baseline once.
-    pub async fn run_injection_rules(&self, rules: &[&dyn InjectionRule], ps: &PathState) -> Vec<Alert> {
-        let Ok(req) = baseline_request(ps) else { return Vec::new() };
-        let Ok(baseline) = self.fetch(&req).await else { return Vec::new() };
+    pub async fn run_injection_rules(
+        &self,
+        rules: &[&dyn InjectionRule],
+        ps: &PathState,
+    ) -> Vec<Alert> {
+        let Ok(req) = baseline_request(ps) else {
+            return Vec::new();
+        };
+        let Ok(baseline) = self.fetch(&req).await else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         for rule in rules {
             out.extend(self.run_injection_rule(*rule, ps, &baseline).await);
@@ -120,8 +137,12 @@ impl ScanEngine {
         let resource = ps.uri.split('?').next().unwrap_or(&ps.uri).to_string();
 
         for payload in SQL_PROBE_PAYLOADS {
-            let Some(req) = altered_request(ps, payload, true) else { continue };
-            let Ok(res) = self.fetch(&req).await else { continue };
+            let Some(req) = altered_request(ps, payload, true) else {
+                continue;
+            };
+            let Ok(res) = self.fetch(&req).await else {
+                continue;
+            };
             if let Some(sig) = detect_sql_error(&baseline, &res) {
                 return Some(sql_alert(&resource, &param, sig, &res.body, now_ms()));
             }
@@ -130,9 +151,14 @@ impl ScanEngine {
     }
 
     pub async fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, String> {
-        let method = if req.method.is_empty() { "GET".to_string() } else { req.method.to_uppercase() };
+        let method = if req.method.is_empty() {
+            "GET".to_string()
+        } else {
+            req.method.to_uppercase()
+        };
         let mut builder = self.client.request(
-            reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| format!("bad method: {e}"))?,
+            reqwest::Method::from_bytes(method.as_bytes())
+                .map_err(|e| format!("bad method: {e}"))?,
             &req.uri,
         );
         for (k, v) in &req.headers {
@@ -183,20 +209,39 @@ fn baseline_request(ps: &PathState) -> Result<HttpRequest, String> {
     let encoded = ps
         .params
         .iter()
-        .map(|p| format!("{}={}", urlencoding::encode(&p.name), urlencoding::encode(&p.value)))
+        .map(|p| {
+            format!(
+                "{}={}",
+                urlencoding::encode(&p.name),
+                urlencoding::encode(&p.value)
+            )
+        })
         .collect::<Vec<_>>()
         .join("&");
 
     let base = ps.uri.split('?').next().unwrap_or(&ps.uri);
 
     if ps.is_post_target {
-        let mut req = HttpRequest { method: "POST".into(), uri: base.to_string(), body: encoded, ..Default::default() };
+        let mut req = HttpRequest {
+            method: "POST".into(),
+            uri: base.to_string(),
+            body: encoded,
+            ..Default::default()
+        };
         req.add_header("Content-Type", "application/x-www-form-urlencoded");
         Ok(req)
     } else if encoded.is_empty() {
-        Ok(HttpRequest { method: "GET".into(), uri: ps.uri.clone(), ..Default::default() })
+        Ok(HttpRequest {
+            method: "GET".into(),
+            uri: ps.uri.clone(),
+            ..Default::default()
+        })
     } else {
-        Ok(HttpRequest { method: "GET".into(), uri: format!("{base}?{encoded}"), ..Default::default() })
+        Ok(HttpRequest {
+            method: "GET".into(),
+            uri: format!("{base}?{encoded}"),
+            ..Default::default()
+        })
     }
 }
 
@@ -224,7 +269,9 @@ mod tests {
 
     async fn start_test_server() -> (SocketAddr, tokio::task::JoinHandle<()>) {
         let app = Router::new().route("/sqli", get(sqli_handler));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
             axum::serve(listener, app).await.ok();
@@ -235,7 +282,11 @@ mod tests {
     fn path_state(addr: SocketAddr) -> PathState {
         PathState {
             uri: format!("http://{addr}/sqli?id=1"),
-            params: vec![FuzzableParam { name: "id".into(), value: "1".into(), location: ParamLocation::Query }],
+            params: vec![FuzzableParam {
+                name: "id".into(),
+                value: "1".into(),
+                location: ParamLocation::Query,
+            }],
             fuzz_index: Some(0),
             ..Default::default()
         }
@@ -262,9 +313,16 @@ mod tests {
     async fn sql_text_injection_detects_differential() {
         let (addr, _srv) = start_test_server().await;
         let engine = ScanEngine::new();
-        let rule = Registry::builtin().injection_rule("sql-text-injection").unwrap();
-        let baseline = engine.fetch(&baseline_request(&path_state(addr)).unwrap()).await.unwrap();
-        let alerts = engine.run_injection_rule(rule, &path_state(addr), &baseline).await;
+        let rule = Registry::builtin()
+            .injection_rule("sql-text-injection")
+            .unwrap();
+        let baseline = engine
+            .fetch(&baseline_request(&path_state(addr)).unwrap())
+            .await
+            .unwrap();
+        let alerts = engine
+            .run_injection_rule(rule, &path_state(addr), &baseline)
+            .await;
         assert!(
             alerts.iter().any(|a| a.type_key == "vinfo-sql-inject"),
             "expected SQL injection alert, got: {:?}",
@@ -277,28 +335,45 @@ mod tests {
         let (addr, _srv) = start_test_server().await;
         let engine = ScanEngine::new();
         let rule = Registry::builtin().injection_rule("xss-injection").unwrap();
-        let baseline = engine.fetch(&baseline_request(&path_state(addr)).unwrap()).await.unwrap();
-        let alerts = engine.run_injection_rule(rule, &path_state(addr), &baseline).await;
-        assert!(alerts.iter().any(|a| a.type_key.contains("xss")), "expected XSS alert");
+        let baseline = engine
+            .fetch(&baseline_request(&path_state(addr)).unwrap())
+            .await
+            .unwrap();
+        let alerts = engine
+            .run_injection_rule(rule, &path_state(addr), &baseline)
+            .await;
+        assert!(
+            alerts.iter().any(|a| a.type_key.contains("xss")),
+            "expected XSS alert"
+        );
     }
 
     #[test]
     fn passive_rules_flag_header_misconfiguration() {
-        let req = HttpRequest { uri: "http://target.test/api".into(), ..Default::default() };
+        let req = HttpRequest {
+            uri: "http://target.test/api".into(),
+            ..Default::default()
+        };
         let res = HttpResponse {
             status: 200,
             headers: vec![("Access-Control-Allow-Origin".into(), "*".into())],
             ..Default::default()
         };
         let alerts = ScanEngine::new().run_passive(&req, &res);
-        assert!(alerts.iter().any(|a| a.type_key == "vinfo-insecure-cors-ac"));
+        assert!(alerts
+            .iter()
+            .any(|a| a.type_key == "vinfo-insecure-cors-ac"));
     }
 
     #[test]
     fn mutates_query_param() {
         let ps = PathState {
             uri: "http://t.test/page?id=1".into(),
-            params: vec![FuzzableParam { name: "id".into(), value: "1".into(), location: ParamLocation::Query }],
+            params: vec![FuzzableParam {
+                name: "id".into(),
+                value: "1".into(),
+                location: ParamLocation::Query,
+            }],
             fuzz_index: Some(0),
             ..Default::default()
         };
@@ -309,7 +384,11 @@ mod tests {
 
     #[test]
     fn post_sends_all_sibling_params() {
-        let mk = |n: &str, v: &str| FuzzableParam { name: n.into(), value: v.into(), location: ParamLocation::Post };
+        let mk = |n: &str, v: &str| FuzzableParam {
+            name: n.into(),
+            value: v.into(),
+            location: ParamLocation::Post,
+        };
         let ps = PathState {
             uri: "http://t.test/login".into(),
             is_post_target: true,
@@ -320,6 +399,9 @@ mod tests {
         let req = altered_request(&ps, "'", true).unwrap();
         assert_eq!(req.method, "POST");
         assert!(req.body.contains("username=admin%27"));
-        assert!(req.body.contains("password=pw"), "sibling field must be sent");
+        assert!(
+            req.body.contains("password=pw"),
+            "sibling field must be sent"
+        );
     }
 }

@@ -28,12 +28,20 @@ pub fn register(v: &mut Vec<Box<dyn InjectionRule>>) {
 }
 
 fn probe(s: &Session, index: u32, payload: &str, append: bool) -> Vec<Probe> {
-    s.altered(payload, append).map(|req| Probe { index, req }).into_iter().collect()
+    s.altered(payload, append)
+        .map(|req| Probe { index, req })
+        .into_iter()
+        .collect()
 }
 
 /// Raise the shared SQL alert for saved request `req_idx`, showing response `out_idx`.
 fn sql_alert(s: &mut Session, out_idx: u32, detection: &str) {
-    let f = Finding::new("vinfo-sql-inject", &uri_path(&s.ps.uri), s.sql_key(), s.res(out_idx).body.clone());
+    let f = Finding::new(
+        "vinfo-sql-inject",
+        &uri_path(&s.ps.uri),
+        s.sql_key(),
+        s.res(out_idx).body.clone(),
+    );
     s.alert(f.detection(detection));
 }
 
@@ -48,8 +56,11 @@ fn arith_start(s: &mut Session) -> Vec<Probe> {
         return Vec::new();
     }
     let num = is_numeric(&s.param_value());
-    let (first, last): ([&str; 3], [&str; 2]) =
-        if num { (["-0", "-0-0", "-0-9"], [" - 0 - 0", " 0 0 - -"]) } else { (["9-8", "8-7", "9-1"], ["9 - 1", "9 1 -"]) };
+    let (first, last): ([&str; 3], [&str; 2]) = if num {
+        (["-0", "-0-0", "-0-9"], [" - 0 - 0", " 0 0 - -"])
+    } else {
+        (["9-8", "8-7", "9-1"], ["9 - 1", "9 1 -"])
+    };
     let mut out = Vec::new();
     for (i, p) in first.iter().enumerate() {
         out.extend(probe(s, i as u32, p, num));
@@ -60,7 +71,10 @@ fn arith_start(s: &mut Session) -> Vec<Probe> {
         req.add_header("User-Agent", &s1);
         req.add_header("Referer", &s1);
         req.add_header("Accept-Language", &s2);
-        out.push(Probe { index: 3 + i as u32, req });
+        out.push(Probe {
+            index: 3 + i as u32,
+            req,
+        });
     }
     for (i, p) in last.iter().enumerate() {
         out.extend(probe(s, 6 + i as u32, p, num));

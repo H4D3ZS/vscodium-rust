@@ -29,11 +29,13 @@ struct Case {
 }
 
 fn cache() -> PathBuf {
-    std::env::var_os("VSX_DEMO_CACHE").map(PathBuf::from).unwrap_or_else(|| {
-        let d = std::env::temp_dir().join(format!("vsx-demo-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    })
+    std::env::var_os("VSX_DEMO_CACHE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let d = std::env::temp_dir().join(format!("vsx-demo-{}", std::process::id()));
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        })
 }
 
 fn wait<T>(secs: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
@@ -50,8 +52,12 @@ fn wait<T>(secs: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
 fn run(c: &Case) {
     let cache = cache();
     let client = Client::new(Reqwest::new().unwrap());
-    let entry = install(&client, &cache, c.ext, &InstallOpts::default()).expect("install from Open VSX");
-    println!("[{}] installed {} {} ({}) sha256={}", c.ext, entry.publisher, entry.version, entry.platform, entry.sha256);
+    let entry =
+        install(&client, &cache, c.ext, &InstallOpts::default()).expect("install from Open VSX");
+    println!(
+        "[{}] installed {} {} ({}) sha256={}",
+        c.ext, entry.publisher, entry.version, entry.platform, entry.sha256
+    );
 
     // The user's confirmation: show publisher/version/command, then approve exactly that command.
     let reg = engine::domain::shell::editor_engine::lsp::ext_servers::registry(&cache);
@@ -59,7 +65,14 @@ fn run(c: &Case) {
     let loaded = load_all(&cache, &reg, &which);
     let l = loaded.iter().find(|l| l.entry.id == c.ext).unwrap();
     let spec = l.launch_spec().expect("tier-2 server detected").clone();
-    println!("[{}] publisher={} version={} command={} status-before={:?}", c.ext, l.entry.publisher, l.entry.version, spec.display(), l.status());
+    println!(
+        "[{}] publisher={} version={} command={} status-before={:?}",
+        c.ext,
+        l.entry.publisher,
+        l.entry.version,
+        spec.display(),
+        l.status()
+    );
     let mut store = Store::load(&cache);
     store.approve(c.ext, &spec.display()).unwrap();
     store.save(&cache).unwrap();
@@ -80,20 +93,55 @@ fn run(c: &Case) {
     std::fs::write(&file, c.src).unwrap();
 
     let mut mgr = LspManager::with_extension_cache(root.clone(), &cache);
-    assert!(mgr.detected_servers[0].command.starts_with(cache.to_str().unwrap()), "extension server must come first");
-    let lsp = mgr.ensure_client(c.lang).expect("engine started the extension's server");
+    assert!(
+        mgr.detected_servers[0]
+            .command
+            .starts_with(cache.to_str().unwrap()),
+        "extension server must come first"
+    );
+    let lsp = mgr
+        .ensure_client(c.lang)
+        .expect("engine started the extension's server");
     lsp.did_open(&file, c.lang, c.src).unwrap();
-    assert!(wait(120, || lsp.is_ready().then_some(())).is_some(), "initialize never completed");
+    assert!(
+        wait(120, || lsp.is_ready().then_some(())).is_some(),
+        "initialize never completed"
+    );
 
-    let hover = wait(90, || lsp.request_hover(&file, c.probe.0, c.probe.1).filter(|h| !h.docs.contains("Workspace loading"))).expect("hover");
-    println!("[{}] HOVER: title={:?} sig={:?} docs={:?}", c.ext, hover.title, hover.signature, hover.docs.chars().take(120).collect::<String>());
+    let hover = wait(90, || {
+        lsp.request_hover(&file, c.probe.0, c.probe.1)
+            .filter(|h| !h.docs.contains("Workspace loading"))
+    })
+    .expect("hover");
+    println!(
+        "[{}] HOVER: title={:?} sig={:?} docs={:?}",
+        c.ext,
+        hover.title,
+        hover.signature,
+        hover.docs.chars().take(120).collect::<String>()
+    );
     let def = wait(60, || lsp.request_definition(&file, c.probe.0, c.probe.1)).expect("definition");
-    println!("[{}] DEFINITION: {}:{}:{} preview={:?}", c.ext, def.file_path.file_name().unwrap().to_string_lossy(), def.row, def.col, def.preview);
+    println!(
+        "[{}] DEFINITION: {}:{}:{} preview={:?}",
+        c.ext,
+        def.file_path.file_name().unwrap().to_string_lossy(),
+        def.row,
+        def.col,
+        def.preview
+    );
     assert_eq!(def.row, c.def_row);
-    let items = wait(60, || Some(lsp.request_completions(&file, c.complete.0, c.complete.1)).filter(|v| v.iter().any(|i| i.label.starts_with(c.complete.2))))
-        .expect("completion containing the expected item");
+    let items = wait(60, || {
+        Some(lsp.request_completions(&file, c.complete.0, c.complete.1))
+            .filter(|v| v.iter().any(|i| i.label.starts_with(c.complete.2)))
+    })
+    .expect("completion containing the expected item");
     let labels: Vec<_> = items.iter().take(8).map(|i| i.label.clone()).collect();
-    println!("[{}] COMPLETION: {} items, expected {:?} present, first: {labels:?}", c.ext, items.len(), c.complete.2);
+    println!(
+        "[{}] COMPLETION: {} items, expected {:?} present, first: {labels:?}",
+        c.ext,
+        items.len(),
+        c.complete.2
+    );
 
     lsp.did_change(&file, c.broken).unwrap();
     let diags = wait(90, || {
@@ -101,7 +149,18 @@ fn run(c: &Case) {
         Some(lsp.get_diagnostics(&file)).filter(|d| !d.is_empty())
     })
     .expect("diagnostic");
-    println!("[{}] DIAGNOSTIC: {:?}", c.ext, diags.iter().map(|d| (d.row, d.severity, d.message.chars().take(100).collect::<String>())).collect::<Vec<_>>());
+    println!(
+        "[{}] DIAGNOSTIC: {:?}",
+        c.ext,
+        diags
+            .iter()
+            .map(|d| (
+                d.row,
+                d.severity,
+                d.message.chars().take(100).collect::<String>()
+            ))
+            .collect::<Vec<_>>()
+    );
     drop(mgr);
     let _ = std::fs::remove_dir_all(Path::new(&root));
 }
@@ -114,7 +173,10 @@ fn rust_analyzer_from_open_vsx() {
         ext: "rust-lang.rust-analyzer",
         lang: "rust",
         file: "src/lib.rs",
-        project: &[("Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")],
+        project: &[(
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )],
         src: SRC,
         probe: (5, 38),
         def_row: 3,
@@ -126,7 +188,8 @@ fn rust_analyzer_from_open_vsx() {
 #[test]
 #[ignore = "needs network (open-vsx.org)"]
 fn sumneko_lua_from_open_vsx() {
-    const SRC: &str = "local function add(a, b)\n  return a + b\nend\nlocal x = add(1, 2)\nlocal y = ad\n";
+    const SRC: &str =
+        "local function add(a, b)\n  return a + b\nend\nlocal x = add(1, 2)\nlocal y = ad\n";
     run(&Case {
         ext: "sumneko.lua",
         lang: "lua",

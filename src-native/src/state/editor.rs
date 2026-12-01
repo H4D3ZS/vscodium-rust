@@ -169,7 +169,9 @@ impl OpenTab {
         self.saved_lines = self.lines.clone();
         self.dirty = false;
         if !is_plain_or_huge {
-            self.model.folding.compute_from_lines(self.model.buffer.lines());
+            self.model
+                .folding
+                .compute_from_lines(self.model.buffer.lines());
             self.model.wrap.recompute(self.model.buffer.lines());
             self.refresh_line_tokens();
         }
@@ -313,7 +315,9 @@ impl OpenTab {
 
     pub fn toggle_comment(&mut self) {
         let sel = self.model.cursors.primary;
-        if let Some(edit) = crate::editor::comment::toggle_comment(&self.lines, sel, &self.model.language) {
+        if let Some(edit) =
+            crate::editor::comment::toggle_comment(&self.lines, sel, &self.model.language)
+        {
             crate::editor::line_edit::apply(&mut self.model, &edit);
             self.dirty = true;
             self.sync_from_model();

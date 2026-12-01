@@ -37,11 +37,21 @@ pub struct PendingMcpServer {
 /// Hash of everything that decides what runs: command, args, env, cwd (or URL).
 pub fn entry_hash(cfg: &McpServerConfig) -> String {
     let canon = match cfg {
-        McpServerConfig::Stdio { command, args, env, cwd, .. } => {
+        McpServerConfig::Stdio {
+            command,
+            args,
+            env,
+            cwd,
+            ..
+        } => {
             let env: BTreeMap<_, _> = env.iter().collect();
             serde_json::json!(["stdio", command, args, env, cwd])
         }
-        McpServerConfig::Http { server_url, server_type, .. } => {
+        McpServerConfig::Http {
+            server_url,
+            server_type,
+            ..
+        } => {
             serde_json::json!(["http", server_type, server_url])
         }
     };
@@ -50,18 +60,24 @@ pub fn entry_hash(cfg: &McpServerConfig) -> String {
 
 fn summary(cfg: &McpServerConfig) -> String {
     match cfg {
-        McpServerConfig::Stdio { command, args, .. } => format!("{command} {}", args.join(" ")).trim().to_string(),
+        McpServerConfig::Stdio { command, args, .. } => {
+            format!("{command} {}", args.join(" ")).trim().to_string()
+        }
         McpServerConfig::Http { server_url, .. } => server_url.clone(),
     }
 }
 
 fn ws_key(root: &Path) -> String {
-    root.canonicalize().unwrap_or_else(|_| root.to_path_buf()).to_string_lossy().into_owned()
+    root.canonicalize()
+        .unwrap_or_else(|_| root.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 impl McpRegistry {
     fn approvals_path(&self) -> PathBuf {
-        self.config_path.with_file_name("mcp_workspace_approvals.json")
+        self.config_path
+            .with_file_name("mcp_workspace_approvals.json")
     }
 
     /// `{workspace: {server name: entry hash}}`
@@ -73,12 +89,17 @@ impl McpRegistry {
     }
 
     fn is_approved(&self, root: &Path, name: &str, hash: &str) -> bool {
-        self.load_approvals().get(&ws_key(root)).and_then(|m| m.get(name)).is_some_and(|h| h == hash)
+        self.load_approvals()
+            .get(&ws_key(root))
+            .and_then(|m| m.get(name))
+            .is_some_and(|h| h == hash)
     }
 
     fn record_approval(&self, root: &Path, name: &str, hash: &str) -> Result<()> {
         let mut all = self.load_approvals();
-        all.entry(ws_key(root)).or_default().insert(name.to_string(), hash.to_string());
+        all.entry(ws_key(root))
+            .or_default()
+            .insert(name.to_string(), hash.to_string());
         if let Some(parent) = self.approvals_path().parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -90,11 +111,22 @@ impl McpRegistry {
     /// already approved (same workspace, same entry hash). Nothing is persisted
     /// to the global config.
     pub async fn merge_workspace_config(&self, root: &Path) -> Result<()> {
-        let global = self.config.read().await.mcp_servers.keys().cloned().collect::<BTreeSet<_>>();
+        let global = self
+            .config
+            .read()
+            .await
+            .mcp_servers
+            .keys()
+            .cloned()
+            .collect::<BTreeSet<_>>();
         let mut entries = BTreeMap::new();
         for path in crate::workspace_compat::workspace_mcp_paths(root) {
-            let Some(ws) = crate::workspace_compat::load_mcp_from_path(&path) else { continue };
-            let Some(obj) = ws.get("mcpServers").and_then(|v| v.as_object()) else { continue };
+            let Some(ws) = crate::workspace_compat::load_mcp_from_path(&path) else {
+                continue;
+            };
+            let Some(obj) = ws.get("mcpServers").and_then(|v| v.as_object()) else {
+                continue;
+            };
             for (name, val) in obj {
                 if global.contains(name) || entries.contains_key(name) {
                     continue;
@@ -109,7 +141,11 @@ impl McpRegistry {
         let stale = {
             let mut ws = self.ws.lock().unwrap_or_else(|e| e.into_inner());
             let stale = std::mem::take(&mut ws.running);
-            *ws = WsState { root: Some(root.to_path_buf()), entries, running: BTreeSet::new() };
+            *ws = WsState {
+                root: Some(root.to_path_buf()),
+                entries,
+                running: BTreeSet::new(),
+            };
             stale
         };
         self.servers.write().await.retain(|n, _| !stale.contains(n));
@@ -138,7 +174,11 @@ impl McpRegistry {
 
     async fn start_workspace_server(&self, name: &str, cfg: McpServerConfig) -> Result<()> {
         self.add_server_internal(name, cfg).await?;
-        self.ws.lock().unwrap_or_else(|e| e.into_inner()).running.insert(name.to_string());
+        self.ws
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running
+            .insert(name.to_string());
         Ok(())
     }
 
@@ -148,7 +188,11 @@ impl McpRegistry {
         ws.entries
             .iter()
             .filter(|(n, _)| !ws.running.contains(*n))
-            .map(|(n, c)| PendingMcpServer { name: n.clone(), summary: summary(c), hash: entry_hash(c) })
+            .map(|(n, c)| PendingMcpServer {
+                name: n.clone(),
+                summary: summary(c),
+                hash: entry_hash(c),
+            })
             .collect()
     }
 
@@ -157,11 +201,22 @@ impl McpRegistry {
     pub async fn approve_workspace_server(&self, name: &str, hash: &str) -> Result<()> {
         let (root, cfg) = {
             let ws = self.ws.lock().unwrap_or_else(|e| e.into_inner());
-            let cfg = ws.entries.get(name).cloned().ok_or_else(|| anyhow!("no pending workspace MCP server '{name}'"))?;
-            (ws.root.clone().ok_or_else(|| anyhow!("no workspace open"))?, cfg)
+            let cfg = ws
+                .entries
+                .get(name)
+                .cloned()
+                .ok_or_else(|| anyhow!("no pending workspace MCP server '{name}'"))?;
+            (
+                ws.root
+                    .clone()
+                    .ok_or_else(|| anyhow!("no workspace open"))?,
+                cfg,
+            )
         };
         if entry_hash(&cfg) != hash {
-            return Err(anyhow!("MCP server '{name}' changed since it was shown; review it again"));
+            return Err(anyhow!(
+                "MCP server '{name}' changed since it was shown; review it again"
+            ));
         }
         self.record_approval(&root, name, hash)?;
         self.start_workspace_server(name, cfg).await

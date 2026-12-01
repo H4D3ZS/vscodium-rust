@@ -16,8 +16,16 @@ pub fn text_in_range(lines: &[String], start: (usize, usize), end: (usize, usize
     let mut out = String::new();
     for row in sr..=er {
         let chars: Vec<char> = lines[row].chars().collect();
-        let from = if row == sr { start.1.min(chars.len()) } else { 0 };
-        let to = if row == er { end.1.min(chars.len()) } else { chars.len() };
+        let from = if row == sr {
+            start.1.min(chars.len())
+        } else {
+            0
+        };
+        let to = if row == er {
+            end.1.min(chars.len())
+        } else {
+            chars.len()
+        };
         if from < to {
             out.extend(&chars[from..to]);
         }
@@ -51,8 +59,14 @@ impl EditProposal {
     pub fn to_text_edit(&self) -> LspTextEdit {
         LspTextEdit {
             range: LspRange {
-                start: LspPosition { line: self.start.0, character: self.start.1 },
-                end: LspPosition { line: self.end.0, character: self.end.1 },
+                start: LspPosition {
+                    line: self.start.0,
+                    character: self.start.1,
+                },
+                end: LspPosition {
+                    line: self.end.0,
+                    character: self.end.1,
+                },
             },
             new_text: self.proposed.clone(),
         }
@@ -96,7 +110,12 @@ mod tests {
 
     #[test]
     fn typing_inside_the_range_makes_the_proposal_stale() {
-        let p = EditProposal { start: (0, 0), end: (0, 5), original: "hello".into(), proposed: "HELLO".into() };
+        let p = EditProposal {
+            start: (0, 0),
+            end: (0, 5),
+            original: "hello".into(),
+            proposed: "HELLO".into(),
+        };
         assert!(!p.is_stale(&lines("hello world")));
         assert!(p.is_stale(&lines("hexllo world")));
         // Typing after the range leaves it intact.

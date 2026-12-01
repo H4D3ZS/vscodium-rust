@@ -31,13 +31,25 @@ pub fn section(theme: &Theme, icon: IconName, title: String, body: Vec<AnyElemen
                 .items_center()
                 .gap_1p5()
                 .child(icon_12(icon, theme.accent))
-                .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.accent).child(title)),
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.accent)
+                        .child(title),
+                ),
         )
         .children(body)
 }
 
 pub fn empty(theme: &Theme, text: &'static str) -> AnyElement {
-    div().py_1().px_1().text_xs().text_color(theme.text_subtle).child(text).into_any_element()
+    div()
+        .py_1()
+        .px_1()
+        .text_xs()
+        .text_color(theme.text_subtle)
+        .child(text)
+        .into_any_element()
 }
 
 /// A single-line field that takes keyboard capture when clicked.
@@ -58,11 +70,19 @@ pub fn text_field(
         .rounded(px(3.0))
         .bg(theme.bg_input)
         .border_1()
-        .border_color(if active { theme.border_focus } else { theme.border_subtle })
+        .border_color(if active {
+            theme.border_focus
+        } else {
+            theme.border_subtle
+        })
         .cursor_pointer()
         .text_xs()
         .font_family("Consolas")
-        .text_color(if value.is_empty() { theme.text_subtle } else { theme.text_primary })
+        .text_color(if value.is_empty() {
+            theme.text_subtle
+        } else {
+            theme.text_primary
+        })
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _e, _w, cx| {
@@ -70,7 +90,11 @@ pub fn text_field(
                 cx.notify();
             }),
         )
-        .child(if value.is_empty() { placeholder.to_string() } else { format!("{value}{}", if active { "▏" } else { "" }) })
+        .child(if value.is_empty() {
+            placeholder.to_string()
+        } else {
+            format!("{value}{}", if active { "▏" } else { "" })
+        })
         .into_any_element()
 }
 
@@ -94,9 +118,18 @@ pub fn watch(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Div {
                     div()
                         .flex()
                         .gap_1()
-                        .child(div().text_color(theme.text_primary).child(w.expression.clone()))
+                        .child(
+                            div()
+                                .text_color(theme.text_primary)
+                                .child(w.expression.clone()),
+                        )
                         .child(div().text_color(theme.text_subtle).child("="))
-                        .child(div().font_family("Consolas").text_color(theme.accent).child(w.value.clone())),
+                        .child(
+                            div()
+                                .font_family("Consolas")
+                                .text_color(theme.accent)
+                                .child(w.value.clone()),
+                        ),
                 )
                 .child(
                     div()
@@ -113,8 +146,19 @@ pub fn watch(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Div {
                 .into_any_element()
         })
         .collect();
-    body.push(text_field(state, &state.debug.new_watch_input, "+ Add watch expression (Enter)", TextFieldCapture::DebugWatch, cx));
-    section(theme, IconName::Eye, format!("WATCH ({})", state.debug.watch_expressions.len()), body)
+    body.push(text_field(
+        state,
+        &state.debug.new_watch_input,
+        "+ Add watch expression (Enter)",
+        TextFieldCapture::DebugWatch,
+        cx,
+    ));
+    section(
+        theme,
+        IconName::Eye,
+        format!("WATCH ({})", state.debug.watch_expressions.len()),
+        body,
+    )
 }
 
 pub fn variables(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Div {
@@ -126,7 +170,16 @@ pub fn variables(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Di
         .enumerate()
         .take(MAX_ROWS)
         .map(|(idx, v)| {
-            let chevron = (v.reference != 0).then(|| icon_12(if v.expanded { IconName::ChevronDown } else { IconName::ChevronRight }, theme.text_subtle));
+            let chevron = (v.reference != 0).then(|| {
+                icon_12(
+                    if v.expanded {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    },
+                    theme.text_subtle,
+                )
+            });
             div()
                 .flex()
                 .flex_row()
@@ -146,12 +199,25 @@ pub fn variables(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Di
                 .hover(|s| s.bg(theme.bg_hover))
                 .child(div().w(px(12.0)).children(chevron))
                 .child(div().text_color(theme.text_primary).child(v.name.clone()))
-                .child(div().font_family("Consolas").text_color(theme.accent).child(v.value.clone()))
-                .child(div().text_color(theme.text_subtle).child(v.var_type.clone()))
+                .child(
+                    div()
+                        .font_family("Consolas")
+                        .text_color(theme.accent)
+                        .child(v.value.clone()),
+                )
+                .child(
+                    div()
+                        .text_color(theme.text_subtle)
+                        .child(v.var_type.clone()),
+                )
                 .into_any_element()
         })
         .collect();
-    let body = if rows.is_empty() { vec![empty(theme, "Not paused")] } else { rows };
+    let body = if rows.is_empty() {
+        vec![empty(theme, "Not paused")]
+    } else {
+        rows
+    };
     section(theme, IconName::ListTree, "VARIABLES".into(), body)
 }
 
@@ -172,7 +238,11 @@ pub fn call_stack(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> D
                 .px_1()
                 .rounded(px(2.0))
                 .cursor_pointer()
-                .bg(if selected { theme.active_line_bg } else { rgba(0x00000000) })
+                .bg(if selected {
+                    theme.active_line_bg
+                } else {
+                    rgba(0x00000000)
+                })
                 .hover(|s| s.bg(theme.bg_hover))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -181,12 +251,25 @@ pub fn call_stack(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> D
                         cx.notify();
                     }),
                 )
-                .child(div().text_color(theme.text_primary).overflow_hidden().child(f.name.clone()))
-                .child(div().text_color(theme.text_subtle).child(format!("{}:{}", short(&f.file), f.line)))
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .overflow_hidden()
+                        .child(f.name.clone()),
+                )
+                .child(div().text_color(theme.text_subtle).child(format!(
+                    "{}:{}",
+                    short(&f.file),
+                    f.line
+                )))
                 .into_any_element()
         })
         .collect();
-    let body = if rows.is_empty() { vec![empty(theme, "Not paused")] } else { rows };
+    let body = if rows.is_empty() {
+        vec![empty(theme, "Not paused")]
+    } else {
+        rows
+    };
     section(theme, IconName::Layers, "CALL STACK".into(), body)
 }
 
@@ -202,11 +285,24 @@ pub fn threads(state: &HadesNativeState) -> Div {
                 .justify_between()
                 .text_xs()
                 .px_1()
-                .child(div().text_color(theme.text_primary).child(format!("{} ({})", t.name, t.id)))
+                .child(
+                    div()
+                        .text_color(theme.text_primary)
+                        .child(format!("{} ({})", t.name, t.id)),
+                )
                 .child(div().text_color(theme.text_subtle).child(t.status.clone()))
                 .into_any_element()
         })
         .collect();
-    let body = if rows.is_empty() { vec![empty(theme, "No threads")] } else { rows };
-    section(theme, IconName::Cpu, format!("THREADS ({})", state.debug.threads.len()), body)
+    let body = if rows.is_empty() {
+        vec![empty(theme, "No threads")]
+    } else {
+        rows
+    };
+    section(
+        theme,
+        IconName::Cpu,
+        format!("THREADS ({})", state.debug.threads.len()),
+        body,
+    )
 }

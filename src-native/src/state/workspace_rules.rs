@@ -37,10 +37,13 @@ impl HadesNativeState {
                     .find(|l| l.starts_with("# "))
                     .map(|l| l[2..].trim().to_string())
                     .unwrap_or_default();
-                let steps = content.lines().filter(|l| {
-                    let t = l.trim_start();
-                    t.starts_with("- ") || t.starts_with("* ")
-                }).count();
+                let steps = content
+                    .lines()
+                    .filter(|l| {
+                        let t = l.trim_start();
+                        t.starts_with("- ") || t.starts_with("* ")
+                    })
+                    .count();
                 out.push((name, desc, steps));
             }
         }
@@ -126,13 +129,37 @@ impl HadesNativeState {
         }
         let root = &self.workspace.root;
         if root.join("Cargo.toml").is_file() {
-            vec!["cargo check", "cargo test", "git status", "git diff", "ls -la"]
+            vec![
+                "cargo check",
+                "cargo test",
+                "git status",
+                "git diff",
+                "ls -la",
+            ]
         } else if root.join("package.json").is_file() {
-            vec!["npm test", "npm run dev", "git status", "git diff", "ls -la"]
+            vec![
+                "npm test",
+                "npm run dev",
+                "git status",
+                "git diff",
+                "ls -la",
+            ]
         } else if root.join("pyproject.toml").is_file() || root.join("requirements.txt").is_file() {
-            vec!["python -m pytest", "python main.py", "git status", "git diff", "ls -la"]
+            vec![
+                "python -m pytest",
+                "python main.py",
+                "git status",
+                "git diff",
+                "ls -la",
+            ]
         } else if root.join("go.mod").is_file() {
-            vec!["go test ./...", "go run .", "git status", "git diff", "ls -la"]
+            vec![
+                "go test ./...",
+                "go run .",
+                "git status",
+                "git diff",
+                "ls -la",
+            ]
         } else {
             vec!["git status", "git diff", "git log --oneline -n 5", "ls -la"]
         }

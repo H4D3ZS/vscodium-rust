@@ -42,7 +42,10 @@ pub async fn prefetch_parallel_tools(
     // Prefetch skips the approval gate, so anything the hard policy would ask
     // about goes through the normal sequential path instead.
     let args_of = |a: &str| serde_json::from_str::<Value>(a).unwrap_or(Value::Null);
-    if tool_calls.iter().any(|(n, a)| invoker.hard_policy_approval(n, &args_of(a)).is_some()) {
+    if tool_calls
+        .iter()
+        .any(|(n, a)| invoker.hard_policy_approval(n, &args_of(a)).is_some())
+    {
         return HashMap::new();
     }
     let all_safe = tool_calls.iter().all(|(n, _)| is_parallel_safe(n));

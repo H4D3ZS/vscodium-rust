@@ -42,7 +42,11 @@ impl HadesNativeState {
             self.spawn_terminal(Some(&preferred));
         }
         if self.terminal.pty.is_none() && !self.terminal.sessions.is_empty() {
-            self.terminal.pty = self.terminal.sessions.get(self.terminal.active_idx).cloned();
+            self.terminal.pty = self
+                .terminal
+                .sessions
+                .get(self.terminal.active_idx)
+                .cloned();
         }
         self.terminal.active_pty()
     }
@@ -95,9 +99,7 @@ impl HadesNativeState {
             "zsh" => ("zsh".to_string(), "zsh"),
             "fish" => ("fish".to_string(), "fish"),
             "cmd" | "cmd.exe" => ("cmd.exe".to_string(), "cmd"),
-            "pwsh" | "powershell" | "powershell.exe" => {
-                ("powershell.exe".to_string(), "pwsh")
-            }
+            "pwsh" | "powershell" | "powershell.exe" => ("powershell.exe".to_string(), "pwsh"),
             custom => {
                 if custom.is_empty() {
                     if cfg!(windows) {
@@ -107,7 +109,8 @@ impl HadesNativeState {
                             ("powershell.exe".to_string(), "pwsh")
                         }
                     } else {
-                        let default_sh = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
+                        let default_sh =
+                            std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
                         let title = if default_sh.contains("zsh") {
                             "zsh"
                         } else if default_sh.contains("fish") {
@@ -206,8 +209,15 @@ impl HadesNativeState {
     /// terminal was focused), false when an external block was started.
     fn run_warp_command(&mut self, command: &str) -> bool {
         let now = chrono::Local::now().format("%H:%M:%S").to_string();
-        let block_id = format!("block-{}", chrono::Local::now().timestamp_nanos_opt().unwrap_or(0));
-        let branch = if self.scm.branch.is_empty() { None } else { Some(self.scm.branch.clone()) };
+        let block_id = format!(
+            "block-{}",
+            chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        );
+        let branch = if self.scm.branch.is_empty() {
+            None
+        } else {
+            Some(self.scm.branch.clone())
+        };
         let cwd = self.term_cwd();
 
         // Tier 1: Pure-Rust in-process GNU utilities (<0.1ms execution, 0 external processes)
@@ -218,9 +228,11 @@ impl HadesNativeState {
                     self.terminal.cwd = new_cwd;
                 }
                 let lines = crate::domain::terminal::cap_output(
-                    res.stdout
-                        .into_iter()
-                        .chain(res.stderr.into_iter().map(|err| format!("\x1b[31m{}\x1b[0m", err))),
+                    res.stdout.into_iter().chain(
+                        res.stderr
+                            .into_iter()
+                            .map(|err| format!("\x1b[31m{}\x1b[0m", err)),
+                    ),
                 );
                 let block = crate::domain::terminal::TerminalBlock {
                     id: block_id,

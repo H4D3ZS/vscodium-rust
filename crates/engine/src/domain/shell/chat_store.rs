@@ -73,7 +73,8 @@ pub fn save(path: &Path, threads: &[AgentThread]) {
     }
 
     // Secrets pasted into a prompt or echoed by a tool must not reach disk.
-    let redacted = crate::domain::exfil::redaction::redact_serializable(&ChatHistory { threads: keep });
+    let redacted =
+        crate::domain::exfil::redaction::redact_serializable(&ChatHistory { threads: keep });
     let Ok(json) = serde_json::to_string(&redacted) else {
         return;
     };
@@ -110,13 +111,24 @@ pub fn relative_age(updated_at: i64) -> String {
 /// tool calls is not reviewable, which is the only reason to export one.
 pub fn to_markdown(thread: &AgentThread) -> String {
     let mut out = String::new();
-    out.push_str(&format!("# {}\n\n", if thread.title.is_empty() { "Conversation" } else { &thread.title }));
+    out.push_str(&format!(
+        "# {}\n\n",
+        if thread.title.is_empty() {
+            "Conversation"
+        } else {
+            &thread.title
+        }
+    ));
     if let Some(ws) = thread.workspace.as_ref() {
         out.push_str(&format!("_Workspace: {}_\n\n", ws.display()));
     }
 
     for msg in &thread.messages {
-        out.push_str(if msg.is_user { "## You\n\n" } else { "## Assistant\n\n" });
+        out.push_str(if msg.is_user {
+            "## You\n\n"
+        } else {
+            "## Assistant\n\n"
+        });
         if let Some(thoughts) = msg.thoughts.as_ref().filter(|t| !t.trim().is_empty()) {
             out.push_str("<details><summary>Reasoning</summary>\n\n");
             out.push_str(thoughts.trim());

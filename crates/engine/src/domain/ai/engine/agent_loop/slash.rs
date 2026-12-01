@@ -4,7 +4,10 @@ use crate::domain::ai::engine::types::*;
 use anyhow::Result;
 
 /// Result of slash command handling.
-pub(crate) enum SlashResult { Handled(String), Continue }
+pub(crate) enum SlashResult {
+    Handled(String),
+    Continue,
+}
 
 impl Sentient {
     /// Handle slash commands. Returns `Handled(response)` for commands that
@@ -16,7 +19,9 @@ impl Sentient {
         messages: &mut Vec<ChatMessage>,
     ) -> Result<SlashResult> {
         if cmd == "/clear" {
-            { self.conversation_state.lock().await.clear(); }
+            {
+                self.conversation_state.lock().await.clear();
+            }
             self.memory_store.clear().await;
             println!("[AI] Context cleared via /clear");
             return Ok(SlashResult::Handled("Context cleared.".into()));
@@ -30,10 +35,16 @@ impl Sentient {
                     return Ok(SlashResult::Handled("Advisor model disabled.".into()));
                 }
                 self.set_advisor_model(Some(model.to_string())).await;
-                return Ok(SlashResult::Handled(format!("Advisor model set to: {}", model)));
+                return Ok(SlashResult::Handled(format!(
+                    "Advisor model set to: {}",
+                    model
+                )));
             }
             let current = self.advisor_model.lock().await;
-            return Ok(SlashResult::Handled(format!("Current advisor model: {:?}", *current)));
+            return Ok(SlashResult::Handled(format!(
+                "Current advisor model: {:?}",
+                *current
+            )));
         }
         if cmd.starts_with("/ultraplan") {
             println!("[AI] UltraPlan mode activated.");
@@ -70,8 +81,17 @@ impl Sentient {
         // Workflow slash commands: inject workflow context but let the loop continue
         if cmd.starts_with('/') {
             let cmd_name = cmd[1..].split_whitespace().next().unwrap_or(&cmd[1..]);
-            if let Some(wf) = self.workflow_engine.get_workflows().iter().find(|w| w.name == cmd_name) {
-                println!("[AI] Executing workflow: {} ({} steps)", wf.name, wf.steps.len());
+            if let Some(wf) = self
+                .workflow_engine
+                .get_workflows()
+                .iter()
+                .find(|w| w.name == cmd_name)
+            {
+                println!(
+                    "[AI] Executing workflow: {} ({} steps)",
+                    wf.name,
+                    wf.steps.len()
+                );
                 messages.push(ChatMessage {
                     role: "system".into(),
                     content: Some(MessageContent::Text(format!(
@@ -93,9 +113,9 @@ impl Sentient {
     }
 
     fn slash_insights(&self) -> String {
-            println!("[AI] Generating project insights.");
-            let root_path = self.ai_tools.get_root_path();
-            format!(
+        println!("[AI] Generating project insights.");
+        let root_path = self.ai_tools.get_root_path();
+        format!(
                 "### Project Insights\n\nProject: {}\nPath: {}\nOS: {}\n\nCore Modules: ai_engine, ai_tools, mcp_registry, terminal_manager\n\
                 Security: AuthState active, Tool permissions enabled.\n\
                 Phase 9 Features: Advisor Delegation, UltraPlan mode, Local Context Awareness.",
@@ -105,7 +125,7 @@ impl Sentient {
     }
 
     fn slash_help() -> String {
-            "### Available Commands\n\n\
+        "### Available Commands\n\n\
                  - `/clear`: Clear the current conversation context.\n\
                  - `/resume`: Restore the last persistent session.\n\
                  - `/compact`: Compress long context history.\n\
@@ -116,6 +136,7 @@ impl Sentient {
                  - `/tools`: List all available tools and their schemas.\n\
                  - `/diff`: View changes in the current workspace.\n\
                  - `/commit`: Stage and commit changes automatically.\n\
-                 - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations.".into()
+                 - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations."
+            .into()
     }
 }

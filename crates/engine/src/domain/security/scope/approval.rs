@@ -50,14 +50,24 @@ pub fn workspace_key(workspace: &Path) -> PathBuf {
 }
 
 /// Identifies one exact call under one exact engagement file.
-pub fn fingerprint(workspace: &Path, digest: &str, harness: &str, tool: &str, args: &Value) -> String {
-    let text = format!("{}\n{digest}\n{harness}\n{tool}\n{args}", workspace_key(workspace).display());
+pub fn fingerprint(
+    workspace: &Path,
+    digest: &str,
+    harness: &str,
+    tool: &str,
+    args: &Value,
+) -> String {
+    let text = format!(
+        "{}\n{digest}\n{harness}\n{tool}\n{args}",
+        workspace_key(workspace).display()
+    );
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
 impl Approvals {
     pub fn approve_engagement(&mut self, workspace: &Path, digest: &str) {
-        self.engagements.insert(workspace_key(workspace), digest.to_string());
+        self.engagements
+            .insert(workspace_key(workspace), digest.to_string());
     }
 
     /// Revoking also drops queued and granted calls for that workspace.
@@ -100,7 +110,10 @@ impl Approvals {
         self.next_id += 1;
         let mut summary = redact(args).to_string();
         if summary.len() > MAX_SUMMARY {
-            let end = (0..=MAX_SUMMARY).rev().find(|i| summary.is_char_boundary(*i)).unwrap_or(0);
+            let end = (0..=MAX_SUMMARY)
+                .rev()
+                .find(|i| summary.is_char_boundary(*i))
+                .unwrap_or(0);
             summary.truncate(end);
             summary.push_str("...");
         }

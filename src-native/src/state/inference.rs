@@ -31,14 +31,13 @@ impl HadesNativeState {
             "openai" => "OpenAI-compatible API",
             _ => backend,
         };
-        self.toast_manager.push_info(&format!("Inference backend: {name}"));
+        self.toast_manager
+            .push_info(&format!("Inference backend: {name}"));
     }
 
     pub fn is_ternary_bonsai(name: &str) -> bool {
         let lower = name.to_lowercase();
-        lower.contains("bonsai")
-            || lower.contains("ternary")
-            || lower.contains("hikari07jp")
+        lower.contains("bonsai") || lower.contains("ternary") || lower.contains("hikari07jp")
     }
 
     pub fn set_kortex_model(&mut self, model: &str) {
@@ -49,7 +48,8 @@ impl HadesNativeState {
             self.ensure_kortex_server_running();
         }
         self.inference.model_picker_open = false;
-        self.toast_manager.push_info(&format!("Model selected: {model}"));
+        self.toast_manager
+            .push_info(&format!("Model selected: {model}"));
     }
 
     pub fn ensure_kortex_server_running(&mut self) -> bool {
@@ -80,7 +80,11 @@ impl HadesNativeState {
         if let Some(c) = client {
             for _ in 0..12 {
                 std::thread::sleep(std::time::Duration::from_millis(250));
-                if c.get("http://127.0.0.1:8001/health").send().map(|r| r.status().is_success()).unwrap_or(false) {
+                if c.get("http://127.0.0.1:8001/health")
+                    .send()
+                    .map(|r| r.status().is_success())
+                    .unwrap_or(false)
+                {
                     self.inference.server_running = true;
                     self.inference.backend = "kortex".to_string();
                     self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
@@ -97,8 +101,13 @@ impl HadesNativeState {
 
     pub fn toggle_claude_code_cli(&mut self) {
         self.inference.claude_code_cli = !self.inference.claude_code_cli;
-        let status = if self.inference.claude_code_cli { "enabled" } else { "disabled" };
-        self.toast_manager.push_info(&format!("Claude Code CLI: {status}"));
+        let status = if self.inference.claude_code_cli {
+            "enabled"
+        } else {
+            "disabled"
+        };
+        self.toast_manager
+            .push_info(&format!("Claude Code CLI: {status}"));
     }
 
     pub fn toggle_route_dropdown(&mut self) {
@@ -154,7 +163,8 @@ impl HadesNativeState {
         } else if !self.models.agent_model.is_empty() {
             self.models.agent_model.clone()
         } else {
-            self.models.available
+            self.models
+                .available
                 .iter()
                 .find(|m| m.to_lowercase().ends_with(".gguf"))
                 .cloned()
@@ -174,15 +184,28 @@ impl HadesNativeState {
             || model_name.to_lowercase().contains("tartarus");
         self.locate_local_model_file(raw_model)
             .and_then(kl::gguf_in)
-            .or_else(|| self.locate_local_model_file(model_name).and_then(kl::gguf_in))
-            .or_else(|| if is_tartarus { kl::find_tartarus(roots) } else { None })
+            .or_else(|| {
+                self.locate_local_model_file(model_name)
+                    .and_then(kl::gguf_in)
+            })
+            .or_else(|| {
+                if is_tartarus {
+                    kl::find_tartarus(roots)
+                } else {
+                    None
+                }
+            })
             .or_else(|| kl::find_in_hf_hub(model_name, is_bonsai))
             .or_else(|| kl::find_in_roots(roots, model_name, is_bonsai))
     }
 
     fn start_kortex_server(&mut self) {
         use super::kortex_launch as kl;
-        let roots = kl::search_roots(self.workspace.is_open.then_some(self.workspace.root.as_path()));
+        let roots = kl::search_roots(
+            self.workspace
+                .is_open
+                .then_some(self.workspace.root.as_path()),
+        );
         let raw_model = self.kortex_raw_model();
         if raw_model.is_empty() {
             self.toast_manager
@@ -201,11 +224,13 @@ impl HadesNativeState {
         let is_bonsai = Self::is_ternary_bonsai(&raw_model) || Self::is_ternary_bonsai(&model_name);
         let model_file = self.resolve_kortex_model_file(&raw_model, &model_name, is_bonsai, &roots);
         let Some(bin) = kl::find_server_bin(&roots) else {
-            self.toast_manager.push_error("Cannot locate Kortex llama-server.exe in installation or workspace.");
+            self.toast_manager
+                .push_error("Cannot locate Kortex llama-server.exe in installation or workspace.");
             return;
         };
         let Some(model_file) = model_file else {
-            self.toast_manager.push_error(&format!("Cannot locate model file for '{model_name}'."));
+            self.toast_manager
+                .push_error(&format!("Cannot locate model file for '{model_name}'."));
             return;
         };
         self.spawn_kortex(&bin, &model_file, is_bonsai, &model_name);
@@ -231,10 +256,12 @@ impl HadesNativeState {
                 self.inference.server_running = true;
                 self.inference.backend = "kortex".to_string();
                 self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
-                self.toast_manager.push_info(&format!("Kortex active on :8001 · {}", model_name));
+                self.toast_manager
+                    .push_info(&format!("Kortex active on :8001 · {}", model_name));
             }
             Err(e) => {
-                self.toast_manager.push_error(&format!("Failed to start Kortex: {e}"));
+                self.toast_manager
+                    .push_error(&format!("Failed to start Kortex: {e}"));
             }
         }
     }

@@ -74,18 +74,28 @@ pub fn resolve_exe(id: NativeLsp, config_dir: &Path) -> Option<(PathBuf, &'stati
     if let Some(p) = find_in_roots(id, &search_roots(config_dir)) {
         return Some((p, "bundled"));
     }
-    crate::domain::services::runtime_env::which(id.as_str()).ok().map(|p| (p, "path"))
+    crate::domain::services::runtime_env::which(id.as_str())
+        .ok()
+        .map(|p| (p, "path"))
 }
 
 /// First `<root>/<exe>` or `<root>/<id>/<exe>` that exists, in root order.
 fn find_in_roots(id: NativeLsp, roots: &[PathBuf]) -> Option<PathBuf> {
     let leaf = id.exe_leaf();
-    roots.iter().flat_map(|root| [root.join(&leaf), root.join(id.as_str()).join(&leaf)]).find(|p| p.is_file())
+    roots
+        .iter()
+        .flat_map(|root| [root.join(&leaf), root.join(id.as_str()).join(&leaf)])
+        .find(|p| p.is_file())
 }
 
 pub fn resolve_launch(id: NativeLsp, config_dir: &Path) -> Option<ResolvedLaunch> {
     let (exe, source) = resolve_exe(id, config_dir)?;
-    Some(ResolvedLaunch { id: id.as_str().to_string(), command: exe.to_string_lossy().into_owned(), args: Vec::new(), source: source.into() })
+    Some(ResolvedLaunch {
+        id: id.as_str().to_string(),
+        command: exe.to_string_lossy().into_owned(),
+        args: Vec::new(),
+        source: source.into(),
+    })
 }
 
 /// Launch command for a file extension, if a native server covers it and is installed.
@@ -97,10 +107,32 @@ pub fn launch_for_extension(ext: &str, config_dir: &Path) -> Option<ResolvedLaun
 pub fn workspace_candidates(root: &Path) -> Vec<(NativeLsp, u8, &'static str)> {
     let has = |rel: &str| root.join(rel).is_file();
     let mut out = Vec::new();
-    if ["package.json", "tsconfig.json", "composer.json", ".eslintrc.json", "deno.json"].iter().any(|f| has(f)) {
-        out.push((NativeLsp::Json, 60, "JSON config files (package.json, tsconfig.json)"));
+    if [
+        "package.json",
+        "tsconfig.json",
+        "composer.json",
+        ".eslintrc.json",
+        "deno.json",
+    ]
+    .iter()
+    .any(|f| has(f))
+    {
+        out.push((
+            NativeLsp::Json,
+            60,
+            "JSON config files (package.json, tsconfig.json)",
+        ));
     }
-    let yaml_marker = ["docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml", "pubspec.yaml", "action.yml"].iter().any(|f| has(f));
+    let yaml_marker = [
+        "docker-compose.yml",
+        "docker-compose.yaml",
+        "compose.yaml",
+        "compose.yml",
+        "pubspec.yaml",
+        "action.yml",
+    ]
+    .iter()
+    .any(|f| has(f));
     if yaml_marker || root.join(".github/workflows").is_dir() {
         out.push((NativeLsp::Yaml, 60, "YAML config (workflows, compose)"));
     }
@@ -142,7 +174,11 @@ mod tests {
     fn launch_carries_no_args_and_config_dir_is_searched() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("lsp")).unwrap();
-        std::fs::write(dir.path().join("lsp").join(NativeLsp::Json.exe_leaf()), b"x").unwrap();
+        std::fs::write(
+            dir.path().join("lsp").join(NativeLsp::Json.exe_leaf()),
+            b"x",
+        )
+        .unwrap();
         assert!(search_roots(dir.path()).contains(&dir.path().join("lsp")));
         let l = launch_for_extension("jsonc", dir.path()).expect("resolves");
         assert_eq!(l.id, "vscodium-json-ls");

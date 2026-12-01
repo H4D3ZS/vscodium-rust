@@ -9,7 +9,12 @@ pub const REFERENCE_DIR: &str = "reference";
 
 /// First build: from the study to a static site.
 pub fn first_build(plan: &Plan) -> String {
-    let widths = plan.widths.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+    let widths = plan
+        .widths
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
     format!(
         "Build the user's own version of {target}.\n\
          Goal: {goal}\n\n\

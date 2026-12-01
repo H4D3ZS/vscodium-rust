@@ -36,7 +36,10 @@ fn load<T: serde::de::DeserializeOwned>(name: &str) -> Vec<T> {
 /// Compare findings to the recorded JS alerts field by field.
 fn assert_exact(label: &str, got: &[Finding], want: &[Out]) {
     let got: Vec<Out> = got.iter().map(out).collect();
-    assert_eq!(got, want, "{label}: Rust findings differ from the recorded JS findings");
+    assert_eq!(
+        got, want,
+        "{label}: Rust findings differ from the recorded JS findings"
+    );
 }
 
 #[test]
@@ -46,24 +49,36 @@ fn passive_rules_match_recorded_js() {
     let mut differs = 0;
     for c in &cases {
         let label = format!("{}/{}", c.module, c.name);
-        let rule = reg.response_rule(&c.module).unwrap_or_else(|| panic!("no rule {}", c.module));
+        let rule = reg
+            .response_rule(&c.module)
+            .unwrap_or_else(|| panic!("no rule {}", c.module));
         let mut got = Vec::new();
         rule.check(&c.request, &c.response, &mut got);
         match &c.intended {
             Some(want) => {
-                assert_eq!(sorted_keys(&got), sorted(want), "{label}: intended alert types");
+                assert_eq!(
+                    sorted_keys(&got),
+                    sorted(want),
+                    "{label}: intended alert types"
+                );
                 let js: Vec<String> = c.js.alerts.iter().map(|a| a.type_key.clone()).collect();
                 if c.js.error.is_some() || sorted(&js) != sorted(want) {
                     differs += 1;
                 }
             }
             None => {
-                assert!(c.js.error.is_none(), "{label}: JS errored but no intended result recorded");
+                assert!(
+                    c.js.error.is_none(),
+                    "{label}: JS errored but no intended result recorded"
+                );
                 assert_exact(&label, &got, &c.js.alerts);
             }
         }
     }
-    eprintln!("passive: {} cases, {differs} where the JS host was degraded", cases.len());
+    eprintln!(
+        "passive: {} cases, {differs} where the JS host was degraded",
+        cases.len()
+    );
 }
 
 #[test]
@@ -73,20 +88,35 @@ fn injection_rules_match_recorded_js() {
     let mut differs = 0;
     for c in &cases {
         let label = format!("{}/{}", c.module, c.name);
-        let rule = reg.injection_rule(&c.module).unwrap_or_else(|| panic!("no rule {}", c.module));
-        let run = run_with(rule, &c.ps, c.baseline.clone(), |r| serve(&c.rules, &c.default, r));
+        let rule = reg
+            .injection_rule(&c.module)
+            .unwrap_or_else(|| panic!("no rule {}", c.module));
+        let run = run_with(rule, &c.ps, c.baseline.clone(), |r| {
+            serve(&c.rules, &c.default, r)
+        });
         match &c.intended {
             Some(want) => {
-                assert_eq!(sorted_keys(&run.findings), sorted(want), "{label}: intended alert types");
+                assert_eq!(
+                    sorted_keys(&run.findings),
+                    sorted(want),
+                    "{label}: intended alert types"
+                );
                 let js: Vec<String> = c.js.alerts.iter().map(|a| a.type_key.clone()).collect();
                 if c.js.error.is_some() || sorted(&js) != sorted(want) {
                     differs += 1;
                 }
             }
             None => {
-                assert!(c.js.error.is_none(), "{label}: JS errored but no intended result recorded");
+                assert!(
+                    c.js.error.is_none(),
+                    "{label}: JS errored but no intended result recorded"
+                );
                 assert_exact(&label, &run.findings, &c.js.alerts);
-                assert_eq!(run.sent.len(), c.js.requests.len(), "{label}: request count");
+                assert_eq!(
+                    run.sent.len(),
+                    c.js.requests.len(),
+                    "{label}: request count"
+                );
                 for (i, (a, b)) in run.sent.iter().zip(&c.js.requests).enumerate() {
                     assert_eq!(
                         (&a.method, &a.uri, &a.headers, &a.body),
@@ -98,13 +128,26 @@ fn injection_rules_match_recorded_js() {
             }
         }
     }
-    eprintln!("injection: {} cases, {differs} where the JS host was degraded", cases.len());
+    eprintln!(
+        "injection: {} cases, {differs} where the JS host was degraded",
+        cases.len()
+    );
 }
 
 #[test]
 fn registry_covers_every_original_module() {
     let reg = Registry::builtin();
-    assert_eq!(reg.response.len(), 29, "28 response modules + the modern SSRF probe");
+    assert_eq!(
+        reg.response.len(),
+        29,
+        "28 response modules + the modern SSRF probe"
+    );
     assert_eq!(reg.injection.len(), 18);
-    assert!(reg.injection.iter().filter(|r| !r.default_enabled()).count() == 5);
+    assert!(
+        reg.injection
+            .iter()
+            .filter(|r| !r.default_enabled())
+            .count()
+            == 5
+    );
 }

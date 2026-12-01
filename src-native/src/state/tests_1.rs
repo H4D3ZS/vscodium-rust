@@ -16,7 +16,10 @@ fn an_automation_draft_is_validated_before_it_is_saved() {
     // Nothing filled in.
     state.automation.draft_name.clear();
     state.automation.draft_prompt.clear();
-    assert!(state.add_automation_from_draft().unwrap_err().contains("name"));
+    assert!(state
+        .add_automation_from_draft()
+        .unwrap_err()
+        .contains("name"));
 
     state.automation.draft_name = "digest".into();
     assert!(state
@@ -187,7 +190,10 @@ fn test_cloud_model_routing_explicit_provider() {
     assert_eq!(state.models.provider.as_deref(), Some("openai"));
     let (p, url) = state.resolve_ai_provider_and_url("my-custom-finetune");
     assert_eq!(p, "openai");
-    assert!(url.is_none(), "cloud providers carry no local inference_url");
+    assert!(
+        url.is_none(),
+        "cloud providers carry no local inference_url"
+    );
 
     // The request builder must pass the cloud id through verbatim.
     let model_id = match &state.models.provider {
@@ -408,7 +414,7 @@ fn test_state_resizing() {
 fn test_state_extensions_integration() {
     let mut state = HadesNativeState::new();
     assert_eq!(state.extensions_category, 0); // Default to Marketplace
-    // Marketplace results are empty until a real Open VSX search runs.
+                                              // Marketplace results are empty until a real Open VSX search runs.
     assert!(state.vsx.marketplace_results.is_empty());
 
     // Switch categories

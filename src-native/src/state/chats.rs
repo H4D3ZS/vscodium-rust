@@ -59,7 +59,10 @@ impl HadesNativeState {
             let mut in_string = false;
             let mut escaped = false;
             for (i, &b) in bytes.iter().enumerate() {
-                if escaped { escaped = false; continue; }
+                if escaped {
+                    escaped = false;
+                    continue;
+                }
                 match b {
                     b'\\' => escaped = true,
                     b'"' => in_string = !in_string,
@@ -76,26 +79,40 @@ impl HadesNativeState {
             }
             if header_end > 0 {
                 if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes[..header_end]) {
-                    if let Some(msgs_val) = val.get("kortex").and_then(|k| k.get("session_messages")).and_then(|m| m.as_array()) {
+                    if let Some(msgs_val) = val
+                        .get("kortex")
+                        .and_then(|k| k.get("session_messages"))
+                        .and_then(|m| m.as_array())
+                    {
                         let mut msgs = Vec::new();
                         for item in msgs_val {
                             let role = item.get("role").and_then(|r| r.as_str()).unwrap_or("user");
                             if role == "system" {
                                 continue;
                             }
-                            let content_str = if let Some(s) = item.get("content").and_then(|c| c.as_str()) {
-                                s.to_string()
-                            } else if let Some(obj) = item.get("content").and_then(|c| c.as_object()) {
-                                obj.get("Text").or_else(|| obj.get("text")).and_then(|v| v.as_str()).unwrap_or("").to_string()
-                            } else {
-                                String::new()
-                            };
+                            let content_str =
+                                if let Some(s) = item.get("content").and_then(|c| c.as_str()) {
+                                    s.to_string()
+                                } else if let Some(obj) =
+                                    item.get("content").and_then(|c| c.as_object())
+                                {
+                                    obj.get("Text")
+                                        .or_else(|| obj.get("text"))
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string()
+                                } else {
+                                    String::new()
+                                };
                             let trimmed = content_str.trim();
                             if trimmed.is_empty() {
                                 continue;
                             }
                             // Guard: Skip if content is internal prompt preamble
-                            if trimmed.starts_with("PROJECT ROOT:") || trimmed.starts_with("You are a coding agent") || trimmed.contains("Behaviour\n- Do the work") {
+                            if trimmed.starts_with("PROJECT ROOT:")
+                                || trimmed.starts_with("You are a coding agent")
+                                || trimmed.contains("Behaviour\n- Do the work")
+                            {
                                 continue;
                             }
                             let is_user = role == "user";
@@ -173,7 +190,8 @@ impl HadesNativeState {
         self.chat.threads = threads;
         // Resume the most recent live conversation; archived ones stay put.
         let idx = self
-            .chat.threads
+            .chat
+            .threads
             .iter()
             .position(|t| !t.archived)
             .unwrap_or(0);
@@ -206,7 +224,8 @@ impl HadesNativeState {
             return;
         }
         let due = self
-            .chat.saved_at
+            .chat
+            .saved_at
             .map(|t| t.elapsed() >= std::time::Duration::from_secs(2))
             .unwrap_or(true);
         if due {
@@ -226,9 +245,8 @@ impl HadesNativeState {
     /// whatever the user pinned or archived, so pressing this twice does not
     /// double the history.
     pub fn import_claude_sessions(&mut self) {
-        let report = ::engine::domain::shell::claude_import::import_from_home(
-            &mut self.chat.threads,
-        );
+        let report =
+            ::engine::domain::shell::claude_import::import_from_home(&mut self.chat.threads);
         if report.imported == 0 && report.replaced == 0 {
             self.toast_manager
                 .push_info("No Claude Code sessions found under ~/.claude/projects");
@@ -255,7 +273,8 @@ impl HadesNativeState {
 
     /// Index of the first chat message the panel draws.
     pub fn chat_window_start(&self) -> usize {
-        self.chat.messages
+        self.chat
+            .messages
             .len()
             .saturating_sub(CHAT_WINDOW_MESSAGES + self.chat_revealed_count())
     }

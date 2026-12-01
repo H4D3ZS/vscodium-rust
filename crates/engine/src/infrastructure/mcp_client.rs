@@ -1,14 +1,14 @@
+use anyhow::{anyhow, Context, Result};
+use reqwest::Client as HttpClient;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::process::{Child, Command};
-use std::process::Stdio;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use anyhow::{Result, anyhow, Context};
 use std::collections::HashMap;
+use std::process::Stdio;
 use std::sync::Arc;
-use tokio::sync::oneshot;
-use reqwest::Client as HttpClient;
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
@@ -82,7 +82,9 @@ async fn read_responses(
 ) {
     let mut reader = BufReader::new(stdout).lines();
     while let Ok(Some(line)) = reader.next_line().await {
-        let Ok(response) = serde_json::from_str::<JsonRpcResponse>(&line) else { continue };
+        let Ok(response) = serde_json::from_str::<JsonRpcResponse>(&line) else {
+            continue;
+        };
         let id_str = match &response.id {
             Value::String(s) => s.clone(),
             Value::Number(n) => n.to_string(),
@@ -97,14 +99,20 @@ async fn read_responses(
     }
     // Give the stderr task a moment to deliver the reason the server exited.
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let reason = stderr_tail.lock().map(|t| t.trim().to_string()).unwrap_or_default();
+    let reason = stderr_tail
+        .lock()
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
     for (_, tx) in pending.lock().await.drain() {
         let _ = tx.send(Err(anyhow!("MCP server closed the connection. {reason}")));
     }
 }
 
 /// Drains stderr (a full pipe would block the server) and keeps its tail.
-async fn keep_stderr_tail(stderr: tokio::process::ChildStderr, tail: Arc<std::sync::Mutex<String>>) {
+async fn keep_stderr_tail(
+    stderr: tokio::process::ChildStderr,
+    tail: Arc<std::sync::Mutex<String>>,
+) {
     let mut reader = BufReader::new(stderr).lines();
     while let Ok(Some(line)) = reader.next_line().await {
         let Ok(mut tail) = tail.lock() else { break };
@@ -117,11 +125,21 @@ async fn keep_stderr_tail(stderr: tokio::process::ChildStderr, tail: Arc<std::sy
 /// A server that dies at startup can make the handshake fail with a bare
 /// "broken pipe" before its stderr has been read; attach that stderr so the
 /// user sees why it exited (e.g. "No such container").
-async fn with_stderr_reason(error: anyhow::Error, tail: &Arc<std::sync::Mutex<String>>) -> anyhow::Error {
+async fn with_stderr_reason(
+    error: anyhow::Error,
+    tail: &Arc<std::sync::Mutex<String>>,
+) -> anyhow::Error {
     for _ in 0..20 {
-        let reason = tail.lock().map(|t| t.trim().to_string()).unwrap_or_default();
+        let reason = tail
+            .lock()
+            .map(|t| t.trim().to_string())
+            .unwrap_or_default();
         if !reason.is_empty() {
-            return if format!("{error:#}").contains(&reason) { error } else { error.context(reason) };
+            return if format!("{error:#}").contains(&reason) {
+                error
+            } else {
+                error.context(reason)
+            };
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
@@ -151,8 +169,12 @@ impl McpClient {
 
         #[cfg(target_os = "windows")]
         {
-            if command == "npx" || command == "npm" || command == "yarn" || command == "pnpm"
-                || command == "uv" || command == "uvx"
+            if command == "npx"
+                || command == "npm"
+                || command == "yarn"
+                || command == "pnpm"
+                || command == "uv"
+                || command == "uvx"
             {
                 final_command = format!("{}.cmd", command);
             }
@@ -183,13 +205,22 @@ impl McpClient {
             let _in_io_runtime = runtime.enter();
             cmd.spawn()
         };
-        let mut child = spawned
-            .with_context(|| format!("Failed to spawn MCP server '{}'", final_command))?;
+        let mut child =
+            spawned.with_context(|| format!("Failed to spawn MCP server '{}'", final_command))?;
 
-        let stdin = child.stdin.take().ok_or_else(|| anyhow!("Failed to open stdin"))?;
-        let stdout = child.stdout.take().ok_or_else(|| anyhow!("Failed to open stdout"))?;
-        let stderr = child.stderr.take().ok_or_else(|| anyhow!("Failed to open stderr"))?;
-        
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| anyhow!("Failed to open stdin"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| anyhow!("Failed to open stdout"))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| anyhow!("Failed to open stderr"))?;
+
         let client = Arc::new(Self {
             transport: McpTransport::Stdio {
                 _child: Arc::new(tokio::sync::Mutex::new(child)),
@@ -201,7 +232,11 @@ impl McpClient {
 
         let tail = Arc::new(std::sync::Mutex::new(String::new()));
         runtime.spawn(keep_stderr_tail(stderr, tail.clone()));
-        runtime.spawn(read_responses(stdout, client.pending_requests.clone(), tail.clone()));
+        runtime.spawn(read_responses(
+            stdout,
+            client.pending_requests.clone(),
+            tail.clone(),
+        ));
 
         if let Err(error) = client.initialize().await {
             return Err(with_stderr_reason(error, &tail).await);
@@ -219,13 +254,15 @@ impl McpClient {
         self.call_with_timeout("initialize", params, HANDSHAKE_TIMEOUT)
             .await
             .context("MCP initialize failed")?;
-        self.notify("notifications/initialized", serde_json::json!({})).await
+        self.notify("notifications/initialized", serde_json::json!({}))
+            .await
     }
 
     /// Fire-and-forget message. Stdio only: HTTP servers here are stateless.
     async fn notify(&self, method: &str, params: Value) -> Result<()> {
         if let McpTransport::Stdio { writer, .. } = &self.transport {
-            let message = serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params });
+            let message =
+                serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params });
             let mut writer = writer.lock().await;
             writer.write_all(format!("{message}\n").as_bytes()).await?;
             writer.flush().await?;
@@ -252,7 +289,8 @@ impl McpClient {
 
     pub async fn call_tool(&self, name: &str, arguments: Value) -> Result<Value> {
         let params = serde_json::json!({ "name": name, "arguments": arguments });
-        self.call_with_timeout("tools/call", params, TOOL_CALL_TIMEOUT).await
+        self.call_with_timeout("tools/call", params, TOOL_CALL_TIMEOUT)
+            .await
     }
 
     pub fn connect_http(url: String) -> Result<Arc<Self>> {
@@ -312,14 +350,12 @@ impl McpClient {
                 }
             }
             McpTransport::Http { client, url } => {
-                let response = tokio::time::timeout(
-                    timeout,
-                    client.post(url).json(&request).send()
-                )
-                .await
-                .map_err(|_| anyhow!("MCP HTTP request timed out"))??
-                .json::<JsonRpcResponse>()
-                .await?;
+                let response =
+                    tokio::time::timeout(timeout, client.post(url).json(&request).send())
+                        .await
+                        .map_err(|_| anyhow!("MCP HTTP request timed out"))??
+                        .json::<JsonRpcResponse>()
+                        .await?;
 
                 if let Some(error) = response.error {
                     Err(anyhow!(error.message))

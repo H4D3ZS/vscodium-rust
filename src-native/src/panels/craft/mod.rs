@@ -28,13 +28,17 @@ pub struct CraftUi {
 
 impl Default for CraftUi {
     fn default() -> Self {
-        let agents = ::engine::domain::acp::registry::presets().into_iter().map(|a| AgentChoice::Acp(a.id));
+        let agents = ::engine::domain::acp::registry::presets()
+            .into_iter()
+            .map(|a| AgentChoice::Acp(a.id));
         Self {
             url: String::new(),
             goal: String::new(),
             acknowledged: false,
             agent: AgentChoice::Builtin,
-            agents: std::iter::once(AgentChoice::Builtin).chain(agents).collect(),
+            agents: std::iter::once(AgentChoice::Builtin)
+                .chain(agents)
+                .collect(),
         }
     }
 }
@@ -52,7 +56,10 @@ fn study(craft: Craft, url: String) {
 fn build(craft: Craft, goal: String, agent: AgentChoice) {
     run(async move {
         let Some(plan) = craft.plan() else { return };
-        match craft.start_build(::engine::domain::craft::Plan { goal, ..plan }, agent).await {
+        match craft
+            .start_build(::engine::domain::craft::Plan { goal, ..plan }, agent)
+            .await
+        {
             Ok(job) => {
                 let _ = job.wait().await;
             }
@@ -67,7 +74,12 @@ fn check(craft: Craft) {
     });
 }
 
-fn inputs(state: &HadesNativeState, ui: &CraftUi, busy: bool, cx: &mut Context<HadesAppView>) -> Div {
+fn inputs(
+    state: &HadesNativeState,
+    ui: &CraftUi,
+    busy: bool,
+    cx: &mut Context<HadesAppView>,
+) -> Div {
     let theme = &state.theme;
     let cap = state.text_capture;
     let ack = ui.acknowledged;
@@ -86,47 +98,89 @@ fn inputs(state: &HadesNativeState, ui: &CraftUi, busy: bool, cx: &mut Context<H
                 cx.notify();
             }),
         )
-        .child(div().size(px(12.0)).rounded(px(2.0)).border_1().border_color(theme.border_focus).bg(if ack { theme.accent } else { theme.bg_input }))
+        .child(
+            div()
+                .size(px(12.0))
+                .rounded(px(2.0))
+                .border_1()
+                .border_color(theme.border_focus)
+                .bg(if ack { theme.accent } else { theme.bg_input }),
+        )
         .child("I have the right to study and rebuild this target");
     let mut chips = div().flex().flex_row().flex_wrap().gap_1();
     for choice in ui.agents.clone() {
         let c = choice.clone();
-        chips = chips.child(chip(theme, &choice.label(), choice == ui.agent).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _e, _w, cx| {
-                this.state.craft.agent = c.clone();
-                cx.notify();
-            }),
-        ));
+        chips = chips.child(
+            chip(theme, &choice.label(), choice == ui.agent).on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _e, _w, cx| {
+                    this.state.craft.agent = c.clone();
+                    cx.notify();
+                }),
+            ),
+        );
     }
     let can_study = ack && !busy && !ui.url.trim().is_empty();
     section(theme, "TARGET")
-        .child(div().text_xs().text_color(theme.status_yellow).child(NOTICE))
-        .child(field(theme, cap == TextFieldCapture::CraftUrl, &ui.url, "https://example.com", TextFieldCapture::CraftUrl, cx))
-        .child(field(theme, cap == TextFieldCapture::CraftGoal, &ui.goal, "What should your version be? (optional)", TextFieldCapture::CraftGoal, cx))
-        .child(ack_row)
-        .child(div().text_xs().text_color(theme.text_subtle).child("Builder agent"))
-        .child(chips)
         .child(
-            div().flex().flex_row().gap_1p5().child(button(theme, "Study", IconName::Globe, can_study, true).on_mouse_down(
+            div()
+                .text_xs()
+                .text_color(theme.status_yellow)
+                .child(NOTICE),
+        )
+        .child(field(
+            theme,
+            cap == TextFieldCapture::CraftUrl,
+            &ui.url,
+            "https://example.com",
+            TextFieldCapture::CraftUrl,
+            cx,
+        ))
+        .child(field(
+            theme,
+            cap == TextFieldCapture::CraftGoal,
+            &ui.goal,
+            "What should your version be? (optional)",
+            TextFieldCapture::CraftGoal,
+            cx,
+        ))
+        .child(ack_row)
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_subtle)
+                .child("Builder agent"),
+        )
+        .child(chips)
+        .child(div().flex().flex_row().gap_1p5().child(
+            button(theme, "Study", IconName::Globe, can_study, true).on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _e, _w, cx| {
                     let (ui, root) = (&this.state.craft, this.state.workspace.root.clone());
                     if !ui.acknowledged || ui.url.trim().is_empty() {
-                        this.state.toast_manager.push_warning("Enter an address and confirm you have the right to study it");
+                        this.state.toast_manager.push_warning(
+                            "Enter an address and confirm you have the right to study it",
+                        );
                     } else {
                         study(craft::shared(&root), ui.url.trim().to_string());
                     }
                     cx.notify();
                 }),
-            )),
-        )
+            ),
+        ))
 }
 
 fn actions(state: &HadesNativeState, status: &Status, cx: &mut Context<HadesAppView>) -> Div {
     let theme = &state.theme;
     let studied = status.study.is_some();
-    let b = button(theme, "Build", IconName::Send, studied && !status.running, true).on_mouse_down(
+    let b = button(
+        theme,
+        "Build",
+        IconName::Send,
+        studied && !status.running,
+        true,
+    )
+    .on_mouse_down(
         MouseButton::Left,
         cx.listener(|this, _e, _w, cx| {
             let (ui, root) = (&this.state.craft, this.state.workspace.root.clone());
@@ -134,7 +188,14 @@ fn actions(state: &HadesNativeState, status: &Status, cx: &mut Context<HadesAppV
             cx.notify();
         }),
     );
-    let c = button(theme, "Check", IconName::Check, studied && !status.running, false).on_mouse_down(
+    let c = button(
+        theme,
+        "Check",
+        IconName::Check,
+        studied && !status.running,
+        false,
+    )
+    .on_mouse_down(
         MouseButton::Left,
         cx.listener(|this, _e, _w, cx| {
             check(craft::shared(&this.state.workspace.root));
@@ -149,10 +210,21 @@ fn actions(state: &HadesNativeState, status: &Status, cx: &mut Context<HadesAppV
             cx.notify();
         }),
     );
-    section(theme, "BUILD").child(div().flex().flex_row().gap_1p5().child(b).child(c).child(stop))
+    section(theme, "BUILD").child(
+        div()
+            .flex()
+            .flex_row()
+            .gap_1p5()
+            .child(b)
+            .child(c)
+            .child(stop),
+    )
 }
 
-pub fn render_craft_panel(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+pub fn render_craft_panel(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
     let theme = &state.theme;
     let craft = craft::shared(&state.workspace.root);
     let status = craft.status();
@@ -165,7 +237,13 @@ pub fn render_craft_panel(state: &HadesNativeState, cx: &mut Context<HadesAppVie
         .gap_2()
         .overflow_y_scroll()
         .bg(theme.bg_sidebar)
-        .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.text_primary).child("CRAFT"))
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.text_primary)
+                .child("CRAFT"),
+        )
         .child(results::steps(theme, &status))
         .child(inputs(state, &state.craft, status.running, cx))
         .child(actions(state, &status, cx))
@@ -176,8 +254,19 @@ pub fn render_craft_panel(state: &HadesNativeState, cx: &mut Context<HadesAppVie
     if let Some(c) = results::comparison(theme, &status) {
         body = body.child(c);
     }
-    if let Some(b) = status.build.as_ref().filter(|_| status.step == craft::Step::Ready) {
-        body = body.child(section(theme, "READY").child(div().text_xs().text_color(theme.status_green).child(format!("Your version is in {}", b.site_dir.display()))));
+    if let Some(b) = status
+        .build
+        .as_ref()
+        .filter(|_| status.step == craft::Step::Ready)
+    {
+        body = body.child(
+            section(theme, "READY").child(
+                div()
+                    .text_xs()
+                    .text_color(theme.status_green)
+                    .child(format!("Your version is in {}", b.site_dir.display())),
+            ),
+        );
     }
     body
 }

@@ -31,7 +31,8 @@ pub fn catalog() -> Vec<ExternalAgent> {
         args: vec!["acp".into()],
         env: Default::default(),
         install_hint: Some(
-            "Install it yourself: `npm i -g @cyberstrike-io/cyberstrike` (AGPL-3.0, not bundled).".into(),
+            "Install it yourself: `npm i -g @cyberstrike-io/cyberstrike` (AGPL-3.0, not bundled)."
+                .into(),
         ),
     };
     vec![ExternalAgent {
@@ -43,7 +44,8 @@ pub fn catalog() -> Vec<ExternalAgent> {
 
 fn read_config(path: &Path) -> Result<serde_json::Value, AcpError> {
     match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| AcpError::Config(format!("{}: {e}", path.display()))),
+        Ok(text) => serde_json::from_str(&text)
+            .map_err(|e| AcpError::Config(format!("{}: {e}", path.display()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
         Err(e) => Err(AcpError::Config(format!("{}: {e}", path.display()))),
     }
@@ -53,7 +55,9 @@ fn read_config(path: &Path) -> Result<serde_json::Value, AcpError> {
 pub fn opted_in(config: &Path) -> Vec<String> {
     let value = read_config(config).unwrap_or_default();
     let ids = value["opt_in"].as_array().cloned().unwrap_or_default();
-    ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()
+    ids.iter()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect()
 }
 
 /// Turns an external agent on or off, keeping the rest of the file as is.

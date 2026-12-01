@@ -88,9 +88,15 @@ fn fallback_candidates(lines: &[String], s: Span) -> Vec<Span> {
     let (a, b) = (s.0.row, s.1.row);
     let row = strip(&lines[a]);
     let indent = row.chars().take_while(|c| c.is_whitespace()).count();
-    out.push((Position::new(a, indent), Position::new(a, row.trim_end().chars().count())));
+    out.push((
+        Position::new(a, indent),
+        Position::new(a, row.trim_end().chars().count()),
+    ));
     out.push((Position::new(a, 0), Position::new(b, char_len(&lines[b]))));
-    out.push((Position::new(0, 0), Position::new(lines.len() - 1, char_len(&lines[lines.len() - 1]))));
+    out.push((
+        Position::new(0, 0),
+        Position::new(lines.len() - 1, char_len(&lines[lines.len() - 1])),
+    ));
     out
 }
 
@@ -111,7 +117,9 @@ pub fn expand(lines: &[String], current: Selection, lsp: &[Selection]) -> Option
     }
     let cur = span(current);
     let from_lsp = smallest_around(lines, cur, lsp.iter().map(|s| span(*s)).collect());
-    from_lsp.or_else(|| smallest_around(lines, cur, fallback_candidates(lines, cur))).map(to_sel)
+    from_lsp
+        .or_else(|| smallest_around(lines, cur, fallback_candidates(lines, cur)))
+        .map(to_sel)
 }
 
 /// Remembers the selections an expand walked through, so shrink can undo them.

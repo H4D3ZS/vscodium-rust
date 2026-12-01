@@ -34,7 +34,11 @@ pub trait AgentFactory: Send + Sync {
 
     /// Starts the agent rooted at `root` (the build's output folder, so its file and terminal
     /// access cannot leave it).
-    async fn open(&self, choice: &AgentChoice, root: &Path) -> Result<Arc<dyn AgentBackend>, String>;
+    async fn open(
+        &self,
+        choice: &AgentChoice,
+        root: &Path,
+    ) -> Result<Arc<dyn AgentBackend>, String>;
 }
 
 /// The real factory, backed by `acp_agents.json` plus the presets.
@@ -44,7 +48,9 @@ pub struct RegistryAgents {
 
 impl Default for RegistryAgents {
     fn default() -> Self {
-        Self { config: config_path() }
+        Self {
+            config: config_path(),
+        }
     }
 }
 
@@ -58,21 +64,36 @@ impl RegistryAgents {
 impl AgentFactory for RegistryAgents {
     fn choices(&self) -> Vec<AgentChoice> {
         let agents = all_agents(&self.config).unwrap_or_default();
-        std::iter::once(AgentChoice::Builtin).chain(agents.into_iter().map(|a| AgentChoice::Acp(a.id))).collect()
+        std::iter::once(AgentChoice::Builtin)
+            .chain(agents.into_iter().map(|a| AgentChoice::Acp(a.id)))
+            .collect()
     }
 
-    async fn open(&self, choice: &AgentChoice, root: &Path) -> Result<Arc<dyn AgentBackend>, String> {
+    async fn open(
+        &self,
+        choice: &AgentChoice,
+        root: &Path,
+    ) -> Result<Arc<dyn AgentBackend>, String> {
         match choice {
             AgentChoice::Builtin => {
-                let dir = self.config.parent().map(Path::to_path_buf).unwrap_or_default();
+                let dir = self
+                    .config
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_default();
                 let backend = BuiltinBackend::new(dir);
                 backend.set_workspace(root.to_path_buf()).await;
                 Ok(Arc::new(backend))
             }
             AgentChoice::Acp(id) => {
                 let agents = all_agents(&self.config).map_err(|e| e.to_string())?;
-                let spec = agents.into_iter().find(|a| &a.id == id).ok_or_else(|| format!("no ACP agent `{id}` in the registry"))?;
-                let backend = AcpBackend::spawn(&spec, root.to_path_buf()).await.map_err(|e| e.to_string())?;
+                let spec = agents
+                    .into_iter()
+                    .find(|a| &a.id == id)
+                    .ok_or_else(|| format!("no ACP agent `{id}` in the registry"))?;
+                let backend = AcpBackend::spawn(&spec, root.to_path_buf())
+                    .await
+                    .map_err(|e| e.to_string())?;
                 Ok(Arc::new(backend))
             }
         }

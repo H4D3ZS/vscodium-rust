@@ -11,15 +11,22 @@ pub fn parse_allowed_tools(skill_md: &str) -> Option<Vec<String>> {
     let fm = super::frontmatter_block(skill_md)?;
     let mut lines = fm.lines().peekable();
     while let Some(line) = lines.next() {
-        let Some((key, val)) = line.split_once(':') else { continue };
-        if !matches!(key.trim().to_ascii_lowercase().replace('_', "-").as_str(), "allowed-tools") {
+        let Some((key, val)) = line.split_once(':') else {
+            continue;
+        };
+        if !matches!(
+            key.trim().to_ascii_lowercase().replace('_', "-").as_str(),
+            "allowed-tools"
+        ) {
             continue;
         }
         let mut items: Vec<String> = Vec::new();
         let val = val.trim().trim_start_matches('[').trim_end_matches(']');
         items.extend(val.split(',').map(clean));
         while let Some(next) = lines.peek() {
-            let Some(item) = next.trim().strip_prefix("- ") else { break };
+            let Some(item) = next.trim().strip_prefix("- ") else {
+                break;
+            };
             items.push(clean(item));
             lines.next();
         }
@@ -30,7 +37,10 @@ pub fn parse_allowed_tools(skill_md: &str) -> Option<Vec<String>> {
 }
 
 fn clean(s: &str) -> String {
-    s.trim().trim_matches(|c| c == '"' || c == '\'').trim().to_string()
+    s.trim()
+        .trim_matches(|c| c == '"' || c == '\'')
+        .trim()
+        .to_string()
 }
 
 /// Canonical form for comparison: `Bash(git:*)` -> `run_command`, case and
@@ -53,7 +63,10 @@ pub fn permits(allowed: Option<&[String]>, tool: &str) -> bool {
 
 /// `base` filtered by the skill's list. Never returns a tool that is not in `base`.
 pub fn narrow(base: &[String], allowed: Option<&[String]>) -> Vec<String> {
-    base.iter().filter(|t| permits(allowed, t)).cloned().collect()
+    base.iter()
+        .filter(|t| permits(allowed, t))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -68,11 +81,16 @@ mod tests {
     fn parses_comma_bracket_and_yaml_list_forms() {
         let a = parse_allowed_tools("---\nname: x\nallowed-tools: Read, Grep\n---\nbody").unwrap();
         assert_eq!(a, tools(&["Read", "Grep"]));
-        let b = parse_allowed_tools("---\nallowed-tools: [\"Read\", 'Bash(git:*)']\n---\n").unwrap();
+        let b =
+            parse_allowed_tools("---\nallowed-tools: [\"Read\", 'Bash(git:*)']\n---\n").unwrap();
         assert_eq!(b, tools(&["Read", "Bash(git:*)"]));
-        let c = parse_allowed_tools("---\nallowed-tools:\n  - Read\n  - Glob\nname: x\n---\n").unwrap();
+        let c =
+            parse_allowed_tools("---\nallowed-tools:\n  - Read\n  - Glob\nname: x\n---\n").unwrap();
         assert_eq!(c, tools(&["Read", "Glob"]));
-        assert_eq!(parse_allowed_tools("---\nallowed-tools: []\n---\n").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            parse_allowed_tools("---\nallowed-tools: []\n---\n").unwrap(),
+            Vec::<String>::new()
+        );
         assert!(parse_allowed_tools("---\nname: x\n---\nbody").is_none());
     }
 
@@ -83,7 +101,10 @@ mod tests {
         assert_eq!(narrow(&base, None), base);
         // Field narrows (aliases resolve: Read -> view_file).
         let skill = tools(&["Read", "Bash(git:*)", "write_to_file"]);
-        assert_eq!(narrow(&base, Some(&skill)), tools(&["view_file", "run_command"]));
+        assert_eq!(
+            narrow(&base, Some(&skill)),
+            tools(&["view_file", "run_command"])
+        );
         // A tool the base set lacks is not added by listing it.
         assert!(!narrow(&base, Some(&skill)).contains(&"write_to_file".to_string()));
         // Empty list means no tools.

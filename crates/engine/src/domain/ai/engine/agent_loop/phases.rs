@@ -1,6 +1,6 @@
 //! Aggregate phases: each runs a fixed sequence of the step functions in the
 //! sibling modules, so `autonomous_loop` reads as the list of phases.
-use super::{Flow, LoopState, PromptParts, sub};
+use super::{sub, Flow, LoopState, PromptParts};
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;
@@ -34,11 +34,14 @@ impl Sentient {
         // Always refresh file/memory caches at the start of each request so
         // the AI sees the current state of the workspace, not a stale snapshot.
         {
-            let mut c = self.project_files_cache.lock().await; *c = None;
-            let mut c = self.workspace_memory_cache.lock().await; *c = None;
-            let mut c = self.global_brain_cache.lock().await; *c = None;
+            let mut c = self.project_files_cache.lock().await;
+            *c = None;
+            let mut c = self.workspace_memory_cache.lock().await;
+            *c = None;
+            let mut c = self.global_brain_cache.lock().await;
+            *c = None;
         }
-        
+
         // --- COMPLETION MODE BYPASS (Low-Latency FIM) ---
         if st.req.mode.as_deref() == Some("Completion") {
             println!("[AI] Completion mode bypass activated for {}", st.req.model);
@@ -118,7 +121,10 @@ impl Sentient {
     pub(crate) fn budget_stop(&self, st: &LoopState) -> Option<String> {
         let why = st.budget.exceeded()?;
         println!("[AI] Run budget exceeded: {why} - stopping.");
-        self.emit_event("ai-error", json!({ "error": format!("Run stopped: {why} exceeded") }));
+        self.emit_event(
+            "ai-error",
+            json!({ "error": format!("Run stopped: {why} exceeded") }),
+        );
         Some(format!(
             "Run stopped: the {why} was exceeded. Raise it with KORTEX_RUN_MAX_TOKENS / \
              KORTEX_RUN_MAX_COST_USD / KORTEX_RUN_MAX_SECS if this run is meant to be that large."
@@ -201,13 +207,24 @@ impl Sentient {
         // Gracefully return the last assistant message if we hit the iteration ceiling
         let last_content = {
             let state = self.conversation_state.lock().await;
-            state.iter().rev()
-                .find(|m| m.role == "assistant" && m.content.as_ref().map(|c| !c.to_text().trim().is_empty()).unwrap_or(false))
+            state
+                .iter()
+                .rev()
+                .find(|m| {
+                    m.role == "assistant"
+                        && m.content
+                            .as_ref()
+                            .map(|c| !c.to_text().trim().is_empty())
+                            .unwrap_or(false)
+                })
                 .and_then(|m| m.content.as_ref())
                 .map(|c| c.to_text())
                 .unwrap_or_default()
         };
-        println!("[AI] Max iterations ({}) reached. Returning last response.", st.max_iterations);
+        println!(
+            "[AI] Max iterations ({}) reached. Returning last response.",
+            st.max_iterations
+        );
         // Prefer the best captured answer (incl. promoted reasoning) over an empty
         // or placeholder turn so a thinking model never ends with "(no response)".
         let return_res = if !last_content.trim().is_empty() {

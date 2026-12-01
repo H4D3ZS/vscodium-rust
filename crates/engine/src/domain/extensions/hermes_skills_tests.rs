@@ -41,9 +41,9 @@ fn a_file_without_frontmatter_is_all_body() {
 #[test]
 fn the_repo_bundled_skills_are_discoverable() {
     let roots = hermes_skills_roots();
-    let bundled = roots.iter().any(|(p, tag)| {
-        *tag == "hermes-bundled" && p.ends_with("third_party/hermes-agent/skills")
-    });
+    let bundled = roots
+        .iter()
+        .any(|(p, tag)| *tag == "hermes-bundled" && p.ends_with("third_party/hermes-agent/skills"));
     assert!(
         bundled,
         "hermes skills not found among {roots:?}; run `cargo xtask setup --only hermes-skills`"
@@ -72,7 +72,14 @@ fn dev_skills_bundle_lists_port_vscode_extension() {
     assert!(!skill.description.is_empty());
     let text = std::fs::read_to_string(&skill.path).unwrap();
     assert!(text.lines().count() <= 150);
-    for api in ["ctx.command", "status_item", "publish_diagnostics", "http_get", "#[extension]", "License"] {
+    for api in [
+        "ctx.command",
+        "status_item",
+        "publish_diagnostics",
+        "http_get",
+        "#[extension]",
+        "License",
+    ] {
         assert!(text.contains(api), "skill does not mention {api}");
     }
 }
@@ -96,7 +103,11 @@ fn owasp_ai_pack_loads_with_frontmatter_and_authorization_rule() {
     for s in &skills {
         let text = std::fs::read_to_string(&s.path).unwrap();
         let (meta, body) = parse_frontmatter(&text);
-        assert!(meta.contains_key("name") && !s.description.is_empty(), "{}", s.id);
+        assert!(
+            meta.contains_key("name") && !s.description.is_empty(),
+            "{}",
+            s.id
+        );
         assert!(
             body.contains("Authorization rule") && body.contains("domain/security/scope"),
             "{} lacks the authorization rule",
@@ -117,7 +128,10 @@ fn overlapping_roots_do_not_list_a_skill_twice() {
         *by_path.entry(s.path.as_str()).or_default() += 1;
     }
     let dupes: Vec<_> = by_path.iter().filter(|(_, n)| **n > 1).collect();
-    assert!(dupes.is_empty(), "same file listed more than once: {dupes:?}");
+    assert!(
+        dupes.is_empty(),
+        "same file listed more than once: {dupes:?}"
+    );
 }
 
 /// Only `<root>/<name>/SKILL.md` of the bounty-harness checkout is loaded,
@@ -134,14 +148,19 @@ fn bounty_harness_skills_load_tagged_and_nothing_deeper() {
     write("xss/SKILL.md", "# Xss\n\nCross-site scripting.");
     write("xss/scripts/exploit.py", "print('never run')");
     write("xss/runbooks/SKILL.md", "# nested, must be ignored");
-    write("ssrf/SKILL.md", "---\nname: ssrf\ndescription: SSRF checks\n---\n# Ssrf");
+    write(
+        "ssrf/SKILL.md",
+        "---\nname: ssrf\ndescription: SSRF checks\n---\n# Ssrf",
+    );
 
     let (mut seen, mut skills) = (std::collections::HashSet::new(), Vec::new());
     scan_root(&root, BUG_BOUNTY_TAG, &mut seen, &mut skills);
     let mut ids: Vec<_> = skills.iter().map(|s| s.id.as_str()).collect();
     ids.sort();
     assert_eq!(ids, ["bug-bounty/ssrf", "bug-bounty/xss"]);
-    assert!(skills.iter().all(|s| s.source == "bug-bounty" && s.path.ends_with("SKILL.md")));
+    assert!(skills
+        .iter()
+        .all(|s| s.source == "bug-bounty" && s.path.ends_with("SKILL.md")));
     let ssrf = skills.iter().find(|s| s.name == "ssrf").unwrap();
     assert_eq!(ssrf.description, "SSRF checks");
 }
@@ -155,12 +174,20 @@ fn the_skill_id_is_its_path_under_the_root() {
     );
     // Nested skills keep their namespace, so two roots cannot collide.
     assert_eq!(
-        skill_id_from_path(Path::new("/r/skills/mobile/ios-attack/SKILL.md"), root, "bundled"),
+        skill_id_from_path(
+            Path::new("/r/skills/mobile/ios-attack/SKILL.md"),
+            root,
+            "bundled"
+        ),
         "mobile/ios-attack"
     );
     // A store install is identified by its own directory name only.
     assert_eq!(
-        skill_id_from_path(Path::new("/elsewhere/my-skill/SKILL.md"), root, "skill-store"),
+        skill_id_from_path(
+            Path::new("/elsewhere/my-skill/SKILL.md"),
+            root,
+            "skill-store"
+        ),
         "my-skill"
     );
 }
@@ -172,7 +199,10 @@ fn indented_continuation_lines_extend_the_description() {
     let (meta, body) = parse_frontmatter(
         "---\nname: ir\ndescription: Designs runbooks\n  with decision trees,\n  and escalation.\ntags:\n- IR\nlicense: MIT\n---\nBody",
     );
-    assert_eq!(meta["description"], "Designs runbooks with decision trees, and escalation.");
+    assert_eq!(
+        meta["description"],
+        "Designs runbooks with decision trees, and escalation."
+    );
     assert_eq!(meta["license"], "MIT");
     assert_eq!(body, "Body");
     let (meta, _) = parse_frontmatter("---\nname: x\ndescription: >\n  Folded text\n---\nb");

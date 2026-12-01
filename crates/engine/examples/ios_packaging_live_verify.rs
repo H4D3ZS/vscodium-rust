@@ -56,12 +56,16 @@ fn main() {
             println!("  ipa: {}", r.ipa);
             println!("  signed_with: {} | notes: {:?}", r.signed_with, r.notes);
             check("packaging reported an .ipa path", !r.ipa.is_empty());
-            check("the .ipa file exists on disk", std::path::Path::new(&r.ipa).is_file());
+            check(
+                "the .ipa file exists on disk",
+                std::path::Path::new(&r.ipa).is_file(),
+            );
             // No signer on PATH in this environment -> must degrade to
             // "unsigned" WITH an explanatory note, not fail.
             check(
                 "unsigned build is explained, not silently broken",
-                r.signed_with != "unsigned" || r.notes.iter().any(|n| n.to_lowercase().contains("sign")),
+                r.signed_with != "unsigned"
+                    || r.notes.iter().any(|n| n.to_lowercase().contains("sign")),
             );
             r.ipa
         }
@@ -77,25 +81,46 @@ fn main() {
         let f = std::fs::File::open(&ipa_path).unwrap();
         let mut zip = zip::ZipArchive::new(f).expect("ipa is a valid zip");
         let names: Vec<String> = (0..zip.len())
-            .map(|i| zip.by_index(i).unwrap().name().unwrap_or_default().to_string())
+            .map(|i| {
+                zip.by_index(i)
+                    .unwrap()
+                    .name()
+                    .unwrap_or_default()
+                    .to_string()
+            })
             .collect();
         check(
             "contains Payload/DemoApp.app/Info.plist",
-            names.iter().any(|n| n.replace('\\', "/").ends_with("Payload/DemoApp.app/Info.plist")
-                || n.replace('\\', "/").contains("Payload/DemoApp.app/Info.plist")),
+            names.iter().any(|n| {
+                n.replace('\\', "/")
+                    .ends_with("Payload/DemoApp.app/Info.plist")
+                    || n.replace('\\', "/")
+                        .contains("Payload/DemoApp.app/Info.plist")
+            }),
         );
         check(
             "contains the executable at Payload/DemoApp.app/DemoApp",
-            names.iter().any(|n| n.replace('\\', "/").contains("Payload/DemoApp.app/DemoApp")),
+            names
+                .iter()
+                .any(|n| n.replace('\\', "/").contains("Payload/DemoApp.app/DemoApp")),
         );
 
         // Info.plist carries the requested identity.
-        let plist = names.iter().find(|n| n.replace('\\', "/").contains("Info.plist")).cloned();
+        let plist = names
+            .iter()
+            .find(|n| n.replace('\\', "/").contains("Info.plist"))
+            .cloned();
         if let Some(p) = plist {
             let mut s = String::new();
             zip.by_name(&p).unwrap().read_to_string(&mut s).ok();
-            check("Info.plist carries the requested bundle id", s.contains("com.example.demoapp"));
-            check("Info.plist carries the requested version", s.contains("2.3"));
+            check(
+                "Info.plist carries the requested bundle id",
+                s.contains("com.example.demoapp"),
+            );
+            check(
+                "Info.plist carries the requested version",
+                s.contains("2.3"),
+            );
         } else {
             check("found Info.plist to inspect", false);
         }
@@ -103,10 +128,15 @@ fn main() {
         println!("== 3. MobHunt accepts the produced .ipa and classifies it iOS ==");
         match MobHuntEngine::scan_ipa(std::path::Path::new(&ipa_path)) {
             Ok(r) => {
-                check("scan_ipa accepted the packaged archive", r.files_scanned > 0);
+                check(
+                    "scan_ipa accepted the packaged archive",
+                    r.files_scanned > 0,
+                );
                 check(
                     "scan classifies the packaged bundle as iOS",
-                    format!("{:?}", r.target_app.platform).to_lowercase().contains("ios"),
+                    format!("{:?}", r.target_app.platform)
+                        .to_lowercase()
+                        .contains("ios"),
                 );
             }
             Err(e) => {

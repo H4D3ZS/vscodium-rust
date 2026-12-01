@@ -1,28 +1,28 @@
 //! Phase modules of the autonomous agent loop (see docs/agent-loop.md).
-mod observe;
-mod control;
-mod tools;
-mod stream;
-mod prompt_parts;
-pub(crate) mod slash;
-mod phases;
-mod call;
-mod payload;
-mod route;
-mod prompt;
-mod context;
 mod aim;
-mod setup;
+pub(crate) mod budget;
+mod call;
+mod context;
+mod control;
+mod observe;
 mod openai;
 mod parse_stream;
-mod turn;
-mod tool_exec;
+mod payload;
+mod phases;
+mod prompt;
+mod prompt_parts;
+mod route;
+mod setup;
+pub(crate) mod slash;
 mod state;
-pub(crate) mod budget;
+mod stream;
 pub(crate) mod taint;
+mod tool_exec;
+mod tools;
+mod turn;
 
-pub use state::{LoopState, StreamStats, ToolRun, YoloGuard};
 pub use prompt_parts::PromptParts;
+pub use state::{LoopState, StreamStats, ToolRun, YoloGuard};
 
 /// Cold-start (model load + prefill) and warm inter-token budgets of a stream.
 pub(crate) const COLD_START_SECS: u64 = 120;

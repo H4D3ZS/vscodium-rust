@@ -29,7 +29,6 @@ fn add_ancestors(roots: &mut Vec<PathBuf>, start: Option<&Path>) {
     }
 }
 
-
 impl HadesNativeState {
     pub fn scan_dir_for_gguf(dir: &Path, models: &mut Vec<String>, depth: usize, max_depth: usize) {
         if depth > max_depth || !dir.is_dir() {
@@ -44,7 +43,9 @@ impl HadesNativeState {
                     if ext.to_string_lossy().eq_ignore_ascii_case("gguf") {
                         if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
                             // Filter out non-model vocab files
-                            if file_name.starts_with("ggml-vocab") || file_name.starts_with("vocab-") {
+                            if file_name.starts_with("ggml-vocab")
+                                || file_name.starts_with("vocab-")
+                            {
                                 continue;
                             }
                             if !models.contains(&file_name.to_string()) {
@@ -70,26 +71,52 @@ impl HadesNativeState {
         add_unique(&mut roots, env_path("HF_HOME").map(|p| p.join("hub")));
         add_unique(&mut roots, dirs::cache_dir().map(hub));
         add_unique(&mut roots, home.as_ref().map(|h| hub(h.join(".cache"))));
-        add_unique(&mut roots, env_path("USERPROFILE").map(|p| hub(p.join(".cache"))));
+        add_unique(
+            &mut roots,
+            env_path("USERPROFILE").map(|p| hub(p.join(".cache"))),
+        );
 
         // 2. Lemonade Server models
-        add_unique(&mut roots, home.as_ref().map(|h| h.join(".lemonade").join("models")));
-        add_unique(&mut roots, data_local.as_ref().map(|d| d.join("lemonade_server").join("models")));
+        add_unique(
+            &mut roots,
+            home.as_ref().map(|h| h.join(".lemonade").join("models")),
+        );
+        add_unique(
+            &mut roots,
+            data_local
+                .as_ref()
+                .map(|d| d.join("lemonade_server").join("models")),
+        );
         // The macOS installer is system-wide, not per-user: it sets HF_HOME to
         // `/Library/Application Support/lemonade` for its own daemon only, so a
         // model pulled through Lemonade lands in a root nothing else knows
         // about. Without this the picker reports "none found on disk" while the
         // machine's only GGUF sits right there.
         #[cfg(target_os = "macos")]
-        add_unique(&mut roots, Some(PathBuf::from("/Library/Application Support/lemonade").join("hub")));
+        add_unique(
+            &mut roots,
+            Some(PathBuf::from("/Library/Application Support/lemonade").join("hub")),
+        );
 
         // 3. LM Studio models
-        add_unique(&mut roots, home.as_ref().map(|h| h.join(".cache").join("lm-studio").join("models")));
-        add_unique(&mut roots, data_local.as_ref().map(|d| d.join("lm-studio").join("models")));
+        add_unique(
+            &mut roots,
+            home.as_ref()
+                .map(|h| h.join(".cache").join("lm-studio").join("models")),
+        );
+        add_unique(
+            &mut roots,
+            data_local
+                .as_ref()
+                .map(|d| d.join("lm-studio").join("models")),
+        );
 
         // 4. Ollama models
         add_unique(&mut roots, env_path("OLLAMA_MODELS"));
-        add_unique(&mut roots, home.as_ref().map(|h| h.join(".ollama").join("models")));
+        add_unique(
+            &mut roots,
+            home.as_ref().map(|h| h.join(".ollama").join("models")),
+        );
 
         // 5. App Data / User Data directories (VSCodium Rust & vscodium-rust)
         if let Some(data_local) = &data_local {
@@ -136,10 +163,17 @@ impl HadesNativeState {
         if file_name.to_lowercase().contains("tartarus") {
             for root in &roots {
                 for cand in [
-                    root.join("models").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
-                    root.join("training").join("output").join("tartarus_0.5b_reflex_merged").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
-                    root.join("training").join("output").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
-                    root.join("kortex").join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("models")
+                        .join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("training")
+                        .join("output")
+                        .join("tartarus_0.5b_reflex_merged")
+                        .join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("training")
+                        .join("output")
+                        .join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
+                    root.join("kortex")
+                        .join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
                     root.join("tartarus_0.5b_reflex_merged-Q8_0.gguf"),
                 ] {
                     if cand.is_file() {
@@ -161,7 +195,10 @@ impl HadesNativeState {
                 if direct.is_file() {
                     return Some(direct);
                 }
-                if direct.is_dir() && (direct.join("config.json").is_file() || direct.join("model.safetensors").is_file()) {
+                if direct.is_dir()
+                    && (direct.join("config.json").is_file()
+                        || direct.join("model.safetensors").is_file())
+                {
                     return Some(direct);
                 }
                 // Check 1-level subdirectories for the target file
@@ -240,7 +277,9 @@ impl HadesNativeState {
 
         // Fallback check for Tartarus Reflex model if present in training outputs
         if workspace_root.is_dir() {
-            let has_tartarus = models.iter().any(|m| m.contains("tartarus") && m.ends_with(".gguf"));
+            let has_tartarus = models
+                .iter()
+                .any(|m| m.contains("tartarus") && m.ends_with(".gguf"));
             if !has_tartarus {
                 let cand = workspace_root
                     .join("training")
@@ -255,7 +294,10 @@ impl HadesNativeState {
 
         // Deduplicate and filter out non-models
         models.retain(|m| !m.starts_with("ggml-vocab") && !m.starts_with("vocab-"));
-        if models.iter().any(|m| m.contains("tartarus") && m.ends_with(".gguf")) {
+        if models
+            .iter()
+            .any(|m| m.contains("tartarus") && m.ends_with(".gguf"))
+        {
             models.retain(|m| m != "tartarus_0.5b_reflex_merged");
         }
         models.dedup();
@@ -284,5 +326,4 @@ impl HadesNativeState {
         }
         out
     }
-
 }

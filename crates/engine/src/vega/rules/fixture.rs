@@ -70,8 +70,18 @@ pub fn serve(rules: &[ServerRule], default: &HttpResponse, req: &HttpRequest) ->
             .map(|c| c.into_owned())
             .unwrap_or_else(|_| s.to_string())
     };
-    let heads: Vec<String> = req.headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
-    let hay = format!("{} {} {} {}", req.method, dec(&req.uri), dec(&req.body), heads.join(" "));
+    let heads: Vec<String> = req
+        .headers
+        .iter()
+        .map(|(k, v)| format!("{k}: {v}"))
+        .collect();
+    let hay = format!(
+        "{} {} {} {}",
+        req.method,
+        dec(&req.uri),
+        dec(&req.body),
+        heads.join(" ")
+    );
     rules
         .iter()
         .find(|r| r.when.iter().all(|w| hay.contains(w.as_str())))

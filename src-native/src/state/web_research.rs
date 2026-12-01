@@ -13,11 +13,15 @@ fn wikipedia_citations(client: &reqwest::blocking::Client, query_term: &str) -> 
         "https://en.wikipedia.org/w/api.php?action=opensearch&search={}&limit=3&namespace=0&format=json",
         urlencoding::encode(query_term)
     );
-    let Ok(resp) = client.get(&url).send() else { return Vec::new() };
+    let Ok(resp) = client.get(&url).send() else {
+        return Vec::new();
+    };
     if !resp.status().is_success() {
         return Vec::new();
     }
-    let Ok(json_val) = resp.json::<serde_json::Value>() else { return Vec::new() };
+    let Ok(json_val) = resp.json::<serde_json::Value>() else {
+        return Vec::new();
+    };
     let (Some(titles), Some(snippets), Some(urls)) = (
         json_val.get(1).and_then(|v| v.as_array()),
         json_val.get(2).and_then(|v| v.as_array()),
@@ -48,7 +52,9 @@ fn unwrap_ddg_href(raw_href: &str) -> String {
         Some(pos) => {
             let sub = &raw_href[pos + 5..];
             let end = sub.find('&').unwrap_or(sub.len());
-            urlencoding::decode(&sub[..end]).unwrap_or_else(|_| raw_href.into()).to_string()
+            urlencoding::decode(&sub[..end])
+                .unwrap_or_else(|_| raw_href.into())
+                .to_string()
         }
         None => raw_href.to_string(),
     }
@@ -60,12 +66,19 @@ fn duckduckgo_citations(
     query_term: &str,
     have: &[Citation],
 ) -> Vec<Citation> {
-    let url = format!("https://html.duckduckgo.com/html/?q={}", urlencoding::encode(query_term));
-    let Ok(resp) = client.get(&url).send() else { return Vec::new() };
+    let url = format!(
+        "https://html.duckduckgo.com/html/?q={}",
+        urlencoding::encode(query_term)
+    );
+    let Ok(resp) = client.get(&url).send() else {
+        return Vec::new();
+    };
     if !resp.status().is_success() {
         return Vec::new();
     }
-    let Ok(html) = resp.text() else { return Vec::new() };
+    let Ok(html) = resp.text() else {
+        return Vec::new();
+    };
     let Ok(regex) = regex::Regex::new(
         r#"(?s)<a\s+class="result__url"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?<a\s+class="result__snippet"[^>]*>(.*?)</a>"#,
     ) else {
@@ -86,7 +99,8 @@ fn duckduckgo_citations(
             .unwrap_or("web")
             .to_string();
         let seen = have.iter().chain(out.iter()).any(|c| c.2 == clean_url);
-        if !clean_url.is_empty() && (!clean_title.is_empty() || !clean_snippet.is_empty()) && !seen {
+        if !clean_url.is_empty() && (!clean_title.is_empty() || !clean_snippet.is_empty()) && !seen
+        {
             out.push((clean_title, domain, clean_url, clean_snippet));
         }
     }
@@ -101,7 +115,11 @@ fn grounding_block(query_term: &str, citations: &[Citation]) -> String {
     for (idx, (title, domain, url, snippet)) in citations.iter().enumerate() {
         block.push_str(&format!(
             "[{}] **{}** ({})\nURL: {}\nSummary: {}\n\n",
-            idx + 1, title, domain, url, snippet
+            idx + 1,
+            title,
+            domain,
+            url,
+            snippet
         ));
     }
     block.push_str(

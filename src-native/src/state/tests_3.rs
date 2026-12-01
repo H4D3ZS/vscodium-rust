@@ -149,9 +149,15 @@ fn test_ternary_bonsai_resolution_and_routing() {
     ];
 
     for v in &variants {
-        assert!(HadesNativeState::is_ternary_bonsai(v), "variant '{v}' should be recognized as ternary bonsai");
+        assert!(
+            HadesNativeState::is_ternary_bonsai(v),
+            "variant '{v}' should be recognized as ternary bonsai"
+        );
         let resolved = HadesNativeState::resolve_ai_model_id(v);
-        assert_eq!(resolved, "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf", "variant '{v}' should resolve to canonical GGUF name");
+        assert_eq!(
+            resolved, "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf",
+            "variant '{v}' should resolve to canonical GGUF name"
+        );
     }
 
     // Test that resolve_ai_provider_and_url always routes Ternary Bonsai to Kortex on 8001
@@ -159,7 +165,11 @@ fn test_ternary_bonsai_resolution_and_routing() {
     for v in &variants {
         let (provider, url) = state.resolve_ai_provider_and_url(v);
         assert_eq!(provider, "kortex", "provider for '{v}' must be kortex");
-        assert_eq!(url, Some("http://127.0.0.1:8001".to_string()), "inference url for '{v}' must be http://127.0.0.1:8001");
+        assert_eq!(
+            url,
+            Some("http://127.0.0.1:8001".to_string()),
+            "inference url for '{v}' must be http://127.0.0.1:8001"
+        );
     }
 }
 
@@ -180,19 +190,29 @@ fn test_tartarus_model_resolution_and_file_location() {
 
     for v in &variants {
         let resolved = HadesNativeState::resolve_ai_model_id(v);
-        assert_eq!(resolved, "tartarus_0.5b_reflex_merged-Q8_0.gguf", "variant '{v}' should resolve to canonical GGUF name");
+        assert_eq!(
+            resolved, "tartarus_0.5b_reflex_merged-Q8_0.gguf",
+            "variant '{v}' should resolve to canonical GGUF name"
+        );
     }
 
     let state = HadesNativeState::new();
     for v in &variants {
         let (provider, url) = state.resolve_ai_provider_and_url(v);
         assert_eq!(provider, "kortex", "provider for '{v}' must be kortex");
-        assert_eq!(url, Some("http://127.0.0.1:8001".to_string()), "inference url for '{v}' must be http://127.0.0.1:8001");
+        assert_eq!(
+            url,
+            Some("http://127.0.0.1:8001".to_string()),
+            "inference url for '{v}' must be http://127.0.0.1:8001"
+        );
     }
 
     // Test locate_local_model_file on Tartarus model
     let found = state.locate_local_model_file("tartarus_0.5b_reflex_merged-Q8_0.gguf");
-    assert!(found.is_some(), "tartarus_0.5b_reflex_merged-Q8_0.gguf should be found on disk");
+    assert!(
+        found.is_some(),
+        "tartarus_0.5b_reflex_merged-Q8_0.gguf should be found on disk"
+    );
     assert!(found.unwrap().is_file());
 }
 
@@ -209,19 +229,24 @@ fn test_escha_model_resolution_and_file_location() {
 
     for v in &variants {
         let resolved = HadesNativeState::resolve_ai_model_id(v);
-        assert_eq!(resolved, "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf", "variant '{v}' should resolve to canonical GGUF name");
+        assert_eq!(
+            resolved, "Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf",
+            "variant '{v}' should resolve to canonical GGUF name"
+        );
     }
 
     let mut state = HadesNativeState::new();
     state.inference.backend = "kortex".to_string();
-    let (provider, url) = state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
+    let (provider, url) =
+        state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
     assert_eq!(provider, "kortex");
     assert_eq!(url, Some("http://127.0.0.1:8001".to_string()));
 
     // Also test Lemonade routing when backend is explicitly lemonade
     state.inference.backend = "lemonade".to_string();
     state.inference.server_running = false;
-    let (provider_lem, url_lem) = state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
+    let (provider_lem, url_lem) =
+        state.resolve_ai_provider_and_url("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf");
     assert_eq!(provider_lem, "lemonade");
     assert_eq!(url_lem, Some("http://127.0.0.1:13305".to_string()));
 
@@ -232,9 +257,9 @@ fn test_escha_model_resolution_and_file_location() {
     // this test guarantees everywhere.
     match state.locate_local_model_file("Qwen3.6-35B-A3B-Escha-W2-ROCmFP2.gguf") {
         Some(found) => assert!(found.is_file()),
-        None => eprintln!(
-            "[skip] Escha GGUF not present on disk; skipping file-location assertion"
-        ),
+        None => {
+            eprintln!("[skip] Escha GGUF not present on disk; skipping file-location assertion")
+        }
     }
 }
 
@@ -338,7 +363,15 @@ fn test_sync_perplexity_research_query_cleaning() {
 #[test]
 fn test_agent_mode_switching() {
     let mut state = HadesNativeState::new();
-    let modes = ["Ask", "Agent", "Plan", "Security", "Fast", "Verify", "Autonomous"];
+    let modes = [
+        "Ask",
+        "Agent",
+        "Plan",
+        "Security",
+        "Fast",
+        "Verify",
+        "Autonomous",
+    ];
     for mode in modes {
         state.set_agent_mode(mode);
         assert_eq!(state.models.agent_mode, mode);
@@ -354,7 +387,8 @@ fn test_agent_model_routing_lemonade_preservation() {
     state.set_agent_model("tartarus_0.5b_reflex_merged-Q8_0.gguf");
     assert_eq!(state.inference.backend, "lemonade");
 
-    let (provider, url) = state.resolve_ai_provider_and_url("tartarus_0.5b_reflex_merged-Q8_0.gguf");
+    let (provider, url) =
+        state.resolve_ai_provider_and_url("tartarus_0.5b_reflex_merged-Q8_0.gguf");
     assert_eq!(provider, "lemonade");
     assert_eq!(url.as_deref(), Some("http://127.0.0.1:13305"));
 
@@ -369,7 +403,10 @@ fn test_agent_model_routing_lemonade_preservation() {
 fn test_cross_platform_local_model_search_roots() {
     let root = std::path::Path::new("/tmp/test_workspace");
     let roots = HadesNativeState::local_model_search_roots(root);
-    assert!(!roots.is_empty(), "local model search roots should never be empty");
+    assert!(
+        !roots.is_empty(),
+        "local model search roots should never be empty"
+    );
 }
 
 #[cfg(target_os = "macos")]

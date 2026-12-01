@@ -10,7 +10,11 @@ struct PublicResolver;
 #[async_trait::async_trait]
 impl Resolver for PublicResolver {
     async fn resolve(&self, host: &str, _: u16) -> std::io::Result<Vec<IpAddr>> {
-        let ip = if host == "rebind.test" { "10.0.0.5" } else { "93.184.216.34" };
+        let ip = if host == "rebind.test" {
+            "10.0.0.5"
+        } else {
+            "93.184.216.34"
+        };
         Ok(vec![ip.parse().unwrap()])
     }
 }
@@ -36,11 +40,18 @@ async fn serve(response: String) -> (SocketAddr, Arc<AtomicUsize>) {
 }
 
 fn http(status: &str, extra: &str, body: &str) -> String {
-    format!("HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+    format!(
+        "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
 }
 
 fn policy(addr: Option<SocketAddr>) -> FetchPolicy {
-    FetchPolicy { connect_override: addr, timeout: Duration::from_secs(5), ..Default::default() }
+    FetchPolicy {
+        connect_override: addr,
+        timeout: Duration::from_secs(5),
+        ..Default::default()
+    }
 }
 
 fn yes() -> FixedHook {
@@ -51,32 +62,67 @@ fn yes() -> FixedHook {
 async fn loopback_target_is_blocked_without_connecting() {
     let (addr, hits) = serve(http("200 OK", "", "secret")).await;
     let url = format!("http://127.0.0.1:{}/", addr.port());
-    let err = fetch(&url, &policy(None), &SystemResolver, Some(&yes())).await.unwrap_err();
+    let err = fetch(&url, &policy(None), &SystemResolver, Some(&yes()))
+        .await
+        .unwrap_err();
     assert!(err.to_string().contains("blocked"), "{err}");
-    assert_eq!(hits.load(Ordering::SeqCst), 0, "server must never be contacted");
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        0,
+        "server must never be contacted"
+    );
 }
 
 #[tokio::test]
 async fn metadata_and_private_literals_are_blocked() {
-    for u in ["http://169.254.169.254/latest/meta-data/", "http://[fd00::1]/", "http://10.0.0.1/", "http://2130706433/"] {
-        let err = fetch(u, &policy(None), &SystemResolver, Some(&yes())).await.unwrap_err();
+    for u in [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[fd00::1]/",
+        "http://10.0.0.1/",
+        "http://2130706433/",
+    ] {
+        let err = fetch(u, &policy(None), &SystemResolver, Some(&yes()))
+            .await
+            .unwrap_err();
         assert!(err.to_string().contains("blocked"), "{u}: {err}");
     }
 }
 
 #[tokio::test]
 async fn host_resolving_to_private_address_is_blocked() {
-    let err = fetch("http://rebind.test/", &policy(None), &PublicResolver, Some(&yes())).await.unwrap_err();
+    let err = fetch(
+        "http://rebind.test/",
+        &policy(None),
+        &PublicResolver,
+        Some(&yes()),
+    )
+    .await
+    .unwrap_err();
     assert!(err.to_string().contains("blocked"), "{err}");
 }
 
 #[tokio::test]
 async fn redirect_to_metadata_or_loopback_is_blocked() {
-    for target in ["http://169.254.169.254/latest/meta-data/", "http://127.0.0.1:9/", "http://rebind.test/x"] {
+    for target in [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:9/",
+        "http://rebind.test/x",
+    ] {
         let (addr, hits) = serve(http("302 Found", &format!("Location: {target}\r\n"), "")).await;
-        let err = fetch("http://public.test/", &policy(Some(addr)), &PublicResolver, Some(&yes())).await.unwrap_err();
+        let err = fetch(
+            "http://public.test/",
+            &policy(Some(addr)),
+            &PublicResolver,
+            Some(&yes()),
+        )
+        .await
+        .unwrap_err();
         assert!(err.to_string().contains("blocked"), "{target}: {err}");
-        assert_eq!(hits.load(Ordering::SeqCst), 1, "only the first hop is contacted");
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "only the first hop is contacted"
+        );
     }
 }
 
@@ -84,12 +130,26 @@ async fn redirect_to_metadata_or_loopback_is_blocked() {
 async fn unlisted_host_needs_approval_and_denial_stops_the_fetch() {
     let (addr, hits) = serve(http("200 OK", "", "hello")).await;
     let no = FixedHook(false, AtomicUsize::new(0));
-    let err = fetch("http://unlisted.test/", &policy(Some(addr)), &PublicResolver, Some(&no)).await.unwrap_err();
+    let err = fetch(
+        "http://unlisted.test/",
+        &policy(Some(addr)),
+        &PublicResolver,
+        Some(&no),
+    )
+    .await
+    .unwrap_err();
     assert!(err.to_string().contains("approval required"), "{err}");
     assert_eq!(no.1.load(Ordering::SeqCst), 1);
     assert_eq!(hits.load(Ordering::SeqCst), 0);
     // Approved: fetch succeeds.
-    let ok = fetch("http://unlisted.test/", &policy(Some(addr)), &PublicResolver, Some(&yes())).await.unwrap();
+    let ok = fetch(
+        "http://unlisted.test/",
+        &policy(Some(addr)),
+        &PublicResolver,
+        Some(&yes()),
+    )
+    .await
+    .unwrap();
     assert_eq!((ok.status, ok.body.as_str()), (200, "hello"));
 }
 
@@ -98,7 +158,14 @@ async fn allowlisted_host_skips_approval() {
     allow_host("listed.test");
     let (addr, _) = serve(http("200 OK", "", "fine")).await;
     let no = FixedHook(false, AtomicUsize::new(0));
-    let ok = fetch("http://www.listed.test/", &policy(Some(addr)), &PublicResolver, Some(&no)).await.unwrap();
+    let ok = fetch(
+        "http://www.listed.test/",
+        &policy(Some(addr)),
+        &PublicResolver,
+        Some(&no),
+    )
+    .await
+    .unwrap();
     assert_eq!(ok.body, "fine");
     assert_eq!(no.1.load(Ordering::SeqCst), 0);
 }
@@ -106,8 +173,13 @@ async fn allowlisted_host_skips_approval() {
 #[tokio::test]
 async fn response_body_is_capped() {
     let (addr, _) = serve(http("200 OK", "", &"a".repeat(10_000))).await;
-    let p = FetchPolicy { max_bytes: 1000, ..policy(Some(addr)) };
-    let r = fetch("http://big.test/", &p, &PublicResolver, Some(&yes())).await.unwrap();
+    let p = FetchPolicy {
+        max_bytes: 1000,
+        ..policy(Some(addr))
+    };
+    let r = fetch("http://big.test/", &p, &PublicResolver, Some(&yes()))
+        .await
+        .unwrap();
     assert_eq!(r.body.len(), 1000);
     assert!(r.truncated);
 }
@@ -151,7 +223,14 @@ async fn serve_self_signed() -> SocketAddr {
 #[tokio::test]
 async fn invalid_certificate_is_rejected() {
     let addr = serve_self_signed().await;
-    let err = fetch("https://public.test/", &policy(Some(addr)), &PublicResolver, Some(&yes())).await.unwrap_err();
+    let err = fetch(
+        "https://public.test/",
+        &policy(Some(addr)),
+        &PublicResolver,
+        Some(&yes()),
+    )
+    .await
+    .unwrap_err();
     // Self-signed, so the failure must be a TLS trust error, not a plain connect.
     assert!(!err.to_string().contains("validity"), "{err}");
     assert!(err.to_string().starts_with("Fetch:"), "{err}");

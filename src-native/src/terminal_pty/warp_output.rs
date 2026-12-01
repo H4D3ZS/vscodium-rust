@@ -170,7 +170,10 @@ mod tests {
         out.feed(b"one\n");
         out.feed(b"two\n");
         assert_eq!(out.take_snapshot(t0).unwrap(), vec!["one", "two"]);
-        assert!(out.take_snapshot(t0 + WARP_SNAPSHOT_INTERVAL).is_none(), "unchanged");
+        assert!(
+            out.take_snapshot(t0 + WARP_SNAPSHOT_INTERVAL).is_none(),
+            "unchanged"
+        );
         out.feed(b"three");
         assert!(out.take_snapshot(t0).is_none(), "too soon");
         let later = out.take_snapshot(t0 + WARP_SNAPSHOT_INTERVAL).unwrap();

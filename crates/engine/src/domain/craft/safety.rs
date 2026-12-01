@@ -8,7 +8,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Component, Path, PathBuf};
 
 /// Shown in the panel before a study starts and returned by `craft_study`.
-pub const NOTICE: &str = "You are responsible for having the right to study and rebuild this target. \
+pub const NOTICE: &str =
+    "You are responsible for having the right to study and rebuild this target. \
 Clean-room avoids copying code, but designs, branding, text and images can still be protected.";
 
 /// Folder name under the workspace that holds every build.
@@ -30,14 +31,20 @@ pub fn validate_target(url: &str) -> Result<Target, String> {
         None => authority.rsplit_once(':').map_or(authority, |(h, _)| h),
     };
     if is_private_host(host) {
-        return Err(format!("{host} is a local or private address; only public sites can be studied"));
+        return Err(format!(
+            "{host} is a local or private address; only public sites can be studied"
+        ));
     }
     Ok(Target::Website(url.to_string()))
 }
 
 fn is_private_host(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
-    if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") {
+    if host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+    {
         return true;
     }
     match host.parse::<IpAddr>() {
@@ -48,12 +55,19 @@ fn is_private_host(host: &str) -> bool {
 }
 
 fn private_v4(ip: Ipv4Addr) -> bool {
-    ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast()
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
 }
 
 fn private_v6(ip: Ipv6Addr) -> bool {
     let first = ip.segments()[0];
-    ip.is_loopback() || ip.is_unspecified() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || (first & 0xfe00) == 0xfc00
+        || (first & 0xffc0) == 0xfe80
 }
 
 /// `<workspace>/craft-out/<slug>`, where the slug is made of the target's host and path.
@@ -63,7 +77,13 @@ pub fn output_dir(workspace: &Path, target: &Target) -> Result<PathBuf, String> 
         .trim_start_matches("https://")
         .trim_start_matches("http://")
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect::<String>()
         .trim_matches('-')
         .chars()
@@ -79,9 +99,14 @@ pub fn output_dir(workspace: &Path, target: &Target) -> Result<PathBuf, String> 
 
 /// Fails unless `path` is lexically inside `root` (no `..`, no other root).
 pub fn ensure_inside(root: &Path, path: &Path) -> Result<(), String> {
-    let rel = path.strip_prefix(root).map_err(|_| format!("{} is outside the workspace", path.display()))?;
+    let rel = path
+        .strip_prefix(root)
+        .map_err(|_| format!("{} is outside the workspace", path.display()))?;
     if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(format!("{} is not a plain path inside the workspace", path.display()));
+        return Err(format!(
+            "{} is not a plain path inside the workspace",
+            path.display()
+        ));
     }
     Ok(())
 }
@@ -93,7 +118,18 @@ mod tests {
     #[test]
     fn only_public_http_targets() {
         assert!(validate_target("https://example.com/a").is_ok());
-        for bad in ["file:///etc/passwd", "ftp://x.com", "http://localhost:3000", "http://127.0.0.1/", "http://10.0.0.5/", "http://192.168.1.1", "http://[::1]/", "https://user:pw@example.com", "http://intranet/", "http://[fd00::1]/"] {
+        for bad in [
+            "file:///etc/passwd",
+            "ftp://x.com",
+            "http://localhost:3000",
+            "http://127.0.0.1/",
+            "http://10.0.0.5/",
+            "http://192.168.1.1",
+            "http://[::1]/",
+            "https://user:pw@example.com",
+            "http://intranet/",
+            "http://[fd00::1]/",
+        ] {
             assert!(validate_target(bad).is_err(), "{bad} must be refused");
         }
     }

@@ -1,4 +1,3 @@
-
 pub mod activity_bar;
 pub mod components;
 pub mod context_menu;
@@ -8,8 +7,8 @@ pub mod inline_edit;
 pub mod input_box;
 pub mod markdown;
 pub mod markdown_blocks;
-pub mod nav_banners;
 pub mod mcp_approval;
+pub mod nav_banners;
 pub mod quick_open;
 pub mod status_bar;
 pub mod thought_process;

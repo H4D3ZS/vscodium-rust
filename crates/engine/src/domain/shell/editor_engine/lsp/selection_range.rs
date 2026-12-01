@@ -26,7 +26,10 @@ fn parse_range(v: &Value) -> Option<LspRange> {
             character: p.get("character")?.as_u64()? as usize,
         })
     };
-    Some(LspRange { start: pos(v.get("start")?)?, end: pos(v.get("end")?)? })
+    Some(LspRange {
+        start: pos(v.get("start")?)?,
+        end: pos(v.get("end")?)?,
+    })
 }
 
 impl NativeLspClient {
@@ -43,7 +46,8 @@ impl NativeLspClient {
             "textDocument": { "uri": path_to_uri(path) },
             "positions": [{ "line": row, "character": utf16_col }]
         });
-        let Ok(resp) = self.send_request_timeout("textDocument/selectionRange", params, timeout) else {
+        let Ok(resp) = self.send_request_timeout("textDocument/selectionRange", params, timeout)
+        else {
             return Vec::new();
         };
         resp.get("result")

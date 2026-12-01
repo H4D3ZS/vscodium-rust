@@ -47,15 +47,26 @@ pub fn install_ext(window: &mut Window, cx: &mut Context<HadesAppView>, id: Stri
         let res = cx
             .background_executor()
             .spawn(async move {
-                install(&client()?, &ext_servers::cache_dir(), &target, &InstallOpts::default()).map_err(|e| e.to_string())
+                install(
+                    &client()?,
+                    &ext_servers::cache_dir(),
+                    &target,
+                    &InstallOpts::default(),
+                )
+                .map_err(|e| e.to_string())
             })
             .await;
         let _ = this.update_in(cx, |this, _w, cx| {
             panel().busy.clear();
             match res {
                 Ok(e) => {
-                    panel().message = format!("Installed {} {} ({}). Review the server command, then approve it.", e.id, e.version, e.platform);
-                    this.state.toast_manager.push_success(&format!("Installed {id} from Open VSX"));
+                    panel().message = format!(
+                        "Installed {} {} ({}). Review the server command, then approve it.",
+                        e.id, e.version, e.platform
+                    );
+                    this.state
+                        .toast_manager
+                        .push_success(&format!("Installed {id} from Open VSX"));
                 }
                 Err(e) => panel().message = format!("Install of {id} failed: {e}"),
             }
@@ -66,7 +77,11 @@ pub fn install_ext(window: &mut Window, cx: &mut Context<HadesAppView>, id: Stri
     .detach();
 }
 
-fn with_store(cx: &mut Context<HadesAppView>, this: &mut HadesAppView, f: impl FnOnce(&mut Store, &std::path::Path) -> openvsx::Result<()>) {
+fn with_store(
+    cx: &mut Context<HadesAppView>,
+    this: &mut HadesAppView,
+    f: impl FnOnce(&mut Store, &std::path::Path) -> openvsx::Result<()>,
+) {
     let cache = ext_servers::cache_dir();
     let mut store = Store::load(&cache);
     match f(&mut store, &cache).and_then(|_| store.save(&cache)) {

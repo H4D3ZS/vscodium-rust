@@ -215,7 +215,10 @@ fn capture_login_shell_env() -> BTreeMap<String, String> {
 
     let mut cmd = std::process::Command::new(&shell);
     cmd.args(&args)
-        .env("PATH", bootstrap_path(std::env::var("PATH").ok().as_deref()))
+        .env(
+            "PATH",
+            bootstrap_path(std::env::var("PATH").ok().as_deref()),
+        )
         // A profile that detects an interactive terminal may try to draw a
         // prompt or start a pager and never exit.
         .env("TERM", "dumb")

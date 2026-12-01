@@ -30,7 +30,9 @@ pub fn redact_value(v: &Value) -> Value {
 
 /// Serialize `t`, redact the JSON tree, and return the tree.
 pub fn redact_serializable<T: Serialize>(t: &T) -> Value {
-    serde_json::to_value(t).map(|v| redact_value(&v)).unwrap_or(Value::Null)
+    serde_json::to_value(t)
+        .map(|v| redact_value(&v))
+        .unwrap_or(Value::Null)
 }
 
 #[cfg(test)]
@@ -48,7 +50,12 @@ mod tests {
             "max_tokens": 5,
         });
         let out = redact_value(&result).to_string();
-        for leaked in ["sk-proj-abcdef", "AKIAIOSFODNN7EXAMPLE", "ghp_abcdef", "plain-secret-value"] {
+        for leaked in [
+            "sk-proj-abcdef",
+            "AKIAIOSFODNN7EXAMPLE",
+            "ghp_abcdef",
+            "plain-secret-value",
+        ] {
             assert!(!out.contains(leaked), "{leaked} leaked: {out}");
         }
         assert!(out.contains("ok line") && out.contains("bob") && out.contains("\"max_tokens\":5"));
@@ -57,8 +64,14 @@ mod tests {
     #[test]
     fn chat_history_file_never_contains_secrets() {
         use crate::domain::shell::agent::{AgentThread, ChatMessage};
-        let mut t = AgentThread { id: "t".into(), title: "t".into(), ..Default::default() };
-        t.messages = vec![ChatMessage::user("here is my key sk-ant-api03-abcdefghijklmnopqrstuvwx\nmore")];
+        let mut t = AgentThread {
+            id: "t".into(),
+            title: "t".into(),
+            ..Default::default()
+        };
+        t.messages = vec![ChatMessage::user(
+            "here is my key sk-ant-api03-abcdefghijklmnopqrstuvwx\nmore",
+        )];
         let dir = std::env::temp_dir().join(format!("redact-chat-{}", std::process::id()));
         let path = dir.join("chats.json");
         crate::domain::shell::chat_store::save(&path, &[t]);

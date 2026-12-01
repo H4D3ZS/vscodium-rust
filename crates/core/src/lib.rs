@@ -4,8 +4,8 @@
 pub mod capped_io;
 pub mod env_flag;
 pub mod redact;
-pub mod runtime_env;
 pub mod ring;
+pub mod runtime_env;
 pub mod text;
 
 pub use capped_io::{read_bytes_capped, read_searchable_text, read_text_capped};

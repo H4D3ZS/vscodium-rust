@@ -25,7 +25,8 @@ pub trait SiteProbe: Send + Sync {
 /// Used when the app is built without `--features craft`.
 pub struct Unavailable;
 
-const OFF: &str = "craft-anything is not compiled in; rebuild with `--features craft` (see docs/craft.md)";
+const OFF: &str =
+    "craft-anything is not compiled in; rebuild with `--features craft` (see docs/craft.md)";
 
 impl SiteProbe for Unavailable {
     fn capture(&self, _: &Source, _: &Path, _: &[u32]) -> Result<(), String> {

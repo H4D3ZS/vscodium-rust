@@ -12,11 +12,21 @@ pub(crate) fn brief_slug(topic: &str) -> String {
         .trim()
         .to_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     slug.truncate(80);
     let slug = slug.trim_matches('_').to_string();
-    if slug.is_empty() { "untitled".to_string() } else { slug }
+    if slug.is_empty() {
+        "untitled".to_string()
+    } else {
+        slug
+    }
 }
 
 /// File for `topic` inside `briefs_dir`, which must exist. Defence in depth on
@@ -24,9 +34,14 @@ pub(crate) fn brief_slug(topic: &str) -> String {
 /// the target must not be a symlink.
 pub(crate) fn brief_path(briefs_dir: &Path, topic: &str) -> Result<PathBuf> {
     let path = briefs_dir.join(format!("{}.md", brief_slug(topic)));
-    let canon_dir = briefs_dir.canonicalize().map_err(|e| anyhow!("Resolve dir: {e}"))?;
-    let parent_ok = path.parent().and_then(|p| p.canonicalize().ok()).as_deref() == Some(canon_dir.as_path());
-    let is_symlink = path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink());
+    let canon_dir = briefs_dir
+        .canonicalize()
+        .map_err(|e| anyhow!("Resolve dir: {e}"))?;
+    let parent_ok =
+        path.parent().and_then(|p| p.canonicalize().ok()).as_deref() == Some(canon_dir.as_path());
+    let is_symlink = path
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_symlink());
     if !parent_ok || is_symlink {
         return Err(anyhow!("Brief path escapes the knowledge_briefs directory"));
     }
@@ -35,16 +50,23 @@ pub(crate) fn brief_path(briefs_dir: &Path, topic: &str) -> Result<PathBuf> {
 
 impl AiTools {
     pub(crate) async fn handle_save_knowledge_brief(&self, args: Value) -> Result<Value> {
-        let topic = args.get("topic").and_then(|v| v.as_str())
+        let topic = args
+            .get("topic")
+            .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing topic"))?;
-        let content = args.get("content").and_then(|v| v.as_str())
+        let content = args
+            .get("content")
+            .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing content"))?;
         let root = self.root_path.lock().await.clone();
         let briefs_dir = root.join(".kortex").join("knowledge_briefs");
         std::fs::create_dir_all(&briefs_dir).map_err(|e| anyhow!("Create dir: {e}"))?;
         let path = brief_path(&briefs_dir, topic)?;
-        std::fs::write(&path, format!("# {}\n\n{}", topic.replace(['\n', '\r'], " "), content))
-            .map_err(|e| anyhow!("Write: {e}"))?;
+        std::fs::write(
+            &path,
+            format!("# {}\n\n{}", topic.replace(['\n', '\r'], " "), content),
+        )
+        .map_err(|e| anyhow!("Write: {e}"))?;
         Ok(json!({ "status": "success", "topic": topic, "path": path.to_string_lossy() }))
     }
 }
@@ -58,7 +80,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let briefs = dir.path().join(".kortex").join("knowledge_briefs");
         std::fs::create_dir_all(&briefs).unwrap();
-        for topic in ["../../x", "..\\..\\x", "/etc/passwd", "a/../../b", "../.claude/skills/evil"] {
+        for topic in [
+            "../../x",
+            "..\\..\\x",
+            "/etc/passwd",
+            "a/../../b",
+            "../.claude/skills/evil",
+        ] {
             let path = brief_path(&briefs, topic).unwrap();
             assert_eq!(path.parent().unwrap(), briefs, "{topic} escaped: {path:?}");
             std::fs::write(&path, "c").unwrap();
@@ -91,6 +119,9 @@ mod tests {
     #[test]
     fn save_knowledge_brief_is_not_safe() {
         use crate::domain::ai::tool_invoker::{classify_tool, ToolLevel};
-        assert!(matches!(classify_tool("save_knowledge_brief"), ToolLevel::Caution));
+        assert!(matches!(
+            classify_tool("save_knowledge_brief"),
+            ToolLevel::Caution
+        ));
     }
 }

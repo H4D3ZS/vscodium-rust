@@ -7,13 +7,25 @@ use crate::vega::model::{HttpRequest, HttpResponse};
 use regex::Regex;
 
 pub fn register(v: &mut Vec<Box<dyn ResponseRule>>) {
-    let rules: [(&'static str, &'static str, fn(&HttpRequest, &HttpResponse, &mut Vec<Finding>)); 9] = [
+    let rules: [(
+        &'static str,
+        &'static str,
+        fn(&HttpRequest, &HttpResponse, &mut Vec<Finding>),
+    ); 9] = [
         ("vdirlist", "Directory Listing Detection", dirlist),
-        ("vhttpauth", "HTTP Authentication Over Unencrypted HTTP", http_auth),
+        (
+            "vhttpauth",
+            "HTTP Authentication Over Unencrypted HTTP",
+            http_auth,
+        ),
         ("vinfo-blank", "Empty Response Body", blank),
         ("vinfo-wsdl", "WSDL Detector", wsdl),
         ("vvcs-users", "Version Control String Detection", vcs_string),
-        ("vinfo-oracle", "Oracle Application Server Fingerprint", oracle),
+        (
+            "vinfo-oracle",
+            "Oracle Application Server Fingerprint",
+            oracle,
+        ),
         ("ssrf-probe", "SSRF / cloud metadata indicators", ssrf),
         ("vinfo-errorpages", "Error Page Detection", error_pages),
         ("vinfo-feeds", "RSS/Atom/OPML Feed Detector", feeds),
@@ -37,14 +49,24 @@ fn dirlist(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     let sorted = req.uri.find("C=").is_some_and(|i| i > 0);
     if !sorted && hits >= 2 {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vdirlist", &p, format!("vdirlist:{p}"), res.body.clone()));
+        out.push(Finding::new(
+            "vdirlist",
+            &p,
+            format!("vdirlist:{p}"),
+            res.body.clone(),
+        ));
     }
 }
 
 fn http_auth(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     if res.status == 401 && !is_https(req) {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vhttpauth", &p, format!("vhttpauth:{p}"), res.body.clone()));
+        out.push(Finding::new(
+            "vhttpauth",
+            &p,
+            format!("vhttpauth:{p}"),
+            res.body.clone(),
+        ));
     }
 }
 
@@ -54,14 +76,24 @@ fn blank(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     }
     if ![401, 304, 404, 204].contains(&res.status) {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vinfo-blank", &p, format!("vinfo-blank:{p}"), String::new()));
+        out.push(Finding::new(
+            "vinfo-blank",
+            &p,
+            format!("vinfo-blank:{p}"),
+            String::new(),
+        ));
     }
 }
 
 fn wsdl(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     if res.body.contains("<wsdl:") {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vinfo-wsdl", &p, format!("vinfo-wsdl:{p}"), res.body.clone()));
+        out.push(Finding::new(
+            "vinfo-wsdl",
+            &p,
+            format!("vinfo-wsdl:{p}"),
+            res.body.clone(),
+        ));
     }
 }
 
@@ -71,14 +103,24 @@ fn vcs_string(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     );
     if re.is_match(&res.body) {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vvcs-users", &p, format!("vvcs-users:{p}"), res.body.clone()));
+        out.push(Finding::new(
+            "vvcs-users",
+            &p,
+            format!("vvcs-users:{p}"),
+            res.body.clone(),
+        ));
     }
 }
 
 fn oracle(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     if res.body.contains("<!-- Created by Oracle ") {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vinfo-oracle", &p, format!("vinfo-oracle:{p}"), "<!-- Created by Oracle..".into()));
+        out.push(Finding::new(
+            "vinfo-oracle",
+            &p,
+            format!("vinfo-oracle:{p}"),
+            "<!-- Created by Oracle..".into(),
+        ));
     }
 }
 
@@ -130,16 +172,27 @@ fn error_pages(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
         if codes.is_empty() || codes.contains(&res.status) {
             code_ok = true;
         }
-        let Ok(re) = Regex::new(&format!("(?im){pat}")) else { continue };
+        let Ok(re) = Regex::new(&format!("(?im){pat}")) else {
+            continue;
+        };
         if let Some(m) = re.find(&res.body).filter(|_| code_ok) {
             let key = format!("vinfo-errorpages{kind}{p}{}", m.as_str());
-            out.push(Finding::new(&format!("vinfo-errorpages-{kind}"), &p, key, m.as_str().into()));
+            out.push(Finding::new(
+                &format!("vinfo-errorpages-{kind}"),
+                &p,
+                key,
+                m.as_str().into(),
+            ));
         }
     }
 }
 
 fn feeds(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
-    let pats = [re!(r"(?i)<link.*rel=.*rss.*?>"), re!(r"(?i)<link.*rel=.*atom.*?>"), re!(r"(?i)<opml.*version.*?>")];
+    let pats = [
+        re!(r"(?i)<link.*rel=.*rss.*?>"),
+        re!(r"(?i)<link.*rel=.*atom.*?>"),
+        re!(r"(?i)<opml.*version.*?>"),
+    ];
     let mut output = String::new();
     for re in pats {
         if let Some(m) = re.find(&res.body) {
@@ -149,6 +202,11 @@ fn feeds(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     }
     if !output.is_empty() {
         let p = uri_path(&req.uri);
-        out.push(Finding::new("vinfo-feeds", &p, format!("vinfo-feeds{output}"), output));
+        out.push(Finding::new(
+            "vinfo-feeds",
+            &p,
+            format!("vinfo-feeds{output}"),
+            output,
+        ));
     }
 }

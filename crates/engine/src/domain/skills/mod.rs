@@ -48,7 +48,10 @@ pub struct SkillMeta {
 pub enum SkillError {
     NotFound,
     /// Workspace skill whose content hash the user has not approved.
-    NeedsApproval { name: String, hash: String },
+    NeedsApproval {
+        name: String,
+        hash: String,
+    },
 }
 
 /// All skills discoverable under `workspace_root`. De-duplicated by name
@@ -63,16 +66,22 @@ pub fn discover_with(workspace_root: &Path, trust: &SkillTrust) -> Vec<SkillMeta
 
     for rel in SKILL_DIRS {
         let base = workspace_root.join(rel);
-        let Ok(entries) = fs::read_dir(&base) else { continue };
+        let Ok(entries) = fs::read_dir(&base) else {
+            continue;
+        };
         for entry in entries.filter_map(Result::ok) {
             if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
                 continue;
             }
             let dir_name = entry.file_name().to_string_lossy().to_string();
             let md = entry.path().join("SKILL.md");
-            let Ok(text) = fs::read_to_string(&md) else { continue };
+            let Ok(text) = fs::read_to_string(&md) else {
+                continue;
+            };
             // A tree we cannot hash (symlink, unreadable file) is not loadable.
-            let Ok(hash) = hash::hash_dir(&entry.path()) else { continue };
+            let Ok(hash) = hash::hash_dir(&entry.path()) else {
+                continue;
+            };
             let (name, description) = parse_frontmatter(&text, &dir_name);
             let approved = trust.is_approved(&hash);
             if seen.insert(name.clone()) {
@@ -111,7 +120,9 @@ pub fn search_with(workspace_root: &Path, query: &str, trust: &SkillTrust) -> Ve
 
 /// The SKILL.md body (frontmatter stripped) of an APPROVED skill.
 pub fn load_body(workspace_root: &Path, name: &str) -> Option<String> {
-    load_body_with(workspace_root, name, &SkillTrust::default_store()).ok().map(|(b, _)| b)
+    load_body_with(workspace_root, name, &SkillTrust::default_store())
+        .ok()
+        .map(|(b, _)| b)
 }
 
 /// Body plus its `allowed-tools`, or why it cannot be loaded. The hash is
@@ -127,14 +138,20 @@ pub fn load_body_with(
         .find(|s| s.name == want)
         .ok_or(SkillError::NotFound)?;
     if !meta.approved {
-        return Err(SkillError::NeedsApproval { name: meta.name, hash: meta.hash });
+        return Err(SkillError::NeedsApproval {
+            name: meta.name,
+            hash: meta.hash,
+        });
     }
     let text = fs::read_to_string(PathBuf::from(&meta.path)).map_err(|_| SkillError::NotFound)?;
     let dir = Path::new(&meta.path).parent().unwrap_or(Path::new("."));
     if hash::hash_dir(dir).ok().as_deref() != Some(meta.hash.as_str()) {
         return Err(SkillError::NotFound);
     }
-    Ok((strip_frontmatter(&text).trim().to_string(), meta.allowed_tools))
+    Ok((
+        strip_frontmatter(&text).trim().to_string(),
+        meta.allowed_tools,
+    ))
 }
 
 /// One `skill(name) — description` line per skill, for a system-prompt catalog.

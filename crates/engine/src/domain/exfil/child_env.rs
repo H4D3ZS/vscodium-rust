@@ -8,20 +8,65 @@
 use std::process::Command;
 
 const ALLOWED: &[&str] = &[
-    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TERM", "COLORTERM", "TMPDIR", "TZ", "PWD",
-    "CARGO_HOME", "RUSTUP_HOME", "GOPATH", "GOROOT", "NVM_DIR", "VOLTA_HOME", "PYENV_ROOT",
-    "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "SDKROOT", "DEVELOPER_DIR", "NO_PROXY",
-    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
-    "XDG_RUNTIME_DIR", "DISPLAY", "SYSTEMROOT", "PATHEXT", "COMSPEC", "USERPROFILE", "APPDATA",
-    "LOCALAPPDATA", "TEMP", "TMP", "PROGRAMFILES", "WINDIR",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "TERM",
+    "COLORTERM",
+    "TMPDIR",
+    "TZ",
+    "PWD",
+    "CARGO_HOME",
+    "RUSTUP_HOME",
+    "GOPATH",
+    "GOROOT",
+    "NVM_DIR",
+    "VOLTA_HOME",
+    "PYENV_ROOT",
+    "JAVA_HOME",
+    "ANDROID_HOME",
+    "ANDROID_SDK_ROOT",
+    "SDKROOT",
+    "DEVELOPER_DIR",
+    "NO_PROXY",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "DISPLAY",
+    "SYSTEMROOT",
+    "PATHEXT",
+    "COMSPEC",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "TEMP",
+    "TMP",
+    "PROGRAMFILES",
+    "WINDIR",
 ];
 
 /// Names that are credentials no matter what else matches.
 fn is_credential_name(name: &str) -> bool {
     let n = name.to_ascii_uppercase();
-    ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH", "SESSION"]
-        .iter()
-        .any(|p| n.contains(p))
+    [
+        "KEY",
+        "TOKEN",
+        "SECRET",
+        "PASSWORD",
+        "PASSWD",
+        "CREDENTIAL",
+        "AUTH",
+        "SESSION",
+    ]
+    .iter()
+    .any(|p| n.contains(p))
 }
 
 fn is_allowed(name: &str, value: &str) -> bool {
@@ -41,7 +86,8 @@ pub fn sanitize(
     vars: impl IntoIterator<Item = (String, String)>,
     extra: &[(&str, &str)],
 ) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = vars.into_iter().filter(|(k, v)| is_allowed(k, v)).collect();
+    let mut out: Vec<(String, String)> =
+        vars.into_iter().filter(|(k, v)| is_allowed(k, v)).collect();
     for (k, v) in extra {
         if !is_credential_name(k) {
             out.retain(|(ok, _)| ok != k);
@@ -70,9 +116,16 @@ mod tests {
 
     fn vars() -> Vec<(String, String)> {
         [
-            ("PATH", "/usr/bin"), ("HOME", "/h"), ("LANG", "en_US.UTF-8"), ("LC_ALL", "C"),
-            ("OPENAI_API_KEY", "sk-live"), ("ANTHROPIC_API_KEY", "sk-ant"), ("GITHUB_TOKEN", "ghp_x"),
-            ("AWS_SECRET_ACCESS_KEY", "s"), ("SSH_AUTH_SOCK", "/s"), ("RANDOM_VAR", "x"),
+            ("PATH", "/usr/bin"),
+            ("HOME", "/h"),
+            ("LANG", "en_US.UTF-8"),
+            ("LC_ALL", "C"),
+            ("OPENAI_API_KEY", "sk-live"),
+            ("ANTHROPIC_API_KEY", "sk-ant"),
+            ("GITHUB_TOKEN", "ghp_x"),
+            ("AWS_SECRET_ACCESS_KEY", "s"),
+            ("SSH_AUTH_SOCK", "/s"),
+            ("RANDOM_VAR", "x"),
             ("HTTPS_PROXY", "http://u:p@proxy:8080"),
         ]
         .iter()
@@ -86,7 +139,16 @@ mod tests {
         let names: Vec<&str> = out.iter().map(|(k, _)| k.as_str()).collect();
         assert!(names.contains(&"PATH") && names.contains(&"HOME") && names.contains(&"LC_ALL"));
         assert!(names.contains(&"GOFLAGS"));
-        for gone in ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK", "RANDOM_VAR", "HTTPS_PROXY", "MY_TOKEN"] {
+        for gone in [
+            "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "GITHUB_TOKEN",
+            "AWS_SECRET_ACCESS_KEY",
+            "SSH_AUTH_SOCK",
+            "RANDOM_VAR",
+            "HTTPS_PROXY",
+            "MY_TOKEN",
+        ] {
             assert!(!names.contains(&gone), "{gone} leaked");
         }
     }
@@ -98,7 +160,10 @@ mod tests {
         apply(&mut cmd);
         let out = cmd.output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(!text.contains("OPENAI_API_KEY") && !text.contains("sk-test-child-env-leak"), "{text}");
+        assert!(
+            !text.contains("OPENAI_API_KEY") && !text.contains("sk-test-child-env-leak"),
+            "{text}"
+        );
         assert!(text.contains("PATH="));
     }
 }

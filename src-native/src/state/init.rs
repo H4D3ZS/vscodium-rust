@@ -14,8 +14,15 @@ impl HadesNativeState {
             Vec::new()
         };
         let (models, default_model) = ModelState::detect(&root);
-        let mut state = Self::assemble(models, default_model, restored_messages, has_workspace, root);
-        state.vsx.language_services.active_ext_host = Some(native_ext::language_host(&state.lang.ext_host));
+        let mut state = Self::assemble(
+            models,
+            default_model,
+            restored_messages,
+            has_workspace,
+            root,
+        );
+        state.vsx.language_services.active_ext_host =
+            Some(native_ext::language_host(&state.lang.ext_host));
         // git status is refreshed asynchronously by HadesAppView::new so startup
         // never blocks the UI thread on git subprocesses.
         state.load_persisted_state();
@@ -136,7 +143,12 @@ impl HadesNativeState {
         }
         let restored = self.load_session();
         if !restored && self.workspace.is_open && self.workspace.root.join("src-native").exists() {
-            let main_rs = self.workspace.root.join("src-native").join("src").join("main.rs");
+            let main_rs = self
+                .workspace
+                .root
+                .join("src-native")
+                .join("src")
+                .join("main.rs");
             if main_rs.exists() {
                 self.open_file(&main_rs.to_string_lossy());
             }

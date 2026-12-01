@@ -91,7 +91,11 @@ pub struct LoopState {
 
 impl LoopState {
     pub fn new(req: AiRequest, on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>) -> Self {
-        Self { req, on_chunk, ..Default::default() }
+        Self {
+            req,
+            on_chunk,
+            ..Default::default()
+        }
     }
 
     /// Keeps the system prompt plus the last 15 messages once the history passes

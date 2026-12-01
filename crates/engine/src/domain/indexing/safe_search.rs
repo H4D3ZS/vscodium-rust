@@ -29,12 +29,21 @@ mod tests {
     use super::*;
 
     fn hit(p: &str) -> SearchResult {
-        SearchResult { path: p.into(), line: 1, content: "x".into() }
+        SearchResult {
+            path: p.into(),
+            line: 1,
+            content: "x".into(),
+        }
     }
 
     #[test]
     fn credential_hits_are_dropped_including_under_a_secret_root() {
-        let mut hits = vec![hit("src/a.rs"), hit(".env"), hit("keys/server.pem"), hit("config")];
+        let mut hits = vec![
+            hit("src/a.rs"),
+            hit(".env"),
+            hit("keys/server.pem"),
+            hit("config"),
+        ];
         drop_secret_hits(Path::new("/home/u/.ssh"), &mut hits);
         assert!(hits.is_empty(), "{hits:?}");
         let mut hits = vec![hit("src/a.rs"), hit(".env.local"), hit("id_rsa")];

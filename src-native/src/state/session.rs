@@ -26,17 +26,28 @@ impl HadesNativeState {
             .unwrap_or_else(|| "workspace".to_string());
         let slug: String = folder_name
             .chars()
-            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
-        format!("{}_{:016x}", if slug.is_empty() { "ws" } else { &slug }, hash)
+        format!(
+            "{}_{:016x}",
+            if slug.is_empty() { "ws" } else { &slug },
+            hash
+        )
     }
 
     /// Dedicated session file location for a specific workspace.
     pub fn workspace_session_file(&self, workspace: &Path) -> PathBuf {
-        let dir = self
-            .session_dir
-            .clone()
-            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let dir = self.session_dir.clone().unwrap_or_else(|| {
+            dirs::home_dir()
+                .map(|h| h.join(".vscodium-rust"))
+                .unwrap_or_default()
+        });
         let ws_id = Self::workspace_id(workspace);
         dir.join("workspaces").join(ws_id).join("session.json")
     }
@@ -58,10 +69,11 @@ impl HadesNativeState {
     }
 
     pub fn save_session(&self) {
-        let dir = self
-            .session_dir
-            .clone()
-            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let dir = self.session_dir.clone().unwrap_or_else(|| {
+            dirs::home_dir()
+                .map(|h| h.join(".vscodium-rust"))
+                .unwrap_or_default()
+        });
         let _ = std::fs::create_dir_all(&dir);
         self.save_session_to(&dir.join("session.json"));
         if self.workspace.is_open && self.workspace.root.is_dir() {
@@ -75,7 +87,8 @@ impl HadesNativeState {
         }
         let session = WorkspaceSession {
             open_tabs: self
-                .editor.tabs
+                .editor
+                .tabs
                 .iter()
                 .map(|t| OpenTabSession {
                     path: t.path.clone(),
@@ -92,7 +105,8 @@ impl HadesNativeState {
                 None
             },
             secondary_open_tabs: self
-                .editor.secondary_tabs
+                .editor
+                .secondary_tabs
                 .iter()
                 .map(|t| OpenTabSession {
                     path: t.path.clone(),
@@ -124,10 +138,11 @@ impl HadesNativeState {
     }
 
     pub fn load_session(&mut self) -> bool {
-        let dir = self
-            .session_dir
-            .clone()
-            .unwrap_or_else(|| dirs::home_dir().map(|h| h.join(".vscodium-rust")).unwrap_or_default());
+        let dir = self.session_dir.clone().unwrap_or_else(|| {
+            dirs::home_dir()
+                .map(|h| h.join(".vscodium-rust"))
+                .unwrap_or_default()
+        });
         let global_file = dir.join("session.json");
         if let Ok(content) = std::fs::read_to_string(&global_file) {
             if let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) {
@@ -145,8 +160,12 @@ impl HadesNativeState {
     }
 
     pub fn load_session_from(&mut self, file: &Path) -> bool {
-        let Ok(content) = std::fs::read_to_string(file) else { return false };
-        let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) else { return false };
+        let Ok(content) = std::fs::read_to_string(file) else {
+            return false;
+        };
+        let Ok(session) = serde_json::from_str::<WorkspaceSession>(&content) else {
+            return false;
+        };
         if let Some(ws) = session.workspace_root.as_ref().filter(|ws| ws.is_dir()) {
             self.workspace.root = ws.clone();
             self.workspace.is_open = true;
@@ -173,7 +192,11 @@ impl HadesNativeState {
             return None;
         }
         let content = std::fs::read_to_string(&resolved).ok()?;
-        let title = resolved.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let title = resolved
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         let mut tab = OpenTab::new(resolved.to_string_lossy().to_string(), title, content);
         tab.model.tab_size = self.settings.tab_size;
         tab.cursor_row = ts.cursor_row;
@@ -193,8 +216,11 @@ impl HadesNativeState {
     }
 
     fn restore_session_tabs(&mut self, session: &WorkspaceSession) {
-        let tabs: Vec<OpenTab> =
-            session.open_tabs.iter().filter_map(|t| self.restore_tab(t, true)).collect();
+        let tabs: Vec<OpenTab> = session
+            .open_tabs
+            .iter()
+            .filter_map(|t| self.restore_tab(t, true))
+            .collect();
         let secondary: Vec<OpenTab> = session
             .secondary_open_tabs
             .iter()

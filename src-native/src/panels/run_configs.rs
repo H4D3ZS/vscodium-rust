@@ -293,8 +293,7 @@ pub fn parse_launch_json(raw: &str) -> Vec<VsCodeLaunchConfig> {
 }
 
 /// State of the Run & Debug configuration manager.
-#[derive(Clone, Debug)]
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct RunConfigsState {
     pub tasks: Vec<VsCodeTask>,
     pub launch_configs: Vec<VsCodeLaunchConfig>,
@@ -309,7 +308,6 @@ pub struct RunConfigsState {
     /// were generated from the detected workspace layout.
     pub launch_configs_are_generated: bool,
 }
-
 
 impl RunConfigsState {
     pub fn new(workspace_root: &Path) -> Self {
@@ -398,9 +396,7 @@ impl RunConfigsState {
                 name: "Cargo Run (generated)".to_string(),
                 config_type: Some("lldb".to_string()),
                 request: Some("launch".to_string()),
-                program: Some(
-                    "${workspaceFolder}/target/debug/vscodium-rust".to_string(),
-                ),
+                program: Some("${workspaceFolder}/target/debug/vscodium-rust".to_string()),
                 args: Vec::new(),
                 cwd: Some("${workspaceFolder}/src-native".to_string()),
                 pre_launch_task: Some("cargo check (vscodium-rust)".to_string()),
@@ -954,4 +950,3 @@ pub fn render_run_configs_section(
                 })),
         )
 }
-

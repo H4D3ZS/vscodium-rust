@@ -27,8 +27,14 @@ fn best_of_3(name: &str, budget_ms: u64, mut f: impl FnMut()) {
         })
         .min()
         .unwrap();
-    println!("PERF {name:<34} {:>8.1} ms  (budget {budget_ms} ms)", best.as_secs_f64() * 1e3);
-    assert!(best < Duration::from_millis(budget_ms), "{name}: {best:?} over {budget_ms} ms budget");
+    println!(
+        "PERF {name:<34} {:>8.1} ms  (budget {budget_ms} ms)",
+        best.as_secs_f64() * 1e3
+    );
+    assert!(
+        best < Duration::from_millis(budget_ms),
+        "{name}: {best:?} over {budget_ms} ms budget"
+    );
 }
 
 fn markdown_doc(bytes: usize) -> String {
@@ -112,7 +118,9 @@ fn sandboxed_home() {
 #[ignore]
 fn perf_editor_edit_and_diagnostics_grouping() {
     use vscodium_rust::editor::engine::decorations::{DiagnosticMarker, DiagnosticSeverity};
-    let src: String = (0..5000).map(|i| format!("fn f_{i}(x: u32) -> u32 {{ x + {i} }}\n")).collect();
+    let src: String = (0..5000)
+        .map(|i| format!("fn f_{i}(x: u32) -> u32 {{ x + {i} }}\n"))
+        .collect();
     best_of_3("editor 5k-line open+500 edits+undo", 12000, || {
         let mut tab = OpenTab::new("/w/a.rs".into(), "a.rs".into(), src.clone());
         for e in 0..500 {
@@ -131,13 +139,21 @@ fn perf_editor_edit_and_diagnostics_grouping() {
     sandboxed_home();
     let mut state = HadesNativeState::new();
     for k in 0..30 {
-        let mut tab = OpenTab::new(format!("/w/f{k}.rs"), format!("f{k}.rs"), "fn a() {}\n".into());
+        let mut tab = OpenTab::new(
+            format!("/w/f{k}.rs"),
+            format!("f{k}.rs"),
+            "fn a() {}\n".into(),
+        );
         tab.model.diagnostics = (0..500)
             .map(|r| DiagnosticMarker {
                 row: r,
                 start_col: 0,
                 end_col: 1,
-                severity: if r % 3 == 0 { DiagnosticSeverity::Error } else { DiagnosticSeverity::Warning },
+                severity: if r % 3 == 0 {
+                    DiagnosticSeverity::Error
+                } else {
+                    DiagnosticSeverity::Warning
+                },
                 message: format!("unused variable `v{r}` in f{k}"),
                 source: "ra".into(),
             })
@@ -163,13 +179,18 @@ fn perf_search_over_n_files() {
         let dir = root.join(format!("d{d}/sub"));
         fs::create_dir_all(&dir).unwrap();
         for f in 0..60 {
-            let body: String = (0..200).map(|l| format!("pub fn fn_{d}_{f}_{l}(a: i32) -> i32 {{ a + {l} }}\n")).collect();
+            let body: String = (0..200)
+                .map(|l| format!("pub fn fn_{d}_{f}_{l}(a: i32) -> i32 {{ a + {l} }}\n"))
+                .collect();
             fs::write(dir.join(format!("f{f}.rs")), body).unwrap();
         }
     }
     fs::write(root.join("blob.bin"), vec![0u8; 3_000_000]).unwrap();
     let mut s = SearchState::default();
-    for (label, query, regex) in [("plain", "fn_12_3_", false), ("regex", r"fn_\d+_9_19\d", true)] {
+    for (label, query, regex) in [
+        ("plain", "fn_12_3_", false),
+        ("regex", r"fn_\d+_9_19\d", true),
+    ] {
         s.query = query.into();
         s.is_regex = regex;
         let p: SearchParams = s.params();

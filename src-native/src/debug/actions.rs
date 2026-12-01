@@ -17,7 +17,10 @@ impl HadesNativeState {
         }
         let root = self.workspace.root.clone();
         self.debug.bind_workspace(&root);
-        let selected = self.run_configs.selected_launch_config().map(|c| c.name.clone());
+        let selected = self
+            .run_configs
+            .selected_launch_config()
+            .map(|c| c.name.clone());
         let active: Option<PathBuf> = self.active_tab().map(|t| PathBuf::from(&t.path));
         let prepared = launch::prepare(
             &self.debug,
@@ -30,7 +33,9 @@ impl HadesNativeState {
         match prepared {
             Prepared::Refused(why) => self.toast_manager.push_warning(&why),
             Prepared::NeedsApproval { name, summary } => {
-                self.toast_manager.push_warning(&format!("launch.json '{name}' will run: {summary}. Click Run again to approve."));
+                self.toast_manager.push_warning(&format!(
+                    "launch.json '{name}' will run: {summary}. Click Run again to approve."
+                ));
                 self.debug.pending_approval = Some(name);
             }
             Prepared::Go(req) => self.debug_launch(*req),
@@ -42,8 +47,15 @@ impl HadesNativeState {
         self.debug.reset_session();
         self.debug.session_name = Some(req.config.name.clone());
         self.debug.session_status = super::state::DebugSessionStatus::Running;
-        self.debug.debug_output.push(format!("[DAP] Starting '{}'...", req.config.name));
-        let names: Vec<String> = self.debug.watch_expressions.iter().map(|w| w.expression.clone()).collect();
+        self.debug
+            .debug_output
+            .push(format!("[DAP] Starting '{}'...", req.config.name));
+        let names: Vec<String> = self
+            .debug
+            .watch_expressions
+            .iter()
+            .map(|w| w.expression.clone())
+            .collect();
         let ctrl = DebugController::spawn(req.clone());
         ctrl.send(Cmd::SetWatches(names));
         self.debug.ctrl = CtrlSlot(Some(Arc::new(ctrl)));
@@ -51,7 +63,9 @@ impl HadesNativeState {
     }
 
     pub fn debug_restart(&mut self) {
-        let Some(req) = self.debug.last_request.clone() else { return self.debug_run() };
+        let Some(req) = self.debug.last_request.clone() else {
+            return self.debug_run();
+        };
         self.debug.stop_session();
         self.debug_launch(req);
     }
@@ -71,7 +85,9 @@ impl HadesNativeState {
             let root = self.workspace.root.clone();
             self.debug.bind_workspace(&root);
         }
-        let Some(ctrl) = self.debug.ctrl.0.clone() else { return false };
+        let Some(ctrl) = self.debug.ctrl.0.clone() else {
+            return false;
+        };
         let msgs = ctrl.drain();
         let changed = !msgs.is_empty();
         for m in msgs {

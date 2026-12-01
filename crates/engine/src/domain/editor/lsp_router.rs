@@ -60,8 +60,6 @@ impl LspRouter {
             .cloned()
     }
 
-
-
     pub async fn did_open(
         &mut self,
         uri: &str,
@@ -79,12 +77,7 @@ impl LspRouter {
         Ok(())
     }
 
-    pub async fn did_change(
-        &mut self,
-        uri: &str,
-        version: i32,
-        text: &str,
-    ) -> Result<(), String> {
+    pub async fn did_change(&mut self, uri: &str, version: i32, text: &str) -> Result<(), String> {
         if let Some(client) = self.client_for_uri(uri).await {
             client
                 .lock()
@@ -97,7 +90,11 @@ impl LspRouter {
 
     pub async fn did_save(&mut self, uri: &str) -> Result<(), String> {
         if let Some(client) = self.client_for_uri(uri).await {
-            client.lock().await.did_save(uri).map_err(|e| e.to_string())?;
+            client
+                .lock()
+                .await
+                .did_save(uri)
+                .map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -171,8 +168,7 @@ impl LspRouter {
         if let Some(client) = self.clients.remove(server_id) {
             client.lock().await.stop();
         }
-        self.document_servers
-            .retain(|_, id| id != server_id);
+        self.document_servers.retain(|_, id| id != server_id);
         if self.active_server_id.as_deref() == Some(server_id) {
             self.active_server_id = self.document_servers.values().next().cloned();
         }
@@ -189,7 +185,11 @@ impl LspRouter {
 
 /// Launch command for a file extension: the native Rust servers (JSON, YAML) are the
 /// defaults, everything else comes from the bundled / downloaded set.
-pub fn launch_for_extension(ext: &str, config_dir: &Path, workspace_root: Option<&Path>) -> Option<lsp_bundle::ResolvedLaunch> {
+pub fn launch_for_extension(
+    ext: &str,
+    config_dir: &Path,
+    workspace_root: Option<&Path>,
+) -> Option<lsp_bundle::ResolvedLaunch> {
     if let Some(native) = crate::lsp_native::native_for_extension(ext) {
         return crate::lsp_native::resolve_launch(native, config_dir);
     }
@@ -222,9 +222,6 @@ pub fn bundled_id_for_extension(ext: &str) -> Option<BundledLspId> {
     }
 }
 
-
-
-
 pub fn all_workspace_candidates(root: &Path, _config_dir: &Path) -> Vec<WorkspaceCandidate> {
     let mut out: Vec<WorkspaceCandidate> = lsp_bundle::workspace_lsp_candidates(root)
         .into_iter()
@@ -238,19 +235,22 @@ pub fn all_workspace_candidates(root: &Path, _config_dir: &Path) -> Vec<Workspac
         })
         .collect();
 
-    out.extend(crate::lsp_native::workspace_candidates(root).into_iter().map(|(id, score, reason)| WorkspaceCandidate {
-        id: id.as_str().to_string(),
-        label: id.label().to_string(),
-        stacks: id.stacks().iter().map(|s| s.to_string()).collect(),
-        score,
-        reason: reason.to_string(),
-        source: "native".into(),
-    }));
+    out.extend(
+        crate::lsp_native::workspace_candidates(root)
+            .into_iter()
+            .map(|(id, score, reason)| WorkspaceCandidate {
+                id: id.as_str().to_string(),
+                label: id.label().to_string(),
+                stacks: id.stacks().iter().map(|s| s.to_string()).collect(),
+                score,
+                reason: reason.to_string(),
+                source: "native".into(),
+            }),
+    );
     out.sort_by_key(|a| std::cmp::Reverse(a.score));
     out.dedup_by(|a, b| a.id == b.id);
     out
 }
-
 
 #[cfg(test)]
 mod native_web_tests {
@@ -273,6 +273,9 @@ mod native_web_tests {
         let id = lsp_bundle::bundled_id_from_str("vscodium-css-ls").unwrap();
         assert_eq!(id, BundledLspId::Css);
         assert_eq!(id.path_fallbacks(), &["vscodium-css-ls"]);
-        assert_eq!(lsp_bundle::bundled_id_from_str("vscodium-html-ls"), Some(BundledLspId::Html));
+        assert_eq!(
+            lsp_bundle::bundled_id_from_str("vscodium-html-ls"),
+            Some(BundledLspId::Html)
+        );
     }
 }

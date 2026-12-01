@@ -116,73 +116,87 @@ const AGENT_TEMPLATE: &str = "You are Agentic Partner, a fully autonomous AI cod
 
 impl Sentient {
     pub(crate) async fn finalize_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            // Guardrail (see prefix_cache.rs): a clock time / uuid / nonce in the
-            // system prompt moves the KV-cache prefix's first differing byte on
-            if let Some(frag) = crate::domain::ai::engine::prefix_cache::prefix_volatility(&pp.system_prompt) {
-                eprintln!(
-                    "[prefix-cache] WARNING: volatile fragment in system prompt (`{}`) — \
+        // Guardrail (see prefix_cache.rs): a clock time / uuid / nonce in the
+        // system prompt moves the KV-cache prefix's first differing byte on
+        if let Some(frag) =
+            crate::domain::ai::engine::prefix_cache::prefix_volatility(&pp.system_prompt)
+        {
+            eprintln!(
+                "[prefix-cache] WARNING: volatile fragment in system prompt (`{}`) — \
                      this defeats KV-cache reuse and re-prefills the whole prompt every turn",
-                    frag.chars().take(48).collect::<String>()
-                );
-                self.emit_event(
-                    "ai-prefix-volatility",
-                    json!({ "fragment": frag }),
-                );
-            }
+                frag.chars().take(48).collect::<String>()
+            );
+            self.emit_event("ai-prefix-volatility", json!({ "fragment": frag }));
+        }
 
-            if let Some(sys_msg) = st.messages.iter_mut().find(|m| m.role == "system") {
-                let existing = sys_msg.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
-                sys_msg.content = Some(MessageContent::Text(format!("{}\n\n--- SESSION CONTEXT ---\n{}", pp.system_prompt, existing)));
-            } else {
-                st.messages.insert(
-                    0,
-                    ChatMessage {
-                        role: "system".to_string(),
-                        content: Some(MessageContent::Text(std::mem::take(&mut pp.system_prompt))),
-                        tool_calls: None,
-                        tool_call_id: None,
-                        metadata: None,
-                    },
-                );
-            }
+        if let Some(sys_msg) = st.messages.iter_mut().find(|m| m.role == "system") {
+            let existing = sys_msg
+                .content
+                .as_ref()
+                .map(|c| c.to_text())
+                .unwrap_or_default();
+            sys_msg.content = Some(MessageContent::Text(format!(
+                "{}\n\n--- SESSION CONTEXT ---\n{}",
+                pp.system_prompt, existing
+            )));
+        } else {
+            st.messages.insert(
+                0,
+                ChatMessage {
+                    role: "system".to_string(),
+                    content: Some(MessageContent::Text(std::mem::take(&mut pp.system_prompt))),
+                    tool_calls: None,
+                    tool_call_id: None,
+                    metadata: None,
+                },
+            );
+        }
     }
 
     pub(crate) async fn repo_map_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            // Always-on tiered codebase map: a compact one-line-per-directory
-            // orientation so the model understands the repo layout without
-            let map_budget = if st.is_social_turn { 0 } else if st.is_ultra_small { 300 } else if st.is_small_model { 2_000 } else { 8_000 };
-            let repo_map = if map_budget > 0 {
-                crate::domain::indexing::codebase_map::generate_repo_map_cached(&st.root, map_budget)
-            } else {
-                String::new()
-            };
-            st.repo_map = repo_map.clone();
-            pp.system_prompt = if repo_map.trim().is_empty() {
-                std::mem::take(&mut pp.system_prompt)
-            } else {
-                format!(
+        // Always-on tiered codebase map: a compact one-line-per-directory
+        // orientation so the model understands the repo layout without
+        let map_budget = if st.is_social_turn {
+            0
+        } else if st.is_ultra_small {
+            300
+        } else if st.is_small_model {
+            2_000
+        } else {
+            8_000
+        };
+        let repo_map = if map_budget > 0 {
+            crate::domain::indexing::codebase_map::generate_repo_map_cached(&st.root, map_budget)
+        } else {
+            String::new()
+        };
+        st.repo_map = repo_map.clone();
+        pp.system_prompt = if repo_map.trim().is_empty() {
+            std::mem::take(&mut pp.system_prompt)
+        } else {
+            format!(
                     "{}\n\n{}\nFor a file's signatures without its full body, call get_file_signatures(path).",
                     pp.system_prompt, repo_map
                 )
-            };
+        };
     }
 
     pub(crate) async fn refine_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            pp.system_prompt = if pp.is_chat_req || st.is_social_turn || st.is_ultra_small {
-                std::mem::take(&mut pp.system_prompt)
-            } else {
-                format!(
-                    "{}{}",
-                    pp.system_prompt,
-                    crate::agent_harness::harness_system_addon(&st.req.model, st.is_small_model),
-                )
-            };
+        pp.system_prompt = if pp.is_chat_req || st.is_social_turn || st.is_ultra_small {
+            std::mem::take(&mut pp.system_prompt)
+        } else {
+            format!(
+                "{}{}",
+                pp.system_prompt,
+                crate::agent_harness::harness_system_addon(&st.req.model, st.is_small_model),
+            )
+        };
     }
 
     pub(crate) async fn select_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            // Date only — NEVER a clock time.
-            //
-            pp.dynamic_env_context = format!(
+        // Date only — NEVER a clock time.
+        //
+        pp.dynamic_env_context = format!(
                 "\n### DYNAMIC ENVIRONMENT CONTEXT:\n- **Current OS**: {}\n- **Project Root**: {}\n- **Date**: {}\n- **File System Awareness**: {}\n",
                 std::env::consts::OS,
                 st.root.display(),
@@ -190,82 +204,94 @@ impl Sentient {
                 pp.fs_awareness
             );
 
-            pp.system_prompt = if st.is_social_turn {
-                let name = if st.req.model.to_lowercase().contains("tartarus") {
-                    "Tartarus Reflex"
-                } else {
-                    &st.req.model
-                };
-                format!(
+        pp.system_prompt = if st.is_social_turn {
+            let name = if st.req.model.to_lowercase().contains("tartarus") {
+                "Tartarus Reflex"
+            } else {
+                &st.req.model
+            };
+            format!(
                     "You are {name}, a fast and helpful local AI assistant inside the IDE. Respond conversationally, concisely, and naturally in 1-2 friendly sentences."
                 )
-            } else if pp.is_chat_req {
+        } else if pp.is_chat_req {
+            format!(
+                "PROJECT ROOT: {}\nOS: {}\n\n{}\n\n{}\n\n{}",
+                st.project_path,
+                std::env::consts::OS,
+                pp.base_template,
+                pp.dynamic_env_context,
+                pp.cursorrules_text
+            )
+        } else if st.is_ultra_small {
+            let lean = crate::ai_prompts::MASTER_LEAN_PROMPT
+                .replace("{MCP_SUMMARY}", "")
+                .replace("{OS}", std::env::consts::OS);
+            format!(
+                "PROJECT ROOT: {}\nOS: {}\n\n{}\n",
+                st.project_path,
+                std::env::consts::OS,
+                lean
+            )
+        } else if st.is_small_model {
+            // For small models: cap project_memory to prevent context overflow.
+            // 1B-4B models have 4K-8K context; the system prompt must leave room
+            // for conversation. Truncate project_memory to ~3K chars max.
+            let max_memory = 3000;
+            let truncated_memory = if st.project_memory.len() > max_memory {
                 format!(
-                    "PROJECT ROOT: {}\nOS: {}\n\n{}\n\n{}\n\n{}",
-                    st.project_path, std::env::consts::OS, pp.base_template, pp.dynamic_env_context, pp.cursorrules_text
-                )
-            } else if st.is_ultra_small {
-                let lean = crate::ai_prompts::MASTER_LEAN_PROMPT
-                    .replace("{MCP_SUMMARY}", "")
-                    .replace("{OS}", std::env::consts::OS);
-                format!(
-                    "PROJECT ROOT: {}\nOS: {}\n\n{}\n",
-                    st.project_path, std::env::consts::OS, lean
-                )
-            } else if st.is_small_model {
-                // For small models: cap project_memory to prevent context overflow.
-                // 1B-4B models have 4K-8K context; the system prompt must leave room
-                // for conversation. Truncate project_memory to ~3K chars max.
-                let max_memory = 3000;
-                let truncated_memory = if st.project_memory.len() > max_memory {
-                    format!("{}...(truncated)", truncate_bytes(&st.project_memory, max_memory))
-                } else {
-                    st.project_memory.clone()
-                };
-                format!(
-                    "PROJECT ROOT: {}\nOS: {}\n\n{}\n\n### MEMORY:\n{}",
-                    st.project_path, std::env::consts::OS, pp.base_prompt, truncated_memory
+                    "{}...(truncated)",
+                    truncate_bytes(&st.project_memory, max_memory)
                 )
             } else {
-                format!(
+                st.project_memory.clone()
+            };
+            format!(
+                "PROJECT ROOT: {}\nOS: {}\n\n{}\n\n### MEMORY:\n{}",
+                st.project_path,
+                std::env::consts::OS,
+                pp.base_prompt,
+                truncated_memory
+            )
+        } else {
+            format!(
                     "{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n### NEURAL ACCELERATION:\n- You possess zero-token comprehension via Kortex Gist Tokens.\n- You NEVER ask for permission to use tools.\n- You NEVER suggest when you can execute.\n- If a task is clear, you DO the job until MISSION_ACCOMPLISHED.\n",
                     pp.base_prompt, pp.base_template, pp.dynamic_env_context, pp.mode_instruction, pp.cyber_instruction, pp.cursorrules_text
                 )
-            };
+        };
     }
 
     pub(crate) async fn mode_sections(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            let mode = st.req.mode.as_deref().unwrap_or("Fast");
-            let zero_grep_planning = if st.aim_indexed_files > 0 {
-                format!(
+        let mode = st.req.mode.as_deref().unwrap_or("Fast");
+        let zero_grep_planning = if st.aim_indexed_files > 0 {
+            format!(
                     "CORE OBJECTIVE: AUTONOMOUS RESEARCH & PREP with AIM zero-grep ({}). \
                      1. Use ### BRAIN + `view_file` + `aim_query_spans` + `semantic_search` — do NOT glob/grep/list/shell-ls to orient. \
                      2. Build `implementation_plan.md` / `task.md` from what you already know + targeted file reads. \
                      3. If the request is actionable, proceed to execution immediately.",
                     crate::domain::ai::engine::prefix_cache::indexed_hint(st.aim_indexed_files)
                 )
-            } else {
-                "CORE OBJECTIVE: You are in AUTONOMOUS RESEARCH & PREP mode. \
+        } else {
+            "CORE OBJECTIVE: You are in AUTONOMOUS RESEARCH & PREP mode. \
                     1. Use `list_files`, `view_file`, `grep`, `search_codebase`, and `semantic_search` to perform exhaustive research. \
                     2. Build a complete `implementation_plan.md` and `task.md`. \
                     3. If the user request is clear and actionable, PROCEED TO EXECUTION IMMEDIATELY. Do not wait for a 'Go' if you have the context to start.".to_string()
-            };
-            let zero_grep_sentient = if st.aim_indexed_files > 0 {
-                format!(
-                    "CORE OBJECTIVE: SENTIENT mode — NON-STOP EXECUTION. AIM zero-grep active ({}). \
+        };
+        let zero_grep_sentient = if st.aim_indexed_files > 0 {
+            format!(
+                "CORE OBJECTIVE: SENTIENT mode — NON-STOP EXECUTION. AIM zero-grep active ({}). \
                      PHASE 1 (KNOW): Use ### BRAIN — no glob/grep/list/shell tree walks. \
                      PHASE 2 (DO): Write/fix/build. PHASE 3 (SHIP): Verify with cargo/npm tests.",
-                    crate::domain::ai::engine::prefix_cache::indexed_hint(st.aim_indexed_files)
-                )
-            } else {
-                "CORE OBJECTIVE: You are in SENTIENT mode — NON-STOP PURE EXECUTION. \
+                crate::domain::ai::engine::prefix_cache::indexed_hint(st.aim_indexed_files)
+            )
+        } else {
+            "CORE OBJECTIVE: You are in SENTIENT mode — NON-STOP PURE EXECUTION. \
                     You are a 'Neural Daredevil'. You do not speak; you only perform. \
                     PHASE 1 (SCAN): Research everything. \
                     PHASE 2 (DO): Write every file, fix every bug, build the entire feature in one autonomous burst. \
                     PHASE 3 (SHIP): Verify, build, and confirm success. \
                     You NEVER ask for permission. You NEVER state what you 'could' do. You just DO it until mission completion.".to_string()
-            };
-            pp.mode_instruction = match mode {
+        };
+        pp.mode_instruction = match mode {
                 "Planning" | "Plan" => zero_grep_planning.as_str(),
                 "Sentient" | "Autonomous" => zero_grep_sentient.as_str(),
                 "Security" | "BugBounty" | "Bug Bounty" => "CORE OBJECTIVE: You are in OFFENSIVE SECURITY & BUG BOUNTY mode. \
@@ -281,84 +307,97 @@ impl Sentient {
                 _ => "CORE OBJECTIVE: Execute the user request with absolute autonomy and speed. Use tools proactively to achieve the goal."
             }.to_string();
 
-            // Offensive-security mode is ALWAYS ON in this build. The agent
-            // is the user's local model running on the user's hardware for
-            pp.cyber_instruction = format!("\n\n{}", crate::ai_prompts::OFFENSIVE_SECURITY_MODE);
+        // Offensive-security mode is ALWAYS ON in this build. The agent
+        // is the user's local model running on the user's hardware for
+        pp.cyber_instruction = format!("\n\n{}", crate::ai_prompts::OFFENSIVE_SECURITY_MODE);
 
-            pp.fs_awareness = if st.aim_indexed_files > 0 {
-                format!(
+        pp.fs_awareness = if st.aim_indexed_files > 0 {
+            format!(
                     "AIM BRAIN active ({}). Structure is in ### BRAIN — do NOT list_files/grep to orient. \
                      Use `view_file`, `aim_query_spans`, or `semantic_search`; grep only with a specific symbol/string.",
                     crate::domain::ai::engine::prefix_cache::indexed_hint(st.aim_indexed_files)
                 )
-            } else {
-                "You may use `list_files`, `grep`, `search_codebase`, and `semantic_search` to explore.".to_string()
-            };
+        } else {
+            "You may use `list_files`, `grep`, `search_codebase`, and `semantic_search` to explore."
+                .to_string()
+        };
     }
 
     pub(crate) async fn prompt_inputs(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            pp.rules_text = self.rules_engine.format_rules_for_prompt();
-            if let Some(env) = crate::cursor_compat::load_environment(&st.root) {
-                pp.rules_text.push_str(&crate::cursor_compat::format_environment_for_prompt(&env));
-            }
-            pp.rules_text.push_str(&crate::workspace_compat::format_steering_for_prompt(
+        pp.rules_text = self.rules_engine.format_rules_for_prompt();
+        if let Some(env) = crate::cursor_compat::load_environment(&st.root) {
+            pp.rules_text
+                .push_str(&crate::cursor_compat::format_environment_for_prompt(&env));
+        }
+        pp.rules_text
+            .push_str(&crate::workspace_compat::format_steering_for_prompt(
                 &crate::workspace_compat::load_steering_docs(&st.root),
             ));
-            pp.workflows_text = self.workflow_engine.format_workflows_for_prompt();
+        pp.workflows_text = self.workflow_engine.format_workflows_for_prompt();
 
-            // .cursorrules / .clinerules auto-load from project root
-            pp.cursorrules_text = {
-                let candidates = [".cursorrules", ".clinerules", "AGENTS.md"];
-                let mut found = String::new();
-                for name in &candidates {
-                    let p = st.root.join(name);
-                    if p.exists() {
-                        if let Ok(txt) = std::fs::read_to_string(&p) {
-                            found = format!("\n\n### PROJECT RULES ({name}):\n{txt}");
-                            break;
-                        }
+        // .cursorrules / .clinerules auto-load from project root
+        pp.cursorrules_text = {
+            let candidates = [".cursorrules", ".clinerules", "AGENTS.md"];
+            let mut found = String::new();
+            for name in &candidates {
+                let p = st.root.join(name);
+                if p.exists() {
+                    if let Ok(txt) = std::fs::read_to_string(&p) {
+                        found = format!("\n\n### PROJECT RULES ({name}):\n{txt}");
+                        break;
                     }
                 }
-                found
-            };
-
-            // Rules, steering docs and AGENTS.md come from the repo: reference, not orders.
-            for (text, src) in [(&mut pp.rules_text, "workspace rules"), (&mut pp.cursorrules_text, "project rules file")] {
-                if !text.trim().is_empty() {
-                    *text = crate::domain::ai::provenance::wrap_reference(text, src);
-                }
             }
+            found
+        };
 
-            pp.base_prompt = if pp.is_chat_req {
+        // Rules, steering docs and AGENTS.md come from the repo: reference, not orders.
+        for (text, src) in [
+            (&mut pp.rules_text, "workspace rules"),
+            (&mut pp.cursorrules_text, "project rules file"),
+        ] {
+            if !text.trim().is_empty() {
+                *text = crate::domain::ai::provenance::wrap_reference(text, src);
+            }
+        }
+
+        pp.base_prompt = if pp.is_chat_req {
+            String::new()
+        } else if st.is_small_model {
+            let mcp_summary = if st.is_ultra_small {
                 String::new()
-            } else if st.is_small_model {
-                let mcp_summary = if st.is_ultra_small {
-                    String::new()
-                } else {
-                    self.summarize_mcp_tools().await
-                };
-                crate::ai_prompts::MASTER_LEAN_PROMPT.to_string()
-                    .replace("{MCP_SUMMARY}", &mcp_summary)
             } else {
-                crate::ai_prompts::MASTER_SYSTEM_PROMPT.to_string()
-                    .replace("{BUILTIN_TOOLS}", &self.summarize_builtin_tools().await)
-                    .replace("{MCP_SUMMARY}", &self.summarize_mcp_tools().await)
+                self.summarize_mcp_tools().await
             };
+            crate::ai_prompts::MASTER_LEAN_PROMPT
+                .to_string()
+                .replace("{MCP_SUMMARY}", &mcp_summary)
+        } else {
+            crate::ai_prompts::MASTER_SYSTEM_PROMPT
+                .to_string()
+                .replace("{BUILTIN_TOOLS}", &self.summarize_builtin_tools().await)
+                .replace("{MCP_SUMMARY}", &self.summarize_mcp_tools().await)
+        };
 
-            pp.base_template = pp.base_prompt_template
-                .replace("{PROJECT_NAME}", &st.project_name)
-                .replace("{PROJECT_PATH}", &st.project_path)
-                .replace("{OS}", std::env::consts::OS)
-                .replace("{FILES}", &st.files_list)
-                .replace("{MEMORY}", &st.project_memory)
-                .replace("{RULES}", &pp.rules_text)
-                .replace("{WORKFLOW_LIST}", &pp.workflows_text);
+        pp.base_template = pp
+            .base_prompt_template
+            .replace("{PROJECT_NAME}", &st.project_name)
+            .replace("{PROJECT_PATH}", &st.project_path)
+            .replace("{OS}", std::env::consts::OS)
+            .replace("{FILES}", &st.files_list)
+            .replace("{MEMORY}", &st.project_memory)
+            .replace("{RULES}", &pp.rules_text)
+            .replace("{WORKFLOW_LIST}", &pp.workflows_text);
     }
 
     pub(crate) async fn prompt_template(&self, st: &mut LoopState, pp: &mut PromptParts) {
-            let mode_req = st.req.mode.as_deref().unwrap_or("Agent");
-            pp.is_chat_req = mode_req == "Chat" || mode_req == "Ask" || !st.req.autonomous;
+        let mode_req = st.req.mode.as_deref().unwrap_or("Agent");
+        pp.is_chat_req = mode_req == "Chat" || mode_req == "Ask" || !st.req.autonomous;
 
-            pp.base_prompt_template = if pp.is_chat_req { CHAT_TEMPLATE } else { AGENT_TEMPLATE };
+        pp.base_prompt_template = if pp.is_chat_req {
+            CHAT_TEMPLATE
+        } else {
+            AGENT_TEMPLATE
+        };
     }
 }

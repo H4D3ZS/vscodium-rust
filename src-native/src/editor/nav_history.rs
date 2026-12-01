@@ -28,7 +28,11 @@ impl NavHistory {
         if self.replaying {
             return;
         }
-        if self.back.back().is_some_and(|e| e.path == from.path && e.row == from.row) {
+        if self
+            .back
+            .back()
+            .is_some_and(|e| e.path == from.path && e.row == from.row)
+        {
             return;
         }
         self.forward.clear();

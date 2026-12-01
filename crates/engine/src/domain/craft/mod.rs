@@ -47,8 +47,17 @@ pub fn default_probe() -> Arc<dyn SiteProbe> {
 /// One shared [`Craft`] per workspace, so the panel and the agent tools see the same run.
 pub fn shared(workspace: &Path) -> Craft {
     static ALL: OnceLock<Mutex<HashMap<PathBuf, Craft>>> = OnceLock::new();
-    let mut all = ALL.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = ALL
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     all.entry(workspace.to_path_buf())
-        .or_insert_with(|| Craft::new(workspace.to_path_buf(), default_probe(), Arc::new(RegistryAgents::default())))
+        .or_insert_with(|| {
+            Craft::new(
+                workspace.to_path_buf(),
+                default_probe(),
+                Arc::new(RegistryAgents::default()),
+            )
+        })
         .clone()
 }

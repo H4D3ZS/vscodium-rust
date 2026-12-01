@@ -12,7 +12,10 @@ use std::sync::{OnceLock, RwLock};
 
 /// User extension cache for Open VSX installs.
 pub fn cache_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("vscodium-rust").join("openvsx-extensions")
+    dirs::data_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("vscodium-rust")
+        .join("openvsx-extensions")
 }
 
 /// Builtin known-server table plus the user's `<cache>/known-servers.json` overrides.
@@ -37,7 +40,11 @@ fn configs() -> &'static RwLock<HashMap<String, LanguageConfig>> {
 /// Language configuration contributed by an installed extension (comments, brackets,
 /// auto-closing pairs), if any.
 pub fn language_config(language: &str) -> Option<LanguageConfig> {
-    configs().read().ok()?.get(&language.to_lowercase()).cloned()
+    configs()
+        .read()
+        .ok()?
+        .get(&language.to_lowercase())
+        .cloned()
 }
 
 /// What the extension cache provides: launchable servers (enabled AND user-approved
@@ -58,14 +65,21 @@ pub fn load_extension_languages(cache: &Path) -> ExtensionLanguages {
     }
     let servers = approved_servers(&loaded)
         .into_iter()
-        .map(|(language, s)| DetectedLsp { language: language.to_lowercase(), command: s.command, args: s.args })
+        .map(|(language, s)| DetectedLsp {
+            language: language.to_lowercase(),
+            command: s.command,
+            args: s.args,
+        })
         .collect();
     ExtensionLanguages { servers, configs }
 }
 
 /// Re-read the cache, install its language configs process-wide, return its servers.
 pub fn extension_servers(cache: &Path) -> Vec<DetectedLsp> {
-    let ExtensionLanguages { servers, configs: loaded } = load_extension_languages(cache);
+    let ExtensionLanguages {
+        servers,
+        configs: loaded,
+    } = load_extension_languages(cache);
     if let Ok(mut map) = configs().write() {
         *map = loaded;
     }
@@ -95,7 +109,11 @@ mod tests {
             std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // User override table: points the extension at its bundled binary.
-        std::fs::write(cache.path().join("known-servers.json"), r#"{"acme.fake":{"bundled":["server/fake"]}}"#).unwrap();
+        std::fs::write(
+            cache.path().join("known-servers.json"),
+            r#"{"acme.fake":{"bundled":["server/fake"]}}"#,
+        )
+        .unwrap();
         let entry = |approved: Option<&str>, enabled: bool| {
             let e = openvsx::store::Entry {
                 id: "acme.fake".into(),
@@ -120,10 +138,16 @@ mod tests {
         let cmd = exe.canonicalize().unwrap().to_string_lossy().into_owned();
         entry(Some(&cmd), true);
         let s = load_extension_languages(cache.path()).servers;
-        assert_eq!((s[0].language.as_str(), s[0].command.as_str()), ("fakelang", cmd.as_str()));
+        assert_eq!(
+            (s[0].language.as_str(), s[0].command.as_str()),
+            ("fakelang", cmd.as_str())
+        );
         entry(Some(&cmd), false);
         let l = load_extension_languages(cache.path());
         assert!(l.servers.is_empty(), "disabled must not launch");
-        assert!(!l.configs.contains_key("fakelang"), "disabled extension contributes no config");
+        assert!(
+            !l.configs.contains_key("fakelang"),
+            "disabled extension contributes no config"
+        );
     }
 }

@@ -42,7 +42,9 @@ impl TurnSinks {
 /// chunk is still consumed.
 fn control_payload(chunk: &str, tag: &str) -> Option<Option<serde_json::Value>> {
     let start = chunk.find(tag)?;
-    let Some(end) = chunk[start..].find(']') else { return Some(None) };
+    let Some(end) = chunk[start..].find(']') else {
+        return Some(None);
+    };
     Some(serde_json::from_str(&chunk[start + tag.len()..start + end]).ok())
 }
 
@@ -87,7 +89,10 @@ fn on_metrics(v: &serde_json::Value, s: &TurnSinks) {
 }
 
 fn on_stream_stats(v: &serde_json::Value, s: &TurnSinks) {
-    if let (Some(cnt), Ok(mut c)) = (v.get("tokens").and_then(|x| x.as_u64()), s.live_tokens_count.lock()) {
+    if let (Some(cnt), Ok(mut c)) = (
+        v.get("tokens").and_then(|x| x.as_u64()),
+        s.live_tokens_count.lock(),
+    ) {
         *c = cnt as usize;
     }
     if let (Some(tps), Ok(mut x)) = (num_f(v, "tps"), s.live_tokens_per_sec.lock()) {
@@ -99,13 +104,27 @@ fn on_stream_stats(v: &serde_json::Value, s: &TurnSinks) {
 }
 
 fn on_tool_start(v: &serde_json::Value, s: &TurnSinks) {
-    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let args = v.get("args").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let name = v
+        .get("name")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let args = v
+        .get("args")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
     if name.is_empty() {
         return;
     }
     if let Ok(mut tc) = s.tool_calls.lock() {
-        tc.push(ChatToolCall { name, args, output: None, completed: false, duration_ms: None });
+        tc.push(ChatToolCall {
+            name,
+            args,
+            output: None,
+            completed: false,
+            duration_ms: None,
+        });
     }
 }
 
@@ -170,9 +189,7 @@ fn route_text(chunk: &str, s: &TurnSinks, in_thinking: &AtomicBool) {
 }
 
 /// Reset the turn and build the chunk callback that streams into it.
-pub(crate) fn start_turn_stream(
-    turn: &Arc<Mutex<AiTurnState>>,
-) -> Arc<dyn Fn(&str) + Send + Sync> {
+pub(crate) fn start_turn_stream(turn: &Arc<Mutex<AiTurnState>>) -> Arc<dyn Fn(&str) + Send + Sync> {
     if let Ok(mut t) = turn.lock() {
         t.reset();
     }
@@ -195,11 +212,27 @@ fn finished_message(
 ) -> ChatMessage {
     match result {
         Ok(content) => {
-            let thoughts = t.streamed_thoughts.lock().map(|s| s.clone()).unwrap_or_default();
-            let stream_txt = t.streamed_content.lock().map(|s| s.clone()).unwrap_or_default();
-            let text = if content.trim().is_empty() { stream_txt } else { content };
+            let thoughts = t
+                .streamed_thoughts
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default();
+            let stream_txt = t
+                .streamed_content
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default();
+            let text = if content.trim().is_empty() {
+                stream_txt
+            } else {
+                content
+            };
             let mut msg = ChatMessage::assistant(text);
-            msg.thoughts = if thoughts.trim().is_empty() { None } else { Some(thoughts) };
+            msg.thoughts = if thoughts.trim().is_empty() {
+                None
+            } else {
+                Some(thoughts)
+            };
             msg.tool_calls = t.tool_calls.lock().map(|tc| tc.clone()).unwrap_or_default();
             msg.token_metrics = t.final_metrics.lock().ok().and_then(|m| m.clone());
             msg.timestamp = now;
@@ -234,7 +267,9 @@ pub(crate) fn spawn_turn(
     std::thread::Builder::new()
         .name("ai-autonomous-loop".to_string())
         .spawn(move || {
-            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build();
             let now = chrono::Local::now().format("%H:%M:%S").to_string();
             let Ok(rt) = rt else { return };
             let result = rt.block_on(async { engine.autonomous_loop(req, Some(on_chunk)).await });

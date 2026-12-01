@@ -3,7 +3,8 @@ use crate::domain::ai::engine::sentient::Sentient;
 
 impl Sentient {
     pub(crate) async fn aim_map(&self, st: &mut LoopState) {
-        let user_prompt_chars = st.req
+        let user_prompt_chars = st
+            .req
             .messages
             .iter()
             .rev()
@@ -23,14 +24,18 @@ impl Sentient {
             let compact_gist = self.memory_store.build_compact_gist().await;
 
             if is_local_map {
-                self.aim_local_map(st, indexed_count, raw_budget, user_prompt_chars).await;
+                self.aim_local_map(st, indexed_count, raw_budget, user_prompt_chars)
+                    .await;
             } else {
                 self.aim_cloud_map(st, indexed_count).await;
             }
 
             // Conversation/decision memory (recent slots) — complements the map.
             if !st.is_social_turn && !compact_gist.is_empty() {
-                st.project_memory.push_str(&format!("\n### RECENT MEMORY (decisions/state):\n{}\n", compact_gist));
+                st.project_memory.push_str(&format!(
+                    "\n### RECENT MEMORY (decisions/state):\n{}\n",
+                    compact_gist
+                ));
             }
 
             let hermes_skills_block = if st.is_social_turn || st.is_ultra_small {
@@ -75,7 +80,9 @@ impl Sentient {
             .memory_store
             .prune_project_tree_to_workspace(&self.ai_tools.get_root_path())
             .await;
-        if tree_before > st.aim_indexed_files && tree_before.saturating_sub(st.aim_indexed_files) >= 10 {
+        if tree_before > st.aim_indexed_files
+            && tree_before.saturating_sub(st.aim_indexed_files) >= 10
+        {
             st.project_memory.push_str(&format!(
                 "\n### AIM STALE PATH WARNING\n\
                  Removed {} paths from the index that do NOT exist in this workspace \
@@ -97,82 +104,95 @@ impl Sentient {
     }
 
     /// LOCAL: total-recall codebase map sized for a fast first token.
-    async fn aim_local_map(&self, st: &mut LoopState, indexed_count: usize, raw_budget: usize, user_prompt_chars: usize) {
-                // LOCAL: total-recall map, but sized for FAST FIRST-TOKEN. A large map on a
-                // small model means a long prompt-eval before the first token — which reads
-                let map_chars = if st.is_social_turn {
-                    0
-                } else if st.is_ultra_small {
-                    800
-                } else if user_prompt_chars > 8_000 {
-                    2_000
-                } else if user_prompt_chars > 3_000 {
-                    4_000
-                } else if Self::is_small_model_name(&st.req.model) {
-                    raw_budget.min(8_000)   // ~2K tokens — snappy on 3B–7B local models
-                } else {
-                    raw_budget.min(14_000)
-                };
-                let codebase_map = self.memory_store.build_full_codebase_map(map_chars).await;
-                if indexed_count > 0 && !codebase_map.is_empty() {
-                    st.project_memory.push_str(
+    async fn aim_local_map(
+        &self,
+        st: &mut LoopState,
+        indexed_count: usize,
+        raw_budget: usize,
+        user_prompt_chars: usize,
+    ) {
+        // LOCAL: total-recall map, but sized for FAST FIRST-TOKEN. A large map on a
+        // small model means a long prompt-eval before the first token — which reads
+        let map_chars = if st.is_social_turn {
+            0
+        } else if st.is_ultra_small {
+            800
+        } else if user_prompt_chars > 8_000 {
+            2_000
+        } else if user_prompt_chars > 3_000 {
+            4_000
+        } else if Self::is_small_model_name(&st.req.model) {
+            raw_budget.min(8_000) // ~2K tokens — snappy on 3B–7B local models
+        } else {
+            raw_budget.min(14_000)
+        };
+        let codebase_map = self.memory_store.build_full_codebase_map(map_chars).await;
+        if indexed_count > 0 && !codebase_map.is_empty() {
+            st.project_memory.push_str(
                         "\n### BRAIN (Kortex AIM — COMPLETE codebase memory, zero-grep)\n\
                          You already KNOW this codebase from the map below (every file + symbol).\n\
                          Answer structure/location questions directly from it — do NOT grep/list_files\n\
                          to orient. Only `view_file` to read an exact body, or `aim_query_spans` for more.\n",
                     );
-                    st.project_memory.push_str(&codebase_map);
-                    if codebase_map.contains("truncated") {
-                        st.project_memory.push_str(&format!(
-                            "\nTree summary ({} total paths): {}\n",
-                            indexed_count,
-                            self.memory_store.get_project_tree_summary().await
-                        ));
-                    }
-                    st.project_memory.push('\n');
-                } else if !st.is_social_turn && !st.is_ultra_small {
-                    st.project_memory.push_str(
+            st.project_memory.push_str(&codebase_map);
+            if codebase_map.contains("truncated") {
+                st.project_memory.push_str(&format!(
+                    "\nTree summary ({} total paths): {}\n",
+                    indexed_count,
+                    self.memory_store.get_project_tree_summary().await
+                ));
+            }
+            st.project_memory.push('\n');
+        } else if !st.is_social_turn && !st.is_ultra_small {
+            st.project_memory.push_str(
                         "\n### BRAIN (Kortex AIM — workspace not yet indexed)\n\
                          Call `trigger_workspace_index` to build the memory, or use normal file tools.\n",
                     );
-                }
+        }
     }
 
     /// CLOUD: metered per token, so only a minimal gist plus request-relevant spans.
     async fn aim_cloud_map(&self, st: &mut LoopState, indexed_count: usize) {
-                // CLOUD: metered per token. Injecting the full 300KB map every turn is the
-                // reason AIM bloated cloud spend (gap #2). Inject only a compact structure
-                if indexed_count > 0 {
-                    let query_for_spans = st.req.messages.iter().rev()
-                        .find(|m| m.role == "user")
-                        .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_string()))
-                        .unwrap_or_default();
-                    // Minimal gist: only the top-6 request-relevant spans, terse (≤60-char
-                    // previews). Everything else is fetched on demand via aim_query_spans /
-                    // view_file — near-zero upfront footprint instead of the full map.
-                    let gist_spans = self.memory_store.query_relevant_spans(&query_for_spans, 6, 60).await;
-                    st.project_memory.push_str(&format!(
+        // CLOUD: metered per token. Injecting the full 300KB map every turn is the
+        // reason AIM bloated cloud spend (gap #2). Inject only a compact structure
+        if indexed_count > 0 {
+            let query_for_spans = st
+                .req
+                .messages
+                .iter()
+                .rev()
+                .find(|m| m.role == "user")
+                .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_string()))
+                .unwrap_or_default();
+            // Minimal gist: only the top-6 request-relevant spans, terse (≤60-char
+            // previews). Everything else is fetched on demand via aim_query_spans /
+            // view_file — near-zero upfront footprint instead of the full map.
+            let gist_spans = self
+                .memory_store
+                .query_relevant_spans(&query_for_spans, 6, 60)
+                .await;
+            st.project_memory.push_str(&format!(
                         "\n### BRAIN (Kortex AIM gist — {}, zero-grep)\n\
                          This is a MINIMAL gist: only the spans relevant to the current request.\n\
                          For anything not listed, call `aim_query_spans(\"<symbol/topic>\")` or `view_file`\n\
                          — do NOT grep/list_files to orient.\n",
                         crate::domain::ai::engine::prefix_cache::indexed_hint(indexed_count),
                     ));
-                    if !gist_spans.is_empty() {
-                        st.project_memory.push_str(&format!("{}\n", gist_spans));
-                    } else {
-                        // No keyword hit → tight 800-char project summary as the gist.
-                        let tree_summary = self.memory_store.get_project_tree_summary().await;
-                        let capped: String = tree_summary.chars().take(800).collect();
-                        if !capped.is_empty() {
-                            st.project_memory.push_str(&format!("{}\n", capped));
-                        }
-                    }
-                } else {
-                    st.project_memory.push_str(
+            if !gist_spans.is_empty() {
+                st.project_memory.push_str(&format!("{}\n", gist_spans));
+            } else {
+                // No keyword hit → tight 800-char project summary as the gist.
+                let tree_summary = self.memory_store.get_project_tree_summary().await;
+                let capped: String = tree_summary.chars().take(800).collect();
+                if !capped.is_empty() {
+                    st.project_memory.push_str(&format!("{}\n", capped));
+                }
+            }
+        } else {
+            st.project_memory.push_str(
                         "\n### BRAIN (Kortex AIM — workspace not yet indexed)\n\
                          Call `trigger_workspace_index` to build the memory, or use normal file tools.\n",
                     );
-                }
+        }
     }
 }

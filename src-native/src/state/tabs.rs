@@ -27,7 +27,12 @@ impl HadesNativeState {
             return;
         };
         let tab_size = self.settings.tab_size;
-        for tab in self.editor.tabs.iter_mut().chain(self.editor.secondary_tabs.iter_mut()) {
+        for tab in self
+            .editor
+            .tabs
+            .iter_mut()
+            .chain(self.editor.secondary_tabs.iter_mut())
+        {
             if tab.path == target {
                 let title = tab.title.clone();
                 let pinned = tab.is_pinned;
@@ -53,7 +58,8 @@ impl HadesNativeState {
         let resolved_str = resolved.to_string_lossy().to_string();
 
         if let Some(idx) = self
-            .editor.tabs
+            .editor
+            .tabs
             .iter()
             .position(|t| t.path == resolved_str || t.path == path)
         {
@@ -69,7 +75,9 @@ impl HadesNativeState {
             .to_string_lossy()
             .to_string();
 
-        if crate::panels::visual::is_mermaid_file(&resolved_str) && self.open_mermaid_file(&resolved) {
+        if crate::panels::visual::is_mermaid_file(&resolved_str)
+            && self.open_mermaid_file(&resolved)
+        {
             return;
         }
 
@@ -142,7 +150,12 @@ impl HadesNativeState {
                     .map_err(|e| e.to_string())
                     .and_then(|bytes| doc_preview::extract_office_text(&bytes, office))
                 {
-                    Ok(text) => (text, Some(TabPreview::Document { kind: office.label().to_string() })),
+                    Ok(text) => (
+                        text,
+                        Some(TabPreview::Document {
+                            kind: office.label().to_string(),
+                        }),
+                    ),
                     Err(e) => (
                         format!("{title}\n\n{} could not be read: {e}", office.label()),
                         Some(TabPreview::Unviewable { note: e }),
@@ -177,7 +190,8 @@ impl HadesNativeState {
 
     pub fn open_settings_tab(&mut self) {
         if let Some(idx) = self
-            .editor.tabs
+            .editor
+            .tabs
             .iter()
             .position(|t| t.is_settings || t.path == "hades://settings")
         {
@@ -254,14 +268,21 @@ impl HadesNativeState {
                 return self.editor.secondary_tabs.get_mut(i);
             }
         }
-        self.editor.active_idx.and_then(|i| self.editor.tabs.get_mut(i))
+        self.editor
+            .active_idx
+            .and_then(|i| self.editor.tabs.get_mut(i))
     }
 
     pub fn split_editor(&mut self) {
         if !self.editor.is_split {
             self.editor.is_split = true;
             self.editor.active_pane = 1;
-            if let Some(cur_tab) = self.editor.tabs.get(self.editor.active_idx.unwrap_or(0)).cloned() {
+            if let Some(cur_tab) = self
+                .editor
+                .tabs
+                .get(self.editor.active_idx.unwrap_or(0))
+                .cloned()
+            {
                 self.editor.secondary_tabs = vec![cur_tab];
                 self.editor.active_secondary_idx = Some(0);
             }

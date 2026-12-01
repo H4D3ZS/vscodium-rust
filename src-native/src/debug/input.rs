@@ -7,7 +7,12 @@ use crate::app_state::{HadesNativeState, TextFieldCapture};
 use gpui_kit::gpui::KeyDownEvent;
 
 fn is_debug_field(t: TextFieldCapture) -> bool {
-    matches!(t, TextFieldCapture::DebugWatch | TextFieldCapture::DebugConsole | TextFieldCapture::DebugCondition)
+    matches!(
+        t,
+        TextFieldCapture::DebugWatch
+            | TextFieldCapture::DebugConsole
+            | TextFieldCapture::DebugCondition
+    )
 }
 
 /// Returns true when the key was consumed by a debugger field.
@@ -67,7 +72,11 @@ fn submit(state: &mut HadesNativeState, target: TextFieldCapture) {
 /// `log: msg` makes a logpoint, `hit: 3` a hit count, anything else a condition.
 pub fn parse_condition(text: &str) -> (Option<String>, Option<String>, Option<String>) {
     let t = text.trim();
-    let part = |p: &str| t.strip_prefix(p).map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    let part = |p: &str| {
+        t.strip_prefix(p)
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+    };
     if t.is_empty() {
         (None, None, None)
     } else if t.starts_with("log:") {
@@ -82,7 +91,9 @@ pub fn parse_condition(text: &str) -> (Option<String>, Option<String>, Option<St
 impl DebugState {
     /// Start editing breakpoint `id`'s condition, prefilled with what it has.
     pub fn begin_condition_edit(&mut self, id: usize) {
-        let Some(bp) = self.breakpoints.iter().find(|b| b.id == id) else { return };
+        let Some(bp) = self.breakpoints.iter().find(|b| b.id == id) else {
+            return;
+        };
         self.cond_input = match (&bp.log_message, &bp.hit_condition, &bp.condition) {
             (Some(l), _, _) => format!("log: {l}"),
             (_, Some(h), _) => format!("hit: {h}"),
@@ -93,10 +104,14 @@ impl DebugState {
     }
 
     pub fn apply_condition_input(&mut self) {
-        let Some(id) = self.cond_edit.take() else { return };
+        let Some(id) = self.cond_edit.take() else {
+            return;
+        };
         let (cond, hit, log) = parse_condition(&self.cond_input);
         self.cond_input.clear();
-        let Some(bp) = self.breakpoints.iter_mut().find(|b| b.id == id) else { return };
+        let Some(bp) = self.breakpoints.iter_mut().find(|b| b.id == id) else {
+            return;
+        };
         (bp.condition, bp.hit_condition, bp.log_message) = (cond, hit, log);
         let file = bp.file.clone();
         self.breakpoints_changed(&file);
@@ -111,7 +126,10 @@ mod tests {
     fn condition_syntax() {
         assert_eq!(parse_condition("x > 3"), (Some("x > 3".into()), None, None));
         assert_eq!(parse_condition("hit: 5"), (None, Some("5".into()), None));
-        assert_eq!(parse_condition(" log: x={x} "), (None, None, Some("x={x}".into())));
+        assert_eq!(
+            parse_condition(" log: x={x} "),
+            (None, None, Some("x={x}".into()))
+        );
         assert_eq!(parse_condition("  "), (None, None, None));
     }
 
@@ -124,6 +142,9 @@ mod tests {
         d.cond_input = "n == 2".into();
         d.apply_condition_input();
         assert_eq!(d.breakpoints[0].condition.as_deref(), Some("n == 2"));
-        assert_eq!(d.dap_breakpoints("/w/a.rs")[0].condition.as_deref(), Some("n == 2"));
+        assert_eq!(
+            d.dap_breakpoints("/w/a.rs")[0].condition.as_deref(),
+            Some("n == 2")
+        );
     }
 }

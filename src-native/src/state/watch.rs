@@ -27,7 +27,10 @@ fn reload_level(nodes: &mut Vec<FileNode>, dir: &Path, recurse: bool, root: &Pat
     }
     let mut old = std::mem::take(nodes);
     for node in &mut fresh {
-        if let Some(i) = old.iter().position(|o| o.path == node.path && o.is_dir == node.is_dir) {
+        if let Some(i) = old
+            .iter()
+            .position(|o| o.path == node.path && o.is_dir == node.is_dir)
+        {
             let prev = old.swap_remove(i);
             node.is_expanded = prev.is_expanded;
             node.children = prev.children;
@@ -74,7 +77,9 @@ fn reload_clean_tab(tab: &mut OpenTab, content: String) {
     tab.reload_from_content(content);
     tab.model.history = Default::default();
     let row = tab.cursor_row.min(tab.lines.len().saturating_sub(1));
-    let col = tab.cursor_col.min(tab.lines[row].trim_end_matches('\r').chars().count());
+    let col = tab
+        .cursor_col
+        .min(tab.lines[row].trim_end_matches('\r').chars().count());
     tab.model.set_cursor(row, col);
     tab.sync_from_model();
     tab.conflict = false;
@@ -107,7 +112,9 @@ impl HadesNativeState {
 
     /// Called from the UI tick. Returns true when something visible changed.
     pub fn poll_fs_changes(&mut self) -> bool {
-        let Some(w) = self.workspace.watcher.clone() else { return false };
+        let Some(w) = self.workspace.watcher.clone() else {
+            return false;
+        };
         let batch = w.poll(std::time::Instant::now());
         if batch.changes.is_empty() && !batch.overflow {
             return false;
@@ -139,18 +146,34 @@ impl HadesNativeState {
     }
 
     fn open_tab_paths(&self) -> Vec<String> {
-        let all = self.editor.tabs.iter().chain(self.editor.secondary_tabs.iter());
-        all.filter(|t| !t.path.contains("://")).map(|t| t.path.clone()).collect()
+        let all = self
+            .editor
+            .tabs
+            .iter()
+            .chain(self.editor.secondary_tabs.iter());
+        all.filter(|t| !t.path.contains("://"))
+            .map(|t| t.path.clone())
+            .collect()
     }
 
     /// `path` changed on disk: reload clean tabs, flag dirty ones as conflicted.
     pub(crate) fn external_change(&mut self, path: &str) {
-        if !self.editor.tabs.iter().chain(self.editor.secondary_tabs.iter()).any(|t| t.path == path) {
+        if !self
+            .editor
+            .tabs
+            .iter()
+            .chain(self.editor.secondary_tabs.iter())
+            .any(|t| t.path == path)
+        {
             return;
         }
         let Some(disk) = read_disk(path) else { return };
         let mut conflicted = false;
-        let tabs = self.editor.tabs.iter_mut().chain(self.editor.secondary_tabs.iter_mut());
+        let tabs = self
+            .editor
+            .tabs
+            .iter_mut()
+            .chain(self.editor.secondary_tabs.iter_mut());
         for tab in tabs.filter(|t| t.path == path && t.preview.is_none()) {
             if tab.saved_lines.join("\n") == disk {
                 continue; // our own save, or no real change
@@ -165,18 +188,27 @@ impl HadesNativeState {
             }
         }
         if conflicted {
-            let name = Path::new(path).file_name().map_or(path.into(), |n| n.to_string_lossy());
-            self.toast_manager.push_warning(&format!("{name} changed on disk; you have unsaved edits"));
+            let name = Path::new(path)
+                .file_name()
+                .map_or(path.into(), |n| n.to_string_lossy());
+            self.toast_manager
+                .push_warning(&format!("{name} changed on disk; you have unsaved edits"));
         }
     }
 
     /// Resolve the active tab's disk conflict. (Compare is a UI action: it
     /// opens the diff viewer and leaves the conflict pending.)
     pub fn resolve_conflict(&mut self, choice: ConflictChoice) {
-        let Some(path) = self.active_tab().filter(|t| t.conflict).map(|t| t.path.clone()) else {
+        let Some(path) = self
+            .active_tab()
+            .filter(|t| t.conflict)
+            .map(|t| t.path.clone())
+        else {
             return;
         };
-        let theirs = (choice == ConflictChoice::TakeTheirs).then(|| read_disk(&path)).flatten();
+        let theirs = (choice == ConflictChoice::TakeTheirs)
+            .then(|| read_disk(&path))
+            .flatten();
         if let Some(tab) = self.active_tab_mut() {
             match theirs {
                 Some(text) => reload_clean_tab(tab, text),
@@ -210,7 +242,9 @@ impl HadesNativeState {
     pub fn request_move(&mut self, src: PathBuf, dest_dir: PathBuf) {
         match Self::validate_move(&src, &dest_dir) {
             Ok(_) => self.workspace.pending_move = Some((src, dest_dir)),
-            Err(e) => self.toast_manager.push_warning(&format!("Cannot move: {e}")),
+            Err(e) => self
+                .toast_manager
+                .push_warning(&format!("Cannot move: {e}")),
         }
     }
 
@@ -218,7 +252,11 @@ impl HadesNativeState {
     /// into its folder.
     pub fn request_move_onto(&mut self, src: &str, target: &str) {
         let target = PathBuf::from(target);
-        let dest = if target.is_dir() { target } else { target.parent().map(Path::to_path_buf).unwrap_or_default() };
+        let dest = if target.is_dir() {
+            target
+        } else {
+            target.parent().map(Path::to_path_buf).unwrap_or_default()
+        };
         self.request_move(PathBuf::from(src), dest);
     }
 
@@ -228,11 +266,14 @@ impl HadesNativeState {
 
     /// Perform the confirmed move; open tabs under `src` follow it.
     pub fn confirm_move(&mut self) -> bool {
-        let Some((src, dest)) = self.workspace.pending_move.take() else { return false };
+        let Some((src, dest)) = self.workspace.pending_move.take() else {
+            return false;
+        };
         let target = match Self::validate_move(&src, &dest) {
             Ok(t) => t,
             Err(e) => {
-                self.toast_manager.push_warning(&format!("Cannot move: {e}"));
+                self.toast_manager
+                    .push_warning(&format!("Cannot move: {e}"));
                 return false;
             }
         };
@@ -250,12 +291,22 @@ impl HadesNativeState {
     }
 
     fn retarget_tabs(&mut self, from: &Path, to: &Path) {
-        let all = self.editor.tabs.iter_mut().chain(self.editor.secondary_tabs.iter_mut());
+        let all = self
+            .editor
+            .tabs
+            .iter_mut()
+            .chain(self.editor.secondary_tabs.iter_mut());
         for tab in all {
             if let Ok(rest) = Path::new(&tab.path).strip_prefix(from) {
-                let moved = if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) };
+                let moved = if rest.as_os_str().is_empty() {
+                    to.to_path_buf()
+                } else {
+                    to.join(rest)
+                };
                 if rest.as_os_str().is_empty() {
-                    tab.title = moved.file_name().map_or(tab.title.clone(), |n| n.to_string_lossy().into());
+                    tab.title = moved
+                        .file_name()
+                        .map_or(tab.title.clone(), |n| n.to_string_lossy().into());
                 }
                 tab.path = moved.to_string_lossy().into_owned();
             }
