@@ -5,9 +5,6 @@ edition = "2021"
 description = "Native YAML language server (diagnostics, completion, hover, symbols, folding, basic formatting) on schema-engine"
 license = "MIT OR Apache-2.0"
 
-# Standalone: own lockfile for `cargo audit --file crates/ls-yaml/Cargo.lock`.
-[workspace]
-
 [lib]
 name = "ls_yaml"
 path = "src/lib.rs"

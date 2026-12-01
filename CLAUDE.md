@@ -4,6 +4,7 @@ Pure-Rust gpui IDE: local-first AI (Lemonade, AMD-first), ACP agents, security t
 
 ## Layout
 - `src-native/` gpui app · `crates/engine` engine (lib `engine`) · `crates/core` (`core-kit`) · `crates/kortex-*` · `crates/re` · `crates/visual` · `xtask/` · `mobile/` (Flutter, GPLv3).
+- One root Cargo workspace: one `Cargo.lock`, one `target/`. `tgrep/`, `turbovec/`, `third_party/`, `tools/`, `examples/` keep their own workspaces (path deps only).
 - External open-source deps are pinned submodules in `third_party/`, built with `cargo xtask setup`.
 
 ## Rules
@@ -19,9 +20,8 @@ Pure-Rust gpui IDE: local-first AI (Lemonade, AMD-first), ACP agents, security t
 ```sh
 sh scripts/check-size.sh && sh scripts/check-rust-only.sh
 sh scripts/check-fn-length.sh crates/engine && sh scripts/check-fn-length.sh src-native
-(cd crates/engine && cargo test --lib && cargo test --test acp_server)
-(cd src-native && cargo test) && sh scripts/soak.sh short
-cargo audit --file <crate>/Cargo.lock   # 0 vulnerabilities
+cargo test --workspace && (cd src-native && sh ../scripts/soak.sh short)
+cargo audit   # 0 vulnerabilities
 ```
 
 ## Porting from the deleted React app

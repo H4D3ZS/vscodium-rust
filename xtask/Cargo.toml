@@ -6,8 +6,6 @@ publish = false
 
 # Standalone: not a member of any other workspace, so `cargo xtask` never
 # disturbs the engine / src-native lockfiles.
-[workspace]
-
 [dependencies]
 sha2 = "0.10"
 serde_json = "1"

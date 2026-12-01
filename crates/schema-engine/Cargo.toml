@@ -5,9 +5,6 @@ edition = "2021"
 description = "JSON Schema validation, completion and hover with source spans, shared by the native JSON and YAML language servers"
 license = "MIT OR Apache-2.0"
 
-# Standalone: own lockfile, so `cargo audit --file` covers exactly this tree.
-[workspace]
-
 [features]
 default = []
 # LSP plumbing shared by vscodium-json-ls and vscodium-yaml-ls.

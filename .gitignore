@@ -273,3 +273,6 @@ examples/*/target/
 # .rs-vsix packages written next to example sources
 *.rs-vsix
 !/templates/extension-port/AGENTS.md
+
+# Workspace build output (one target/ for every member crate)
+/target/

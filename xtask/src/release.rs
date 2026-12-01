@@ -60,10 +60,8 @@ fn cargo_build(root: &Path, target: Option<&str>) -> Result<(), String> {
 
 fn stage_bundle(root: &Path) -> Result<PathBuf, String> {
     let ext = exe_ext();
-    let bin = [root.join("src-native/target/release"), root.join("target/release")]
-        .into_iter()
-        .map(|d| d.join(format!("{BIN}{ext}")))
-        .find(|p| p.is_file())
+    let bin = Some(root.join("target/release").join(format!("{BIN}{ext}")))
+        .filter(|p| p.is_file())
         .ok_or("release binary not found; run without --skip-build first")?;
     let bundle = root.join("release-bundle");
     fs::create_dir_all(&bundle).map_err(|e| e.to_string())?;
@@ -261,7 +259,7 @@ fn macos_dmg(root: &Path, dist: &Path) -> Result<(), String> {
     let mut lipo = Command::new("lipo");
     lipo.arg("-create");
     for t in targets {
-        lipo.arg(root.join(format!("src-native/target/{t}/release/{BIN}")));
+        lipo.arg(root.join(format!("target/{t}/release/{BIN}")));
     }
     run(lipo.arg("-output").arg(universal.join(BIN)))?;
 

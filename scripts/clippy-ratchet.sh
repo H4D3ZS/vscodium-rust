@@ -12,9 +12,10 @@ MODE=${2:-check}
 FILE="scripts/clippy-baseline/$(basename "$CRATE").txt"
 mkdir -p scripts/clippy-baseline
 
-# Lines like "src/x.rs:1:2: warning: ..." (the trailing summary has no file prefix).
+# Lines like "<crate-dir>/src/x.rs:1:2: warning: ..." (workspace-relative). Other member
+# crates built as dependencies are linted too, so count only this crate's files.
 count=$(cargo clippy --manifest-path "$CRATE/Cargo.toml" --message-format=short 2>&1 \
-  | grep -v '^\.\./' | grep -c '^[^ ]*:[0-9]*:[0-9]*: warning' || true)
+  | grep "^$CRATE/" | grep -c '^[^ ]*:[0-9]*:[0-9]*: warning' || true)
 base=$(cat "$FILE" 2>/dev/null || echo 0)
 
 if [ "$MODE" = "--update" ]; then

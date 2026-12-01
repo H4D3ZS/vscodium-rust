@@ -399,7 +399,7 @@ impl RunConfigsState {
                 config_type: Some("lldb".to_string()),
                 request: Some("launch".to_string()),
                 program: Some(
-                    "${workspaceFolder}/src-native/target/debug/vscodium-rust".to_string(),
+                    "${workspaceFolder}/target/debug/vscodium-rust".to_string(),
                 ),
                 args: Vec::new(),
                 cwd: Some("${workspaceFolder}/src-native".to_string()),
@@ -456,7 +456,7 @@ impl RunConfigsState {
             "name": "Cargo Run (vscodium-rust)",
             "type": "lldb",
             "request": "launch",
-            "program": "${workspaceFolder}/src-native/target/debug/vscodium-rust",
+            "program": "${workspaceFolder}/target/debug/vscodium-rust",
             "args": [],
             "cwd": "${workspaceFolder}/src-native",
             "preLaunchTask": "cargo check (vscodium-rust)"
