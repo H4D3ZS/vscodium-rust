@@ -1,0 +1,73 @@
+//! Shared mutable state of one `autonomous_loop` run.
+use crate::domain::ai::engine::types::*;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Every value that crosses a phase boundary of the agent loop. Run-level
+/// fields are set during setup; the per-turn fields are rewritten each iteration.
+#[derive(Default)]
+pub struct LoopState {
+    pub req: AiRequest,
+    pub on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    pub request_id: String,
+    pub is_local_provider: bool,
+    pub is_ultra_small: bool,
+    pub task_desc: String,
+    pub is_social_turn: bool,
+    pub offload_stall_hint: Option<String>,
+    pub project_path: String,
+    pub project_name: String,
+    pub files_list: String,
+    pub root: PathBuf,
+    pub project_memory: String,
+    pub aim_indexed_files: usize,
+    pub messages: Vec<ChatMessage>,
+    pub phase_files_written: Vec<String>,
+    pub run_files_written: Vec<String>,
+    pub best_response: String,
+    pub empty_stall: u32,
+    pub yolo_nudges: u32,
+    pub phase_wrap_every: u32,
+    pub tools: Vec<Value>,
+    pub is_small_model: bool,
+    pub recent_tool_calls: Vec<String>,
+    pub tools_run_this_turn: u32,
+    pub no_tool_content_turns: u32,
+    pub force_text_tool_protocol: bool,
+    pub action_tools_run_this_turn: u32,
+    pub unverified_edits: bool,
+    pub any_rust_edit: bool,
+    pub verify_fix_attempts: u32,
+    pub last_user_text: String,
+    pub prompt_demands_action: bool,
+    pub mode_str: String,
+    pub is_offensive_engagement: bool,
+    pub is_chat_mode: bool,
+    pub is_persistent_mode: bool,
+    pub max_iterations: usize,
+    pub refusal_reframes: u32,
+    pub active_provider: String,
+    pub active_model: String,
+    pub was_advisor_iteration: bool,
+    pub advisor_plan_phase: bool,
+    pub openai_compat: bool,
+    pub turn_tools: Vec<Value>,
+    pub payload: Value,
+    pub endpoint: String,
+    pub request_url: String,
+    pub timeout_secs: u64,
+    pub provider_key: String,
+    pub active_provider_lc: String,
+    pub full_content: String,
+    pub reasoning_buf: String,
+    pub native_tool_calls: Vec<ToolCall>,
+    pub stream_stalled: bool,
+    pub chat_message: ChatMessage,
+}
+
+impl LoopState {
+    pub fn new(req: AiRequest, on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>) -> Self {
+        Self { req, on_chunk, ..Default::default() }
+    }
+}
