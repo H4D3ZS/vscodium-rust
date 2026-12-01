@@ -16,7 +16,6 @@ AppDir:
     include:
       - usr/bin/vscodium-rust
       - usr/bin/binaries/**
-      - usr/bin/ext-host/**
       - usr/share/applications/vscodium-rust.desktop
       - usr/share/icons/hicolor/512x512/apps/vscodium-rust.png
 

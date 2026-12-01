@@ -1,0 +1,11 @@
+# `cargo xtask pack-extension examples/hello-extension-rs` writes the real
+# source-tree sha256 into the packed copy of this file.
+id = "example.hello"
+version = "0.1.0"
+publisher = "example"
+name = "Hello (Rust)"
+description = "One command and one status bar item."
+bin = "hello-extension-rs"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+activation_events = ["*"]
+capabilities = []

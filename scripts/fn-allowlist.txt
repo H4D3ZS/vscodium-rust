@@ -25,7 +25,6 @@ crates/engine/src/domain/shell/editor_engine/lsp/detector.rs:detect_language_ser
 crates/engine/src/domain/shell/editor_engine/snippets.rs:parse_snippet
 crates/engine/src/domain/shell/editor_engine/tokenizer.rs:is_keyword
 crates/engine/src/domain/shell/editor_engine/tokenizer.rs:tokenize_line_with_state
-crates/engine/src/domain/shell/editor_engine/vsx/ext_host.rs:spawn
 crates/engine/src/domain/terminal/shell/exec.rs:run_command
 crates/engine/src/domain/terminal/shell/exec.rs:run_external
 crates/engine/src/domain/terminal/shell/exec.rs:run_simple

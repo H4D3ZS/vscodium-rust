@@ -34,10 +34,10 @@ crates/
   devices/     Device + FrameSource traits: iOS sim, vphone, Android; frames via capped ring
   security/    SecurityTool trait: Apex, MobHunt, Sentinel, OpenCyber (scope guard shared)
   debug/       DAP client
-  extensions/  VS Code extension host on Deno (Node only as fallback). Native .node add-ons:
-               1) Deno Node-API, 2) shim map to WASM/pure-JS equivalents, 3) AI-generated
-               Deno-FFI/Rust bridge verified by recorded calls, 4) per-extension Node fallback.
-               Working shims go into a shared community registry.
+  extensions/  native .rs-vsix host (crates/ext-host): extension source is built locally after user approval and
+               run as a sandboxed child process (seatbelt/Landlock) speaking a versioned postcard IPC
+               protocol (crates/extension-protocol) with capability gating; Rust SDK (crates/extension-sdk).
+               Open VSX data tiers (themes/grammars/snippets, LSP) are planned on top; no JS, no WASM.
   extras/      browser, voice/TTS, ANE, Ghost, Hermes — each behind a cargo feature
 mobile/        Flutter app (GPLv3), talks to the same backends over HTTP/ACP
 ```

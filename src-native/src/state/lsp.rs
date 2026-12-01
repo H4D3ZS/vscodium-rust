@@ -5,7 +5,7 @@ pub struct LanguageState {
     // Standalone Pure Rust LSP Engine
     pub lsp: Arc<Mutex<crate::editor::engine::lsp::LspManager>>,
     // Ext-Host Sidecar Bridge
-    pub ext_host: Arc<Mutex<crate::editor::engine::vsx::ext_host::ExtHostBridge>>,
+    pub ext_host: Arc<ext_host::ExtensionManager>,
     // LSP Advanced Language Features
     pub code_actions: crate::editor::engine::code_actions::CodeActionState,
     pub rename: crate::editor::engine::rename::RenameState,
@@ -53,10 +53,6 @@ impl HadesNativeState {
             } else {
                 self.vsx.language_services.active_lsp = None;
             }
-        }
-
-        if let Ok(bridge) = self.lang.ext_host.lock() {
-            bridge.document_opened(&path, &lang, &content);
         }
     }
 
@@ -300,7 +296,7 @@ impl LanguageState {
     pub fn new(root: &Path) -> Self {
         Self {
             lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.to_path_buf()))),
-            ext_host: Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(root))),
+            ext_host: super::native_ext::new_manager(root),
             code_actions: crate::editor::engine::code_actions::CodeActionState::new(),
             rename: crate::editor::engine::rename::RenameState::new(),
             references: crate::editor::engine::references::ReferencesState::new(),

@@ -1,0 +1,9 @@
+[package]
+name = "extension-sdk"
+version = "0.1.0"
+description = "Rust SDK for vscodium-rust native extensions (.rs-vsix): typed API and IPC client"
+edition = "2021"
+
+[dependencies]
+extension-protocol = { path = "../extension-protocol" }
+extension-sdk-macros = { path = "../extension-sdk-macros" }

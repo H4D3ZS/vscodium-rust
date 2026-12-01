@@ -76,7 +76,7 @@ fn stage_bundle(root: &Path) -> Result<PathBuf, String> {
             fs::copy(root.join(&item), bundle.join(&item)).map_err(|e| e.to_string())?;
         }
     }
-    copy_engine_dirs(root, &["binaries", "bundles", "ext-host", "devimages"], &bundle)?;
+    copy_engine_dirs(root, &["binaries", "bundles", "devimages"], &bundle)?;
     println!("release bundle assembled -> {}", bundle.display());
     Ok(bin)
 }
@@ -225,7 +225,7 @@ fn appimage(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
     fs::copy(bin, appdir.join("usr/bin/vscodium-rust")).map_err(|e| e.to_string())?;
     fs::copy(root.join("appimage/vscodium-rust.desktop"), apps.join("vscodium-rust.desktop")).map_err(|e| e.to_string())?;
     fs::copy(root.join("crates/engine/icons/icon.png"), icons.join("vscodium-rust.png")).map_err(|e| e.to_string())?;
-    copy_engine_dirs(root, &["binaries", "ext-host"], &appdir.join("usr/bin"))?;
+    copy_engine_dirs(root, &["binaries"], &appdir.join("usr/bin"))?;
     let arch = match std::env::consts::ARCH {
         "x86_64" => "x64",
         "aarch64" => "arm64",
@@ -275,7 +275,7 @@ fn macos_dmg(root: &Path, dist: &Path) -> Result<(), String> {
     let plist = fs::read_to_string(root.join("macos/Info.plist")).map_err(|e| e.to_string())?;
     fs::write(app.join("Contents/Info.plist"), plist.replace("1.0.0", &v)).map_err(|e| e.to_string())?;
     app_icon(root, &res);
-    copy_engine_dirs(root, &["binaries", "ext-host"], &res)?;
+    copy_engine_dirs(root, &["binaries"], &res)?;
     if root.join("mcp_config.json").is_file() {
         fs::copy(root.join("mcp_config.json"), res.join("mcp_config.json")).map_err(|e| e.to_string())?;
     }

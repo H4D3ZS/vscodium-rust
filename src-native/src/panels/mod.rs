@@ -15,6 +15,7 @@ pub mod diff_viewer;
 pub mod engine_log;
 pub mod explorer;
 pub mod extensions;
+pub mod extensions_native;
 pub mod git_graph;
 pub mod hidden_cmd;
 pub mod jobs;

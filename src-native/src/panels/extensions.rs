@@ -30,10 +30,8 @@ pub fn render_extensions_panel(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    // Real MCP servers come from the MCP store (loaded from mcp_config.json).
     let mcp_servers = &state.mcp_store.installed_servers;
-    // Two different things that were conflated: workspace workflow markdown,
-    // and the actual skill catalog that gets injected into the system prompt.
+    // Workflows are workspace markdown; skills are the catalog injected into the prompt.
     let workflows = state.workspace_workflows();
     let skills = ::engine::domain::extensions::hermes_skills::catalog();
 
@@ -49,6 +47,7 @@ pub fn render_extensions_panel(
         format!("MCP Servers ({mcp_count})"),
         format!("Workflows ({workflow_count})"),
         format!("Agent Skills ({skills_count})"),
+        format!(".rs-vsix ({})", state.lang.ext_host.entries().len()),
     ];
 
     let quick_tags = [
@@ -411,6 +410,7 @@ pub fn render_extensions_panel(
                     2 => render_mcp_category(mcp_servers, theme).into_any_element(),
                     3 => render_hermes_category(&workflows, state.workflow_runs(), theme, cx).into_any_element(),
                     4 => render_skills_category(&skills, theme).into_any_element(),
+                    5 => super::extensions_native::render_native_category(state, theme, cx).into_any_element(),
                     _ => div().into_any_element(),
                 }),
         )

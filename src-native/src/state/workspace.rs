@@ -126,9 +126,9 @@ impl HadesNativeState {
             // Re-instantiate LSP Manager for the new workspace root
             self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(path.clone())));
 
-            // Re-spawn VSX ExtHostBridge for the new workspace root
-            self.lang.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&path)));
-            self.vsx.language_services.active_ext_host = Some(self.lang.ext_host.clone());
+            // Reload native extensions for the new workspace root
+            self.lang.ext_host = super::native_ext::new_manager(&path);
+            self.vsx.language_services.active_ext_host = Some(super::native_ext::language_host(&self.lang.ext_host));
 
             // Reset terminals for the new workspace root
             self.terminal.sessions.clear();
@@ -185,8 +185,8 @@ impl HadesNativeState {
 
         let home = self.workspace_or_home();
         self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(home.clone())));
-        self.lang.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&home)));
-        self.vsx.language_services.active_ext_host = Some(self.lang.ext_host.clone());
+        self.lang.ext_host = super::native_ext::new_manager(&home);
+        self.vsx.language_services.active_ext_host = Some(super::native_ext::language_host(&self.lang.ext_host));
 
         self.terminal.sessions.clear();
         self.terminal.pty = None;
@@ -223,8 +223,8 @@ impl HadesNativeState {
 
         // Refresh LSP & ExtHost
         self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone())));
-        self.lang.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root)));
-        self.vsx.language_services.active_ext_host = Some(self.lang.ext_host.clone());
+        self.lang.ext_host = super::native_ext::new_manager(&root);
+        self.vsx.language_services.active_ext_host = Some(super::native_ext::language_host(&self.lang.ext_host));
 
         for tab in &mut self.editor.tabs {
             let p = Path::new(&tab.path);

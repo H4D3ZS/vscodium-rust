@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod extension;
 mod hunting;
 mod pack_data;
 mod pack_scan;
@@ -53,12 +54,13 @@ fn main() {
         Some("setup") => {}
         Some("package") => return release::package(rest),
         Some("msi") => return release::msi(),
+        Some("pack-extension") => return extension::pack_extension(&repo_root(), rest),
         Some("tgrep") => return tools::tgrep(),
         Some("reduce-trace") => return tools::reduce_trace(rest),
         Some("mojo-fork") => return tools::mojo_fork(rest),
         _ => {
             eprintln!(
-                "usage: cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]\n       cargo xtask package [--skip-build] [--stage-only] | msi | tgrep | reduce-trace <file> | mojo-fork [--sync]\ndeps: {}",
+                "usage: cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]\n       cargo xtask package [--skip-build] [--stage-only] | msi | pack-extension <dir> | tgrep | reduce-trace <file> | mojo-fork [--sync]\ndeps: {}",
                 DEPS.join(", ")
             );
             std::process::exit(2);

@@ -38,7 +38,7 @@ cargo xtask package
 ```
 
 This runs `cargo build --release --manifest-path src-native/Cargo.toml`, stages
-`release-bundle\` (the binary, `crates\engine\{binaries,bundles,ext-host}`), and
+`release-bundle\` (the binary, `crates\engine\{binaries,bundles}`), and
 runs Inno Setup (`installer.iss`). A WiX `.msi` is available via `cargo xtask msi`
 (it generates `bundle_components.wxs` from `release-bundle\`). Output: `dist\`.
 
@@ -84,7 +84,6 @@ Output lands in `dist\`.
 |-----------|----------|--------|
 | LSP servers | `crates/engine/binaries/lsp/` | rust-analyzer, gopls, pyright, tsserver |
 | Stealth browser | `crates/engine/binaries/browser-agent.exe` | invisible_playwright via PyInstaller |
-| Extension host | `crates/engine/ext-host/` | Open VSX extensions |
 
 Dev mode uses Python + `invisible_playwright/src` on `PYTHONPATH` when `browser-agent.exe` is absent.
 

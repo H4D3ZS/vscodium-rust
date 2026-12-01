@@ -53,6 +53,7 @@ mod text_capture;
 mod threads;
 mod web_research;
 mod workspace;
+pub(crate) mod native_ext;
 mod workspace_rules;
 pub use ::engine::domain::shell::usage_stats;
 

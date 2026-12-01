@@ -182,7 +182,7 @@ async fn acp_write_to_git_hook_needs_approval() {
 async fn acp_write_to_protected_paths_is_gated_but_normal_files_are_not() {
     let (shared, dir) = shared();
     for p in [".cursor/mcp.json", ".kiro/settings/mcp.json", ".vscode/tasks.json", ".claude/settings.json",
-        ".agent/x", "ext-host/index.js", "a/skills/s/SKILL.md", "pkg/mcp.json", ".GIT/config"] {
+        ".agent/x", ".vscodium/extensions/e/extension.toml", "a/skills/s/SKILL.md", "pkg/mcp.json", ".GIT/config"] {
         let req = acp::WriteTextFileRequest::new("s1".to_string(), std::path::PathBuf::from(p), "x");
         assert!(shared.write_file(&req).await.is_err(), "{p} must need approval");
         assert!(!dir.path().join(p).exists(), "{p}");

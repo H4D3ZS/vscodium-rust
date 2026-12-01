@@ -1,0 +1,20 @@
+[package]
+name = "extension-protocol"
+version = "0.1.0"
+description = "Wire protocol and package format shared by the IDE extension host and the extension SDK"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+# Package format (manifest, source hash, .rs-vsix zip): host and xtask only.
+sha2 = { version = "0.10", optional = true }
+hex = { version = "0.4", optional = true }
+toml = { version = "0.8", optional = true }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
+
+[features]
+package = ["dep:sha2", "dep:hex", "dep:toml", "dep:zip"]
+
+[dev-dependencies]
+tempfile = "3"
