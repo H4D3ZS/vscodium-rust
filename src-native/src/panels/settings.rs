@@ -1678,7 +1678,6 @@ fn render_agent_section(
 
     match item_idx {
         1 => {
-            // Permissions
             div()
                 .flex()
                 .flex_col()
@@ -1729,6 +1728,7 @@ fn render_agent_section(
                     theme,
                     cx,
                 ))
+                .child(super::security_settings::render(state, cx))
                 .into_any_element()
         }
         2 => {

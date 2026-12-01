@@ -1671,7 +1671,7 @@ impl AiTools {
             .ok_or_else(|| anyhow!("Missing query"))?;
 
         let root = self.root_path.lock().await.clone();
-        let hits = crate::ripgrep_search::ripgrep_search(crate::ripgrep_search::RipgrepQuery {
+        let hits = crate::domain::indexing::safe_search::search(crate::ripgrep_search::RipgrepQuery {
             pattern: query,
             root: &root,
             include: None,

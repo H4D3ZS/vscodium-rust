@@ -105,6 +105,7 @@ pub use scm::{render_scm_panel, ScmPanel, ScmState};
 pub use slash::{SlashAction, SlashCommand, COMMANDS as SLASH_COMMANDS};
 pub use search::{render_search_panel, SearchPanel, SearchState};
 pub use settings::{render_settings_panel, SettingsPanel};
+pub mod security_settings;
 pub use specs::{render_specs_panel, SpecsPanel};
 pub use terminal::{render_terminal_panel, TerminalPanel};
 pub use test_explorer::{render_test_explorer_panel, TestExplorerPanel, TestExplorerState};

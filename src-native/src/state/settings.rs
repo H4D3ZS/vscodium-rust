@@ -15,6 +15,8 @@ pub struct SettingsState {
     /// Security policy: force every AI request onto a localhost backend,
     /// regardless of provider hints or BYOK selections.
     pub block_outbound_network: bool,
+    /// Auto mode asks once after untrusted content before a dangerous tool.
+    pub auto_mode_taint_guard: bool,
     /// When true, agent turns carry a system directive to produce an
     /// implementation plan and wait for explicit user approval before edits.
     pub require_plan_approval: bool,
@@ -229,6 +231,7 @@ impl HadesNativeState {
                 agent_temperature: self.settings.agent_temperature,
                 agent_reasoning_budget: self.settings.agent_reasoning_budget,
                 block_outbound_network: self.settings.block_outbound_network,
+                auto_mode_taint_guard: self.settings.auto_mode_taint_guard,
                 require_plan_approval: self.settings.require_plan_approval,
                 apex_engine_models: self.settings.apex_engine_models.clone(),
                 show_welcome_on_startup: self.settings.show_welcome_on_startup,
@@ -278,6 +281,7 @@ impl HadesNativeState {
                     self.settings.agent_temperature = prefs.agent_temperature;
                     self.settings.agent_reasoning_budget = prefs.agent_reasoning_budget;
                     self.settings.block_outbound_network = prefs.block_outbound_network;
+                    self.settings.auto_mode_taint_guard = prefs.auto_mode_taint_guard;
                     self.settings.require_plan_approval = prefs.require_plan_approval;
                     self.settings.apex_engine_models = prefs.apex_engine_models;
                     self.settings.show_welcome_on_startup = prefs.show_welcome_on_startup;
@@ -318,6 +322,7 @@ impl Default for SettingsState {
             agent_temperature: 0.2,
             agent_reasoning_budget: 4096,
             block_outbound_network: false,
+            auto_mode_taint_guard: true,
             require_plan_approval: true,
             apex_engine_models: std::collections::HashMap::new(),
             show_welcome_on_startup: default_show_welcome(),

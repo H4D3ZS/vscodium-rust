@@ -412,6 +412,22 @@ impl EditorState {
         if let Ok(pe) = self.services.patch_engine.try_lock() {
             pe.set_editor_state(weak.clone());
         }
-        self.services.kairos.set_editor_state(weak);
+        self.services.kairos.set_editor_state(weak.clone());
+        // The hook is process-wide; the unit-test binary builds many states in
+        // parallel, so only real startup registers it (tests build their own).
+        #[cfg(not(test))]
+        self.register_approval_hook(weak);
+    }
+
+    /// Web-host, credential-file and workspace-skill approvals ask through the
+    /// same prompt the agent loop uses for tool permissions.
+    pub fn register_approval_hook(&self, weak: std::sync::Weak<Self>) {
+        crate::domain::exfil::approval::set_hook(std::sync::Arc::new(
+            crate::domain::ai::approval_bridge::UiApprovalHook::new(
+                std::sync::Arc::new(crate::domain::ai::approval_bridge::StateChannel(weak)),
+                self.ai.engine.permission_senders.clone(),
+                self.ai.engine.yolo_mode.clone(),
+            ),
+        ));
     }
 }

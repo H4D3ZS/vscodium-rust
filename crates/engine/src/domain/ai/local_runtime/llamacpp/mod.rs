@@ -2,6 +2,7 @@
 //! build, one server per model, with this crate's own downloader.
 
 pub mod install;
+pub mod pins;
 pub mod release;
 pub mod server;
 
@@ -54,7 +55,7 @@ impl RuntimeBackend for LlamaCppBackend {
         if self.installed() {
             return Ok(None);
         }
-        let (tag, _, assets) = release::latest_for(hw).await?;
+        let (tag, _, assets) = release::pinned_for(hw)?;
         Ok(Some(RuntimeDownload {
             what: format!("llama.cpp {tag}"),
             bytes: assets.iter().map(|a| a.size).sum(),

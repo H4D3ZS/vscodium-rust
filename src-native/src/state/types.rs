@@ -47,6 +47,8 @@ pub struct EditorPreferences {
     pub agent_reasoning_budget: u32,
     #[serde(default)]
     pub block_outbound_network: bool,
+    #[serde(default = "default_show_welcome")]
+    pub auto_mode_taint_guard: bool,
     #[serde(default = "default_require_plan_approval")]
     pub require_plan_approval: bool,
     #[serde(default)]
@@ -175,6 +177,7 @@ impl Default for EditorPreferences {
             agent_temperature: default_agent_temperature(),
             agent_reasoning_budget: default_agent_reasoning_budget(),
             block_outbound_network: false,
+            auto_mode_taint_guard: true,
             require_plan_approval: default_require_plan_approval(),
             apex_engine_models: std::collections::HashMap::new(),
             show_welcome_on_startup: default_show_welcome(),

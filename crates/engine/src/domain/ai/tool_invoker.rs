@@ -141,12 +141,11 @@ impl ToolInvoker {
         None
     }
 
-    /// INTEGRATION POINT (hard policy): path deny-lists (secret files, writes
-    /// outside the workspace, `.git/hooks`, `.cursor`, `.claude`) and similar
-    /// hooks plug in here. A `Some(reason)` forces an approval prompt even in
+    /// Hard policy (see `hard_policy`): secret files, shell commands that name
+    /// them, and writes to protected paths. A `Some(reason)` forces an approval prompt even in
     /// auto mode and even under a CUA grant; nothing in auto mode bypasses it.
-    pub(crate) fn hard_policy_approval(&self, _name: &str, _args: &Value) -> Option<String> {
-        None
+    pub(crate) fn hard_policy_approval(&self, name: &str, args: &Value) -> Option<String> {
+        super::hard_policy::reason(&self.ai_tools.get_root_path(), name, args)
     }
 
     /// Internal, system-initiated call (diagnostics, auto-apply): never prompts.
@@ -159,6 +158,7 @@ impl ToolInvoker {
     /// content entered the context this run; with the taint guard on, a
     /// Dangerous tool then asks even in auto mode. With no way to ask
     /// (`permission_senders` None) a call that needs approval is refused.
+    /// `skill_allowed` is the active skill's `allowed-tools`: it only narrows.
     pub async fn execute_tool_with_permission(
         &self,
         name: &str,
@@ -166,7 +166,14 @@ impl ToolInvoker {
         permission_senders: Option<&PermissionSenders>,
         agent_mode: Option<&str>,
         tainted: bool,
+        skill_allowed: Option<&[String]>,
     ) -> Result<Value> {
+        if !crate::domain::skills::policy::permits(skill_allowed, name) {
+            return Ok(serde_json::json!({
+                "status": "denied",
+                "message": format!("Tool '{name}' is not permitted by the active skill's allowed-tools"),
+            }));
+        }
         self.execute_tool_inner(name, args, permission_senders, agent_mode, None, tainted)
             .await
     }
@@ -204,30 +211,17 @@ impl ToolInvoker {
         level: &ToolLevel,
         (reason, forced): (String, bool),
     ) -> bool {
-        let tool_id = format!(
-            "{}-{}",
+        let level = if matches!(level, ToolLevel::Dangerous) { "dangerous" } else { "caution" };
+        super::approval_bridge::prompt_user(
+            |e, p| self.ai_tools.emit_tool_event(e, p),
+            senders,
             name,
-            uuid::Uuid::new_v4().to_string().chars().take(8).collect::<String>()
-        );
-        let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
-        senders.lock().unwrap_or_else(|e| e.into_inner()).insert(tool_id.clone(), tx);
-        self.ai_tools.emit_tool_event(
-            "tool_permission_request",
-            serde_json::json!({
-                "id": tool_id,
-                "tool": name,
-                "args": args,
-                "level": if matches!(level, ToolLevel::Dangerous) { "dangerous" } else { "caution" },
-                "reason": reason,
-                // The shell must not auto-answer a forced prompt.
-                "force_prompt": forced,
-                "group": name,
-            }),
-        );
-        tokio::time::timeout(std::time::Duration::from_secs(60), rx)
-            .await
-            .unwrap_or(Ok(false))
-            .unwrap_or(false)
+            args,
+            level,
+            &reason,
+            forced,
+        )
+        .await
     }
 
     /// Subagent fan-out is charged against the run's budget before it starts.
@@ -305,6 +299,11 @@ impl ToolInvoker {
                         "message": format!("Tool '{}' was denied by user", name)
                     }));
                 }
+                // The user just approved this exact secret path: the file tool
+                // must not ask a second time.
+                for subject in super::hard_policy::grants(&self.ai_tools.get_root_path(), name, &arguments) {
+                    crate::domain::exfil::approval::grant(crate::domain::exfil::approval::ApprovalKind::SecretPath, &subject);
+                }
             }
         }
 
@@ -326,12 +325,15 @@ impl ToolInvoker {
         let workspace = self.ai_tools.get_root_path();
         if let Some((server, tool)) = mcp_names::parse(name) {
             self.check_mcp_owner(server, tool).await?;
-            return self.mcp_registry.call_tool(tool, arguments.clone(), Some(&workspace)).await;
+            let out = self.mcp_registry.call_tool(tool, arguments.clone(), Some(&workspace)).await;
+            return out.map(|v| crate::domain::exfil::redaction::redact_value(&v));
         }
         match self.ai_tools.call_tool(name, arguments.clone()).await {
-            Err(e) if Self::is_unknown_tool_error(&e) => {
-                self.mcp_registry.call_tool(name, arguments.clone(), Some(&workspace)).await
-            }
+            Err(e) if Self::is_unknown_tool_error(&e) => self
+                .mcp_registry
+                .call_tool(name, arguments.clone(), Some(&workspace))
+                .await
+                .map(|v| crate::domain::exfil::redaction::redact_value(&v)),
             other => other,
         }
     }
@@ -362,9 +364,7 @@ impl ToolInvoker {
     }
 }
 
-type PermissionSenders = Arc<
-    std::sync::Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>,
->;
+type PermissionSenders = super::approval_bridge::Senders;
 
 #[cfg(test)]
 mod tests {

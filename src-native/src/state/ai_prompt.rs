@@ -41,6 +41,7 @@ impl HadesNativeState {
         let engine = self.ensure_services().state.ai.engine.clone();
         // The Auto mode switch is the user's alone; the engine mirrors it per run.
         engine.set_auto_mode(self.chat.yolo);
+        engine.set_taint_guard(self.settings.auto_mode_taint_guard);
         let req = self.build_ai_request(engine_messages);
         let on_chunk = super::ai_stream::start_turn_stream(&self.chat.turn);
         super::ai_stream::spawn_turn(engine, req, on_chunk, self.chat.turn.clone());
@@ -52,6 +53,13 @@ impl HadesNativeState {
     pub fn sync_auto_mode(&mut self) {
         if let Some(svc) = self.services.as_ref() {
             svc.state.ai.engine.set_auto_mode(self.chat.yolo);
+        }
+    }
+
+    /// Pushes the taint-guard switch to the engine right away.
+    pub fn sync_taint_guard(&mut self) {
+        if let Some(svc) = self.services.as_ref() {
+            svc.state.ai.engine.set_taint_guard(self.settings.auto_mode_taint_guard);
         }
     }
 

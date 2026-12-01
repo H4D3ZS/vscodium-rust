@@ -84,7 +84,7 @@ impl AiTools {
         let root = self.root_path.lock().await.clone();
         let search_path = path.map(|p| root.join(p)).unwrap_or(root.clone());
 
-        let hits = crate::ripgrep_search::ripgrep_search(crate::ripgrep_search::RipgrepQuery {
+        let hits = crate::domain::indexing::safe_search::search(crate::ripgrep_search::RipgrepQuery {
             pattern: query,
             root: &search_path,
             include: None,

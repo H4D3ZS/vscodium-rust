@@ -15,7 +15,7 @@ pub async fn approve_and_load(
 ) -> Result<(String, Option<Vec<String>>)> {
     let detail = format!("workspace skill '{name}' ({}) wants to steer the agent", &hash[..12.min(hash.len())]);
     if !approval::request(ApprovalKind::WorkspaceSkill, hash, &detail).await {
-        return Err(anyhow!("approval required: workspace skill '{name}' is not approved"));
+        return Err(anyhow!("approval required: workspace skill '{name}' is not approved ({})", approval::why_denied()));
     }
     let mut trust = SkillTrust::default_store();
     trust.approve(hash).map_err(|e| anyhow!("could not record skill approval: {e}"))?;
