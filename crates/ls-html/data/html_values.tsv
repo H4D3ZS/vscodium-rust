@@ -1,0 +1,53 @@
+a.target	_self _blank _parent _top
+a.rel	noopener noreferrer nofollow external help license next prev search tag bookmark alternate author
+a.referrerpolicy	no-referrer no-referrer-when-downgrade origin origin-when-cross-origin same-origin strict-origin strict-origin-when-cross-origin unsafe-url
+link.rel	stylesheet icon preload prefetch preconnect dns-prefetch modulepreload manifest alternate canonical apple-touch-icon
+link.as	audio document embed fetch font image object script style track video worker
+link.crossorigin	anonymous use-credentials
+link.media	all screen print
+img.loading	lazy eager
+img.decoding	sync async auto
+img.crossorigin	anonymous use-credentials
+img.fetchpriority	high low auto
+iframe.loading	lazy eager
+iframe.sandbox	allow-forms allow-modals allow-popups allow-same-origin allow-scripts allow-top-navigation allow-downloads
+input.type	text password email number tel url search date datetime-local month time week color range checkbox radio file hidden image button submit reset
+input.autocomplete	on off name email username new-password current-password one-time-code tel street-address postal-code country cc-number cc-exp cc-csc
+input.capture	user environment
+button.type	submit reset button
+button.formmethod	get post dialog
+form.method	get post dialog
+form.enctype	application/x-www-form-urlencoded multipart/form-data text/plain
+form.autocomplete	on off
+form.target	_self _blank _parent _top
+textarea.wrap	soft hard off
+textarea.autocomplete	on off
+script.type	module importmap text/javascript application/json application/ld+json speculationrules
+script.crossorigin	anonymous use-credentials
+script.referrerpolicy	no-referrer origin same-origin strict-origin strict-origin-when-cross-origin
+style.media	all screen print
+style.type	text/css
+th.scope	row col rowgroup colgroup
+ol.type	1 a A i I
+video.preload	none metadata auto
+audio.preload	none metadata auto
+video.crossorigin	anonymous use-credentials
+audio.crossorigin	anonymous use-credentials
+track.kind	subtitles captions descriptions chapters metadata
+meta.name	viewport description keywords author robots theme-color color-scheme referrer generator
+meta.http-equiv	content-type refresh default-style x-ua-compatible content-security-policy
+meta.charset	utf-8
+meta.content	width=device-width, initial-scale=1
+td.headers
+*.dir	ltr rtl auto
+*.hidden	hidden until-found
+*.contenteditable	true false plaintext-only
+*.draggable	true false
+*.spellcheck	true false
+*.translate	yes no
+*.autocapitalize	off none on sentences words characters
+*.inputmode	none text decimal numeric tel search email url
+*.enterkeyhint	enter done go next previous search send
+*.popover	auto manual hint
+*.role	alert button checkbox dialog link list listitem main navigation region search tab tabpanel textbox
+*.tabindex	0 -1

@@ -1,0 +1,21 @@
+[package]
+name = "ls-html"
+version = "0.1.0"
+description = "Native HTML language server with Emmet (no Node)"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "ls_html"
+
+[[bin]]
+name = "vscodium-html-ls"
+path = "src/main.rs"
+
+[dependencies]
+ls-css = { path = "../ls-css" }
+serde_json = "1.0.150"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

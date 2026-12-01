@@ -1,0 +1,191 @@
+a	Hyperlink to another page, a file, an e-mail address or a location in the same page.
+abbr	Abbreviation or acronym; use title to give the expansion.
+address	Contact information for the nearest article or body ancestor.
+area	Clickable region inside an image map.
+article	Self-contained composition that could be distributed on its own.
+aside	Content tangentially related to the surrounding content, such as a sidebar.
+audio	Embeds a sound player with one or more sources.
+b	Draws attention to text without conveying extra importance.
+base	Sets the base URL and default browsing context for relative links.
+bdi	Isolates text that might be formatted in a different direction.
+bdo	Overrides the current text direction.
+blockquote	Extended quotation from another source.
+body	Content of the document.
+br	Line break.
+button	Interactive control that can submit forms or run script.
+canvas	Container for script-drawn graphics.
+caption	Title of a table.
+cite	Title of a creative work.
+code	Fragment of computer code.
+col	Column within a colgroup, used to apply shared styles.
+colgroup	Group of table columns.
+data	Links content with a machine-readable value.
+datalist	Predefined options for an input element.
+dd	Description or value in a description list.
+del	Text that has been deleted from the document.
+details	Disclosure widget that shows extra information when opened.
+dfn	Term being defined.
+dialog	Dialog box or interactive window.
+div	Generic block container with no semantic meaning.
+dl	Description list of term and value groups.
+dt	Term in a description list.
+em	Stress emphasis.
+embed	Embeds external content at the given point.
+fieldset	Groups form controls and labels.
+figcaption	Caption for a figure.
+figure	Self-contained content with an optional caption.
+footer	Footer for the nearest sectioning content or root.
+form	Section containing controls for submitting information.
+h1	Top-level section heading.
+h2	Second-level section heading.
+h3	Third-level section heading.
+h4	Fourth-level section heading.
+h5	Fifth-level section heading.
+h6	Sixth-level section heading.
+head	Machine-readable information about the document: title, scripts, style sheets.
+header	Introductory content or navigational aids.
+hgroup	Groups a heading with related content such as a subtitle.
+hr	Thematic break between paragraph-level elements.
+html	Root element of the document.
+i	Text in an alternate voice or mood.
+iframe	Nested browsing context embedding another page.
+img	Embeds an image.
+input	Interactive control for form data; behavior depends on its type attribute.
+ins	Text that has been added to the document.
+kbd	Keyboard or other input text.
+label	Caption for a form control.
+legend	Caption for the contents of a fieldset.
+li	Item in a list.
+link	Relationship between the document and an external resource, usually a style sheet.
+main	Dominant content of the document body.
+map	Defines an image map together with area elements.
+mark	Text highlighted for reference or relevance.
+menu	Unordered list of commands, an alternative to ul for toolbars.
+meta	Metadata that cannot be expressed by other head elements.
+meter	Scalar value within a known range.
+nav	Section with navigation links.
+noscript	Content shown when scripting is disabled or unsupported.
+object	Embeds an external resource treated as an image, nested context or plugin.
+ol	Ordered list of items.
+optgroup	Group of options within a select.
+option	Item in a select, optgroup or datalist.
+output	Container for the result of a calculation or user action.
+p	Paragraph.
+picture	Container for multiple image sources.
+pre	Preformatted text that keeps whitespace.
+progress	Completion progress of a task.
+q	Short inline quotation.
+rp	Fallback parentheses for browsers without ruby support.
+rt	Ruby annotation, such as a pronunciation.
+ruby	Ruby annotation for East Asian typography.
+s	Content that is no longer accurate or relevant.
+samp	Sample output from a program.
+script	Embeds or references executable code or data.
+search	Container for search or filtering controls.
+section	Generic standalone section of a document.
+select	Control providing a menu of options.
+slot	Placeholder inside a web component shadow tree.
+small	Side comments and small print.
+source	Media resource for picture, audio or video.
+span	Generic inline container with no semantic meaning.
+strong	Strong importance, seriousness or urgency.
+style	Embeds CSS style information.
+sub	Subscript text.
+summary	Visible heading for a details element.
+sup	Superscript text.
+table	Tabular data in rows and columns.
+tbody	Body rows of a table.
+td	Data cell in a table row.
+template	Inert content fragment instantiated by script.
+textarea	Multi-line plain-text editing control.
+tfoot	Footer rows of a table.
+th	Header cell in a table.
+thead	Header rows of a table.
+time	Specific period in time, optionally machine-readable via datetime.
+title	Document title shown in the tab or title bar.
+tr	Row of cells in a table.
+track	Timed text track for audio or video.
+u	Text with an unarticulated annotation, rendered underlined by default.
+ul	Unordered list of items.
+var	Name of a variable in a mathematical expression or program.
+video	Embeds a media player for video.
+wbr	Line break opportunity.
+*.accesskey	Keyboard shortcut hint for activating or focusing the element.
+*.autocapitalize	Capitalization behavior of user-entered text.
+*.autofocus	Focuses the element when the page loads.
+*.class	Space-separated list of class names, mainly used by CSS and script.
+*.contenteditable	Whether the content is editable by the user.
+*.dir	Text directionality: ltr, rtl or auto.
+*.draggable	Whether the element can be dragged.
+*.enterkeyhint	Label for the enter key on virtual keyboards.
+*.hidden	Hides the element from presentation.
+*.id	Unique identifier of the element in the document.
+*.inert	Makes the element and its subtree non-interactive.
+*.inputmode	Hint for the virtual keyboard type.
+*.is	Name of a customized built-in element.
+*.itemprop	Microdata property name.
+*.lang	Language of the element's content, a BCP 47 tag.
+*.nonce	Cryptographic nonce for Content Security Policy.
+*.part	Names exposed for shadow-part styling.
+*.popover	Marks the element as a popover.
+*.role	ARIA role of the element.
+*.slot	Assigns the element to a named slot of its shadow host.
+*.spellcheck	Whether spelling may be checked.
+*.style	Inline CSS declarations.
+*.tabindex	Whether and in what order the element takes part in focus navigation.
+*.title	Advisory information, usually shown as a tooltip.
+*.translate	Whether content should be translated.
+a.href	URL of the link target.
+a.target	Where to open the link: _self, _blank, _parent or _top.
+a.rel	Relationship of the target to the current document.
+a.download	Downloads the target instead of navigating to it.
+img.src	URL of the image.
+img.alt	Text alternative of the image.
+img.srcset	Candidate images for different pixel densities or widths.
+img.sizes	Layout widths used to choose from srcset.
+img.loading	Lazy or eager loading.
+img.width	Intrinsic width in pixels.
+img.height	Intrinsic height in pixels.
+input.type	Type of control: text, checkbox, radio, number, and others.
+input.name	Name submitted with the form value.
+input.value	Initial value of the control.
+input.placeholder	Hint shown while the control is empty.
+input.required	The value must be filled in before submitting.
+input.disabled	Disables the control.
+input.checked	Whether a checkbox or radio is selected by default.
+input.min	Minimum value.
+input.max	Maximum value.
+input.pattern	Regular expression the value must match.
+input.autocomplete	Autofill hint.
+form.action	URL that processes the form submission.
+form.method	HTTP method used to submit: get, post or dialog.
+form.enctype	Encoding of the submitted data.
+form.novalidate	Skips built-in validation on submit.
+label.for	ID of the control the label belongs to.
+link.href	URL of the linked resource.
+link.rel	Relationship of the resource, such as stylesheet or icon.
+link.as	Type of content for preload.
+script.src	URL of an external script.
+script.type	MIME type, module or importmap.
+script.async	Fetches in parallel and runs as soon as available.
+script.defer	Runs after the document has been parsed.
+meta.charset	Character encoding of the document.
+meta.name	Name of the metadata pair.
+meta.content	Value of the metadata pair.
+meta.http-equiv	Pragma directive.
+button.type	Behavior: submit, reset or button.
+button.disabled	Disables the button.
+select.multiple	Allows several options to be selected.
+textarea.rows	Visible number of text lines.
+textarea.cols	Visible width in average characters.
+td.colspan	Number of columns the cell spans.
+td.rowspan	Number of rows the cell spans.
+th.scope	Which cells the header applies to.
+iframe.src	URL of the embedded page.
+iframe.sandbox	Restrictions applied to the embedded content.
+video.controls	Shows playback controls.
+video.autoplay	Starts playback automatically.
+video.poster	Image shown before playback.
+audio.controls	Shows playback controls.
+source.srcset	Image candidates for picture sources.
+source.media	Media query the source applies to.

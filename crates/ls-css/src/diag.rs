@@ -125,7 +125,7 @@ fn lint_decl<'a>(
         vendor_hint(doc, n, &lower, siblings, out);
     }
     if let Some(p) = db().prop(&lower) {
-        if p.flags.contains('d') && !p.flags.contains('s') {
+        if p.flags.contains('d') && !lower.starts_with('-') {
             let mut d = make(doc, n.head.0, n.head.1, 4, "deprecated", format!("'{name}' is deprecated."));
             d["tags"] = json!([2]);
             out.push(d);
