@@ -18,6 +18,7 @@ scripts/check-size.sh
 scripts/clippy-ratchet.sh
 scripts/fmt-ratchet.sh
 scripts/soak.sh
+scripts/push-main.sh            # gated push: tests, gates, audit, gitleaks
 scripts/verify-live.sh          # runs the engine's live-verify cargo examples
 
 # --- cannot be Rust (no equivalent) ---
