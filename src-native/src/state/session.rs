@@ -75,7 +75,7 @@ impl HadesNativeState {
         }
         let session = WorkspaceSession {
             open_tabs: self
-                .tabs
+                .editor.tabs
                 .iter()
                 .map(|t| OpenTabSession {
                     path: t.path.clone(),
@@ -85,14 +85,14 @@ impl HadesNativeState {
                     is_pinned: t.is_pinned,
                 })
                 .collect(),
-            active_tab_idx: self.active_tab_idx,
+            active_tab_idx: self.editor.active_idx,
             workspace_root: if self.has_workspace && self.workspace_root.is_dir() {
                 Some(self.workspace_root.clone())
             } else {
                 None
             },
             secondary_open_tabs: self
-                .secondary_tabs
+                .editor.secondary_tabs
                 .iter()
                 .map(|t| OpenTabSession {
                     path: t.path.clone(),
@@ -102,9 +102,9 @@ impl HadesNativeState {
                     is_pinned: t.is_pinned,
                 })
                 .collect(),
-            secondary_active_tab_idx: self.active_secondary_tab_idx,
-            is_split_editor: self.is_split_editor,
-            split_horizontal: self.split_horizontal,
+            secondary_active_tab_idx: self.editor.active_secondary_idx,
+            is_split_editor: self.editor.is_split,
+            split_horizontal: self.editor.split_horizontal,
             left_sidebar_open: self.layout.left_open,
             right_sidebar_open: self.layout.right_open,
             iphone_preview_open: self.layout.iphone_open,
@@ -221,11 +221,11 @@ impl HadesNativeState {
                     }
                 }
 
-                self.tabs = restored_tabs;
-                self.active_tab_idx = if self.tabs.is_empty() {
+                self.editor.tabs = restored_tabs;
+                self.editor.active_idx = if self.editor.tabs.is_empty() {
                     None
                 } else if let Some(idx) = session.active_tab_idx {
-                    if idx < self.tabs.len() {
+                    if idx < self.editor.tabs.len() {
                         Some(idx)
                     } else {
                         Some(0)
@@ -235,23 +235,23 @@ impl HadesNativeState {
                 };
 
                 if !restored_sec.is_empty() {
-                    self.secondary_tabs = restored_sec;
-                    self.is_split_editor = session.is_split_editor;
-                    self.split_horizontal = session.split_horizontal;
+                    self.editor.secondary_tabs = restored_sec;
+                    self.editor.is_split = session.is_split_editor;
+                    self.editor.split_horizontal = session.split_horizontal;
                     if let Some(idx) = session.secondary_active_tab_idx {
-                        if idx < self.secondary_tabs.len() {
-                            self.active_secondary_tab_idx = Some(idx);
+                        if idx < self.editor.secondary_tabs.len() {
+                            self.editor.active_secondary_idx = Some(idx);
                         } else {
-                            self.active_secondary_tab_idx = Some(0);
+                            self.editor.active_secondary_idx = Some(0);
                         }
                     } else {
-                        self.active_secondary_tab_idx = Some(0);
+                        self.editor.active_secondary_idx = Some(0);
                     }
                 } else {
-                    self.secondary_tabs.clear();
-                    self.is_split_editor = false;
-                    self.split_horizontal = false;
-                    self.active_secondary_tab_idx = None;
+                    self.editor.secondary_tabs.clear();
+                    self.editor.is_split = false;
+                    self.editor.split_horizontal = false;
+                    self.editor.active_secondary_idx = None;
                 }
 
 

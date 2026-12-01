@@ -147,7 +147,7 @@ impl HadesNativeState {
         let mut applied = false;
         if let Some(ws_edit) = action.edit {
             for (path, edits) in ws_edit.changes {
-                for tab in &mut self.tabs {
+                for tab in &mut self.editor.tabs {
                     if tab.path == path {
                         tab.model.apply_text_edits(&edits);
                         tab.lines = tab.model.buffer.lines().to_vec();
@@ -205,7 +205,7 @@ impl HadesNativeState {
         if let Some(edit) = ws_edit {
             let mut edit_count = 0;
             for (edit_path, edits) in edit.changes {
-                for tab in &mut self.tabs {
+                for tab in &mut self.editor.tabs {
                     if tab.path == edit_path {
                         tab.model.apply_text_edits(&edits);
                         tab.lines = tab.model.buffer.lines().to_vec();

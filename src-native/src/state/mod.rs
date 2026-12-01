@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use tabs::EditorState;
 pub use layout::LayoutState;
 pub use find::FindState;
 pub use terminal::TerminalState;
@@ -97,16 +98,7 @@ pub struct HadesNativeState {
     pub session_dir: Option<std::path::PathBuf>,
     pub layout: LayoutState,
     pub mobile_build: MobileBuildState,
-
-    // Editor tabs & buffer state
-    pub tabs: Vec<OpenTab>,
-    pub active_tab_idx: Option<usize>,
-    pub is_split_editor: bool,
-    pub active_pane: usize,
-    pub secondary_tabs: Vec<OpenTab>,
-    pub active_secondary_tab_idx: Option<usize>,
-    pub split_ratio: f32,
-    pub split_horizontal: bool,
+    pub editor: EditorState,
     pub find: FindState,
 
     // Steering Rules & Hooks

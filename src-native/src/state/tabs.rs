@@ -1,5 +1,18 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct EditorState {
+    // Editor tabs & buffer state
+    pub(crate) tabs: Vec<OpenTab>,
+    pub(crate) active_idx: Option<usize>,
+    pub(crate) is_split: bool,
+    pub(crate) active_pane: usize,
+    pub(crate) secondary_tabs: Vec<OpenTab>,
+    pub(crate) active_secondary_idx: Option<usize>,
+    pub(crate) split_ratio: f32,
+    pub(crate) split_horizontal: bool,
+}
+
 impl HadesNativeState {
     pub fn toggle_markdown_preview(&mut self) {
         self.markdown_preview.is_open = !self.markdown_preview.is_open;
@@ -12,7 +25,7 @@ impl HadesNativeState {
             return;
         };
         let tab_size = self.default_tab_size;
-        for tab in self.tabs.iter_mut().chain(self.secondary_tabs.iter_mut()) {
+        for tab in self.editor.tabs.iter_mut().chain(self.editor.secondary_tabs.iter_mut()) {
             if tab.path == target {
                 let title = tab.title.clone();
                 let pinned = tab.is_pinned;
@@ -37,11 +50,11 @@ impl HadesNativeState {
         let resolved_str = resolved.to_string_lossy().to_string();
 
         if let Some(idx) = self
-            .tabs
+            .editor.tabs
             .iter()
             .position(|t| t.path == resolved_str || t.path == path)
         {
-            self.active_tab_idx = Some(idx);
+            self.editor.active_idx = Some(idx);
             self.sync_lsp_for_active_tab();
             self.save_session();
             return;
@@ -65,8 +78,8 @@ impl HadesNativeState {
             Ok(content) => {
                 let mut tab = OpenTab::new(resolved_str, title, content);
                 tab.model.tab_size = self.default_tab_size;
-                self.tabs.push(tab);
-                self.active_tab_idx = Some(self.tabs.len() - 1);
+                self.editor.tabs.push(tab);
+                self.editor.active_idx = Some(self.editor.tabs.len() - 1);
                 self.sync_lsp_for_active_tab();
                 self.save_session();
             }
@@ -150,24 +163,24 @@ impl HadesNativeState {
         tab.model.tab_size = self.default_tab_size;
         tab.markdown_reader_mode = false;
         tab.preview = preview;
-        self.tabs.push(tab);
-        self.active_tab_idx = Some(self.tabs.len() - 1);
+        self.editor.tabs.push(tab);
+        self.editor.active_idx = Some(self.editor.tabs.len() - 1);
         self.save_session();
     }
 
     pub fn open_settings_tab(&mut self) {
         if let Some(idx) = self
-            .tabs
+            .editor.tabs
             .iter()
             .position(|t| t.is_settings || t.path == "hades://settings")
         {
-            self.active_tab_idx = Some(idx);
+            self.editor.active_idx = Some(idx);
             self.save_session();
             return;
         }
         let tab = OpenTab::new_settings();
-        self.tabs.push(tab);
-        self.active_tab_idx = Some(self.tabs.len() - 1);
+        self.editor.tabs.push(tab);
+        self.editor.active_idx = Some(self.editor.tabs.len() - 1);
         self.save_session();
     }
 
@@ -178,15 +191,15 @@ impl HadesNativeState {
             return;
         };
         let path = format!("canvas://{id}");
-        if let Some(idx) = self.tabs.iter().position(|t| t.path == path) {
-            self.active_tab_idx = Some(idx);
+        if let Some(idx) = self.editor.tabs.iter().position(|t| t.path == path) {
+            self.editor.active_idx = Some(idx);
             self.save_session();
             return;
         }
         let title = canvas.title.clone();
         let tab = OpenTab::new(path, title, spec_to_json(canvas));
-        self.tabs.push(tab);
-        self.active_tab_idx = Some(self.tabs.len() - 1);
+        self.editor.tabs.push(tab);
+        self.editor.active_idx = Some(self.editor.tabs.len() - 1);
         self.save_session();
     }
 
@@ -195,21 +208,21 @@ impl HadesNativeState {
     }
 
     pub fn select_tab(&mut self, idx: usize) {
-        if idx < self.tabs.len() {
-            self.active_tab_idx = Some(idx);
+        if idx < self.editor.tabs.len() {
+            self.editor.active_idx = Some(idx);
             self.sync_lsp_for_active_tab();
             self.save_session();
         }
     }
 
     pub fn close_tab(&mut self, idx: usize) {
-        if idx < self.tabs.len() {
-            self.tabs.remove(idx);
-            if self.tabs.is_empty() {
-                self.active_tab_idx = None;
-            } else if let Some(cur) = self.active_tab_idx {
-                if cur >= self.tabs.len() {
-                    self.active_tab_idx = Some(self.tabs.len() - 1);
+        if idx < self.editor.tabs.len() {
+            self.editor.tabs.remove(idx);
+            if self.editor.tabs.is_empty() {
+                self.editor.active_idx = None;
+            } else if let Some(cur) = self.editor.active_idx {
+                if cur >= self.editor.tabs.len() {
+                    self.editor.active_idx = Some(self.editor.tabs.len() - 1);
                 }
             }
             self.sync_lsp_for_active_tab();
@@ -218,71 +231,71 @@ impl HadesNativeState {
     }
 
     pub fn active_tab(&self) -> Option<&OpenTab> {
-        if self.is_split_editor && self.active_pane == 1 {
-            if let Some(i) = self.active_secondary_tab_idx {
-                return self.secondary_tabs.get(i);
+        if self.editor.is_split && self.editor.active_pane == 1 {
+            if let Some(i) = self.editor.active_secondary_idx {
+                return self.editor.secondary_tabs.get(i);
             }
         }
-        self.active_tab_idx.and_then(|i| self.tabs.get(i))
+        self.editor.active_idx.and_then(|i| self.editor.tabs.get(i))
     }
 
     pub fn active_tab_mut(&mut self) -> Option<&mut OpenTab> {
-        if self.is_split_editor && self.active_pane == 1 {
-            if let Some(i) = self.active_secondary_tab_idx {
-                return self.secondary_tabs.get_mut(i);
+        if self.editor.is_split && self.editor.active_pane == 1 {
+            if let Some(i) = self.editor.active_secondary_idx {
+                return self.editor.secondary_tabs.get_mut(i);
             }
         }
-        self.active_tab_idx.and_then(|i| self.tabs.get_mut(i))
+        self.editor.active_idx.and_then(|i| self.editor.tabs.get_mut(i))
     }
 
     pub fn split_editor(&mut self) {
-        if !self.is_split_editor {
-            self.is_split_editor = true;
-            self.active_pane = 1;
-            if let Some(cur_tab) = self.tabs.get(self.active_tab_idx.unwrap_or(0)).cloned() {
-                self.secondary_tabs = vec![cur_tab];
-                self.active_secondary_tab_idx = Some(0);
+        if !self.editor.is_split {
+            self.editor.is_split = true;
+            self.editor.active_pane = 1;
+            if let Some(cur_tab) = self.editor.tabs.get(self.editor.active_idx.unwrap_or(0)).cloned() {
+                self.editor.secondary_tabs = vec![cur_tab];
+                self.editor.active_secondary_idx = Some(0);
             }
         } else {
-            self.split_horizontal = !self.split_horizontal;
+            self.editor.split_horizontal = !self.editor.split_horizontal;
         }
         self.sync_lsp_for_active_tab();
         self.save_session();
     }
 
     pub fn close_split_editor(&mut self) {
-        self.is_split_editor = false;
-        self.active_pane = 0;
-        self.secondary_tabs.clear();
-        self.active_secondary_tab_idx = None;
+        self.editor.is_split = false;
+        self.editor.active_pane = 0;
+        self.editor.secondary_tabs.clear();
+        self.editor.active_secondary_idx = None;
         self.sync_lsp_for_active_tab();
         self.save_session();
     }
 
     pub fn focus_pane(&mut self, pane: usize) {
-        self.active_pane = pane;
+        self.editor.active_pane = pane;
         self.sync_lsp_for_active_tab();
     }
 
     pub fn select_secondary_tab(&mut self, idx: usize) {
-        if idx < self.secondary_tabs.len() {
-            self.active_secondary_tab_idx = Some(idx);
-            self.active_pane = 1;
+        if idx < self.editor.secondary_tabs.len() {
+            self.editor.active_secondary_idx = Some(idx);
+            self.editor.active_pane = 1;
             self.sync_lsp_for_active_tab();
             self.save_session();
         }
     }
 
     pub fn close_secondary_tab(&mut self, idx: usize) {
-        if idx < self.secondary_tabs.len() {
-            self.secondary_tabs.remove(idx);
-            if self.secondary_tabs.is_empty() {
-                self.active_secondary_tab_idx = None;
-                self.is_split_editor = false;
-                self.active_pane = 0;
-            } else if let Some(cur) = self.active_secondary_tab_idx {
-                if cur >= self.secondary_tabs.len() {
-                    self.active_secondary_tab_idx = Some(self.secondary_tabs.len() - 1);
+        if idx < self.editor.secondary_tabs.len() {
+            self.editor.secondary_tabs.remove(idx);
+            if self.editor.secondary_tabs.is_empty() {
+                self.editor.active_secondary_idx = None;
+                self.editor.is_split = false;
+                self.editor.active_pane = 0;
+            } else if let Some(cur) = self.editor.active_secondary_idx {
+                if cur >= self.editor.secondary_tabs.len() {
+                    self.editor.active_secondary_idx = Some(self.editor.secondary_tabs.len() - 1);
                 }
             }
             self.sync_lsp_for_active_tab();
@@ -291,21 +304,21 @@ impl HadesNativeState {
     }
 
     pub fn pin_tab(&mut self, idx: usize) {
-        if let Some(tab) = self.tabs.get_mut(idx) {
+        if let Some(tab) = self.editor.tabs.get_mut(idx) {
             tab.is_pinned = true;
             self.save_session();
         }
     }
 
     pub fn unpin_tab(&mut self, idx: usize) {
-        if let Some(tab) = self.tabs.get_mut(idx) {
+        if let Some(tab) = self.editor.tabs.get_mut(idx) {
             tab.is_pinned = false;
             self.save_session();
         }
     }
 
     pub fn toggle_pin_tab(&mut self, idx: usize) {
-        if let Some(tab) = self.tabs.get_mut(idx) {
+        if let Some(tab) = self.editor.tabs.get_mut(idx) {
             tab.is_pinned = !tab.is_pinned;
             self.save_session();
         }

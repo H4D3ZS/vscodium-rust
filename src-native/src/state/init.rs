@@ -105,14 +105,16 @@ impl HadesNativeState {
                 resizing_bottom: false,
             },
             mobile_build: MobileBuildState::default(),
-            tabs: Vec::new(),
-            active_tab_idx: None,
-            is_split_editor: false,
-            active_pane: 0,
-            secondary_tabs: Vec::new(),
-            active_secondary_tab_idx: None,
-            split_ratio: 0.5,
-            split_horizontal: false,
+            editor: EditorState {
+                tabs: Vec::new(),
+                active_idx: None,
+                is_split: false,
+                active_pane: 0,
+                secondary_tabs: Vec::new(),
+                active_secondary_idx: None,
+                split_ratio: 0.5,
+                split_horizontal: false,
+            },
 
             // Editor Find Bar
             find: FindState {

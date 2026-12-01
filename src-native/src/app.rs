@@ -1053,13 +1053,13 @@ impl HadesAppView {
                         let old_str = target.to_string_lossy().to_string();
                         let new_str = new_path.to_string_lossy().to_string();
 
-                        for tab in &mut self.state.tabs {
+                        for tab in &mut self.state.editor.tabs {
                             if tab.path == old_str {
                                 tab.path = new_str.clone();
                                 tab.title = trimmed.to_string();
                             }
                         }
-                        for tab in &mut self.state.secondary_tabs {
+                        for tab in &mut self.state.editor.secondary_tabs {
                             if tab.path == old_str {
                                 tab.path = new_str.clone();
                                 tab.title = trimmed.to_string();
@@ -2415,13 +2415,13 @@ impl HadesAppView {
                     return;
                 }
                 "w" => {
-                    if self.state.is_split_editor && self.state.active_pane == 1 {
-                        if let Some(idx) = self.state.active_secondary_tab_idx {
+                    if self.state.editor.is_split && self.state.editor.active_pane == 1 {
+                        if let Some(idx) = self.state.editor.active_secondary_idx {
                             self.close_secondary_tab(idx, window, cx);
                             return;
                         }
                     }
-                    if let Some(idx) = self.state.active_tab_idx {
+                    if let Some(idx) = self.state.editor.active_idx {
                         self.close_tab(idx, window, cx);
                     }
                     cx.notify();
@@ -2438,7 +2438,7 @@ impl HadesAppView {
                     return;
                 }
                 "2" => {
-                    if self.state.is_split_editor {
+                    if self.state.editor.is_split {
                         self.state.focus_pane(1);
                         cx.notify();
                         return;

@@ -96,7 +96,7 @@ impl QuickOpenState {
 
         // 1. Collect from open tabs
         let mut matches = Vec::new();
-        for tab in &state.tabs {
+        for tab in &state.editor.tabs {
             let path = std::path::PathBuf::from(&tab.path);
             let found = file_symbols(state, &tab.lines, &path, &tab.path);
             matches.extend(found.into_iter().filter(|m| wanted(&m.name)));
@@ -110,7 +110,7 @@ impl QuickOpenState {
             matches.extend(
                 disk.iter()
                     .filter(|m| wanted(&m.name))
-                    .filter(|m| !state.tabs.iter().any(|t| t.path == m.file_path))
+                    .filter(|m| !state.editor.tabs.iter().any(|t| t.path == m.file_path))
                     .cloned(),
             );
         }

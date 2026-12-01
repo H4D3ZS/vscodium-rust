@@ -3,58 +3,58 @@ use super::*;
 #[test]
 fn test_state_split_editor() {
     let mut state = HadesNativeState::new();
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.push(OpenTab::new(
         "main.rs".into(),
         "main.rs".into(),
         "fn main() {}".into(),
     ));
-    state.active_tab_idx = Some(0);
+    state.editor.active_idx = Some(0);
 
-    assert!(!state.is_split_editor);
-    assert_eq!(state.active_pane, 0);
+    assert!(!state.editor.is_split);
+    assert_eq!(state.editor.active_pane, 0);
 
     // Split editor (Ctrl+\)
     state.split_editor();
-    assert!(state.is_split_editor);
-    assert_eq!(state.active_pane, 1);
-    assert_eq!(state.secondary_tabs.len(), 1);
-    assert_eq!(state.secondary_tabs[0].title, "main.rs");
-    assert_eq!(state.active_secondary_tab_idx, Some(0));
+    assert!(state.editor.is_split);
+    assert_eq!(state.editor.active_pane, 1);
+    assert_eq!(state.editor.secondary_tabs.len(), 1);
+    assert_eq!(state.editor.secondary_tabs[0].title, "main.rs");
+    assert_eq!(state.editor.active_secondary_idx, Some(0));
 
     // Active tab should point to secondary tab while in pane 1
     assert_eq!(state.active_tab().unwrap().title, "main.rs");
 
     // Focus pane 0 (Ctrl+1)
     state.focus_pane(0);
-    assert_eq!(state.active_pane, 0);
+    assert_eq!(state.editor.active_pane, 0);
     assert_eq!(state.active_tab().unwrap().title, "main.rs");
 
     // Focus pane 1 (Ctrl+2)
     state.focus_pane(1);
-    assert_eq!(state.active_pane, 1);
+    assert_eq!(state.editor.active_pane, 1);
 
     // Toggle split orientation
-    assert!(!state.split_horizontal);
+    assert!(!state.editor.split_horizontal);
     state.split_editor(); // already split -> toggles orientation
-    assert!(state.split_horizontal);
+    assert!(state.editor.split_horizontal);
 
     // Close secondary tab collapses split back to single editor
     state.close_secondary_tab(0);
-    assert!(!state.is_split_editor);
-    assert_eq!(state.active_pane, 0);
-    assert!(state.secondary_tabs.is_empty());
+    assert!(!state.editor.is_split);
+    assert_eq!(state.editor.active_pane, 0);
+    assert!(state.editor.secondary_tabs.is_empty());
 }
 
 #[test]
 fn test_state_multi_cursor_and_word_highlight() {
     let mut state = HadesNativeState::new();
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.push(OpenTab::new(
         "test.rs".into(),
         "test.rs".into(),
         "let apple = 1;\nlet orange = apple + 2;\nlet total = apple;".into(),
     ));
-    let tab_idx = state.tabs.len() - 1;
-    state.active_tab_idx = Some(tab_idx);
+    let tab_idx = state.editor.tabs.len() - 1;
+    state.editor.active_idx = Some(tab_idx);
 
     // Word occurrence highlights toggle
     assert!(state.multi_cursor.highlight_occurrences);
@@ -142,10 +142,10 @@ fn test_state_debug_breakpoints_and_watch() {
     assert!(!state.debug.has_breakpoint_at(file, 200));
 
     // Watch expressions
-    state.debug.add_watch("state.active_pane");
+    state.debug.add_watch("state.editor.active_pane");
     assert_eq!(
         state.debug.watch_expressions.last().unwrap().expression,
-        "state.active_pane"
+        "state.editor.active_pane"
     );
     let initial_len = state.debug.watch_expressions.len();
     state.debug.remove_watch(initial_len - 1);
@@ -155,13 +155,13 @@ fn test_state_debug_breakpoints_and_watch() {
 #[test]
 fn test_state_problems_aggregation() {
     let mut state = HadesNativeState::new();
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.push(OpenTab::new(
         "src/example.rs".into(),
         "example.rs".into(),
         "fn main() { let x = 5; }".into(),
     ));
-    let tab_idx = state.tabs.len() - 1;
-    state.tabs[tab_idx].model.diagnostics.push(
+    let tab_idx = state.editor.tabs.len() - 1;
+    state.editor.tabs[tab_idx].model.diagnostics.push(
         crate::editor::engine::decorations::DiagnosticMarker {
             row: 0,
             start_col: 17,

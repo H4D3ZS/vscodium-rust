@@ -278,7 +278,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+W"),
         icon: IconName::X,
         handler: Arc::new(|view, window, cx| {
-            if let Some(idx) = view.state.active_tab_idx {
+            if let Some(idx) = view.state.editor.active_idx {
                 view.close_tab(idx, window, cx);
                 cx.notify();
             }
@@ -364,7 +364,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+2"),
         icon: IconName::PanelRight,
         handler: Arc::new(|view, _window, cx| {
-            if view.state.is_split_editor {
+            if view.state.editor.is_split {
                 view.state.focus_pane(1);
                 cx.notify();
             }

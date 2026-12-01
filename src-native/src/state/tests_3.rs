@@ -108,30 +108,30 @@ fn test_tab_pinning_lifecycle_and_persistence() {
     ));
     let _ = std::fs::create_dir_all(&temp_dir);
     state.session_dir = Some(temp_dir.clone());
-    state.tabs.clear();
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.clear();
+    state.editor.tabs.push(OpenTab::new(
         "src/main.rs".to_string(),
         "main.rs".to_string(),
         "fn main() {}".to_string(),
     ));
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.push(OpenTab::new(
         "src/lib.rs".to_string(),
         "lib.rs".to_string(),
         "pub fn run() {}".to_string(),
     ));
-    assert!(!state.tabs[0].is_pinned);
-    assert!(!state.tabs[1].is_pinned);
+    assert!(!state.editor.tabs[0].is_pinned);
+    assert!(!state.editor.tabs[1].is_pinned);
 
     state.pin_tab(0);
-    assert!(state.tabs[0].is_pinned);
-    assert!(!state.tabs[1].is_pinned);
+    assert!(state.editor.tabs[0].is_pinned);
+    assert!(!state.editor.tabs[1].is_pinned);
 
     state.toggle_pin_tab(1);
-    assert!(state.tabs[1].is_pinned);
+    assert!(state.editor.tabs[1].is_pinned);
 
     state.unpin_tab(0);
-    assert!(!state.tabs[0].is_pinned);
-    assert!(state.tabs[1].is_pinned);
+    assert!(!state.editor.tabs[0].is_pinned);
+    assert!(state.editor.tabs[1].is_pinned);
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }

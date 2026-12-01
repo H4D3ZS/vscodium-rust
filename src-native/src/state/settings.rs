@@ -124,10 +124,10 @@ impl HadesNativeState {
 
     pub fn set_tab_size(&mut self, size: usize) {
         self.default_tab_size = size;
-        for tab in &mut self.tabs {
+        for tab in &mut self.editor.tabs {
             tab.model.tab_size = size;
         }
-        for tab in &mut self.secondary_tabs {
+        for tab in &mut self.editor.secondary_tabs {
             tab.model.tab_size = size;
         }
         self.save_preferences();
@@ -138,14 +138,14 @@ impl HadesNativeState {
         if let Some(tab) = self.active_tab_mut() {
             new_state = tab.model.toggle_word_wrap();
         }
-        for tab in &mut self.tabs {
+        for tab in &mut self.editor.tabs {
             tab.model.wrap.enabled = new_state;
             if new_state {
                 tab.model.wrap.wrap_width = 100;
             }
             tab.model.wrap.recompute(tab.model.buffer.lines());
         }
-        for tab in &mut self.secondary_tabs {
+        for tab in &mut self.editor.secondary_tabs {
             tab.model.wrap.enabled = new_state;
             if new_state {
                 tab.model.wrap.wrap_width = 100;
@@ -246,7 +246,7 @@ impl HadesNativeState {
                     if !prefs.build_bridge_url.is_empty() {
                         self.build_studio.bridge_url = prefs.build_bridge_url.clone();
                     }
-                    for tab in &mut self.tabs {
+                    for tab in &mut self.editor.tabs {
                         tab.model.tab_size = prefs.tab_size;
                         tab.model.wrap.enabled = prefs.word_wrap;
                         if prefs.word_wrap {
@@ -254,7 +254,7 @@ impl HadesNativeState {
                         }
                         tab.model.wrap.recompute(tab.model.buffer.lines());
                     }
-                    for tab in &mut self.secondary_tabs {
+                    for tab in &mut self.editor.secondary_tabs {
                         tab.model.tab_size = prefs.tab_size;
                         tab.model.wrap.enabled = prefs.word_wrap;
                         if prefs.word_wrap {

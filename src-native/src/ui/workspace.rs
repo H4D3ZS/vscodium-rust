@@ -255,7 +255,7 @@ fn render_center_area(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    if state.tabs.is_empty() && !diff.is_open && state.show_welcome_on_startup {
+    if state.editor.tabs.is_empty() && !diff.is_open && state.show_welcome_on_startup {
         return div()
             .flex()
             .flex_col()
@@ -288,8 +288,8 @@ fn render_center_area(
                 .border_color(theme.border_subtle)
                 .overflow_x_scroll()
                 .px_0()
-                .children(state.tabs.iter().enumerate().map(|(idx, tab)| {
-                    let is_active = state.active_tab_idx == Some(idx) && !diff.is_open;
+                .children(state.editor.tabs.iter().enumerate().map(|(idx, tab)| {
+                    let is_active = state.editor.active_idx == Some(idx) && !diff.is_open;
                     let is_dirty = tab.dirty;
                     let is_pinned = tab.is_pinned;
                     let tab_title = tab.title.clone();
@@ -535,7 +535,7 @@ fn render_center_area(
                         )
                         .child(icon_14(
                             IconName::PanelRight,
-                            if state.is_split_editor {
+                            if state.editor.is_split {
                                 theme.accent
                             } else {
                                 theme.text_subtle
@@ -543,7 +543,7 @@ fn render_center_area(
                         )),
                 )
                 // If split, Toggle Split Direction button
-                .children(state.is_split_editor.then(|| {
+                .children(state.editor.is_split.then(|| {
                     div()
                         .p_2()
                         .cursor_pointer()
@@ -551,13 +551,13 @@ fn render_center_area(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.split_horizontal = !this.state.split_horizontal;
+                                this.state.editor.split_horizontal = !this.state.editor.split_horizontal;
                                 cx.notify();
                             }),
                         )
                         .child(icon_14(
                             IconName::PanelBottom,
-                            if state.split_horizontal {
+                            if state.editor.split_horizontal {
                                 theme.accent
                             } else {
                                 theme.text_subtle
@@ -774,12 +774,12 @@ fn render_center_area(
                         render_markdown_preview(state, cx).into_any_element()
                     } else if is_md && state.markdown_preview.is_open {
                         render_markdown_side_by_side(state, cx).into_any_element()
-                    } else if state.is_split_editor {
+                    } else if state.editor.is_split {
                         render_split_editor_container(state, cx).into_any_element()
                     } else {
                         crate::editor::render_native_editor(state, cx).into_any_element()
                     }
-                } else if state.is_split_editor {
+                } else if state.editor.is_split {
                     render_split_editor_container(state, cx).into_any_element()
                 } else {
                     crate::editor::render_native_editor(state, cx).into_any_element()
@@ -950,8 +950,8 @@ fn render_split_editor_container(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let is_horiz = state.split_horizontal;
-    let active_pane = state.active_pane;
+    let is_horiz = state.editor.split_horizontal;
+    let active_pane = state.editor.active_pane;
 
     let base = div().relative().size_full().flex().bg(theme.bg_editor);
 
@@ -981,7 +981,7 @@ fn render_split_editor_container(
                 .hover(|s| s.bg(theme.accent))
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                    this.state.split_horizontal = !this.state.split_horizontal;
+                    this.state.editor.split_horizontal = !this.state.editor.split_horizontal;
                     cx.notify();
                 }));
             if is_horiz {
@@ -1019,8 +1019,8 @@ fn render_split_editor_container(
                                 .items_center()
                                 .h_full()
                                 .overflow_hidden()
-                                .children(state.secondary_tabs.iter().enumerate().map(|(idx, tab)| {
-                                    let is_active = state.active_secondary_tab_idx == Some(idx);
+                                .children(state.editor.secondary_tabs.iter().enumerate().map(|(idx, tab)| {
+                                    let is_active = state.editor.active_secondary_idx == Some(idx);
                                     let is_dirty = tab.dirty;
                                     let tab_title = tab.title.clone();
 

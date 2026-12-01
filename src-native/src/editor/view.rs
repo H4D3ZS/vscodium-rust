@@ -22,14 +22,14 @@ pub fn render_editor_pane(
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let theme = &state.theme;
-    let is_focused = state.layout.focused == FocusedPanel::Editor && state.active_pane == pane_idx;
+    let is_focused = state.layout.focused == FocusedPanel::Editor && state.editor.active_pane == pane_idx;
 
     let target_tab = if pane_idx == 0 {
-        state.active_tab_idx.and_then(|idx| state.tabs.get(idx))
+        state.editor.active_idx.and_then(|idx| state.editor.tabs.get(idx))
     } else {
         state
-            .active_secondary_tab_idx
-            .and_then(|idx| state.secondary_tabs.get(idx))
+            .editor.active_secondary_idx
+            .and_then(|idx| state.editor.secondary_tabs.get(idx))
     };
 
     if let Some(tab) = target_tab {

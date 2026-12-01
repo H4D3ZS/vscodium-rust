@@ -28,8 +28,8 @@ fn test_workspace_session_save_and_restore_persistence() {
     // 1. Open Workspace A and open alpha.rs
     state.open_workspace(ws_a.clone());
     state.open_file(&file_a.to_string_lossy());
-    assert_eq!(state.tabs.len(), 1);
-    assert_eq!(state.tabs[0].title, "alpha.rs");
+    assert_eq!(state.editor.tabs.len(), 1);
+    assert_eq!(state.editor.tabs[0].title, "alpha.rs");
     state.save_session();
 
     // Verify that Workspace A dedicated session file was created
@@ -38,10 +38,10 @@ fn test_workspace_session_save_and_restore_persistence() {
 
     // 2. Switch to Workspace B and open beta.rs
     state.open_workspace(ws_b.clone());
-    assert_eq!(state.tabs.len(), 0, "new workspace B starts clean before opening files");
+    assert_eq!(state.editor.tabs.len(), 0, "new workspace B starts clean before opening files");
     state.open_file(&file_b.to_string_lossy());
-    assert_eq!(state.tabs.len(), 1);
-    assert_eq!(state.tabs[0].title, "beta.rs");
+    assert_eq!(state.editor.tabs.len(), 1);
+    assert_eq!(state.editor.tabs[0].title, "beta.rs");
     state.save_session();
 
     let ws_b_file = state.workspace_session_file(&ws_b);
@@ -49,14 +49,14 @@ fn test_workspace_session_save_and_restore_persistence() {
 
     // 3. Switch back to Workspace A: state must be seamlessly restored like VS Code!
     state.open_workspace(ws_a.clone());
-    assert_eq!(state.tabs.len(), 1, "workspace A tabs must be restored");
-    assert_eq!(state.tabs[0].title, "alpha.rs");
+    assert_eq!(state.editor.tabs.len(), 1, "workspace A tabs must be restored");
+    assert_eq!(state.editor.tabs[0].title, "alpha.rs");
     assert_eq!(state.active_tab().unwrap().content(), "fn alpha() {}");
 
     // 4. Switch back to Workspace B: beta.rs must be restored!
     state.open_workspace(ws_b.clone());
-    assert_eq!(state.tabs.len(), 1, "workspace B tabs must be restored");
-    assert_eq!(state.tabs[0].title, "beta.rs");
+    assert_eq!(state.editor.tabs.len(), 1, "workspace B tabs must be restored");
+    assert_eq!(state.editor.tabs[0].title, "beta.rs");
     assert_eq!(state.active_tab().unwrap().content(), "fn beta() {}");
 
     let _ = std::fs::remove_dir_all(&base);
@@ -84,14 +84,14 @@ fn test_workspace_reload_refreshes_disk_state() {
     state.session_dir = Some(sessions_dir);
     state.open_workspace(ws.clone());
     state.open_file(&test_file.to_string_lossy());
-    assert_eq!(state.tabs[0].content(), "const VERSION: &str = \"1.0.0\";");
+    assert_eq!(state.editor.tabs[0].content(), "const VERSION: &str = \"1.0.0\";");
 
     // Simulate external editor or git checkout changing the file on disk
     let _ = std::fs::write(&test_file, "const VERSION: &str = \"2.0.0\";");
 
     // Reload workspace (workbench.action.reloadWindow)
     state.reload_workspace();
-    assert_eq!(state.tabs[0].content(), "const VERSION: &str = \"2.0.0\";");
+    assert_eq!(state.editor.tabs[0].content(), "const VERSION: &str = \"2.0.0\";");
 
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -127,8 +127,8 @@ fn test_empty_workspace_create_new_file_and_folder() {
     // Create file inside folder
     state.create_new_file("src/main.rs");
     assert!(ws.join("src").join("main.rs").is_file());
-    assert_eq!(state.tabs.len(), 1);
-    assert_eq!(state.tabs[0].title, "main.rs");
+    assert_eq!(state.editor.tabs.len(), 1);
+    assert_eq!(state.editor.tabs[0].title, "main.rs");
 
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -156,8 +156,8 @@ fn test_close_workspace_and_reload_lifecycle() {
     state.open_workspace(ws.clone());
     state.open_file(&test_file.to_string_lossy());
     assert!(state.has_workspace);
-    assert_eq!(state.tabs.len(), 1);
-    assert_eq!(state.tabs[0].title, "main.rs");
+    assert_eq!(state.editor.tabs.len(), 1);
+    assert_eq!(state.editor.tabs[0].title, "main.rs");
     assert!(state.is_reloading);
 
     // Reset reload flag to simulate transition end
@@ -168,14 +168,14 @@ fn test_close_workspace_and_reload_lifecycle() {
     assert!(!state.has_workspace);
     assert_eq!(state.workspace_root, std::path::PathBuf::default());
     assert!(state.file_tree.is_empty());
-    assert!(state.tabs.is_empty());
+    assert!(state.editor.tabs.is_empty());
     assert!(state.is_reloading);
 
     // Re-open workspace and verify session persistence
     state.open_workspace(ws.clone());
     assert!(state.has_workspace);
-    assert_eq!(state.tabs.len(), 1);
-    assert_eq!(state.tabs[0].title, "main.rs");
+    assert_eq!(state.editor.tabs.len(), 1);
+    assert_eq!(state.editor.tabs[0].title, "main.rs");
 
     let _ = std::fs::remove_dir_all(&base);
 }

@@ -140,22 +140,22 @@ fn test_welcome_on_startup_preference_round_trips() {
 #[test]
 fn test_state_tabs_lifecycle() {
     let mut state = HadesNativeState::new();
-    let initial_tabs = state.tabs.len();
+    let initial_tabs = state.editor.tabs.len();
 
     // Create a temporary tab
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.push(OpenTab::new(
         "foo.rs".into(),
         "foo.rs".into(),
         "hello world".into(),
     ));
-    let new_idx = state.tabs.len() - 1;
+    let new_idx = state.editor.tabs.len() - 1;
     state.select_tab(new_idx);
-    assert_eq!(state.active_tab_idx, Some(new_idx));
+    assert_eq!(state.editor.active_idx, Some(new_idx));
     assert_eq!(state.active_tab().unwrap().content(), "hello world");
 
     // Close tab
     state.close_tab(new_idx);
-    assert_eq!(state.tabs.len(), initial_tabs);
+    assert_eq!(state.editor.tabs.len(), initial_tabs);
 }
 
 /// A model picked from a live BYOK listing must route to that provider —
@@ -173,7 +173,7 @@ fn test_cloud_model_routing_explicit_provider() {
     ));
     let _ = std::fs::create_dir_all(&temp_dir);
     state.session_dir = Some(temp_dir.clone());
-    state.tabs.clear();
+    state.editor.tabs.clear();
 
     // No explicit provider: an unrecognized name falls to the local
     // backend (legacy behavior for hand-typed names).
@@ -216,7 +216,7 @@ fn test_keyed_cloud_providers() {
     ));
     let _ = std::fs::create_dir_all(&temp_dir);
     state.session_dir = Some(temp_dir.clone());
-    state.tabs.clear();
+    state.editor.tabs.clear();
 
     // Neutralize any real keys stored on this machine so the test is
     // independent of developer state.
@@ -252,7 +252,7 @@ fn test_close_agent_thread_bookkeeping() {
     ));
     let _ = std::fs::create_dir_all(&temp_dir);
     state.session_dir = Some(temp_dir.clone());
-    state.tabs.clear();
+    state.editor.tabs.clear();
     state.agent_threads.clear();
 
     let thread = |id: &str, texts: &[&str]| AgentThread {
@@ -318,12 +318,12 @@ fn test_state_find_bar() {
     assert!(state.find.open);
 
     // Put a tab with text to find
-    state.tabs.push(OpenTab::new(
+    state.editor.tabs.push(OpenTab::new(
         "test.rs".into(),
         "test.rs".into(),
         "fn foo() { foo(); }".into(),
     ));
-    state.active_tab_idx = Some(state.tabs.len() - 1);
+    state.editor.active_idx = Some(state.editor.tabs.len() - 1);
 
     state.find.query = "foo".into();
     state.update_find_matches();

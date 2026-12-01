@@ -563,10 +563,10 @@ pub fn render_debug_panel(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _e, _w, cx| {
-                                                this.state.debug.add_watch("state.tabs.len()");
+                                                this.state.debug.add_watch("state.editor.tabs.len()");
                                                 this.state
                                                     .toast_manager
-                                                    .push_info("Added watch: state.tabs.len()");
+                                                    .push_info("Added watch: state.editor.tabs.len()");
                                                 cx.notify();
                                             }),
                                         )

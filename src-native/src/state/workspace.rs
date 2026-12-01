@@ -213,11 +213,11 @@ impl HadesNativeState {
             // 3. Try to restore saved workspace session
             let restored = self.load_workspace_session(&path);
             if !restored {
-                self.tabs.clear();
-                self.active_tab_idx = None;
-                self.secondary_tabs.clear();
-                self.active_secondary_tab_idx = None;
-                self.is_split_editor = false;
+                self.editor.tabs.clear();
+                self.editor.active_idx = None;
+                self.editor.secondary_tabs.clear();
+                self.editor.active_secondary_idx = None;
+                self.editor.is_split = false;
             }
 
             self.toast_manager.push_info(&format!("Opened folder: {}", self.workspace_root.display()));
@@ -241,11 +241,11 @@ impl HadesNativeState {
         self.has_workspace = false;
         self.workspace_root = PathBuf::default();
         self.file_tree.clear();
-        self.tabs.clear();
-        self.active_tab_idx = None;
-        self.secondary_tabs.clear();
-        self.active_secondary_tab_idx = None;
-        self.is_split_editor = false;
+        self.editor.tabs.clear();
+        self.editor.active_idx = None;
+        self.editor.secondary_tabs.clear();
+        self.editor.active_secondary_idx = None;
+        self.editor.is_split = false;
         self.scm.refresh(&PathBuf::default());
         self.run_configs = crate::panels::RunConfigsState::default();
         self.canvases.clear();
@@ -294,7 +294,7 @@ impl HadesNativeState {
         self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root)));
         self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
 
-        for tab in &mut self.tabs {
+        for tab in &mut self.editor.tabs {
             let p = Path::new(&tab.path);
             if p.exists() {
                 if let Ok(content) = std::fs::read_to_string(p) {
@@ -304,7 +304,7 @@ impl HadesNativeState {
                 }
             }
         }
-        for tab in &mut self.secondary_tabs {
+        for tab in &mut self.editor.secondary_tabs {
             let p = Path::new(&tab.path);
             if p.exists() {
                 if let Ok(content) = std::fs::read_to_string(p) {
