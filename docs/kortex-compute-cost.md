@@ -151,12 +151,12 @@ exactly as before.
 
 tgrep is MIT-licensed (Microsoft) — permissively shippable. Rather than
 redistribute Microsoft's pre-built release binary, tgrep is vendored as a
-**git submodule at `tgrep/`, forked to
+**git submodule at `third_party/tgrep/`, forked to
 [H4D3ZS/tgrep](https://github.com/H4D3ZS/tgrep)** (the same pattern as the
 `kortex` submodule, a fork of ROCmFPX/llama.cpp) and built from source:
 
 - `cargo xtask tgrep` runs `cargo build --release -p tgrep-cli` inside
-  the submodule and stages the output at `src-tauri/bundles/tgrep/tgrep.exe`
+  the submodule and stages the output at `crates/engine/bundles/tgrep/tgrep[.exe]`
   — the exact path the bundling code already expected from the earlier
   download-based approach, so **zero Rust-side change** was needed when the
   source of the binary changed from "downloaded zip" to "built from our
@@ -191,7 +191,7 @@ Moved it into `tgrep-core` (`git mv`, history preserved; one new dependency,
 library entry point on top of it — walker + shared matcher, no CLI, no
 process.
 
-`src-tauri` now depends on `tgrep-core` directly (`path = "../tgrep/tgrep-core"`,
+`crates/engine` depends on `tgrep-core` directly (`path = "../../third_party/tgrep/tgrep-core"`,
 same pattern as the existing `libaim`/`hades-harness` path dependencies), and
 `domain::indexing::tgrep_search::run_in_process` calls
 `search_directory` **in-process** — no subprocess, no JSON round-trip, no

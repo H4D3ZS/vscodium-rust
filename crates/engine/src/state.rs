@@ -230,7 +230,6 @@ impl EditorState {
         let root = resolve_startup_root(&config_dir);
         let browser_state = Arc::new(browser::BrowserState::new());
         let memory_optimizer = Arc::new(memory_optimizer::MemoryOptimizer::new());
-        let git_manager = Arc::new(crate::git::GitManager::new());
         let perf_monitor = Arc::new(PerformanceMonitor::new());
         let attachment_manager = Arc::new(AttachmentManager::new());
         let knowledge_distiller = Arc::new(KnowledgeDistiller::new(&root));
@@ -245,7 +244,6 @@ impl EditorState {
             "".to_string(),
             root.clone(),
             browser_state.clone(),
-            git_manager.clone(),
             config_dir.clone(),
             memory_optimizer.clone(),
             perf_monitor.clone(),
@@ -311,7 +309,7 @@ impl EditorState {
 
         let shared_lsp_diags: lsp::DiagnosticsMap =
             Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
-        let lsp_router_inst = crate::lsp_router::LspRouter::new(shared_lsp_diags.clone());
+        let lsp_router_inst = crate::lsp_router::LspRouter::new();
 
         Self {
             editor: EditorCore {

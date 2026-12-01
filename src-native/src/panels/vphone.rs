@@ -417,18 +417,6 @@ pub fn pairing_code_for_selected(label: &str) -> Result<String, String> {
     vphone::manager().pairing_for(&name, label)
 }
 
-pub fn detach_selected() {
-    let Some(name) = ui().selected.clone() else { return };
-    vphone::manager().detach(&name);
-    STREAM_STOP.store(true, Ordering::SeqCst);
-    update(|u| {
-        u.remotes.retain(|r| r != &name);
-        u.frame = None;
-        u.streaming = false;
-        u.status = format!("Detached {name}");
-    });
-}
-
 /// Pick an `.ipa`/`.app` and install it into the selected guest.
 ///
 /// The picker runs on a worker thread — `rfd` blocks — and the install goes

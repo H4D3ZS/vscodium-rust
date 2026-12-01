@@ -3,47 +3,7 @@
 //! Claude Code route resolver. Lemonade (llama.cpp on AMD/ROCm) is the only
 //! local backend. Plain async fns — callable from any shell.
 
-use super::model_manager::{get_context_window, is_suitable_for_offline, ModelInfo};
 use serde_json::{json, Value};
-
-/// Detect provider from model name string. Returns `(provider, model, local_url)`.
-///
-/// **Lemonade is the only local backend.** It runs real llama.cpp and serves
-/// every local GGUF, so anything that isn't recognisably a cloud model name
-/// routes there. `preferred_provider` still wins for local names, since Lemonade
-/// serves qwen/llama/gemma GGUFs whose names look like cloud families.
-pub fn detect_provider(model: &str, preferred_provider: Option<&str>) -> (String, String, Option<String>) {
-    let ml = model.to_lowercase();
-
-    let lemonade_url = std::env::var("LEMONADE_URL")
-        .unwrap_or_else(|_| "http://localhost:13305".to_string());
-
-    if let Some(p) = preferred_provider.map(str::trim).filter(|p| !p.is_empty()) {
-        // Only honor the preference for local backends whose model names are
-        // ambiguous; cloud models (claude/gemini/gpt) still name-sniff below.
-        let is_cloud_name = ml.contains("claude") || ml.contains("gemini")
-            || ml.contains("gpt") || ml.contains("o1") || ml.contains("o3");
-        if !is_cloud_name && p.to_lowercase() == "lemonade" {
-            return ("lemonade".into(), model.to_string(), Some(lemonade_url));
-        }
-    }
-
-    if ml.contains("claude-opus-4-8") {
-        ("highwayapi".into(), model.to_string(), None)
-    } else if ml.contains("claude") {
-        ("anthropic".into(), model.to_string(), None)
-    } else if ml.contains("gemini") {
-        ("google".into(), model.to_string(), None)
-    } else if ml.contains("gpt") || ml.contains("o1") || ml.contains("o3") {
-        ("openai".into(), model.to_string(), None)
-    } else if ml.contains("glm") || ml.contains("huggingface") || ml.contains("hf") {
-        ("huggingface".into(), model.to_string(), None)
-    } else {
-        // Everything else — bare GGUF family names, colon-tagged names, anything
-        // unrecognised — is local, and local means Lemonade.
-        ("lemonade".into(), model.to_string(), Some(lemonade_url))
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Lemonade per-model tuning
@@ -235,29 +195,6 @@ pub fn lemonade_server_exe() -> Option<std::path::PathBuf> {
     None
 }
 
-/// Poll `GET /api/v1/health` until the server answers, or `timeout` elapses.
-pub async fn lemonade_wait_healthy(base: &str, timeout: std::time::Duration) -> bool {
-    let deadline = std::time::Instant::now() + timeout;
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-    else {
-        return false;
-    };
-    let url = format!("{}/api/v1/health", base.trim_end_matches('/'));
-    loop {
-        if let Ok(r) = client.get(&url).send().await {
-            if r.status().is_success() {
-                return true;
-            }
-        }
-        if std::time::Instant::now() >= deadline {
-            return false;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(750)).await;
-    }
-}
-
 /// Bring Lemonade up and the agent model resident, so the FIRST prompt works.
 ///
 /// Without this the first prompt after launching the IDE fails: Lemonade may not
@@ -297,105 +234,6 @@ pub fn resolve_claude_anthropic_base(lemonade_base: &str, route: Option<&str>) -
         }),
         _ => Ok(proxy.unwrap_or(lemonade_base)), // auto
     }
-}
-
-/// Also pre-loads the model. A cold load is ~20-30s for the 35B; paying it at
-/// startup rather than inside the user's first prompt is the difference between
-/// "slow app launch" and "the AI is broken".
-///
-/// Never fails the caller — returns a human-readable status either way, because
-/// this runs at startup where nothing useful can be done with an error.
-pub async fn lemonade_ensure_ready(base: &str, model: &str) -> String {
-    if !lemonade_wait_healthy(base, std::time::Duration::from_secs(2)).await {
-        let Some(exe) = lemonade_server_exe() else {
-            return "Lemonade Server is not running and was not found on this machine.".into();
-        };
-        let mut cmd = std::process::Command::new(&exe);
-        {
-            use crate::process_ext::CommandExtHidden as _;
-            // Detached: the server outlives the IDE and must not inherit our
-            // console or die with us. Hidden: no stray window on launch.
-            cmd.detached_sidecar();
-        }
-        cmd.stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        if cmd.spawn().is_err() {
-            return format!("Failed to start Lemonade Server at {}", exe.display());
-        }
-        if !lemonade_wait_healthy(base, std::time::Duration::from_secs(90)).await {
-            return "Started Lemonade Server but it did not become healthy in 90s.".into();
-        }
-    }
-
-    if model.trim().is_empty() {
-        return "Lemonade is up. No model selected.".into();
-    }
-    if lemonade_loaded_models(base).await.iter().any(|m| m == model) {
-        return format!("Lemonade ready; {model} already loaded.");
-    }
-
-    // Tuning must be applied BEFORE the load — ctx_size and llamacpp.args only
-    // take effect at load time.
-    apply_lemonade_tuning(base, model).await;
-    if lemonade_loaded_models(base).await.iter().any(|m| m == model) {
-        format!("Lemonade ready; {model} loaded.")
-    } else {
-        format!("Lemonade is up but {model} did not load — check `lemonade list`.")
-    }
-}
-
-/// The context window actually in force, in tokens.
-///
-/// Prefers the `ctx_size` the running llama-server was loaded with (ground
-/// truth), falling back to the tuned value for the selected model.
-///
-/// Exists because the UI used to GUESS the window from the model name — a
-/// `35B` in the id mapped to 32768, so the status bar read "11/33k" while the
-/// server was actually serving 98304. A wrong context number is not cosmetic on
-/// this stack: over-reporting hides an impending overflow, and overflow returns
-/// an empty HTTP 200 that looks like the agent hanging.
-pub async fn lemonade_context_window(
-    state: &crate::EditorState,
-) -> Result<u32, String> {
-    let base = state.ai.engine.lemonade_base().await;
-    let base = base.trim_end_matches('/');
-    let model = state.ai.current_model.lock().await.clone();
-
-    // Ground truth: what the loaded process is actually running with.
-    if let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-    {
-        if let Ok(resp) = client.get(format!("{base}/api/v1/health")).send().await {
-            if let Ok(body) = resp.json::<Value>().await {
-                if let Some(rows) = body.get("all_models_loaded").and_then(|a| a.as_array()) {
-                    if let Some(ctx) = rows
-                        .iter()
-                        .find(|m| {
-                            m.get("model_name").and_then(|n| n.as_str()) == Some(model.as_str())
-                        })
-                        .and_then(|m| m.get("recipe_options"))
-                        .and_then(|o| o.get("ctx_size"))
-                        .and_then(|c| c.as_u64())
-                    {
-                        return Ok(ctx as u32);
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(lemonade_tuning(&model).0)
-}
-
-/// Start Lemonade and preload the selected model. Safe to call repeatedly.
-pub async fn lemonade_autostart(
-    state: &crate::EditorState,
-) -> Result<String, String> {
-    let base = state.ai.engine.lemonade_base().await;
-    let model = state.ai.current_model.lock().await.clone();
-    Ok(lemonade_ensure_ready(base.trim_end_matches('/'), &model).await)
 }
 
 /// Models that are **loaded right now**, from `GET /api/v1/health`.
@@ -1285,94 +1123,6 @@ pub async fn set_lemonade_url(state: &crate::EditorState, url: String) -> Result
     state.memory.attachments.set_inference_url(url).await;
 
     Ok(())
-}
-
-/// Set the "Operator" — the small fast model (on Lemonade) that runs
-/// sub-agents and the Lite/Mid APEX bank while the reasoner keeps the main
-/// loop. Empty string clears the override (back to the built-in default).
-/// Backed by process env so `gpu_offload::operator_model()` / `operator_url()`
-/// pick it up without threading state.
-pub fn kortex_set_operator(model: Option<String>, url: Option<String>) {
-    match model.map(|s| s.trim().to_string()) {
-        Some(m) if !m.is_empty() => std::env::set_var("KORTEX_OPERATOR_MODEL", m),
-        _ => std::env::remove_var("KORTEX_OPERATOR_MODEL"),
-    }
-    match url.map(|s| s.trim().trim_end_matches('/').to_string()) {
-        Some(u) if !u.is_empty() => std::env::set_var("KORTEX_OPERATOR_URL", u),
-        _ => std::env::remove_var("KORTEX_OPERATOR_URL"),
-    }
-}
-
-/// Current Operator model + URL (after env / default resolution).
-pub fn kortex_get_operator() -> Value {
-    json!({
-        "model": super::gpu_offload::operator_model(),
-        "url": super::gpu_offload::operator_url(),
-    })
-}
-
-/// List the local text-generation models Lemonade serves.
-///
-/// The catalog at `/api/v1/models` also lists image/speech recipes (`sd-cpp`,
-/// `whispercpp`, `kokoro`), which are filtered out so the model picker only
-/// offers LLMs.
-pub async fn list_local_models(base: &str) -> Result<Vec<ModelInfo>, String> {
-    let base = base.trim_end_matches('/');
-    let client = reqwest::Client::new();
-    let response = client
-        .get(format!("{}/api/v1/models", base))
-        .timeout(std::time::Duration::from_secs(5))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to connect to Lemonade at {}: {}", base, e))?;
-    let data: Value = response
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse Lemonade response: {}", e))?;
-    let rows = data
-        .get("data")
-        .and_then(|d| d.as_array())
-        .or_else(|| data.as_array())
-        .cloned()
-        .unwrap_or_default();
-
-    let mut models = Vec::new();
-    for model in &rows {
-        if !model.get("downloaded").and_then(|d| d.as_bool()).unwrap_or(false) {
-            continue;
-        }
-        if model.get("recipe").and_then(|r| r.as_str()) != Some("llamacpp") {
-            continue;
-        }
-        let Some(name) = model.get("id").and_then(|n| n.as_str()) else {
-            continue;
-        };
-        let context_window = get_context_window(name);
-        let suitable = is_suitable_for_offline(name);
-        models.push(ModelInfo {
-            name: name.to_string(),
-            context_window,
-            recommended: suitable && context_window >= 16_384,
-            supports_12b_and_below: suitable,
-        });
-    }
-
-    // Recommended first, then by window size.
-    models.sort_by(|a, b| {
-        if a.recommended != b.recommended {
-            b.recommended.cmp(&a.recommended)
-        } else {
-            b.context_window.cmp(&a.context_window)
-        }
-    });
-
-    if models.is_empty() {
-        return Err(format!(
-            "No models found on the Lemonade server at {}. Pull one with `lemonade pull <hf-repo>:<quant>`.",
-            base
-        ));
-    }
-    Ok(models)
 }
 
 #[cfg(test)]

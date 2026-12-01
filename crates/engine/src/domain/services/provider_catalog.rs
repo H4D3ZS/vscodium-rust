@@ -88,13 +88,6 @@ pub fn catalog() -> &'static Catalog {
     CATALOG.get_or_init(|| Catalog::load(None))
 }
 
-/// Build from an explicit override directory. Used by the shells at startup
-/// before anything reads [`catalog`], and by tests.
-pub fn init_from(config_dir: &Path) -> &'static Catalog {
-    static CATALOG: OnceLock<Catalog> = OnceLock::new();
-    CATALOG.get_or_init(|| Catalog::load(Some(config_dir)))
-}
-
 impl Catalog {
     fn load(config_dir: Option<&Path>) -> Self {
         let override_text = config_dir

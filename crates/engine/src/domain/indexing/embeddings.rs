@@ -34,10 +34,6 @@ pub fn default_embed_model() -> &'static str {
 /// built with a different model.
 pub const DEFAULT_EMBED_DIMS: usize = 1024;
 
-pub async fn embed_text_async(text: &str, model: Option<&str>) -> Result<Vec<f32>, String> {
-    embed_text_at(text, model, &default_embed_base_url()).await
-}
-
 pub async fn embed_text_at(
     text: &str,
     model: Option<&str>,
@@ -88,28 +84,6 @@ pub async fn embed_text_at(
 
     let body: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
     parse_embedding_array(&body)
-}
-
-/// Blocking embed for sync indexing loops.
-pub fn embed_text_blocking(text: &str, model: Option<&str>) -> Result<Vec<f32>, String> {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
-    rt.block_on(embed_text_async(text, model))
-}
-
-/// Blocking embed at a specific backend URL.
-pub fn embed_text_blocking_at(
-    text: &str,
-    model: Option<&str>,
-    base_url: &str,
-) -> Result<Vec<f32>, String> {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
-    rt.block_on(embed_text_at(text, model, base_url))
 }
 
 /// Extract the vector from either backend's response shape.

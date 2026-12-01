@@ -79,14 +79,6 @@ pub fn remove_host(host: &str) {
     approval::revoke(ApprovalKind::WebHost, &host);
 }
 
-/// Hook for tier code: does fetching `url` need a user approval?
-pub fn needs_approval(url: &str) -> bool {
-    Url::parse(url)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| !is_allowed_host(h)))
-        .unwrap_or(true)
-}
-
 #[async_trait::async_trait]
 pub trait Resolver: Send + Sync {
     async fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<IpAddr>>;

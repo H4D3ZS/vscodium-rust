@@ -30,14 +30,6 @@ pub struct BrowserProc {
     stdout: BufReader<ChildStdout>,
 }
 
-/// Politely close the browser then kill the sidecar process. Exposed so other
-/// modules (e.g. ai_tools) can shut the live browser down without touching the
-/// private process fields.
-pub async fn shutdown_proc(p: &mut BrowserProc) -> Result<(), String> {
-    let _ = send_cmd(p, "close", json!({}), 10).await;
-    p.child.kill().await.map_err(|e| e.to_string())
-}
-
 fn sidecar_path() -> std::path::PathBuf {
     std::env::temp_dir().join("vscodium_browser_agent.py")
 }
@@ -376,67 +368,6 @@ fn strip_html(html: &str) -> String {
     clean.trim().to_string()
 }
 
-fn get_dom_summary(html: &str) -> String {
-    let mut summary = Vec::new();
-    
-    if let Ok(re_a) = Regex::new(r#"<a\s+[^>]*?href=["']([^"']*)["'][^>]*>(.*?)</a>"#) {
-        for cap in re_a.captures_iter(html) {
-            let href = cap.get(1).map(|m| m.as_str()).unwrap_or("");
-            let text = strip_html(cap.get(2).map(|m| m.as_str()).unwrap_or(""));
-            summary.push(json!({
-                "tag": "a",
-                "text": text.chars().take(100).collect::<String>(),
-                "id": "",
-                "placeholder": href,
-                "role": "link",
-                "aria_label": ""
-            }));
-        }
-    }
-    
-    if let Ok(re_btn) = Regex::new(r#"<button[^>]*>(.*?)</button>"#) {
-        for cap in re_btn.captures_iter(html) {
-            let text = strip_html(cap.get(1).map(|m| m.as_str()).unwrap_or(""));
-            summary.push(json!({
-                "tag": "button",
-                "text": text.chars().take(100).collect::<String>(),
-                "id": "",
-                "placeholder": "",
-                "role": "button",
-                "aria_label": ""
-            }));
-        }
-    }
-
-    if let Ok(re_input) = Regex::new(r#"<input\s+([^>]*?)>"#) {
-        for cap in re_input.captures_iter(html) {
-            let attrs = cap.get(1).map(|m| m.as_str()).unwrap_or("");
-            let placeholder = if attrs.contains("placeholder=") {
-                attrs.split("placeholder=")
-                    .nth(1)
-                    .unwrap_or("")
-                    .trim_matches(|c| c == '"' || c == '\'' || c == ' ')
-                    .split(' ')
-                    .next()
-                    .unwrap_or("")
-                    .to_string()
-            } else {
-                "".to_string()
-            };
-            summary.push(json!({
-                "tag": "input",
-                "text": "",
-                "id": "",
-                "placeholder": placeholder,
-                "role": "textbox",
-                "aria_label": ""
-            }));
-        }
-    }
-
-    serde_json::to_string(&summary).unwrap_or_else(|_| "[]".to_string())
-}
-
 fn get_content_summary_internal(html: &str, text: &str) -> Value {
     let mut links = Vec::new();
     if let Ok(re_a) = Regex::new(r#"<a\s+[^>]*?href=["']([^"']*)["'][^>]*>(.*?)</a>"#) {
@@ -479,19 +410,6 @@ fn get_content_summary_internal(html: &str, text: &str) -> Value {
 
 
 
-
-pub async fn capture_vision_context_internal(state: &BrowserState) -> Result<Value, String> {
-    let content = state.cmd("content", json!({}), 30).await?;
-    let shot = state.cmd("screenshot", json!({}), 30).await.unwrap_or_else(|_| json!({}));
-    let html = content.get("html").and_then(|v| v.as_str()).unwrap_or("");
-
-    Ok(json!({
-        "url": content.get("url").cloned().unwrap_or_else(|| json!("")),
-        "title": content.get("title").cloned().unwrap_or_else(|| json!("")),
-        "screenshot": shot.get("screenshot").cloned().unwrap_or_else(|| json!("")),
-        "dom_summary": get_dom_summary(html)
-    }))
-}
 
 
 /// Tauri-free variant: callable by the engine via its `Arc<BrowserState>`

@@ -231,18 +231,3 @@ if (Java.available) {
     });
 }
 "#;
-
-/// Generates a combined script or retrieves a specific Frida preset
-pub fn get_frida_preset(kind: FridaPresetKind) -> &'static str {
-    kind.script_source()
-}
-
-/// Returns all available Frida bypass presets
-pub fn all_presets() -> &'static [FridaPresetKind] {
-    &[
-        FridaPresetKind::FlutterBoringSsl,
-        FridaPresetKind::AndroidOkHttpTrustManager,
-        FridaPresetKind::IosSecTrustPinning,
-        FridaPresetKind::UniversalJailbreakRoot,
-    ]
-}

@@ -1848,7 +1848,6 @@ mod security_audit_pattern_tests {
     }
 }
 
-// TODO(ai_tools): these tests pre-date the AiTools::new(...) refactor that
 #[cfg(test)]
 mod shell_translator_tests {
     use crate::domain::tools::ShellTranslator;
@@ -1917,99 +1916,6 @@ mod shell_translator_tests {
         assert!(ShellTranslator::prefers_git_bash("grep -Eo api index.js"));
         assert!(ShellTranslator::prefers_git_bash("curl -s https://example.com > out.js"));
         assert!(!ShellTranslator::prefers_git_bash("Get-ChildItem"));
-    }
-}
-
-// TODO(ai_tools): these tests pre-date the AiTools::new(...) refactor that
-// added knowledge_distiller / patch_engine / ghost_runtime / shadow_workspace /
-// apex parameters. Re-enable by feature-gating with `#[cfg(test)]` once the
-// constructor calls have been updated to the current 10-arg signature. Until
-// then they're skipped with `cfg(any())` so the rest of the test suite (in
-// particular kortex_gac and kortex_kvcache) can still run.
-#[cfg(any())]
-mod tests {
-    use super::*;
-    use uuid::Uuid;
-
-    #[test]
-    pub(crate) fn test_validate_path_safe() {
-        let root = std::env::temp_dir().join(format!("test_root_{}", Uuid::new_v4()));
-        fs::create_dir_all(&root).unwrap();
-
-        let browser_state = Arc::new(crate::browser::BrowserState::new());
-        let git_manager = Arc::new(crate::git::GitManager::new());
-        let mcp_registry = Arc::new(crate::mcp_registry::McpRegistry::new(
-            root.join("mcp_config.json"),
-        ));
-        let ai_tools = AiTools::new(
-            root.clone(),
-            browser_state,
-            git_manager,
-            mcp_registry,
-            Arc::new(crate::knowledge_distiller::KnowledgeDistiller::new(root.clone())),
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
-
-        // Safe relative path
-        let res = ai_tools.validate_path(&root, "src/main.rs");
-        assert!(res.is_ok());
-        assert_eq!(res.unwrap(), root.join("src/main.rs"));
-
-        // Safe dot path
-        let res = ai_tools.validate_path(&root, ".");
-        assert!(res.is_ok());
-    }
-
-    #[test]
-    pub(crate) fn test_validate_path_traversal() {
-        let root = std::env::temp_dir().join(format!("test_root_{}", Uuid::new_v4()));
-        fs::create_dir_all(&root).unwrap();
-
-        let browser_state = Arc::new(crate::browser::BrowserState::new());
-        let git_manager = Arc::new(crate::git::GitManager::new());
-        let mcp_registry = Arc::new(crate::mcp_registry::McpRegistry::new(
-            root.join("mcp_config.json"),
-        ));
-        let ai_tools = AiTools::new(
-            root.clone(),
-            browser_state,
-            git_manager,
-            mcp_registry,
-            Arc::new(crate::knowledge_distiller::KnowledgeDistiller::new(root.clone())),
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
-
-        // Simple traversal
-        let res = ai_tools.validate_path(&root, "../secrets.txt");
-        assert!(res.is_err());
-
-        // Nested traversal
-        let res = ai_tools.validate_path(&root, "src/../../etc/passwd");
-        assert!(res.is_err());
-    }
-
-    #[test]
-    pub(crate) fn test_validate_path_absolute_escape() {
-        let root = std::env::temp_dir().join(format!("test_root_{}", Uuid::new_v4()));
-        fs::create_dir_all(&root).unwrap();
-
-        let browser_state = Arc::new(crate::browser::BrowserState::new());
-        let git_manager = Arc::new(crate::git::GitManager::new());
-        let mcp_registry = Arc::new(crate::mcp_registry::McpRegistry::new(
-            root.join("mcp_config.json"),
-        ));
-        let ai_tools = AiTools::new(
-            root.clone(),
-            browser_state,
-            git_manager,
-            mcp_registry,
-            Arc::new(crate::knowledge_distiller::KnowledgeDistiller::new(root.clone())),
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
-
-        // Absolute path outside root
-        let res = ai_tools.validate_path(&root, "/etc/passwd");
-        assert!(res.is_err());
     }
 }
 

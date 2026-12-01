@@ -12,7 +12,7 @@
 //! Blind/differential detection still lives in the native injection rules; this complements
 //! them so a finding isn't lost when fingerprint bucketing is too coarse.
 
-use crate::vega::model::{Alert, HttpResponse, PathState, Severity};
+use crate::vega::model::{Alert, HttpResponse, Severity};
 
 /// Substrings (lowercased) that only appear when a DB driver echoes a query
 /// error. Kept specific enough to avoid matching ordinary pages that merely
@@ -90,12 +90,6 @@ pub fn sql_alert(resource: &str, param: &str, signature: &str, evidence: &str, t
         extra: Default::default(),
         timestamp_ms: ts_ms,
     }
-}
-
-/// Stable dedupe key for an alert produced here.
-pub fn dedupe_key(ps: &PathState, param: &str) -> String {
-    let base = ps.uri.split('?').next().unwrap_or(&ps.uri);
-    format!("sql-error:{base}:{param}")
 }
 
 #[cfg(test)]

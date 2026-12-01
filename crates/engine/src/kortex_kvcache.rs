@@ -46,11 +46,6 @@ pub fn harness_rewriter(grammar_ok: bool) -> Option<Arc<dyn RequestRewriter>> {
     Some(Arc::new(HarnessRewriter(cfg)))
 }
 
-/// Start the KV-cache proxy with the harness rewriter attached.
-pub async fn kortex_kvcache_start(opts: KvCacheOptions) -> Result<u16, String> {
-    start_with(opts, &harness_rewriter).await
-}
-
 /// Stop the KV-cache proxy.
 pub async fn kortex_kvcache_stop() -> Result<(), String> {
     stop().await

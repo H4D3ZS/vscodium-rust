@@ -93,47 +93,6 @@ fn file_exists(p: &Path) -> bool {
     p.is_file()
 }
 
-fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-    for entry in walkdir::WalkDir::new(src)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        let rel = entry.path().strip_prefix(src).map_err(|e| e.to_string())?;
-        if rel.as_os_str().is_empty() {
-            continue;
-        }
-        let target = dst.join(rel);
-        if entry.file_type().is_dir() {
-            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-        } else {
-            if let Some(parent) = target.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            std::fs::copy(entry.path(), &target).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
-}
-
-/// Copy bundled PortableGit into `%LOCALAPPDATA%\\HADES\\git` if missing.
-pub fn ensure_portable_git_installed() -> Result<bool, String> {
-    let dest = portable_git_root();
-    let bash = dest.join("bin").join("bash.exe");
-    if bash.is_file() {
-        return Ok(false);
-    }
-    let Some(src) = repo_bundles_git() else {
-        return Ok(false);
-    };
-    std::fs::create_dir_all(hades_home()).map_err(|e| e.to_string())?;
-    if dest.exists() {
-        let _ = std::fs::remove_dir_all(&dest);
-    }
-    copy_dir_all(&src, &dest)?;
-    Ok(true)
-}
-
 fn rg_exe_name() -> &'static str {
     if cfg!(windows) {
         "rg.exe"
@@ -203,35 +162,6 @@ fn repo_bundles_ripgrep() -> Option<PathBuf> {
         }
     }
     None
-}
-
-/// Copy bundled `rg` into `%LOCALAPPDATA%\\HADES\\ripgrep` on first launch.
-pub fn ensure_ripgrep_installed() -> Result<bool, String> {
-    let dest_dir = portable_ripgrep_root();
-    let dest = dest_dir.join(rg_exe_name());
-    if dest.is_file() {
-        return Ok(false);
-    }
-    let Some(src_dir) = repo_bundles_ripgrep() else {
-        return Ok(false);
-    };
-    let src = src_dir.join(rg_exe_name());
-    if !src.is_file() {
-        return Ok(false);
-    }
-    std::fs::create_dir_all(hades_home()).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
-    std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = std::fs::metadata(&dest) {
-            let mut perms = meta.permissions();
-            perms.set_mode(0o755);
-            let _ = std::fs::set_permissions(&dest, perms);
-        }
-    }
-    Ok(true)
 }
 
 /// Resolve bundled or installed ripgrep — preferred over system PATH.

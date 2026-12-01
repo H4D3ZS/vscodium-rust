@@ -24,19 +24,9 @@ pub struct ModelMemoryState {
     pub access_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OffloadStrategy {
-    pub keep_active_in_ram: bool,    // Keep hot model in RAM
-    pub use_moe_routing: bool,       // Route MoE experts smartly
-    pub enable_ane_offload: bool,    // Use ANE for compute offloading
-    pub aim_compression: bool,       // Compress to .aim format
-}
-
 pub struct MemoryOffloadManager {
     budget: Arc<Mutex<MemoryBudget>>,
     models: Arc<Mutex<Vec<ModelMemoryState>>>,
-    strategy: OffloadStrategy,
-    aim_path: PathBuf,
 }
 
 impl MemoryOffloadManager {
@@ -55,13 +45,6 @@ impl MemoryOffloadManager {
         Self {
             budget: Arc::new(Mutex::new(budget)),
             models: Arc::new(Mutex::new(Vec::new())),
-            strategy: OffloadStrategy {
-                keep_active_in_ram: true,
-                use_moe_routing: true,
-                enable_ane_offload: true,
-                aim_compression: true,
-            },
-            aim_path: aim_cache_dir,
         }
     }
 

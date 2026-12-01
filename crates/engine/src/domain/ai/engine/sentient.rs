@@ -169,7 +169,6 @@ impl Sentient {
         api_key: String,
         root_path: PathBuf,
         browser_state: Arc<crate::browser::BrowserState>,
-        git_manager: Arc<crate::git::GitManager>,
         config_dir: PathBuf,
         memory_optimizer: Arc<crate::memory_optimizer::MemoryOptimizer>,
         perf_monitor: Arc<crate::performance::PerformanceMonitor>,
@@ -208,7 +207,6 @@ impl Sentient {
         let ai_tools = Arc::new(AiTools::new(
             root_path.clone(),
             browser_state.clone(),
-            git_manager.clone(),
             mcp_registry.clone(),
             memory_store.clone(),
             knowledge_distiller.clone(),
@@ -226,7 +224,6 @@ impl Sentient {
         let tool_invoker = Arc::new(ToolInvoker::new(
             ai_tools.clone(),
             mcp_registry.clone(),
-            config_dir.clone(),
         ));
         let ane_engine = Arc::new(tokio::sync::Mutex::new(None));
 

@@ -177,33 +177,6 @@ pub fn inventory_json(category: Option<&str>) -> Value {
     })
 }
 
-/// Adversary-emulation playbook for prompts (authorized scope only).
-pub const ADVERSARY_EMULATION_PLAYBOOK: &str = r#"ADVERSARY EMULATION PLAYBOOK (Red Team / authorized bug bounty — NOT unauthorized targets):
-
-MINDSET: Think like a skilled adversary (black-hat TTPs) to defend like a red teamer. Every technique is for assets you OWN or are explicitly authorized to test.
-
-START EVERY ENGAGEMENT:
-1. sec_distro_inventory — discover Kali/Parrot/Debian tools on PATH
-2. Scope lock — exact URL/host; no localhost pivot on external web tests
-3. Pick native tools from inventory before writing custom scripts
-
-PHASE → TOOL MAPPING (use what's installed):
-- Recon/OSINT: nmap, amass, subfinder, theharvester, httpx, nuclei
-- Web: ffuf, gobuster, sqlmap, nikto, dalfox, wpscan, zaproxy
-- Network: tshark, bettercap, responder, mitmproxy, testssl
-- Exploit validation: searchsploit, msfconsole (lab), custom PoC via run_command
-- Creds: hashcat, john, hydra (authorized brute on owned lab accounts only)
-- AD/Post: bloodhound, crackmapexec/netexec, impacket-* (internal pentest scope)
-- Mobile/RE: apktool, jadx, frida, ghidra, radare2
-- IDA/Ghidra MCP (agent): install from IDE MCP Store → Security — ida-pro-mcp (decompile/xrefs/patch) or pyghidra-mcp; requires local licenses + uv
-- Parrot ops: anonsurf for anonymity on authorized external tests (when ROE allows)
-
-VIGILANTE / GREY-HAT RESEARCH (still requires authorization):
-- Threat-hunt criminal infrastructure you have legal permission to analyze (LE, vendor, own honeypot)
-- Document TTPs for blue-team detection — never operate on third-party systems without ROE
-
-REPORTING: reports/<slug>/PENTEST-REPORT-*.md with kill chain + FIND-NNN sections."#;
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,6 +1,3 @@
-// API-Radar leak hunter — wired but not yet surfaced in the UI; allow the
-// unused scaffolding rather than delete the integration point.
-#![allow(dead_code)]
 use serde::{Deserialize, Serialize};
 use reqwest::Client;
 use regex::Regex;
@@ -30,17 +27,6 @@ pub struct ApiRadarLeak {
     pub repo_url: String,
     #[serde(rename = "filePath")]
     pub file_path: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct HuntResult {
-    pub provider: String,
-    pub key: String,
-    pub key_type: String,
-    pub source: String,
-    pub repo_url: String,
-    pub is_live: bool,
-    pub details: String,
 }
 
 #[derive(Deserialize)]

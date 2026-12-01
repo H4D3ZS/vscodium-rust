@@ -34,12 +34,6 @@ pub struct IntegratedSkill {
 /// Skill roots refused at the last scan (lock mismatch or missing lock).
 static LOCK_ERRORS: RwLock<Vec<String>> = RwLock::new(Vec::new());
 
-/// Clear explanations for every skill root the lock check refused.
-pub fn lock_errors() -> Vec<String> {
-    cached_skills();
-    LOCK_ERRORS.read().map(|g| g.clone()).unwrap_or_default()
-}
-
 static SKILL_CACHE: RwLock<Option<Vec<IntegratedSkill>>> = RwLock::new(None);
 
 pub fn invalidate_skill_cache() {
@@ -147,20 +141,6 @@ fn skill_store_installed_root() -> Option<PathBuf> {
     } else {
         None
     }
-}
-
-pub fn skill_store_installed_count() -> usize {
-    let dir = ide_shell::hades_home().join("skills").join("installed");
-    if !dir.is_dir() {
-        return 0;
-    }
-    std::fs::read_dir(&dir)
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .filter(|e| e.path().join("SKILL.md").is_file())
-                .count()
-        })
-        .unwrap_or(0)
 }
 
 fn is_excluded(path: &Path) -> bool {

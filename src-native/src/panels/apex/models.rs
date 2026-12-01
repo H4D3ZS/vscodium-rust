@@ -107,7 +107,6 @@ pub struct ApexState {
     pub last_touch_coords: Option<(f64, f64)>,
     pub active_foreground_app: Option<String>,
     pub wda_forwarded: bool,
-    #[allow(dead_code)]
     pub wda_session_id: Option<String>,
     pub wda_last_ui_dump: Option<String>,
     pub active_exploit_module: String,

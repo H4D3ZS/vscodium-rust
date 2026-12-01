@@ -354,11 +354,6 @@ impl ContextIndexer {
         Self::extract_symbols_detailed(content, ext, path)
     }
 
-    #[allow(dead_code)]
-    fn is_indexable(p: &Path) -> bool {
-        Self::is_indexable_with(p, None)
-    }
-
     /// Indexability gate for a universal IDE.
     /// Indexes ANY text file regardless of extension, like VSCode and Cursor.
     /// Binary files are detected by content sniffing (null bytes) and skipped.

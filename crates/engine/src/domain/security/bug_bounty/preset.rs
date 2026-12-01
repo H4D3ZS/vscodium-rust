@@ -82,17 +82,3 @@ pub fn advertises_bug_bounty(tools: &[Value]) -> bool {
             .is_some_and(|n| n.starts_with("bughunter_"))
     })
 }
-
-/// External tools upstream's `install_tools.sh` installs (Homebrew + `go
-/// install`). We never run that script: install what you need yourself.
-pub const EXPECTED_EXTERNAL_TOOLS: &[&str] = &[
-    "nmap",
-    "subfinder",
-    "httpx",
-    "nuclei",
-    "ffuf",
-    "amass",
-    "gau",
-    "dalfox",
-    "subjack",
-];

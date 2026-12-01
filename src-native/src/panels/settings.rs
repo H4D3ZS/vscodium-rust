@@ -16,7 +16,6 @@ use crate::ui::icons::{ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
-#[allow(dead_code)]
 pub struct SettingsSectionDef {
     pub id: &'static str,
     pub label: &'static str,

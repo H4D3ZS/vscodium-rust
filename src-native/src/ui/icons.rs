@@ -8,14 +8,7 @@ pub fn ui_icon(name: IconName, size_px: f32, color: Rgba) -> impl IntoElement {
         .text_color(color)
 }
 
-/// Helper for standard 16px interactive icons
-#[allow(dead_code)]
-pub fn icon_16(name: IconName, color: Rgba) -> impl IntoElement {
-    ui_icon(name, 16.0, color)
-}
-
 /// Helper for 18-20px activity bar icons
-#[allow(dead_code)]
 pub fn icon_20(name: IconName, color: Rgba) -> impl IntoElement {
     ui_icon(name, 20.0, color)
 }

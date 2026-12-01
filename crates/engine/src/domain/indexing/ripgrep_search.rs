@@ -243,14 +243,6 @@ fn scan_file(
     }
 }
 
-/// Format hits as the string the agent loop expects from `grep`.
-pub fn format_grep_results(hits: &[SearchResult]) -> String {
-    hits.iter()
-        .map(|h| format!("{}:{}: {}", h.path, h.line, h.content))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// When a shell command is `curl … && rg …`, run the prefix in shell first, then ripgrep.
 pub struct ShellGrepIntercept {
     pub prefix: Option<String>,
