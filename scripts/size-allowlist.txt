@@ -94,7 +94,7 @@ src-native/src/panels/settings.rs 3413
 src-native/src/panels/terminal.rs 1727
 src-native/src/panels/vector_search.rs 577
 src-native/src/panels/vphone.rs 1176
-src-native/src/terminal_pty.rs 846
+src-native/src/terminal_pty.rs 674
 src-native/src/terminal_sh.rs 770
 src-native/src/ui/context_menu.rs 695
 src-native/src/ui/inference_health.rs 1056
