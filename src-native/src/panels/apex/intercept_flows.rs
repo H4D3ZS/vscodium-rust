@@ -1,0 +1,178 @@
+use super::*;
+use ::engine::domain::security::intercept_proxy;
+
+pub(super) fn flow_list(
+    flows: Vec<intercept_proxy::Flow>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    if flows.is_empty() {
+        div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .py_4()
+                    .text_xs()
+                    .text_color(theme.text_subtle)
+                    .child("No flows captured yet.")
+                    .child("Run the proxy and drive the target app; plaintext HTTP requests will show up here.")
+    } else {
+        div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .children(flows.into_iter().map(|f| flow_row(f, theme, cx)))
+    }
+}
+
+pub(super) fn flow_row(
+    f: intercept_proxy::Flow,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .p_2()
+        .rounded(px(4.0))
+        .bg(theme.bg_raised)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .gap_1()
+        .child(flow_summary(&f, theme))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child(f.host.clone()),
+                        )
+                        .child(
+                            div()
+                                .px_1()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .bg(theme.bg_card)
+                                .text_xs()
+                                .text_color(if f.intercepted {
+                                    theme.status_green
+                                } else {
+                                    theme.text_muted
+                                })
+                                .child(if f.intercepted {
+                                    "cleartext"
+                                } else {
+                                    "CONNECT tunnel"
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(div().text_xs().text_color(theme.text_muted).child(format!(
+                            "↑{} ↓{} {}ms",
+                            fmt_bytes(f.bytes_up),
+                            fmt_bytes(f.bytes_down),
+                            f.duration_ms
+                        )))
+                        .child(if f.intercepted && f.method != "CONNECT" {
+                            div()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded(px(3.0))
+                                .cursor_pointer()
+                                .bg(theme.bg_card)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.accent)
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |_this, _e, _w, cx| {
+                                        proxy_replay(f.id);
+                                        cx.notify();
+                                    }),
+                                )
+                                .child("Replay")
+                                .into_any_element()
+                        } else {
+                            div().into_any_element()
+                        }),
+                ),
+        )
+}
+
+/// Method chip, shortened URL and status code shared by the Intercept and Repeater rows.
+pub(super) fn flow_summary(f: &intercept_proxy::Flow, theme: &Th) -> impl IntoElement {
+    let m_color = match f.method.as_str() {
+        "POST" | "PUT" | "PATCH" => rgb(0x60a5fa),
+        "GET" | "HEAD" => theme.status_green,
+        "DELETE" => rgb(0xef4444),
+        _ => theme.status_yellow,
+    };
+    let s_color = match f.status {
+        200..=299 => theme.status_green,
+        300..=399 => theme.status_yellow,
+        400..=599 => rgb(0xef4444),
+        _ => theme.text_muted,
+    };
+    let url_short: String = if f.url.chars().count() > 88 {
+        f.url.chars().take(88).collect::<String>() + "…"
+    } else {
+        f.url.clone()
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    div()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(theme.bg_card)
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(m_color)
+                        .child(f.method.clone()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.text_primary)
+                        .child(url_short),
+                ),
+        )
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(s_color)
+                .child(f.status.to_string()),
+        )
+}

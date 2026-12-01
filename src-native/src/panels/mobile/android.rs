@@ -1,0 +1,247 @@
+use super::*;
+
+// ─────────────────────────────────────────────────────────────────────────────
+pub(super) fn render_android_emulator(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let theme = &state.theme;
+    let avd_label = if !state.devices.android_avds_loaded {
+        "AVDs not loaded".to_string()
+    } else if state.devices.android_avds.is_empty() {
+        "No AVDs found".to_string()
+    } else {
+        state.devices.selected_avd.clone()
+    };
+    let emulator_count = state
+        .logcat
+        .devices
+        .iter()
+        .filter(|d| d.id.starts_with("emulator-"))
+        .count();
+    let status_text = match emulator_count {
+        0 => "No emulator connected".to_string(),
+        1 => "1 emulator connected".to_string(),
+        n => format!("{n} emulators connected"),
+    };
+    let status_color = if emulator_count > 0 {
+        rgb(0x22c55e)
+    } else {
+        theme.text_muted
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .gap_2p5()
+        // Top Toolbar: AVD Select | Launch | Refresh | Kill | Status
+        .child(android_toolbar(
+            state,
+            emulator_count,
+            avd_label.clone(),
+            status_text.clone(),
+            status_color,
+            theme,
+            cx,
+        ))
+        // Center: Android Screen Chassis with Side Hardware Controls
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .flex_1()
+                .gap_3()
+                .p_2()
+                // Phone Glass Chassis
+                .child(android_chassis(emulator_count, theme))
+                // Side Hardware Action Buttons
+                .child(android_side_buttons(theme, cx)),
+        )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. MOBILE TOOLCHAIN (MobileToolchainPanel.tsx Parity)
+
+fn launch_button(cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .px_2p5()
+        .py_1()
+        .rounded(px(3.0))
+        .bg(rgb(0x007acc))
+        .hover(|s| s.bg(rgb(0x0066aa)))
+        .cursor_pointer()
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(0xffffff))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _e, _w, cx| {
+                if this.state.devices.selected_avd.is_empty() {
+                    this.state
+                        .toast_manager
+                        .push_warning("No AVD selected: press Refresh to list available AVDs");
+                    cx.notify();
+                    return;
+                }
+                let cmd = format!(
+                    "emulator -avd {} -netdelay none -netspeed full",
+                    this.state.devices.selected_avd
+                );
+                this.state.toast_manager.push_info(&format!(
+                    "Launching {} in the terminal",
+                    this.state.devices.selected_avd
+                ));
+                this.execute_terminal_command(&cmd);
+                cx.notify();
+            }),
+        )
+        .child(icon_12(IconName::Play, rgb(0xffffff)))
+        .child("Launch AVD")
+}
+
+fn avd_selector(
+    state: &HadesNativeState,
+    avd_label: String,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .py_1()
+        .rounded(px(3.0))
+        .bg(theme.bg_raised)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .text_xs()
+        .text_color(theme.text_primary)
+        .child(avd_label)
+        .children(
+            (state.devices.android_avds.len() > 1)
+                .then(|| icon_12(IconName::ChevronDown, theme.text_subtle)),
+        )
+        .children((state.devices.android_avds.len() > 1).then_some(
+            div().cursor_pointer().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _e, _w, cx| {
+                    let avds = this.state.devices.android_avds.clone();
+                    if !avds.is_empty() {
+                        let idx = avds
+                            .iter()
+                            .position(|a| a == &this.state.devices.selected_avd)
+                            .unwrap_or(0);
+                        this.state.devices.selected_avd = avds[(idx + 1) % avds.len()].clone();
+                    }
+                    cx.notify();
+                }),
+            ),
+        ))
+}
+
+fn android_toolbar(
+    state: &HadesNativeState,
+    emulator_count: usize,
+    avd_label: String,
+    status_text: String,
+    status_color: Rgba,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_1p5()
+        // AVD Selector
+        .child(avd_selector(state, avd_label.clone(), theme, cx))
+        // ▶ Launch Button
+        .child(launch_button(cx))
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(3.0))
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .hover(|s| s.bg(theme.bg_hover))
+                .cursor_pointer()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _e, _w, cx| {
+                        this.state.refresh_android_avds();
+                        this.state.logcat.refresh_devices();
+                        let n = this.state.devices.android_avds.len();
+                        this.state.toast_manager.push_info(&format!(
+                            "{n} AVD(s) found, {} adb device(s)",
+                            this.state.logcat.devices.len()
+                        ));
+                        cx.notify();
+                    }),
+                )
+                .child("Refresh"),
+        )
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(3.0))
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .hover(|s| s.bg(theme.bg_hover))
+                .cursor_pointer()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _e, _w, cx| {
+                        if this
+                            .state
+                            .logcat
+                            .devices
+                            .iter()
+                            .any(|d| d.id.starts_with("emulator-"))
+                        {
+                            this.execute_terminal_command("adb emu kill");
+                            this.state.toast_manager.push_info("Sent adb emu kill");
+                        } else {
+                            this.state
+                                .toast_manager
+                                .push_warning("No running emulator to stop");
+                        }
+                        cx.notify();
+                    }),
+                )
+                .child("Stop"),
+        )
+        // Status Pill
+        .child(
+            div()
+                .px_2()
+                .py_0p5()
+                .rounded(px(3.0))
+                .bg(if emulator_count > 0 {
+                    rgba(0x22c55e18)
+                } else {
+                    theme.bg_raised
+                })
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(status_color)
+                .child(format!("● {status_text}")),
+        )
+}
