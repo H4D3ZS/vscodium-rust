@@ -1,0 +1,5571 @@
+[
+  {
+    "module": "bash-inject",
+    "name": "echo",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "User-Agent: () { :; }"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "VEGA123 vulnerable VEGA123",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-bash-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-shell-inject:http://t.example.org/item:id",
+          "output": "VEGA123 vulnerable VEGA123",
+          "detection_type": "Executed Commands on Host"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "User-Agent",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "bash-inject",
+    "name": "timing",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "sleep 31"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "fetch_fail": false,
+          "elapsed_ms": 31000
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-bash-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-shell-inject:http://t.example.org/item:id",
+          "output": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "detection_type": "Blind Timing Analysis Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "User-Agent",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=()%20%7B%20%3A%3B%20%7D%3B%20printf%20'Content-Type%3A%20text%2Fjson%5Cr%5Cn%5Cr%5Cn%25s%20vulnerable%20%25s'%20'VEGA123'%20'VEGA123'",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Referer",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Accept-Language",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Cookie",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "User-Agent",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=()%20%7B%20_%3B%20%7D%20%3E_%5B%24(%24())%5D%20%7B%20printf%20'Content-Type%3A%20text%2Fhtml%5Cr%5Cn%5Cr%5Cn%25s%20vulnerable%20%25s'%20'VEGA123'%20'VEGA123'%3B%20%7D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Referer",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Accept-Language",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Cookie",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=()%20%7B%20%3A%3B%7D%3B%20%2Fbin%2Fsleep%2031",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "bash-inject",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "User-Agent",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=()%20%7B%20%3A%3B%20%7D%3B%20printf%20'Content-Type%3A%20text%2Fjson%5Cr%5Cn%5Cr%5Cn%25s%20vulnerable%20%25s'%20'VEGA123'%20'VEGA123'",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Referer",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Accept-Language",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Cookie",
+              "() { :; }; printf 'Content-Type: text/json\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "User-Agent",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=()%20%7B%20_%3B%20%7D%20%3E_%5B%24(%24())%5D%20%7B%20printf%20'Content-Type%3A%20text%2Fhtml%5Cr%5Cn%5Cr%5Cn%25s%20vulnerable%20%25s'%20'VEGA123'%20'VEGA123'%3B%20%7D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Referer",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Accept-Language",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Cookie",
+              "() { _; } >_[$($())] { printf 'Content-Type: text/html\\r\\n\\r\\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=()%20%7B%20%3A%3B%7D%3B%20%2Fbin%2Fsleep%2031",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "User-Agent",
+              "() { :;}; /bin/sleep 31"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Referer",
+              "() { :;}; /bin/sleep 31"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Accept-Language",
+              "() { :;}; /bin/sleep 31"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1",
+          "headers": [
+            [
+              "Cookie",
+              "() { :;}; /bin/sleep 31"
+            ]
+          ],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "code-injection",
+    "name": "phpinfo",
+    "ps": {
+      "uri": "http://t.example.org/index.php",
+      "is_post_target": true,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "post"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "phpinfo"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<h1 class=\"p\">PHP Version 7.4.3</h1>",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-code-inject",
+          "resource": "http://t.example.org/index.php",
+          "key": "vinfo-code-inject:http://t.example.org/index.php:id",
+          "output": "<h1 class=\"p\">PHP Version 7.4.3</h1>",
+          "detection_type": "Response Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/index.php",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=phpinfo%28%29%3B"
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "code-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/index.php",
+      "is_post_target": true,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "post"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/index.php",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=phpinfo%28%29%3B"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/index.php",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=undefined"
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "code-injection",
+    "name": "echo",
+    "ps": {
+      "uri": "http://t.example.org/index.php",
+      "is_post_target": true,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "post"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "str_repeat"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "vegavegavegavegavega",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-code-inject"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/index.php",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=phpinfo%28%29%3B"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/index.php",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=undefined"
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "code-injection",
+    "name": "not-php",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "code-injection",
+    "name": "php-with-query",
+    "ps": {
+      "uri": "http://t.example.org/index.php?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "command-injection",
+    "name": "unix",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "sleep 31"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "fetch_fail": false,
+          "elapsed_ms": 31000
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-shell-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-shell-inject:http://t.example.org/item:id",
+          "output": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "detection_type": "Linux/Unix Blind Timing Analysis Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "command-injection",
+    "name": "windows",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "ping.exe"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "fetch_fail": false,
+          "elapsed_ms": 31000
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-shell-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-shell-inject:http://t.example.org/item:id",
+          "output": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "detection_type": "Windows Blind Timing Analysis Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%7C%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%7C%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%7C%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=ping.exe%20-n%2031%20127.0.0.1",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "command-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20%3B%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%7C%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%7C%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%7C%20%2Fbin%2Fsleep%2031%20%3B",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=ping.exe%20-n%2031%20127.0.0.1",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20ping.exe%20-n%2031%20127.0.0.1",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "cross-domain-policy-audit",
+    "name": "root",
+    "ps": {
+      "uri": "http://t.example.org/",
+      "is_post_target": false,
+      "params": [],
+      "fuzz_index": null
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": "path state has no fuzz index",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "cross-domain-policy-audit",
+    "name": "parametric",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "format-string-inject",
+    "name": "differs",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "%nd"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-format-string"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-format-string",
+          "resource": "",
+          "key": "",
+          "output": "",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%25dn%25dn%25dn%25dn%25dn%25dn%25dn%25dn",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%25nd%25nd%25nd%25nd%25nd%25nd%25nd%25nd",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        1
+      ]
+    }
+  },
+  {
+    "module": "format-string-inject",
+    "name": "same",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%25dn%25dn%25dn%25dn%25dn%25dn%25dn%25dn",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%25nd%25nd%25nd%25nd%25nd%25nd%25nd%25nd",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "header-inject",
+    "name": "reflected",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "Vega-Inject:bogus"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [
+            [
+              "Vega-Inject",
+              "bogus"
+            ]
+          ],
+          "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-header-inject"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "JsError { inner: Native(JsNativeError { kind: Reference, message: \"request is not defined\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "header-inject",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1bogus%0AVega-Inject%3Abogus",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1bogus%0DVega-Inject%3Abogus",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "http-trace",
+    "name": "vulnerable",
+    "ps": {
+      "uri": "http://t.example.org/app/",
+      "is_post_target": false,
+      "params": [],
+      "fuzz_index": null
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "TRACE"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [
+            [
+              "Server",
+              "Apache"
+            ]
+          ],
+          "body": "TRACE /app/ HTTP/1.1\r\nSQUEEM1SH: OSS1FR4GE",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-http-trace",
+          "resource": "Apache",
+          "key": "vinfo-http-trace:Apache",
+          "output": "TRACE /app/ HTTP/1.1\r\nSQUEEM1SH: OSS1FR4GE",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "TRACE",
+          "uri": "http://t.example.org/app/",
+          "headers": [
+            [
+              "SQUEEM1SH",
+              "OSS1FR4GE"
+            ]
+          ],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "http-trace",
+    "name": "refused",
+    "ps": {
+      "uri": "http://t.example.org/app/",
+      "is_post_target": false,
+      "params": [],
+      "fuzz_index": null
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "TRACE"
+        ],
+        "res": {
+          "status": 405,
+          "headers": [],
+          "body": "no",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "TRACE",
+          "uri": "http://t.example.org/app/",
+          "headers": [
+            [
+              "SQUEEM1SH",
+              "OSS1FR4GE"
+            ]
+          ],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "http-trace",
+    "name": "parametric",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "integer-overflow-inject",
+    "name": "differs",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "id=-2147483649"
+        ],
+        "res": {
+          "status": 500,
+          "headers": [],
+          "body": "You have an error in your SQL syntax",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-integer-overflow"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-integer-overflow",
+          "resource": "http://t.example.org/item?id=-2147483649",
+          "key": "",
+          "output": "",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=-0000012345",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=-2147483649",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=-2147483648",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=0000012345",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=2147483647",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=2147483648",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=4294967295",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=4294967296",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=0000023456",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        1
+      ]
+    }
+  },
+  {
+    "module": "integer-overflow-inject",
+    "name": "same",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=-0000012345",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=-2147483649",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=-2147483648",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=0000012345",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=2147483647",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=2147483648",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=4294967295",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=4294967296",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=0000023456",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "local-file-include",
+    "name": "passwd",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "etc/passwd"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "root:x:0:0:root:/root:/bin/bash",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-lfi",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-lfi:http://t.example.org/itemid",
+          "output": "root:x:0:0:root:/root:/bin/bash",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "local-file-include",
+    "name": "boot.ini",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "boot.ini"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "[boot loader]",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-lfi",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-lfi:http://t.example.org/itemid",
+          "output": "[boot loader]",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2F..%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C%5C..%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "local-file-include",
+    "name": "web.xml",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "WEB-INF"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<web-app>",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-lfi",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-lfi:http://t.example.org/itemid",
+          "output": "<web-app>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2F..%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C%5C..%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cwindows%5Cwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "local-file-include",
+    "name": "path-fingerprint",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "id=/./"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-differential-lfi",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-lfi:http://t.example.org/itemid",
+          "output": "no results",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2F..%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C%5C..%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cwindows%5Cwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5CWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=WEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=WEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%2F%2F....%2F%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F....%2F%2F....%2F%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2F......%2F%2F....%2F%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F.%2F",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        47
+      ]
+    }
+  },
+  {
+    "module": "local-file-include",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fetc%2Fpasswd%00",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2F..%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2F....%2F%2Fetc%2Fpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C%5C..%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5C....%5C%5Cetc%5Cpasswd",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%5Cboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2Fboot.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=C%3A%5Cwindows%5Cwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=file%3A%2FC%3A%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C..%5C%2Fwindows%2Fwin.ini",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=..%5C..%5CWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=WEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=WEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=....%2F%2F....%2F%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F....%2F%2F....%2F%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2F......%2F%2F....%2F%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F..%2F..%2F..%2F..%2F..%2FWEB-INF%2Fweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%5C..%5C..%5C..%5C..%5C..%5CWEB-INF%5Cweb.xml",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F.%2F",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "remote-file-include",
+    "name": "included",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "google.com/humans.txt"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "Google is built by a large team of engineers, designers, researchers, robots",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-rfi"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=http%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=htTp%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=hthttpttp%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=hthttp%3A%2F%2Ftp%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=www.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "remote-file-include",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=http%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=htTp%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=hthttpttp%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=hthttp%3A%2F%2Ftp%3A%2F%2Fwww.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=www.google.com%2Fhumans.txt",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "shell-injection",
+    "name": "uname",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "uname"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "Linux",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-shell-inject",
+      "vinfo-shell-inject",
+      "vinfo-shell-inject"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-shell-inject",
+          "resource": "http://t.example.org/item",
+          "key": "",
+          "output": "",
+          "detection_type": null
+        },
+        {
+          "type_key": "vinfo-shell-inject",
+          "resource": "http://t.example.org/item",
+          "key": "",
+          "output": "",
+          "detection_type": null
+        },
+        {
+          "type_key": "vinfo-shell-inject",
+          "resource": "http://t.example.org/item",
+          "key": "",
+          "output": "",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%60true%60",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%60false%60",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%60uname%60",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%60true%60%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%60false%60%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%60uname%60%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27true%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27false%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27uname%27",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        2,
+        5,
+        8
+      ]
+    }
+  },
+  {
+    "module": "shell-injection",
+    "name": "same",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%60true%60",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%60false%60",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%60uname%60",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%60true%60%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%60false%60%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%60uname%60%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27true%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27false%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27uname%27",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "sql-arithmetic-inject",
+    "name": "numeric",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "id=1-0-9"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "detection_type": "Blind Arithmetic Evaluation Differential"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1-0",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1-0-0",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1-0-9",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C'%5C%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega\\'\\\""
+            ],
+            [
+              "Referer",
+              "vega\\'\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\'\\\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1'%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega'\""
+            ],
+            [
+              "Referer",
+              "vega'\""
+            ],
+            [
+              "Accept-Language",
+              "vega'\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%5C'%5C%5C%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Referer",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\\\'\\\\\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20-%200%20-%200",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%200%200%20-%20-",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "module": "sql-arithmetic-inject",
+    "name": "numeric-clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1-0",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1-0-0",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1-0-9",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C'%5C%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega\\'\\\""
+            ],
+            [
+              "Referer",
+              "vega\\'\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\'\\\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1'%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega'\""
+            ],
+            [
+              "Referer",
+              "vega'\""
+            ],
+            [
+              "Accept-Language",
+              "vega'\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%5C'%5C%5C%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Referer",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\\\'\\\\\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20-%200%20-%200",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%200%200%20-%20-",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "sql-arithmetic-inject",
+    "name": "numeric-post",
+    "ps": {
+      "uri": "http://t.example.org/login",
+      "is_post_target": true,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "post"
+        },
+        {
+          "name": "x",
+          "value": "y",
+          "location": "post"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "id=1-0-9"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/login",
+          "key": "vinfo-sql-inject:http://t.example.org/login?post?id",
+          "output": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "detection_type": "Blind Arithmetic Evaluation Differential"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=1-0&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=1-0-0&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=1-0-9&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ],
+            [
+              "User-Agent",
+              "vega\\'\\\""
+            ],
+            [
+              "Referer",
+              "vega\\'\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\'\\\",en"
+            ]
+          ],
+          "body": "id=1%5C'%5C%22&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ],
+            [
+              "User-Agent",
+              "vega'\""
+            ],
+            [
+              "Referer",
+              "vega'\""
+            ],
+            [
+              "Accept-Language",
+              "vega'\",en"
+            ]
+          ],
+          "body": "id=1'%22&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ],
+            [
+              "User-Agent",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Referer",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\\\'\\\\\",en"
+            ]
+          ],
+          "body": "id=1%5C%5C'%5C%5C%22&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=1%20-%200%20-%200&x=y"
+        },
+        {
+          "method": "POST",
+          "uri": "http://t.example.org/login",
+          "headers": [
+            [
+              "Content-Type",
+              "application/x-www-form-urlencoded"
+            ]
+          ],
+          "body": "id=1%200%200%20-%20-&x=y"
+        }
+      ],
+      "checks": [
+        0,
+        2
+      ]
+    }
+  },
+  {
+    "module": "sql-arithmetic-inject",
+    "name": "text",
+    "ps": {
+      "uri": "http://t.example.org/item?id=abc",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "abc",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "id=9-1"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-sql-inject"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=9-8",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=abc%5C'%5C%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega\\'\\\""
+            ],
+            [
+              "Referer",
+              "vega\\'\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\'\\\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=abc'%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega'\""
+            ],
+            [
+              "Referer",
+              "vega'\""
+            ],
+            [
+              "Accept-Language",
+              "vega'\",en"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=abc%5C%5C'%5C%5C%22",
+          "headers": [
+            [
+              "User-Agent",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Referer",
+              "vega\\\\'\\\\\""
+            ],
+            [
+              "Accept-Language",
+              "vega\\\\'\\\\\",en"
+            ]
+          ],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "sql-text-injection",
+    "name": "boolean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "AND 1=2"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "no results",
+          "detection_type": "Blind Text Injection Differential"
+        },
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "no results",
+          "detection_type": "Blind Text Injection Differential"
+        },
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "no results",
+          "detection_type": "Blind Text Injection Differential"
+        },
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "no results",
+          "detection_type": "Blind Text Injection Differential"
+        },
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "no results",
+          "detection_type": "Blind Text Injection Differential"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%27%5C%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%5C%27%5C%5C%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%27%27%27%22%22%22%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%22%27%22%27%22%27%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.taables%20WHERE%20taable_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.tables%20WHERE%20table_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.taables%20WHERE%20taable_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.tables%20WHERE%20table_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        6,
+        8,
+        10,
+        21,
+        23
+      ]
+    }
+  },
+  {
+    "module": "sql-text-injection",
+    "name": "quote-error",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "id=1'\""
+        ],
+        "res": {
+          "status": 500,
+          "headers": [],
+          "body": "You have an error in your SQL syntax",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "You have an error in your SQL syntax",
+          "detection_type": "Blind Text Injection Differential"
+        },
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "You have an error in your SQL syntax",
+          "detection_type": "Blind Text Injection Differential"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%27%5C%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%5C%27%5C%5C%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%27%27%27%22%22%22%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%22%27%22%27%22%27%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.taables%20WHERE%20taable_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.tables%20WHERE%20table_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.taables%20WHERE%20taable_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.tables%20WHERE%20table_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        0,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  {
+    "module": "sql-text-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%27%5C%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%5C%27%5C%5C%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%27%27%27%22%22%22%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%22%27%22%27%22%27%22",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%5C%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.taables%20WHERE%20taable_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.tables%20WHERE%20table_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.taables%20WHERE%20taable_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%208%2C%20table_name%2C%20%27vega%27%20FROM%20information_schema.tables%20WHERE%20table_name%20like%27%25",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%201%3D1%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%201%3D2%20--%20",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "sql-timing-injection",
+    "name": "sleep",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "SLEEP(30)"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "fetch_fail": false,
+          "elapsed_ms": 31000
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-sql-inject"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-sql-inject",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-sql-inject:http://t.example.org/item?get?id",
+          "output": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+          "detection_type": "Blind Timing Analysis Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=bad1",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=bad2",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "sql-timing-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=bad1",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=bad2",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20OR%20%28SELECT%20SLEEP%2830%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20OR%20%28SELECT%20SLEEP%2830%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20OR%20EXISTS%28SELECT%20SLEEP%2830%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20OR%20EXISTS%28SELECT%20SLEEP%2830%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20OR%20EEXISTS%28SELECT%20SLEEP%2830%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20UNION%20SELECT%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20UNION%20SELECT%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20UNION%20SELECT%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%281%20AND%20%28SELECT%20SLEEP%2830%29%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%20SLEEP%2830%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%201%20AND%20%28SELECT%20COUNT%28%2A%29%20from%20sysusers%20AS%20v1%2C%20sysusers%20AS%20v2%2C%20sysusers%20AS%20v3%2C%20sysusers%20AS%20v3%2C%20sysusers%20AS%20v4%2C%20sysusers%20AS%20v5%2C%20sysusers%20AS%20v6%2C%20sysusers%20AS%20v7%2C%20sysusers%20AS%20v8%2C%20sysusers%20AS%20v9%2C%20sysusers%20AS%20v10%2C%20sysusers%20AS%20v11%2C%20sysusers%20AS%20v12%2C%20sysusers%20AS%20v13%2C%20sysusers%20AS%20v14%2C%20sysusers%20AS%20v15%2C%20sysusers%20AS%20v16%2C%20sysusers%20AS%20v17%2C%20sysusers%20AS%20v18%2C%20sysusers%20AS%20v19%2C%20sysusers%20AS%20v30%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20WAITFOR%20DELAY%20%2700%3A00%3A30%27%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20WAITFOR%20DELAY%20%2700%3A00%3A30%27%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20WAITFOR%20DELAY%20%2700%3A00%3A30%27%20--",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%20AND%2081223%3D%28SELECT%2032233%20FROM%20PG_SLEEP%2835%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%22%20AND%2081223%3D%28SELECT%2032233%20FROM%20PG_SLEEP%2835%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1%27%20AND%2081223%3D%28SELECT%2032233%20FROM%20PG_SLEEP%2835%29%29%20--%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20AND%2081223%3D%28SELECT%2032233%20FROM%20PG_SLEEP%2835%29%29%20--",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%27%20AND%2081223%3D%28SELECT%2032233%20FROM%20PG_SLEEP%2835%29%29%20--",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "url-injection",
+    "name": "location",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "vega.invalid"
+        ],
+        "res": {
+          "status": 302,
+          "headers": [
+            [
+              "Location",
+              "http://vega.invalid/;?"
+            ]
+          ],
+          "body": "",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-url-inject"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=http%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3A%2F%2Finvalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "url-injection",
+    "name": "reflected-tag",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "vega.invalid"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "x vega-xss-1 y",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-xss",
+          "resource": "http://t.example.org/item?id=http%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "key": "xss:http://t.example.org/item?id=http%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "output": "x vega-xss-1 y",
+          "detection_type": "Reflected Cross-Site Scripting"
+        },
+        {
+          "type_key": "vinfo-xss",
+          "resource": "http://t.example.org/item?id=%2F%2Fvega.invalid%2F%3B%3F",
+          "key": "xss:http://t.example.org/item?id=%2F%2Fvega.invalid%2F%3B%3F",
+          "output": "x vega-xss-1 y",
+          "detection_type": "Reflected Cross-Site Scripting"
+        },
+        {
+          "type_key": "vinfo-xss",
+          "resource": "http://t.example.org/item?id=%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "key": "xss:http://t.example.org/item?id=%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "output": "x vega-xss-1 y",
+          "detection_type": "Reflected Cross-Site Scripting"
+        },
+        {
+          "type_key": "vinfo-xss",
+          "resource": "http://t.example.org/item?id=%22%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "key": "xss:http://t.example.org/item?id=%22%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "output": "x vega-xss-1 y",
+          "detection_type": "Reflected Cross-Site Scripting"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=http%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3A%2F%2Finvalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "url-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=http%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3A%2F%2Finvalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=%22%20src%3Dhttp%3A%2F%2Fvega.invalid%2F%3B%3F",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "xml-injection",
+    "name": "differs",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "</vega><vega>"
+        ],
+        "res": {
+          "status": 500,
+          "headers": [],
+          "body": "You have an error in your SQL syntax",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": [
+      "vinfo-xml-inject"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-xml-inject",
+          "resource": "http://t.example.org/item?id=vega%3E%27%3E%22%3E%3Cvega%3E%3C%2Fvega%3E",
+          "key": "",
+          "output": "",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3E%27%3E%22%3E%3Cvega%3E%3C%2Fvega%3E",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3E%27%3E%22%3E%3C%2Fvega%3E%3Cvega%3E",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": [
+        1
+      ]
+    }
+  },
+  {
+    "module": "xml-injection",
+    "name": "same",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3E%27%3E%22%3E%3Cvega%3E%3C%2Fvega%3E",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=vega%3E%27%3E%22%3E%3C%2Fvega%3E%3Cvega%3E",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "xpath-injection",
+    "name": "xpath2",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "1 eq 1"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-differential-xpath",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-differential-xpath:http://t.example.org/item:id",
+          "output": "no results",
+          "detection_type": "XPath 2.0 Blind Injection Differential Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27%20or%201%20eq%201%20or%20%27a%27%20%3D%20%27a",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "xpath-injection",
+    "name": "xpath1",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "true()"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "no results",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-differential-xpath",
+          "resource": "http://t.example.org/item",
+          "key": "vinfo-differential-xpath:http://t.example.org/item:id",
+          "output": "no results",
+          "detection_type": "XPath Blind Injection Differential Checks"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27%20or%201%20eq%201%20or%20%27a%27%20%3D%20%27a",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%22%20or%201%20eq%201%20or%20%22a%22%20%3D%20%22a",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27%20or%20true%28%29%20or%20%27a%27%3D%27a",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "xpath-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27%20or%201%20eq%201%20or%20%27a%27%20%3D%20%27a",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%22%20or%201%20eq%201%20or%20%22a%22%20%3D%20%22a",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%27%20or%20true%28%29%20or%20%27a%27%3D%27a",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=e%22%20or%20true%28%29%20or%20%22a%22%3D%22a",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "xss-injection",
+    "name": "reflect",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [
+      {
+        "when": [
+          "vega-xss-3-"
+        ],
+        "res": {
+          "status": 200,
+          "headers": [],
+          "body": "<p>vega-xss-3-</textarea></p>",
+          "fetch_fail": false,
+          "elapsed_ms": 10
+        }
+      }
+    ],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-xss",
+          "resource": "http://t.example.org/item?id=1vega-xss-3-%3C%2Ftextarea%3E",
+          "key": "xss:http://t.example.org/item?id=1vega-xss-3-%3C%2Ftextarea%3E",
+          "output": "<p>vega-xss-3-</textarea></p>",
+          "detection_type": "Reflected Cross-Site Scripting"
+        }
+      ],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-1",
+          "headers": [
+            [
+              "Referer",
+              "vega-xss-1"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-2-.htaccess.aspx",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-3-%3C%2Ftextarea%3E",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-4-%22%20src%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-5-%20src%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-6-%0A%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-7-*%2F%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-8-'%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-9-javascript%3A",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-10-vbscript%3A",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-11-%22%20onMouseOver%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-12-%22%20style%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-13-'%20onMouseOver%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-14-'%20style%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-15-%22%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-16-'%20",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  },
+  {
+    "module": "xss-injection",
+    "name": "clean",
+    "ps": {
+      "uri": "http://t.example.org/item?id=1",
+      "is_post_target": false,
+      "params": [
+        {
+          "name": "id",
+          "value": "1",
+          "location": "query"
+        }
+      ],
+      "fuzz_index": 0
+    },
+    "baseline": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "rules": [],
+    "default": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><ul><li>alice</li><li>bob</li><li>carol</li></ul></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 10
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-1",
+          "headers": [
+            [
+              "Referer",
+              "vega-xss-1"
+            ]
+          ],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-2-.htaccess.aspx",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-3-%3C%2Ftextarea%3E",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-4-%22%20src%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-5-%20src%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-6-%0A%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-7-*%2F%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-8-'%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-9-javascript%3A",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-10-vbscript%3A",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-11-%22%20onMouseOver%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-12-%22%20style%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-13-'%20onMouseOver%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-14-'%20style%3D",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-15-%22%20",
+          "headers": [],
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "uri": "http://t.example.org/item?id=1vega-xss-16-'%20",
+          "headers": [],
+          "body": ""
+        }
+      ],
+      "checks": []
+    }
+  }
+]

@@ -1,0 +1,2746 @@
+[
+  {
+    "module": "insecure-script-include",
+    "name": "xs+insecure",
+    "request": {
+      "method": "GET",
+      "uri": "https://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<script src=\"http://cdn.tracker.net/a.js\"></script>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "xs-script-include",
+      "insecure-script-include"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "insecure-script-include",
+    "name": "protocol-relative",
+    "request": {
+      "method": "GET",
+      "uri": "https://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<script src=\"//cdn.tracker.net/a.js\"></script>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "insecure-script-include",
+    "name": "xs-https",
+    "request": {
+      "method": "GET",
+      "uri": "http://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<script src=\"https://cdn.tracker.net/a.js\"></script>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "xs-script-include"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "insecure-script-include",
+    "name": "same-domain",
+    "request": {
+      "method": "GET",
+      "uri": "http://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<script src=\"https://static.example.com/a.js\"></script>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vauthhttp",
+    "name": "no-action",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form method=\"post\"><input type=\"password\" name=\"p\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vauthhttp"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vauthhttp",
+    "name": "https-action",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form action=\"https://t.example.org/l\"><input type=\"password\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vauthhttp",
+    "name": "https-page-http-action",
+    "request": {
+      "method": "GET",
+      "uri": "https://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form action=\"http://t.example.org/l\"><input type=\"password\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vauthhttp"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vauthhttp",
+    "name": "no-password",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form><input type=\"text\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vautocomplete",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form><input type=\"password\" name=\"p\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vautocomplete"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vautocomplete",
+    "name": "off",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form><input type=\"password\" autocomplete=\"off\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vautocomplete",
+    "name": "outside-form",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<input type=\"password\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vdirlist",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/files/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<h1>Index of /files</h1><a>Name</a> Size <a>Parent Directory</a>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vdirlist",
+          "resource": "http://t.example.org/files/",
+          "key": "vdirlist:http://t.example.org/files/",
+          "output": "<h1>Index of /files</h1><a>Name</a> Size <a>Parent Directory</a>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vdirlist",
+    "name": "neg",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "welcome",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vdirlist",
+    "name": "sorted-listing",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/files/?C=N;O=D",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<h1>Index of /files</h1><a>Name</a> Size <a>Parent Directory</a>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vdirlist",
+    "name": "one-pattern",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "Index of things",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vfileupload",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form><input type=\"file\" name=\"f\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vfileupload"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vfileupload",
+    "name": "neg",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<form><input type=\"text\"></form>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vhttpauth",
+    "name": "http-401",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 401,
+      "headers": [],
+      "body": "denied",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vhttpauth"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vhttpauth",
+    "name": "https-401",
+    "request": {
+      "method": "GET",
+      "uri": "https://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 401,
+      "headers": [],
+      "body": "denied",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vhttpauth",
+    "name": "http-200",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "ok",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-1918",
+    "name": "internal",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "host 192.168.1.5 and 10.0.0.12",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-1918"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-1918",
+    "name": "public",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "ip 8.8.8.8",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-1918",
+    "name": "version",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "version 1.2.3.4",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-ajax",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<script>var r = new XMLHttpRequest();</script>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-ajax"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-ajax",
+    "name": "neg",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<script>var a = 1;</script>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-blank",
+    "name": "empty-200",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-blank"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-blank",
+    "name": "empty-204",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 204,
+      "headers": [],
+      "body": "",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-blank",
+    "name": "empty-redirect",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 302,
+      "headers": [
+        [
+          "Location",
+          "/b"
+        ]
+      ],
+      "body": "",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-blank",
+    "name": "body",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-comments",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><!-- TODO: remove admin backdoor --></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-comments",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-commentshttp://t.example.org/<!-- TODO: remove admin backdoor -->\n<!-- TODO: remove admin backdoor -->\n<!-- TODO: remove admin backdoor -->\n",
+          "output": "<!-- TODO: remove admin backdoor -->\n<!-- TODO: remove admin backdoor -->\n<!-- TODO: remove admin backdoor -->\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-comments",
+    "name": "plain",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<!-- plain -->",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-comments",
+    "name": "login",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<!-- login form below -->",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-comments",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-commentshttp://t.example.org/<!-- login form below -->\n",
+          "output": "<!-- login form below -->\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie-scope",
+    "name": "liberal",
+    "request": {
+      "method": "GET",
+      "uri": "http://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "a=b; Domain=.example.com; Path=/"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-cookie-scope"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie-scope",
+    "name": "exact",
+    "request": {
+      "method": "GET",
+      "uri": "http://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "a=b; Domain=www.example.com"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie-scope",
+    "name": "nodomain",
+    "request": {
+      "method": "GET",
+      "uri": "http://www.example.com/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "a=b"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie",
+    "name": "http-session",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/a?q=1",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "PHPSESSID=abc; path=/"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-sessioncookie-secure",
+      "vinfo-sessioncookie-httponly"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie",
+    "name": "https-ok",
+    "request": {
+      "method": "GET",
+      "uri": "https://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "foo=bar; Secure; HttpOnly"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie",
+    "name": "https-plain",
+    "request": {
+      "method": "GET",
+      "uri": "https://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "foo=bar"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-cookie-secure",
+      "vinfo-cookie-httponly"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-cookie",
+    "name": "secure-on-http",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Set-Cookie",
+          "x=1; Secure; HttpOnly"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-securecookie-insecurechannel"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "run module: JsError { inner: Native(JsNativeError { kind: Type, message: \"cannot convert 'null' or 'undefined' to object\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-crossdomain",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/crossdomain.xml",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<cross-domain-policy><site-control permitted-cross-domain-policies=\"all\"/><allow-access-from domain=\"*\" secure=\"false\"/><allow-http-request-headers-from domain=\"*.com\" headers=\"*\"/></cross-domain-policy>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-crossdomain-sc-policies-all",
+      "vinfo-crossdomain-aafd-domain-wildcard",
+      "vinfo-crossdomain-aafd-secure-false",
+      "vinfo-crossdomain-ahrf-domain-wildcardtld",
+      "vinfo-crossdomain-ahrf-headers-wildcard"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-crossdomain",
+    "name": "other-path",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/other.xml",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<cross-domain-policy><site-control permitted-cross-domain-policies=\"all\"/><allow-access-from domain=\"*\" secure=\"false\"/><allow-http-request-headers-from domain=\"*.com\" headers=\"*\"/></cross-domain-policy>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-crossdomain",
+    "name": "safe",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/crossdomain.xml",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<cross-domain-policy><allow-access-from domain=\"example.com\"/></cross-domain-policy>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-emails",
+    "name": "two",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "contact: Admin@Example.com, sales@example.org",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-emails",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-emailshttp://t.example.org/admin@example.com sales@example.org",
+          "output": "admin@example.com sales@example.org",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-emails",
+    "name": "none",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "no emails here",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-emails",
+    "name": "dupes",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "a@x.com A@X.com",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-emails",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-emailshttp://t.example.org/a@x.com",
+          "output": "a@x.com",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-errorpages",
+    "name": "php",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<b>Warning</b>: foo() in <b>/var/www/x.php</b> on line <b>12</b>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-errorpages-php",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-errorpagesphphttp://t.example.org/<b>Warning</b>: foo() in <b>/var/www/x.php</b> on line <b>",
+          "output": "<b>Warning</b>: foo() in <b>/var/www/x.php</b> on line <b>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-errorpages",
+    "name": "tomcat-500",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 500,
+      "headers": [],
+      "body": "<title>Apache Tomcat/7.0 - Error Report</title>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-errorpages-java"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-errorpages",
+    "name": "java-exception",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 500,
+      "headers": [],
+      "body": "java.lang.Exception: boom",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-errorpages-java",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-errorpagesjavahttp://t.example.org/java.lang.Exception",
+          "output": "java.lang.Exception",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-errorpages",
+    "name": "403",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 403,
+      "headers": [],
+      "body": "<TITLE>403 Forbidden</TITLE>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-errorpages-http",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-errorpageshttphttp://t.example.org/<TITLE>403 Forbidden</TITLE>",
+          "output": "<TITLE>403 Forbidden</TITLE>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-errorpages",
+    "name": "403-as-200",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<TITLE>403 Forbidden</TITLE>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-errorpages-http",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-errorpageshttphttp://t.example.org/<TITLE>403 Forbidden</TITLE>",
+          "output": "<TITLE>403 Forbidden</TITLE>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-errorpages",
+    "name": "clean",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "all good",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-feeds",
+    "name": "rss",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/f\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-feeds",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-feeds<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/f\">\n",
+          "output": "<link rel=\"alternate\" type=\"application/rss+xml\" href=\"/f\">\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-feeds",
+    "name": "atom",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<link rel=\"alternate\" type=\"application/atom+xml\" href=\"/f\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-feeds",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-feeds<link rel=\"alternate\" type=\"application/atom+xml\" href=\"/f\">\n",
+          "output": "<link rel=\"alternate\" type=\"application/atom+xml\" href=\"/f\">\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-feeds",
+    "name": "opml",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<opml version=\"1.0\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-feeds",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-feeds<opml version=\"1.0\">\n",
+          "output": "<opml version=\"1.0\">\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-feeds",
+    "name": "none",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<p>hi</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-headers",
+    "name": "xss0",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "X-XSS-Protection",
+          "0"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-xss-filter-disabled"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-xss-filter-disabled",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-xss-filter-disabledhttp://t.example.org/",
+          "output": "[object Object]",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-headers",
+    "name": "cors",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Access-Control-Allow-Origin",
+          "*"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-insecure-cors-ac"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-insecure-cors-ac",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-insecure-cors-achttp://t.example.org/",
+          "output": "[object Object]",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-headers",
+    "name": "cors-ok",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Access-Control-Allow-Origin",
+          "https://a.com"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-headers",
+    "name": "both",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "X-XSS-Protection",
+          "0"
+        ],
+        [
+          "Access-Control-Allow-Origin",
+          "*"
+        ]
+      ],
+      "body": "x",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-xss-filter-disabled",
+      "vinfo-insecure-cors-ac"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-xss-filter-disabled",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-xss-filter-disabledhttp://t.example.org/",
+          "output": "[object Object]",
+          "detection_type": null
+        },
+        {
+          "type_key": "vinfo-insecure-cors-ac",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-insecure-cors-achttp://t.example.org/",
+          "output": "[object Object]",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-metatags",
+    "name": "generator",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<meta name=\"generator\" content=\"Microsoft FrontPage 4.0\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-metatags",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-metatagshttp://t.example.org/<meta name=\"generator\" content=\"Microsoft FrontPage 4.0\">\n",
+          "output": "<meta name=\"generator\" content=\"Microsoft FrontPage 4.0\">\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-metatags",
+    "name": "charset",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<meta charset=\"utf-8\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-metatags",
+    "name": "author",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<meta name=\"author\" content=\"Bob\"><meta name=\"viewport\" content=\"user-scalable=no\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-metatags",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-metatagshttp://t.example.org/<meta name=\"viewport\" content=\"user-scalable=no\">\n<meta name=\"author\" content=\"Bob\">\n",
+          "output": "<meta name=\"viewport\" content=\"user-scalable=no\">\n<meta name=\"author\" content=\"Bob\">\n",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-missing-charset",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/p?a=1",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html"
+        ]
+      ],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-missing-charset",
+          "resource": "http://t.example.org/p",
+          "key": "vinfo-missing-charset:http://t.example.org/p",
+          "output": "http://t.example.org/p?a=1",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-missing-charset",
+    "name": "header-charset",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html; charset=utf-8"
+        ]
+      ],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-missing-charset",
+    "name": "css",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/css"
+        ]
+      ],
+      "body": "a{}",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-missing-charset",
+    "name": "meta",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html"
+        ]
+      ],
+      "body": "<meta charset=utf-8>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-missing-charset",
+    "name": "empty",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html"
+        ]
+      ],
+      "body": "",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-oracle",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<!-- Created by Oracle HTTP Server -->",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-oracle"
+    ],
+    "js": {
+      "alerts": [],
+      "error": "eval module: JsError { inner: Native(JsNativeError { kind: Reference, message: \"importPackage is not defined\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-oracle",
+    "name": "neg",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "hello",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": "eval module: JsError { inner: Native(JsNativeError { kind: Reference, message: \"importPackage is not defined\", cause: None, .. }) }",
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-paths",
+    "name": "linux",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "error in /var/www/html/index.php on line 3",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-paths",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-paths/var/www/html/index.php",
+          "output": "/var/www/html/index.php",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-paths",
+    "name": "windows",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "file C:\\Program Files\\App\\x.dll missing",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-paths",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-pathsC:\\Program C:\\Program Files\\App\\x.dll",
+          "output": "C:\\Program C:\\Program Files\\App\\x.dll",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-paths",
+    "name": "none",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "nothing",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-source",
+    "name": "php",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<html><?php echo $x; ?></html>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-source",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-source:http://t.example.org/",
+          "output": "Possible PHP code: \n<?php echo $x; ?>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-source",
+    "name": "xml",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<?xml version=\"1.0\"?><a/>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-source",
+    "name": "asp",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<% Response.Write(x) %>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-source",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-source:http://t.example.org/",
+          "output": "Possible ASP or JSP code: \n<% Response.Write(x) %>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-source",
+    "name": "clean",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<p>ok</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-unsafe-charset",
+    "name": "header",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html; charset=utf-16"
+        ]
+      ],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-unsafe-charset-header",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-unsafe-charset-header:http://t.example.org/",
+          "output": "Content-Type: text/html; charset=utf-16",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-unsafe-charset",
+    "name": "safe",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html; charset=utf-8"
+        ]
+      ],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-unsafe-charset",
+    "name": "body",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "Content-Type",
+          "text/html"
+        ]
+      ],
+      "body": "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=shift_jis\">",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-unsafe-charset-body",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-unsafe-charset-body:http://t.example.org/",
+          "output": "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=shift_jis\">",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-wsdl",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<wsdl:definitions/>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-wsdl",
+          "resource": "http://t.example.org/",
+          "key": "vinfo-wsdl:http://t.example.org/",
+          "output": "<wsdl:definitions/>",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-wsdl",
+    "name": "neg",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<a/>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-xframeoptions",
+    "name": "missing",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-xframeoptions"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-xframeoptions",
+    "name": "deny",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "X-Frame-Options",
+          "DENY"
+        ]
+      ],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-xframeoptions",
+    "name": "bogus",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [
+        [
+          "X-Frame-Options",
+          "bogus"
+        ]
+      ],
+      "body": "<p>x</p>",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vinfo-xframeoptions"
+    ],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vinfo-xframeoptions",
+    "name": "empty",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [],
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vpii-cc",
+    "name": "valid",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "card 4111 1111 1111 1111 ok",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vpii-cc",
+          "resource": "http://t.example.org/",
+          "key": "vpii-cc:http://t.example.org/4111 1111 1111 1111",
+          "output": "4111 1111 1111 1111",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vpii-cc",
+    "name": "invalid",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "card 4111 1111 1111 1112",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vpii-cc",
+    "name": "dashed",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "5500-0000-0000-0004",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vpii-cc",
+          "resource": "http://t.example.org/",
+          "key": "vpii-cc:http://t.example.org/5500-0000-0000-0004",
+          "output": "5500-0000-0000-0004",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vpii-ssnsin",
+    "name": "ssn",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "SSN 123-45-6789 on file",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vpii-ssnsin-ssn"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vpii-ssnsin-ssn",
+          "resource": "",
+          "key": "vpii-ssnsin-ssnundefined",
+          "output": "123-45-6789",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vpii-ssnsin",
+    "name": "sin",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "SIN 046 454 286",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": [
+      "vpii-ssnsin-sin"
+    ],
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vpii-ssnsin-sin",
+          "resource": "http://t.example.org/",
+          "key": "vpii-ssnsin-sinhttp://t.example.org/",
+          "output": "046 454 286",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vpii-ssnsin",
+    "name": "none",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "nothing",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vvcs-users",
+    "name": "pos",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "$Id: file.c,v 1.2 2020/01/02 10:11:12 bob Exp $",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vvcs-users",
+          "resource": "http://t.example.org/",
+          "key": "vvcs-users:http://t.example.org/",
+          "output": "$Id: file.c,v 1.2 2020/01/02 10:11:12 bob Exp $",
+          "detection_type": null
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "vvcs-users",
+    "name": "neg",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "plain",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "ssrf-probe",
+    "name": "passwd",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/?u=x",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "root:x:0:0:root:/root",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-ssrf-metadata-leak",
+          "resource": "http://t.example.org/?u=x",
+          "key": "modern-ssrf:http://t.example.org/?u=x:root:x:0:0",
+          "output": "root:x:0:0",
+          "detection_type": "Cloud metadata / SSRF indicator in response"
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "ssrf-probe",
+    "name": "two",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "169.254.169.254 and instance-id",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [
+        {
+          "type_key": "vinfo-ssrf-metadata-leak",
+          "resource": "http://t.example.org/",
+          "key": "modern-ssrf:http://t.example.org/:169.254.169.254",
+          "output": "169.254.169.254",
+          "detection_type": "Cloud metadata / SSRF indicator in response"
+        },
+        {
+          "type_key": "vinfo-ssrf-metadata-leak",
+          "resource": "http://t.example.org/",
+          "key": "modern-ssrf:http://t.example.org/:instance-id",
+          "output": "instance-id",
+          "detection_type": "Cloud metadata / SSRF indicator in response"
+        }
+      ],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  },
+  {
+    "module": "ssrf-probe",
+    "name": "none",
+    "request": {
+      "method": "GET",
+      "uri": "http://t.example.org/",
+      "headers": [],
+      "body": ""
+    },
+    "response": {
+      "status": 200,
+      "headers": [],
+      "body": "fine",
+      "fetch_fail": false,
+      "elapsed_ms": 0
+    },
+    "intended": null,
+    "js": {
+      "alerts": [],
+      "error": null,
+      "requests": [],
+      "checks": []
+    }
+  }
+]
