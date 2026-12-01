@@ -54,6 +54,9 @@ void main() {
     await tap(tester, find.text('Test connection'));
     expect(find.text('Connected. 1 model(s) available.'), findsOneWidget);
     expect(app.tokens.token, 'stored-token');
+    // The page scrolls; the backend switch above pushed this below the fold.
+    await tester.ensureVisible(find.text('Light'));
+    await tester.pump();
     await tap(tester, find.text('Light'));
     expect(app.settings.saved.theme.name, 'light');
     expect(tester.takeException(), isNull);

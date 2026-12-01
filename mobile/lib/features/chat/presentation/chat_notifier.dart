@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/app_failure.dart';
+import '../../../core/domain/endpoint.dart';
+import '../../settings/domain/app_settings.dart';
 import '../../settings/presentation/settings_providers.dart';
 import '../domain/chat_backend.dart';
 import '../domain/chat_message.dart';
@@ -16,7 +18,26 @@ class ChatNotifier extends Notifier<ChatState> {
   @override
   ChatState build() {
     ref.onDispose(() => _session?.cancel());
+    _restore();
     return const ChatState();
+  }
+
+  /// Loads the saved conversation unless the user has already started one.
+  Future<void> _restore() async {
+    try {
+      final saved = await ref.read(chatHistoryStoreProvider).load();
+      if (saved.isEmpty || state.messages.isNotEmpty) return;
+      _nextId = saved.length;
+      state = state.copyWith(messages: saved);
+    } catch (_) {
+      // Unreadable history must not stop chat from working.
+    }
+  }
+
+  void _persist() {
+    if (state.isStreaming) return;
+    Future(() => ref.read(chatHistoryStoreProvider).save(state.messages))
+        .catchError((Object _) {});
   }
 
   void attach(ContextAttachment attachment) =>
@@ -52,12 +73,16 @@ class ChatNotifier extends Notifier<ChatState> {
 
   void _stream(List<ChatMessage> history, int replyId) {
     final settings = ref.read(settingsProvider);
-    final resolveEndpoint = ref.read(endpointProvider);
+    final onDevice = settings.mode == BackendMode.onDevice;
+    final resolveEndpoint = onDevice
+        ? () async => Endpoint.none
+        : ref.read(endpointProvider);
     final backend = ref.read(chatBackendProvider);
     final request = ChatRequest(
       messages: history,
-      model: settings.model,
+      model: onDevice ? settings.localModel : settings.model,
       temperature: settings.temperature,
+      onDevice: onDevice,
     );
     final session = _session = ReplySession(
       onText: (text) => _setReply(replyId, text),
@@ -91,6 +116,7 @@ class ChatNotifier extends Notifier<ChatState> {
     _session?.cancel();
     _session = null;
     state = ChatState(attachment: state.attachment);
+    _persist();
   }
 
   void _finish(int replyId, Object? error, {bool stopped = false}) {
@@ -111,5 +137,6 @@ class ChatNotifier extends Notifier<ChatState> {
       isStreaming: false,
       error: () => failure,
     );
+    _persist();
   }
 }

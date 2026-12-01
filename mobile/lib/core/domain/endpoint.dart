@@ -30,6 +30,9 @@ class Endpoint {
     );
   }
 
+  /// Stands in when no server is used, as with on-device chat.
+  static final none = Endpoint._(Uri.parse('http://localhost'), null);
+
   final Uri baseUrl;
   final String? token;
 
