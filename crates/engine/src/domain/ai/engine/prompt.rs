@@ -47,22 +47,6 @@ impl Sentient {
         u.contains("ai.cyberifrit.xyz") || u.contains("api.cyberifrit.xyz")
     }
 
-    pub(crate) fn local_auth_hint(base_url: &str, status_code: u16) -> &'static str {
-        if Self::is_cyberifrit_managed_inference_url(base_url) {
-            return match status_code {
-                401 => "Sign in to Cyber-Ifrit (Settings → Account) to use Cyber-Ifrit Cloud.",
-                402 => "Your plan does not include Cyber-Ifrit Cloud. Start the free 1-day trial, subscribe to Pro+, or use a local backend / your own API keys.",
-                403 => "Cyber-Ifrit Cloud access denied. Sync Settings → Account or upgrade your plan.",
-                _ => "Cyber-Ifrit Cloud auth failed — sign in and sync Settings → Account.",
-            };
-        }
-        match status_code {
-            401 | 403 => "Server replied with auth failure. If your local proxy requires a bearer token, paste it in Settings → Providers.",
-            402 => "Connected, but this endpoint rejected the request (HTTP 402). Check your subscription or proxy policy.",
-            _ => "Server returned a non-2xx status. See the body preview below.",
-        }
-    }
-
     /// Resolve the local backend base URL: request override first, then the
     /// configured Lemonade server. Lemonade is the only local backend.
     pub(crate) async fn resolved_local_base(&self, req: &AiRequest) -> String {

@@ -5,7 +5,6 @@
 //!
 //! On first launch, copies bundled PortableGit from installer resources to HADES_HOME.
 
-use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub fn hades_home() -> PathBuf {
@@ -64,7 +63,7 @@ pub fn installer_git_roots() -> Vec<PathBuf> {
 fn repo_bundles_git() -> Option<PathBuf> {
     let mut roots: Vec<PathBuf> = installer_git_roots();
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-        if let Some(root) = PathBuf::from(manifest).parent() {
+        if let Some(root) = PathBuf::from(manifest).ancestors().nth(2) {
             roots.push(root.to_path_buf());
         }
     }
@@ -82,7 +81,7 @@ fn repo_bundles_git() -> Option<PathBuf> {
         if root.ends_with("portable-git") && root.join("bin").join("bash.exe").is_file() {
             return Some(root);
         }
-        let cand2 = root.join("src-tauri").join("bundles").join("portable-git");
+        let cand2 = root.join("crates").join("engine").join("bundles").join("portable-git");
         if cand2.is_dir() && cand2.join("bin").join("bash.exe").is_file() {
             return Some(cand2);
         }
@@ -180,7 +179,7 @@ pub fn installer_ripgrep_roots() -> Vec<PathBuf> {
 fn repo_bundles_ripgrep() -> Option<PathBuf> {
     let mut roots = installer_ripgrep_roots();
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-        if let Some(root) = PathBuf::from(manifest).parent() {
+        if let Some(root) = PathBuf::from(manifest).ancestors().nth(2) {
             roots.push(root.to_path_buf());
         }
     }
@@ -198,7 +197,7 @@ fn repo_bundles_ripgrep() -> Option<PathBuf> {
         if root.ends_with("ripgrep") && root.join(rg_exe_name()).is_file() {
             return Some(root);
         }
-        let cand2 = root.join("src-tauri").join("bundles").join("ripgrep");
+        let cand2 = root.join("crates").join("engine").join("bundles").join("ripgrep");
         if cand2.join(rg_exe_name()).is_file() {
             return Some(cand2);
         }
@@ -314,7 +313,7 @@ pub fn installer_tgrep_roots() -> Vec<PathBuf> {
 fn repo_bundles_tgrep() -> Option<PathBuf> {
     let mut roots = installer_tgrep_roots();
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-        if let Some(root) = PathBuf::from(manifest).parent() {
+        if let Some(root) = PathBuf::from(manifest).ancestors().nth(2) {
             roots.push(root.to_path_buf());
         }
     }
@@ -332,7 +331,7 @@ fn repo_bundles_tgrep() -> Option<PathBuf> {
         if root.ends_with("tgrep") && root.join(tgrep_exe_name()).is_file() {
             return Some(root);
         }
-        let cand2 = root.join("src-tauri").join("bundles").join("tgrep");
+        let cand2 = root.join("crates").join("engine").join("bundles").join("tgrep");
         if cand2.join(tgrep_exe_name()).is_file() {
             return Some(cand2);
         }

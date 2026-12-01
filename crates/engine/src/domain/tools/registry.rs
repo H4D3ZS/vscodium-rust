@@ -1,6 +1,6 @@
 //! AiTools: struct, constructor, entitlement gating, shared activity helpers.
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
@@ -184,10 +184,6 @@ impl AiTools {
         json!({})
     }
 
-    pub(crate) async fn config_dir(&self) -> Option<std::path::PathBuf> {
-        self.editor_state().map(|s| s.config_dir.clone())
-    }
-
     /// Backend gate — no entitlement checks in OSS edition.
     pub(crate) async fn gate_tool_entitlement(&self, _tool: &str) -> Result<()> {
         Ok(())
@@ -231,18 +227,6 @@ impl AiTools {
 
     pub async fn get_root_path_async(&self) -> PathBuf {
         self.root_path.lock().await.clone()
-    }
-
-    /// Resolve a file path argument against the project root, with path traversal protection.
-    pub(crate) async fn resolve_path(&self, args: &Value, key: &str) -> Result<(PathBuf, PathBuf)> {
-        let path_str = args.get(key)
-            .or_else(|| args.get("path"))
-            .or_else(|| args.get("TargetFile"))
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Missing '{}'", key))?;
-        let root = self.root_path.lock().await.clone();
-        let full = self.validate_path(&root, path_str)?;
-        Ok((root, full))
     }
 
     /// Emit a Tauri event if app handle is available. Fire-and-forget.

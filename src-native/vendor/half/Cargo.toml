@@ -53,3 +53,7 @@ harness = false
 [package.metadata.docs.rs]
 rustdoc-args = ["--cfg", "docsrs"]
 all-features = true
+
+[lints.rust]
+unexpected_cfgs = "allow"
+unnecessary_transmutes = "allow"

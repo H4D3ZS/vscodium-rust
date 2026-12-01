@@ -120,7 +120,7 @@ fn bundled_sidecar() -> Option<std::path::PathBuf> {
             roots.push(dir.join("binaries"));
             roots.push(dir.join("release-bundle"));
             roots.push(dir.join("release-bundle").join("binaries"));
-            roots.push(dir.join("src-tauri").join("binaries"));
+            roots.push(dir.join("crates").join("engine").join("binaries"));
             curr = dir.parent();
         } else {
             break;
@@ -131,7 +131,7 @@ fn bundled_sidecar() -> Option<std::path::PathBuf> {
         roots.push(cwd.join("binaries"));
         roots.push(cwd.join("release-bundle"));
         roots.push(cwd.join("release-bundle").join("binaries"));
-        roots.push(cwd.join("src-tauri").join("binaries"));
+        roots.push(cwd.join("crates").join("engine").join("binaries"));
     }
     for root in roots {
         for n in names {
@@ -470,22 +470,6 @@ fn get_content_summary_internal(html: &str, text: &str) -> Value {
         "links": links,
         "headers": headers
     })
-}
-
-/// Quick security-header audit used to enrich navigate results for pentest.
-fn missing_security_headers(headers: &Value) -> Vec<String> {
-    const SEC: &[&str] = &[
-        "content-security-policy",
-        "strict-transport-security",
-        "x-frame-options",
-        "x-content-type-options",
-        "referrer-policy",
-        "permissions-policy",
-    ];
-    SEC.iter()
-        .filter(|h| headers.get(**h).is_none())
-        .map(|h| h.to_string())
-        .collect()
 }
 
 

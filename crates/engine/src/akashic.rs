@@ -38,7 +38,7 @@ fn proxy_script() -> Option<PathBuf> {
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
         candidates.push(dir.join("akashic_proxy.py"));
     }
-    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tools/akashic-proxy/akashic_proxy.py"));
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/akashic-proxy/akashic_proxy.py"));
     candidates.into_iter().find(|p| p.is_file())
 }
 

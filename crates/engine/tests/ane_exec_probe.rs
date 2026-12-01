@@ -1,7 +1,7 @@
 //! ANE diagnostics: verifies the similarity kernel executes on this hardware
 //! and reports measured ANE vs CPU latency for the vector-index workload.
 #![cfg(all(target_os = "macos", target_arch = "aarch64"))]
-use vscode_rust_app_lib::ane_inference::AneInferenceOptimizer;
+use engine::ane_inference::AneInferenceOptimizer;
 
 #[test]
 fn ane_similarity_bench() {

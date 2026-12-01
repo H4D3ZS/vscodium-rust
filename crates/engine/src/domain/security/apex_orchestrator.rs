@@ -114,17 +114,6 @@ impl ApexOrchestrator {
         self.model_overrides.lock().await.insert(engine.to_string(), model.to_string());
     }
 
-    /// Get the active model for an engine
-    async fn get_model(&self, engine: &str) -> String {
-        if let Some(m) = self.model_overrides.lock().await.get(engine) {
-            return m.clone();
-        }
-
-        // RAM-tiered default: lite/mid machines collapse all engines onto a
-        // single resident model (see gpu_offload); full tier keeps the split.
-        crate::gpu_offload::apex_model(engine).to_string()
-    }
-
     /// Update the inference URL for all engines
     pub async fn set_inference_url(&self, url: &str) {
         *self.inference_url.lock().await = url.to_string();

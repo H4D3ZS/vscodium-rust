@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{Datelike, Duration, Local, NaiveTime, TimeZone, Timelike, Weekday};
+use chrono::{Datelike, Duration, Local, NaiveTime, TimeZone, Weekday};
 use serde::{Deserialize, Serialize};
 
 /// When an automation runs. Local time throughout: "daily at 09:00" means the
@@ -337,6 +337,7 @@ pub fn save(path: &Path, list: &[Automation]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Timelike;
 
     #[test]
     fn parses_the_interval_spellings() {

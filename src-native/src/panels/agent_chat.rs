@@ -1,5 +1,5 @@
-use crate::app_state::{ChatMessage, FocusedPanel, HadesNativeState, RightSidebarTab};
-use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
+use crate::app_state::{ChatMessage, FocusedPanel, HadesNativeState};
+use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 

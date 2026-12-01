@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use vscode_rust_app_lib::domain::mobile::wda_client::WdaClient;
+use engine::domain::mobile::wda_client::WdaClient;
 
 #[derive(Clone, Debug)]
 struct Req {

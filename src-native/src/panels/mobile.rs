@@ -1,7 +1,7 @@
 use crate::app_state::HadesNativeState;
 use crate::domain::layout::EmulatorSubTab;
 use crate::panels::apex::get_apex_state;
-use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
+use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 

@@ -11,7 +11,6 @@
 //! are unit-tested without a window.
 
 use crate::app_state::HadesNativeState;
-use crate::state::agent::ChatMessage;
 use crate::state::TextFieldCapture;
 use crate::ui::icons::{icon_12, IconName};
 use crate::HadesAppView;

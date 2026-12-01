@@ -16,7 +16,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use vscode_rust_app_lib::vega::campaign::{run_campaign, VegaScanOptions};
+use engine::vega::campaign::{run_campaign, VegaScanOptions};
 
 /// Vulnerable fixture app. Serves until `stop` flips. One thread, one request
 /// at a time is plenty for a crawl of two paths.

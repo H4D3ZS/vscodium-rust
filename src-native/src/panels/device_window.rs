@@ -6,12 +6,12 @@ use crate::panels::apex::{
     send_device_hardware_button_background, send_device_key_background,
     send_device_scroll_background, send_device_swipe_background, send_device_tap_background,
     run_screen_reader, send_device_text_background, start_screen_mirror_background,
-    start_wda_forward_background, stop_screen_mirror_background, tail_device_syslog_background,
-    trigger_device_refresh, type_text_device_background, IPhoneAppInfo,
+    start_wda_forward_background, tail_device_syslog_background,
+    trigger_device_refresh, IPhoneAppInfo,
 };
 use crate::panels::live_frame::{painted, FrameRetainer};
 use crate::theme::Theme;
-use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
+use crate::ui::icons::{icon_12, icon_14, IconName};
 use gpui_kit::gpui::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

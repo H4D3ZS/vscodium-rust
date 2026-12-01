@@ -12,7 +12,7 @@
 //   8. Advanced (APEX, Vector Index, Kortex, Memory, Steering, Hooks, LSP, MCP, PyTorch)
 
 use crate::app_state::HadesNativeState;
-use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
+use crate::ui::icons::{ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
@@ -2419,7 +2419,7 @@ fn render_advanced_section(
         }
         2 => {
             // Kortex / AIM — real embedding model + real memory store
-            // Values mirror src-tauri/domain/indexing/embeddings.rs (the module is
+            // Values mirror crates/engine/src/domain/indexing/embeddings.rs (the module is
             // pub(crate), so they are re-declared here rather than imported).
             let embed_model = "Qwen3-Embedding-0.6B-GGUF".to_string();
             let embed_dims = 1024usize;

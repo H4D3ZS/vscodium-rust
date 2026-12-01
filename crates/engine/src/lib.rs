@@ -1,4 +1,3 @@
-#![allow(unused_imports, dead_code, unused_variables)]
 // Deliberately-allowed clippy lints for this domain/engine crate. The
 // auto-fixable lints have been applied; what remains below is intentional and
 // rewriting it would reduce clarity, not improve the product. Correctness- and
@@ -37,9 +36,7 @@ pub(crate) use attachment_manager_stub as attachment_manager;
 pub(crate) use domain::compat::cursor_compat;
 pub(crate) use domain::compat::workspace_compat;
 pub(crate) use domain::extensions::hermes_skills;
-pub(crate) use domain::extensions::module_registry;
 pub(crate) use domain::extensions::skill_audit;
-pub(crate) use domain::extensions::skill_store;
 pub(crate) use domain::workspace::ide_shell;
 pub(crate) use domain::workspace::kairos;
 pub use domain::workspace::specs_db;
@@ -82,12 +79,8 @@ pub(crate) use domain::ai::workflow_engine;
 pub use domain::correlation;
 pub(crate) use domain::editor::lsp;
 pub(crate) use domain::editor::lsp_bundle;
-pub(crate) use domain::editor::lsp_catalog;
-pub(crate) use domain::editor::lsp_manager;
 pub(crate) use domain::editor::lsp_router;
 pub(crate) use domain::extensions::context_key;
-pub(crate) use domain::extensions::keybindings;
-pub(crate) use domain::extensions::marketplace;
 pub use domain::fingerprint;
 pub(crate) use domain::indexing::ann_index;
 pub(crate) use domain::indexing::code_bloat_enforcer;
@@ -104,8 +97,6 @@ pub(crate) use domain::memory::memory_layer;
 pub use domain::memory::memory_offload;
 pub use domain::memory::memory_optimizer;
 pub(crate) use domain::memory::memory_store;
-pub(crate) use domain::mobile::ios_simulator;
-pub(crate) use domain::mobile::ios_stream;
 pub use domain::security::apex_orchestrator;
 pub use domain::security::apex_red_team;
 pub(crate) use domain::security::chunk_secrets;

@@ -14,7 +14,6 @@ use crate::state::TextFieldCapture;
 use crate::ui::icons::{icon_12, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use ::engine::domain::services::automation as auto;
 
 /// One-line help for the schedule field. Shown permanently rather than only on
 /// error: the accepted shapes are not guessable.

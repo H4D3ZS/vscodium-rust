@@ -681,7 +681,7 @@ fn resolve_workspace_root(explicit: Option<PathBuf>) -> (Option<PathBuf>, bool) 
     // Check if we are running in active repository development mode
     if let Ok(current) = std::env::current_dir() {
         if current.join("src-native").exists()
-            && (current.join("src-tauri").exists() || current.join("package.json").exists())
+            && (current.join("crates").join("engine").exists() || current.join("package.json").exists())
         {
             return (Some(current), true);
         }

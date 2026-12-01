@@ -1,5 +1,5 @@
 // Ext-Host Sidecar Bridge: spawn and manage the Node.js Extension Host process.
-// Communicates via JSON-line IPC (stdin/stdout) with src-tauri/ext-host/index.js.
+// Communicates via JSON-line IPC (stdin/stdout) with crates/engine/ext-host/index.js.
 // Graceful fallback: if `node` is not available, all methods return None/empty.
 
 use std::collections::HashMap;
@@ -709,50 +709,28 @@ fn uri_to_path_local(uri: &str) -> PathBuf {
     PathBuf::from(stripped.replace('/', "\\"))
 }
 
-/// Search for ext-host/index.js relative to common project structures.
+/// Search for ext-host/index.js relative to common project structures: the
+/// engine crate (`crates/engine/ext-host`, source checkout) or an `ext-host`
+/// dir next to the executable (release bundle).
 fn find_ext_host_script(workspace_root: &Path) -> Option<PathBuf> {
-    // Direct path: workspace_root/src-tauri/ext-host/index.js
-    let direct = workspace_root
-        .join("src-tauri")
-        .join("ext-host")
-        .join("index.js");
-    if direct.exists() {
-        return Some(direct);
-    }
+    let probe = |base: &Path| -> Option<PathBuf> {
+        [
+            base.join("ext-host").join("index.js"),
+            base.join("crates").join("engine").join("ext-host").join("index.js"),
+        ]
+        .into_iter()
+        .find(|p| p.exists())
+    };
 
-    // Walk up from workspace root
-    let mut candidate = workspace_root.to_path_buf();
-    for _ in 0..5 {
-        let attempt = candidate
-            .join("src-tauri")
-            .join("ext-host")
-            .join("index.js");
-        if attempt.exists() {
-            return Some(attempt);
-        }
-        if let Some(parent) = candidate.parent() {
-            candidate = parent.to_path_buf();
-        } else {
-            break;
-        }
-    }
-
-    // Check relative to executable
-    if let Ok(exe_path) = std::env::current_exe() {
-        let mut exe_dir = exe_path;
-        for _ in 0..5 {
-            let attempt = exe_dir.join("src-tauri").join("ext-host").join("index.js");
-            if attempt.exists() {
-                return Some(attempt);
-            }
-            if let Some(parent) = exe_dir.parent() {
-                exe_dir = parent.to_path_buf();
-            } else {
-                break;
+    // Walk up from the workspace root, then from the executable.
+    let exe = std::env::current_exe().ok();
+    for start in std::iter::once(workspace_root.to_path_buf()).chain(exe) {
+        for base in start.ancestors().take(6) {
+            if let Some(found) = probe(base) {
+                return Some(found);
             }
         }
     }
-
     None
 }
 

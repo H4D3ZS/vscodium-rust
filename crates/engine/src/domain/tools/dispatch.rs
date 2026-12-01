@@ -1419,13 +1419,7 @@ impl AiTools {
             .ok_or_else(|| anyhow!("Missing entry"))?;
 
         let root = self.root_path.lock().await;
-        let mut memory_root = root.clone();
-        if memory_root.ends_with("src-tauri") {
-            if let Some(parent) = memory_root.parent() {
-                memory_root = parent.to_path_buf();
-            }
-        }
-        let memory_path = memory_root.join("MEMORY.md");
+        let memory_path = root.join("MEMORY.md");
 
         use std::io::Write;
         use std::time::{SystemTime, UNIX_EPOCH};

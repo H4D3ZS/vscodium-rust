@@ -3,7 +3,6 @@
 
 use crate::ide_shell;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -45,7 +44,7 @@ fn repo_roots() -> Vec<PathBuf> {
         }
     }
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-        if let Some(root) = PathBuf::from(manifest).parent() {
+        if let Some(root) = PathBuf::from(manifest).ancestors().nth(2) {
             roots.push(root.to_path_buf());
         }
     }

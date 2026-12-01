@@ -411,14 +411,6 @@ impl Sentient {
         *u = normalized;
     }
 
-    pub(crate) async fn local_http_permit(&self) -> tokio::sync::OwnedSemaphorePermit {
-        self.local_http_sem
-            .clone()
-            .acquire_owned()
-            .await
-            .expect("local_http_sem not closed")
-    }
-
     pub async fn set_advisor_model(&self, model: Option<String>) {
         let mut m = self.advisor_model.lock().await;
         *m = model;

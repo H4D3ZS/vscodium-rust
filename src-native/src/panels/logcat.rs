@@ -82,7 +82,7 @@ fn adb_path() -> PathBuf {
 }
 
 fn adb_cmd() -> Command {
-    let mut cmd = Command::new(adb_path());
+    let cmd = Command::new(adb_path());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

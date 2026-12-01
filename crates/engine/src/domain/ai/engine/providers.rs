@@ -63,37 +63,6 @@ impl Sentient {
         8192
     }
 
-    /// Strip Gemma 4 `<|channel>thought` blocks from assistant text (keep final answer).
-    pub(crate) fn strip_gemma4_thought_channels(content: &str) -> (String, Vec<String>) {
-        let mut out = String::new();
-        let mut thoughts = Vec::new();
-        let mut pos = 0usize;
-        while pos < content.len() {
-            if let Some(rel) = content[pos..].find("<|channel>thought") {
-                let start = pos + rel;
-                out.push_str(&content[pos..start]);
-                let after_marker = start + "<|channel>thought".len();
-                if let Some(end_rel) = content[after_marker..].find("<channel|>") {
-                    let end = after_marker + end_rel;
-                    let thought = content[after_marker..end]
-                        .trim_start_matches('\n')
-                        .trim();
-                    if !thought.is_empty() {
-                        thoughts.push(thought.to_string());
-                    }
-                    pos = end + "<channel|>".len();
-                } else {
-                    out.push_str(&content[start..]);
-                    break;
-                }
-            } else {
-                out.push_str(&content[pos..]);
-                break;
-            }
-        }
-        (out.trim().to_string(), thoughts)
-    }
-
     /// Returns whether a model is "small" (≤ 7B params) based on its name.
     /// Small models use the JSON-in-system-prompt tool protocol.
     /// 8B+ models use native OpenAI-compatible function calling.
@@ -1350,14 +1319,6 @@ impl Sentient {
             return first.to_string();
         }
         model
-    }
-
-    /// Synchronous default for the Lemonade base when no async lock is convenient.
-    fn lemonade_base_blocking_default(&self) -> String {
-        std::env::var("LEMONADE_URL")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "http://localhost:13305".to_string())
     }
 
     /// Normalize model ID for Lemonade: the server uses hyphens for custom

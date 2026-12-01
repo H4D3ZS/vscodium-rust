@@ -1,6 +1,6 @@
 use crate::app_state::{FocusedPanel, HadesNativeState};
 use crate::ui::components::drop_shadow;
-use crate::ui::icons::{get_app_icon, icon_12, icon_14, ui_icon, IconName};
+use crate::ui::icons::{get_app_icon, icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 

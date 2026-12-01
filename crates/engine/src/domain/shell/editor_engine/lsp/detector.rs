@@ -29,7 +29,7 @@ fn lsp_search_roots() -> Vec<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         roots.push(cwd.join("binaries").join("lsp"));
         roots.push(cwd.join("release-bundle").join("binaries").join("lsp"));
-        roots.push(cwd.join("src-tauri").join("binaries").join("lsp"));
+        roots.push(cwd.join("crates").join("engine").join("binaries").join("lsp"));
         roots.push(cwd);
     }
     roots

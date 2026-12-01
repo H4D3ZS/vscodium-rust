@@ -4,7 +4,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::EditorState;
 
 /// Priority-ordered substrings for picking the best installed vision model.
 const VISION_MODEL_PRIORITY: &[(&str, i32)] = &[
@@ -117,19 +116,6 @@ fn normalize_local_base(url: &str) -> String {
         .to_string()
 }
 
-fn local_bearer_for(state: &EditorState, _local_base: &str) -> String {
-    if let Ok(keys) = std::fs::read_to_string(state.config_dir.join("api_keys.json")) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&keys) {
-            if let Some(k) = v.get("lemonade").and_then(|x| x.as_str()) {
-                if !k.trim().is_empty() {
-                    return k.trim().to_string();
-                }
-            }
-        }
-    }
-    String::new()
-}
-
 pub async fn describe_image_b64(
     local_base: &str,
     bearer: &str,
@@ -177,16 +163,6 @@ pub async fn describe_image_b64(
         .ok_or_else(|| "vision model returned empty response".to_string())
 }
 
-fn extract_b64_from_data_url(data: &str) -> Option<String> {
-    if data.starts_with("data:image/") {
-        data.split_once(',').map(|(_, b64)| b64.to_string())
-    } else if !data.contains(' ') && data.len() > 64 {
-        Some(data.to_string())
-    } else {
-        None
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VisionAttachmentIn {
     pub name: String,
@@ -230,21 +206,3 @@ pub struct VisionSidecarResult {
 }
 
 
-
-/// Fallback local inference URL used when the primary endpoint has no vision
-/// model. This is intentionally `127.0.0.1` (not `localhost`) to avoid DNS
-/// resolution delays on some systems.
-const LOCAL_FALLBACK_HOST: &str = "http://127.0.0.1:13305";
-
-async fn resolve_vision_endpoint(primary: &str, bearer: &str) -> (Option<String>, String) {
-    if let Some(m) = discover_best_vision_model(primary, bearer).await {
-        return (Some(m), normalize_local_base(primary));
-    }
-    let local = normalize_local_base(LOCAL_FALLBACK_HOST);
-    if normalize_local_base(primary) != local {
-        if let Some(m) = discover_best_vision_model(LOCAL_FALLBACK_HOST, "").await {
-            return (Some(m), local);
-        }
-    }
-    (None, normalize_local_base(primary))
-}

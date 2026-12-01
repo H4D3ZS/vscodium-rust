@@ -1,4 +1,4 @@
-use crate::app_state::{FocusedPanel, HadesNativeState};
+use crate::app_state::HadesNativeState;
 use crate::panels::traits::{AuxiliaryTab, WorkbenchPanel};
 use crate::theme::Theme;
 use crate::ui::icons::{icon_12, ui_icon, IconName};

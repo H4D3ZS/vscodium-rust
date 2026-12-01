@@ -17,7 +17,7 @@ pub struct SimDeviceInfo {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
@@ -320,15 +320,6 @@ mod mac {
                 .output();
         }
         Ok(())
-    }
-
-    fn dismiss_external_simulator_app() {
-        // simctl boot often opens Simulator.app in its own window. CoreSimulator keeps
-        // running headlessly after quit — our IOSurface panel does not need the app UI.
-        let _ = Command::new("osascript")
-            .args(["-e", "tell application \"Simulator\" to quit"])
-            .output();
-        thread::sleep(Duration::from_millis(150));
     }
 
     async fn ensure_simulator_ready(udid: &str, auto_boot: bool) -> Result<(), String> {
@@ -778,24 +769,6 @@ mod mac {
                 write_input_event(event)
             }
             other => other,
-        }
-    }
-
-    pub fn update_native_surface_size(w: u32, h: u32) {
-        if w == 0 || h == 0 {
-            return;
-        }
-        if let Some(meta) = STREAM_META.lock().unwrap().as_mut() {
-            meta.pixel_width = w;
-            meta.pixel_height = h;
-        } else {
-            let udid = ACTIVE_UDID.lock().unwrap().clone();
-            *STREAM_META.lock().unwrap() = Some(StreamMeta {
-                pixel_width: w,
-                pixel_height: h,
-                device_udid: udid,
-                device_name: "iPhone".into(),
-            });
         }
     }
 

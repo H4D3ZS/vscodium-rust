@@ -17,7 +17,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use vscode_rust_app_lib::domain::security::{intruder, oast};
+use engine::domain::security::{intruder, oast};
 
 /// Fixture for Intruder: `GET /user?id=N`. id=1000 is the "admin" row — 403 +
 /// a distinctive body ("ACCESS_DENIED_ADMIN"); every other id is a uniform

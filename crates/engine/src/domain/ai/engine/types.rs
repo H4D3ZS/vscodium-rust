@@ -209,18 +209,6 @@ pub fn normalize_local_base_url(raw: &str) -> String {
         .to_string()
 }
 
-/// Strip `:cloud` / `-cloud` suffixes — local agent runs must not target hosted cloud model IDs.
-pub(crate) fn sanitize_local_model_id(raw: &str) -> String {
-    let mut s = raw.trim().to_string();
-    if s.ends_with(":cloud") {
-        s.truncate(s.len().saturating_sub(":cloud".len()));
-    }
-    if s.ends_with("-cloud") {
-        s.truncate(s.len().saturating_sub("-cloud".len()));
-    }
-    s
-}
-
 pub(crate) fn local_should_infer_scheme(s: &str) -> bool {
     let head = s
         .split('/')

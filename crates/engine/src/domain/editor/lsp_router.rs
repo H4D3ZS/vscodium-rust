@@ -1,7 +1,7 @@
 //! Multi-LSP router — per-file server resolution and client pool.
 
 use crate::lsp::{DiagnosticsMap, LspClient};
-use crate::lsp_bundle::{self, BundledLspId, ResolvedLaunch};
+use crate::lsp_bundle::{self, BundledLspId};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -58,15 +58,6 @@ impl LspRouter {
             .as_ref()
             .and_then(|id| self.clients.get(id))
             .cloned()
-    }
-
-    fn path_to_uri(path: &str) -> String {
-        let normalized = path.replace('\\', "/");
-        if normalized.starts_with('/') {
-            format!("file://{normalized}")
-        } else {
-            format!("file:///{normalized}")
-        }
     }
 
 
@@ -218,32 +209,6 @@ pub fn bundled_id_for_extension(ext: &str) -> Option<BundledLspId> {
         "ex" | "exs" => Some(BundledLspId::Elixir),
         "r" => Some(BundledLspId::R),
         _ => None,
-    }
-}
-
-fn language_matches_file(lang: &str, ext: &str, fname: &str) -> bool {
-    let lang = lang.to_lowercase();
-    match lang.as_str() {
-        "yaml" | "yml" => ext == "yaml" || ext == "yml",
-        "prisma" => ext == "prisma",
-        "svelte" => ext == "svelte",
-        "vue" => ext == "vue",
-        "graphql" | "gql" => ext == "graphql" || ext == "gql",
-        "terraform" | "hcl" | "tf" => ext == "tf" || ext == "hcl",
-        "markdown" | "md" => ext == "md" || ext == "markdown",
-        "latex" | "tex" => ext == "tex" || ext == "latex",
-        "dockerfile" => fname == "dockerfile" || ext == "dockerfile",
-        "tailwindcss" | "css" => ext == "css" || ext == "html" || ext == "htm",
-        "javascript" | "typescript" => {
-            matches!(ext, "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts")
-        }
-        "python" => ext == "py" || ext == "pyi",
-        "ruby" => ext == "rb",
-        "php" => ext == "php",
-        "haskell" => ext == "hs" || ext == "lhs",
-        "csharp" => ext == "cs",
-        "shellscript" | "bash" => ext == "sh" || ext == "bash" || ext == "zsh",
-        other => ext == other || ext == lang,
     }
 }
 

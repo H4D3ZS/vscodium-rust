@@ -33,13 +33,6 @@ impl AiTools {
         Ok(json!({ "status": "success", "topic": topic, "path": path.to_string_lossy() }))
     }
 
-    pub(crate) async fn handle_verify_claim(&self, args: Value) -> Result<Value> {
-        let claim = args.get("claim").and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Missing claim"))?;
-        let result = self.memory_store.verify_claim(claim).await;
-        Ok(json!({ "status": "success", "claim": claim, "verification": result }))
-    }
-
     pub(crate) async fn handle_task_boundary(&self, args: Value) -> Result<Value> {
         let description = args.get("description").and_then(|v| v.as_str())
             .unwrap_or("Task boundary");

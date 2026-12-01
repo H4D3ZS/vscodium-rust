@@ -16,9 +16,9 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use vscode_rust_app_lib::domain::correlation::{CorrelationEngine, NetworkEvent, StaticFinding, StaticKind};
-use vscode_rust_app_lib::domain::security::chunk_secrets;
-use vscode_rust_app_lib::domain::security::intercept_proxy;
+use engine::domain::correlation::{CorrelationEngine, NetworkEvent, StaticFinding, StaticKind};
+use engine::domain::security::chunk_secrets;
+use engine::domain::security::intercept_proxy;
 
 const PLANTED_SECRET: &str = "sk-fixture-9f8a7b6c5d4e3f2a1b0c";
 
@@ -117,7 +117,7 @@ async fn main() {
     let findings = engine.findings();
     check(
         "Correlation produced a SecretUsedLive finding from the real flow",
-        findings.iter().any(|f| matches!(f.kind, vscode_rust_app_lib::domain::correlation::CorrelationKind::SecretUsedLive)),
+        findings.iter().any(|f| matches!(f.kind, engine::domain::correlation::CorrelationKind::SecretUsedLive)),
         &mut failures,
     );
 

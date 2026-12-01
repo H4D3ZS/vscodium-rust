@@ -1,6 +1,6 @@
 use crate::app_state::{FocusedPanel, HadesNativeState};
 use crate::panels::{
-    render_canvas_view, render_diff_viewer, render_markdown_preview, render_mobile_panel,
+    render_canvas_view, render_diff_viewer, render_markdown_preview,
     render_right_sidebar_panel, DiffViewerState, PanelRegistry, ScmState, SearchState,
 };
 use crate::ui::activity_bar::render_activity_bar;

@@ -2,7 +2,6 @@
 // Provides factory functions for common UI elements used across all panels:
 // badge_pill, section_header, icon_button, toggle_button, separator, card_container.
 // This eliminates hundreds of lines of duplicated styling across panel modules.
-#![allow(dead_code, unused_variables)]
 
 use crate::theme::Theme;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
@@ -364,7 +363,7 @@ pub fn input_box(placeholder: &str, value: &str, theme: &Theme) -> impl IntoElem
 // ─── Progress Bar ───────────────────────────────────────────────────────────
 
 pub fn progress_bar(fraction: f32, color: Rgba, theme: &Theme) -> impl IntoElement {
-    let pct = (fraction.clamp(0.0, 1.0) * 100.0) as i32;
+    let _pct = (fraction.clamp(0.0, 1.0) * 100.0) as i32;
     div()
         .w_full()
         .h(px(4.0))

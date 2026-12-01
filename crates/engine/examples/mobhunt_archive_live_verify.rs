@@ -16,7 +16,7 @@ use std::path::Path;
 use zip::write::FileOptions;
 use zip::ZipWriter;
 
-use vscode_rust_app_lib::domain::mobhunt::MobHuntEngine;
+use engine::domain::mobhunt::MobHuntEngine;
 
 fn write_zip(path: &Path, entries: &[(&str, &str)]) {
     let f = File::create(path).expect("create zip");

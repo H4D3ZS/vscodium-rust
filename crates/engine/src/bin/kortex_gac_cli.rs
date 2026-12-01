@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vscode_rust_app_lib::kortex_gac::{
+use engine::kortex_gac::{
     build_argv, default_profile_path, launcher, plan_tiers, planner, profile_gguf, read_profile,
     render_args, resolve_server_binary, write_profile, LaunchOpts, PlanOptions, ProfilerConfig,
     TierPlan,

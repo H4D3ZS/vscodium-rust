@@ -19,7 +19,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use vscode_rust_app_lib::domain::mobile::ioscpy_bridge::{
+use engine::domain::mobile::ioscpy_bridge::{
     encode_system_action, encode_touch, parse_video_payload, probe_daemon, SystemAction, TouchPhase,
     VIDEO_FLAG_H264, VIDEO_FLAG_KEYFRAME,
 };

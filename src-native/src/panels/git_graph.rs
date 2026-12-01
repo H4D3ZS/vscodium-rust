@@ -3,7 +3,6 @@ use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::path::Path;
-use std::process::Command;
 
 pub fn get_lane_color(idx: usize) -> Rgba {
     match idx % 6 {

@@ -73,7 +73,7 @@ async fn main() {
     );
 
     println!("== 1. Run the IDE's real apply_lemonade_tuning ==");
-    let tps = vscode_rust_app_lib::application::commands::ai::apply_lemonade_tuning(BASE, MODEL).await;
+    let tps = engine::domain::ai::lemonade::apply_lemonade_tuning(BASE, MODEL).await;
     println!("  returned expected_tps = {tps}");
     check(
         "reports the measured 14.5 tok/s baseline (0.0 would mean tuning did not verify)",

@@ -249,20 +249,6 @@ fn cache_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("lsp")
 }
 
-fn bundle_subdir(id: BundledLspId) -> PathBuf {
-    PathBuf::from(id.bundle_dir())
-}
-
-fn find_in_roots(roots: &[PathBuf], rel: &Path) -> Option<PathBuf> {
-    for root in roots {
-        let cand = root.join(rel);
-        if cand.is_file() {
-            return Some(cand);
-        }
-    }
-    None
-}
-
 fn all_roots(config_dir: &Path) -> Vec<PathBuf> {
     let mut roots = installer_lsp_roots();
     roots.push(cache_dir(config_dir));

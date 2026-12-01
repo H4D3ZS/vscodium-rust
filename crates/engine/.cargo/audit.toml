@@ -1,5 +1,5 @@
 # cargo-audit configuration — documents accepted advisories with rationale.
-# Run `cargo audit` from src-tauri/ to verify.
+# Run `cargo audit` from crates/engine/ to verify.
 
 [advisories]
 ignore = [
@@ -10,21 +10,6 @@ ignore = [
     # a full Arkworks generic-parameter rewrite. Re-evaluate when Arkworks 0.6
     # is integrated.
     "RUSTSEC-2025-0055",
-
-    # gtk-rs GTK3 bindings — "unmaintained" notices for Linux-only deps that
-    # tauri pulls in for the webkit2gtk backend. We ship Windows and macOS,
-    # which use WebView2 and WKWebView respectively, so this code never
-    # compiles for our targets. Tauri 3.x is expected to drop GTK3 entirely.
-    "RUSTSEC-2024-0411",  # gdkwayland-sys
-    "RUSTSEC-2024-0412",  # gdk
-    "RUSTSEC-2024-0413",  # atk
-    "RUSTSEC-2024-0414",  # gdkx11-sys
-    "RUSTSEC-2024-0416",  # atk-sys
-    "RUSTSEC-2024-0417",  # gdkx11
-    "RUSTSEC-2024-0418",  # gdk-sys
-    "RUSTSEC-2024-0419",  # gtk
-    "RUSTSEC-2024-0420",  # gtk-sys
-    "RUSTSEC-2024-0421",  # gtk3-macros
 
     # Other unmaintained-only warnings (no known vulnerability, no upstream
     # replacement adopted by our deps yet).

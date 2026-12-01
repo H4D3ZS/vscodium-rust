@@ -2,7 +2,7 @@
 use anyhow::{anyhow, Result};
 use futures::StreamExt;
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use super::types::*;
 use super::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
@@ -2923,7 +2923,7 @@ impl Sentient {
                         .await
                         .map_err(|e| anyhow!("HTTP context-trim retry failed: {}", e))?;
                     if !response.status().is_success() {
-                        let f_status = response.status();
+                        let _f_status = response.status();
                         let f_body = response.text().await.unwrap_or_default();
                         return Err(anyhow!("Context overflow: {}. Loaded context window exceeded.", f_body));
                     }

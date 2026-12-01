@@ -25,7 +25,7 @@ impl WorkspaceTestRunner {
     ) -> Result<TestRunResult, String> {
         let (program, args) = if program == "__gradlew__" {
             {
-                return Err("Gradle support requires the Tauri shell".to_string());
+                return Err("Gradle support is not available in the native shell".to_string());
             }
         } else {
             (program.to_string(), args)

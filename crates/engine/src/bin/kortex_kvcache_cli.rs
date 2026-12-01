@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use vscode_rust_app_lib::kortex_kvcache::{
+use engine::kortex_kvcache::{
     capability,
     proxy::{self, ProxyState, SharedProxy},
     types::KvCacheOptions,

@@ -25,7 +25,6 @@ pub const DEFAULT_PORT: u16 = 27183;
 
 // Channels
 const CHANNEL_CONTROL: u64 = 0;
-const CHANNEL_VIDEO: u64 = 1;
 
 // Codec selector for START_STREAM
 pub const VIDEO_CODEC_MJPEG: u8 = 0;

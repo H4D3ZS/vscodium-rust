@@ -225,36 +225,6 @@ impl VectorIndexer {
         Ok(())
     }
 
-    async fn rebuild_ann_from_db(&self) -> anyhow::Result<()> {
-        if let Ok(a) = self.ann.lock() {
-            let _ = a.clear();
-        }
-        let rows: Vec<(String, Vec<u8>)> = {
-            let conn = self.conn.lock().await;
-            let mut stmt = conn.prepare(
-                "SELECT id, embedding FROM code_chunks WHERE embedding IS NOT NULL",
-            )?;
-            let mapped = stmt.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, Option<Vec<u8>>>(1)?.unwrap_or_default(),
-                ))
-            })?;
-            mapped
-                .filter_map(|r| r.ok())
-                .filter(|(_, b)| !b.is_empty())
-                .collect()
-        };
-        if let Ok(a) = self.ann.lock() {
-            for (id, blob) in rows {
-                if let Some(emb) = Self::parse_embedding_blob(&blob) {
-                    let _ = a.upsert(&id, &emb);
-                }
-            }
-        }
-        Ok(())
-    }
-
     // ── Main Indexing Entry Point ─────────────────────────────────────────
 
     pub async fn index_codebase(&self) -> anyhow::Result<IndexingProgress> {

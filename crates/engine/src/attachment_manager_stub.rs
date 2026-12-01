@@ -22,6 +22,6 @@ impl AttachmentManager {
     pub async fn set_inference_url(&self, _url: String) {}
 
     pub async fn process_file(&self, _path: PathBuf, _model: &str) -> Result<AttachmentInfo, String> {
-        Err("Attachment processing requires the Tauri shell".into())
+        Err("Attachment processing is not available in the native shell".into())
     }
 }

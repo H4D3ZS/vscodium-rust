@@ -9,7 +9,6 @@ name = "engine"
 
 [dependencies]
 boa_engine = "0.20"
-memmap2 = "0.9.10"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.150"
@@ -23,13 +22,9 @@ tree-sitter-python = "0.23"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "io-util", "net", "time", "fs", "process", "signal"] }
 walkdir = "2"
 portable-pty = "0.9.0"
-tokio-util = { version = "0.7.10", features = ["codec"] }
-lsp-types = "0.97"
 axum = "0.7"
 anyhow = "1"
 reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
-ripgrep = "15.1.0"
-ripgrep-api = "0.2.0"
 sysinfo = "0.30"
 lz4_flex = "0.11"
 zip = "0.6"
@@ -45,13 +40,10 @@ regex = "1.12.3"
 ignore = "0.4"
 uuid = { version = "1.23.3", features = ["v4", "serde"] }
 futures = "0.3.32"
-async-trait = "0.1.89"
 url = "2.5"
 toml = "0.8"
 urlencoding = "2.1"
 tracing = "0.1.40"
-tracing-subscriber = { version = "0.3.18", features = ["env-filter"] }
-tracing-chrome = "0.7.2"
 rusqlite = { version = "0.39.0", features = ["bundled"] }
 chrono = "0.4"
 dirs = "5"
@@ -76,8 +68,11 @@ tgrep-core = { path = "../../tgrep/tgrep-core" }
 tokio-tungstenite = "0.20"
 futures-util = "0.3"
 bytes = "1"
-lazy_static = "1.5.0"
 enigo = "0.6.1"
+
+[package.metadata.cargo-machete]
+# half is only a feature-unification pin so candle-core builds (see above).
+ignored = ["half"]
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

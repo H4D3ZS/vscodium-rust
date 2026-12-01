@@ -13,7 +13,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use vscode_rust_app_lib::domain::mobhunt::MobHuntEngine;
+use engine::domain::mobhunt::MobHuntEngine;
 
 fn main() {
     let mut failures = 0u32;

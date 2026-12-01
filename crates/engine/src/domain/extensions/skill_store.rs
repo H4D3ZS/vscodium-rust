@@ -3,9 +3,8 @@
 //! Installed under `{HADES_HOME}/skills/installed/` with registry + security audit.
 
 use crate::ide_shell;
-use crate::skill_audit::{audit_report_to_json, audit_skill_tree, SkillAuditReport};
+use crate::skill_audit::{audit_skill_tree, SkillAuditReport};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

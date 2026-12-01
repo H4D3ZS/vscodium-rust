@@ -14,8 +14,8 @@
 
 use std::io::Read;
 
-use vscode_rust_app_lib::domain::mobhunt::MobHuntEngine;
-use vscode_rust_app_lib::domain::mobile::ios_package::{ios_package_app, PackageRequest};
+use engine::domain::mobhunt::MobHuntEngine;
+use engine::domain::mobile::ios_package::{ios_package_app, PackageRequest};
 
 fn main() {
     let mut failures = 0u32;

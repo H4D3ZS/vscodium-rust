@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 
 pub mod activity_bar;
 pub mod components;
