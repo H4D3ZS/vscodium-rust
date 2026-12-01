@@ -9,7 +9,7 @@ that way (GitHub reports no SPDX id) and are from upstream docs.
 
 ```
 git clone --recursive <repo> && cd vscodium-rust
-cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,cyber-skills,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
+cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,cyber-skills,bounty-kb,bounty-kb-optin,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
 ```
 
 ## Rust crates and data embedded by `crates/ls-css` and `crates/ls-html`
@@ -70,6 +70,44 @@ Upstream content is untrusted:
   tokens instead of about 29,600 for listing every skill.
 - **Licences.** MIT texts stay in each pack's `LICENSE`. Trail of Bits is CC BY-SA 4.0 and
   mukul975 is Apache-2.0, both with entries in `NOTICE`.
+
+## Bounty knowledge base (`--only bounty-kb`, `--only bounty-kb-optin`)
+
+An offline, local reference library: methodologies, cheat sheets and payload notes that the
+built-in agent searches with `search_bounty_kb`. No cloud, no model needed to search.
+
+| Source | Upstream | Pin | License | Tier |
+|---|---|---|---|---|
+| payloads-all-the-things | https://github.com/swisskyrepo/PayloadsAllTheThings | `08ea40e` | MIT | default |
+| owasp-cheat-sheets | https://github.com/OWASP/CheatSheetSeries (`cheatsheets/**/*.md` only; the full repo is about 2.9 GB of assets) | `5abf24e` | CC BY-SA 4.0: attribution and ShareAlike for adaptations | default |
+| edoverflow-bugbounty | https://github.com/EdOverflow/bugbounty-cheatsheet | `14a70dc` | CC BY-SA 4.0: same terms | default |
+| hacktricks | https://github.com/HackTricks-wiki/hacktricks (`src/**/*.md` only) | `87b73f6` | **CC BY-NC 4.0: non-commercial use only** | **opt-in** |
+| galaxy-checklist | https://github.com/0xmaximus/Galaxy-Bugbounty-Checklist | `c0428c8` | **No licence: all rights reserved** by the author | **opt-in** |
+
+- **Opt-in rule.** `hacktricks` and `galaxy-checklist` are fetched only on the user's machine by
+  `cargo xtask setup --only bounty-kb-optin`. A plain `cargo xtask setup` never selects that step.
+  Their content must never be committed, bundled in a release or installer, or redistributed.
+- **Not submodules.** These are plain pinned fetches (depth 1, blobless, non-cone sparse Markdown)
+  into the gitignored `third_party/bounty-kb/`, so neither `git submodule update` nor a recursive
+  clone can pull them. `cargo xtask package` copies only `crates/engine` directories. Nothing from
+  the default packs is committed or shipped either.
+- **Lock.** `third_party/bounty-kb.lock` holds each pin, licence and, for the default packs, the
+  content hash. The engine embeds it at build time. Opt-in hashes are recorded locally in
+  `third_party/bounty-kb/optin.lock` on first fetch (trust on first use). A source whose content
+  does not match its hash is not indexed. After bumping a pin, set its `sha256` to `null`, re-run
+  setup and rebuild.
+- **Check (not `pack_scan`).** KB text is reference data and is never loaded as skills or
+  instructions, so the skill packs' phrase scan does not apply (offensive strings are the content).
+  `xtask/src/kb_check.rs` instead requires Markdown and `LICENSE*` files only, no symlinks, no
+  binary data, no agent instruction files or config directories, and bounded sizes.
+- **Serving.** The index is SQLite FTS5 at `<HADES_HOME>/bounty-kb/index.db`, rebuilt after setup
+  changes a source. Every section is wrapped with `provenance::wrap_untrusted`, shows hidden
+  characters as `\u{...}`, carries `repo | path#line | commit | licence`, and taints the run for
+  the auto-mode taint guard. Payloads are text only; testing a target still goes through
+  `domain/security/scope`.
+- **Not duplicated.** `mukul975-skills` stays a skill pack, found with `search_skills`.
+- **Limits.** There is no UI search box yet, and the knowledge base is found only from a source
+  checkout (`<repo>/third_party`); packaged installs report it as not installed.
 
 ## Submodules not built by xtask
 

@@ -32,6 +32,8 @@ fn external_tool(canonical: &str) -> bool {
             | "oast_interactions"
             | "exploit_lookup"
             | "use_skill"
+            // Third-party pages that quote real prompt-injection payloads.
+            | "search_bounty_kb"
             | "skill"
             | "recall"
     )
@@ -124,6 +126,11 @@ mod tests {
             &json!({"url": "https://x"})
         ));
         assert!(taints_context(root, "use_skill", &json!({"name": "s"})));
+        assert!(taints_context(
+            root,
+            "search_bounty_kb",
+            &json!({"query": "xss"})
+        ));
         assert!(taints_context(root, "mcp__srv__t", &json!({})));
         assert!(taints_context(root, "some_unlisted_tool", &json!({})));
     }

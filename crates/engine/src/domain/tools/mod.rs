@@ -9,6 +9,7 @@ pub mod dispatch;
 pub mod file_edit_tools;
 pub mod fs_tools;
 pub mod git_tools;
+pub mod kb_tools;
 pub mod re_schemas;
 pub mod re_tools;
 pub mod registry;

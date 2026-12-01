@@ -43,3 +43,11 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 - Ratchet scripts fixed for workspace-relative paths (fn-length was silently checking nothing). Baselines lowered: clippy engine 54->31, src-native 26->20; fn-allowlist src-native 119->110. core redact.rs clippy warning fixed.
 - chore/fmt-gate: fmt ratchet was failing on main (push-main never ran fmt/clippy/fn-length). Formatted the 238 files whose hunks grew since the baseline (skipped 14 that would cross size ceilings, 5 that would push fns >100 lines): fmt baselines engine 2731->2344, src-native 940->631, core back to 0. push-main now runs all three ratchets for engine/src-native/core. Size ceilings lowered: app.rs 3740, run_configs.rs 952, titlebar.rs 748.
 - Then: kache, crate split, linker/Cranelift, build-doctor budget; feat/bounty-kb (PayloadsAllTheThings MIT, OWASP CheatSheets + EdOverflow CC BY-SA, HackTricks CC BY-NC + Galaxy no-license as user-fetched opt-in only).
+
+## feat/bounty-kb (offline bounty knowledge base)
+- `cargo xtask setup --only bounty-kb` (PayloadsAllTheThings, OWASP CheatSheetSeries, EdOverflow) and `--only bounty-kb-optin` (HackTricks CC BY-NC, Galaxy no licence; never part of a plain `setup`). Plain pinned fetches into gitignored `third_party/bounty-kb/`; pins + hashes in `third_party/bounty-kb.lock`.
+- Engine: `domain/knowledge/bounty_kb/` (heading chunker, SQLite FTS5 index) + agent tool `search_bounty_kb` (fenced with `wrap_untrusted`, attributed, taints the run).
+- Gaps: no UI search box (panel text inputs are routed through `app.rs`, which is at its size ceiling); only found from a source checkout, not packaged installs; opt-in fetch not run against the real repos (hashes are trust-on-first-use).
+
+- Checks: `cargo test --workspace` 2207 passed / 0 failed / 14 ignored; size, rust-only, fmt/clippy/fn-length ratchets ok (baselines unchanged); cargo audit exit 0; gitleaks clean. Soak not run (no UI change).
+- Next: orchestrator reviews and merges feat/bounty-kb.

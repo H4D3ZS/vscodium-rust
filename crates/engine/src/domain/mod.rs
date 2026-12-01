@@ -12,6 +12,7 @@ pub mod exfil;
 pub mod extensions;
 pub mod fingerprint;
 pub mod indexing;
+pub mod knowledge;
 pub mod memory;
 pub mod mobile;
 pub mod mobhunt;

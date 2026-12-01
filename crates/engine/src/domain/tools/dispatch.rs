@@ -258,7 +258,7 @@ impl AiTools {
             }
             "network_scan" => self.handle_network_scan(arguments).await,
             "exploit_lookup" => self.handle_exploit_lookup(arguments).await,
-
+            super::kb_tools::NAME => self.handle_bounty_kb(arguments).await,
             "get_symbol_graph" => self.get_symbol_graph(arguments).await,
             "run_command_safe" => self.run_command_safe(arguments).await,
             "verify_implementation" => self.verify_implementation(arguments).await,

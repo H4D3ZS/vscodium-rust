@@ -189,3 +189,27 @@ fn skill_allowed_tools_refuses_other_tools_while_active() {
         "a permitted tool must still run"
     );
 }
+
+#[test]
+fn the_bounty_knowledge_tool_is_offered_and_dispatched() {
+    let (url, script) = serve(vec![
+        // No arguments: only the real handler answers with its argument error,
+        // and it stops before touching any index on this machine.
+        sse_tool("search_bounty_kb", json!({})),
+        sse_text("done MISSION_ACCOMPLISHED"),
+    ]);
+    let o = run_with(
+        request(&url, "Agent", "Search the bounty knowledge base for SSRF."),
+        None,
+    );
+    let offered = script.lock().unwrap().1[0].to_string();
+    assert!(
+        offered.contains("search_bounty_kb"),
+        "the model must be offered the tool"
+    );
+    let result = tool_result(&o, "search_bounty_kb");
+    assert!(
+        result.contains("expected 'query'") || result.contains("not_installed"),
+        "not routed to the handler: {result}"
+    );
+}
