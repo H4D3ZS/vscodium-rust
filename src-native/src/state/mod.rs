@@ -4051,8 +4051,17 @@ impl HadesNativeState {
             tab.lsp_dirty_at = None;
             let path = PathBuf::from(&tab.path);
             let text = tab.lines.join("\n");
+            let c = client.clone();
             std::thread::spawn(move || {
-                let _ = client.did_change(&path, &text);
+                let _ = c.did_change(&path, &text);
+                // Pull-only servers (current rust-analyzer) never push after an edit.
+                let _ = c.pull_diagnostics(&path);
+            });
+        } else if client.take_refresh_request() {
+            let path = PathBuf::from(&tab.path);
+            let c = client.clone();
+            std::thread::spawn(move || {
+                let _ = c.pull_diagnostics(&path);
             });
         }
         let path = PathBuf::from(&tab.path);

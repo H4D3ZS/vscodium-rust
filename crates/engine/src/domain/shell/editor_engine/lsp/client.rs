@@ -33,6 +33,47 @@ pub struct NativeLspClient {
     /// The server owns no copy until `didOpen`, and a second `didOpen` for the
     /// same URI is a protocol error, so this makes both calls idempotent.
     docs: Mutex<HashMap<PathBuf, (i32, u64)>>,
+    /// Set when the server sent `workspace/diagnostic/refresh`: pulled
+    /// diagnostics are stale and should be re-requested.
+    refresh_requested: Arc<AtomicBool>,
+    label: String,
+}
+
+/// LSP `Diagnostic[]` -> markers. Shared by push (`publishDiagnostics`) and pull
+/// (`textDocument/diagnostic`) so both report identically.
+fn parse_diagnostics(items: &[Value], fallback_source: &str) -> Vec<DiagnosticMarker> {
+    items
+        .iter()
+        .map(|d| {
+            let severity = match d.get("severity").and_then(Value::as_i64) {
+                Some(1) => DiagnosticSeverity::Error,
+                Some(2) => DiagnosticSeverity::Warning,
+                Some(3) => DiagnosticSeverity::Information,
+                _ => DiagnosticSeverity::Hint,
+            };
+            let pos = |side: &str, field: &str| {
+                d.pointer(&format!("/range/{side}/{field}"))
+                    .and_then(Value::as_u64)
+                    .map(|n| n as usize)
+            };
+            let row = pos("start", "line").unwrap_or(0);
+            let col = pos("start", "character").unwrap_or(0);
+            let end_char = pos("end", "character").unwrap_or(col + 1);
+            DiagnosticMarker {
+                row,
+                start_col: col,
+                end_col: end_char.max(col + 1),
+                message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string(),
+                severity,
+                source: d
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(fallback_source)
+                    .to_string(),
+            }
+        })
+        .collect()
 }
 
 fn text_hash(text: &str) -> u64 {
@@ -138,10 +179,13 @@ impl NativeLspClient {
         let pending_clone = pending_requests.clone();
         let diags_clone = diagnostics.clone();
         let reader_writer = stdin_writer.clone();
+        let refresh_requested = Arc::new(AtomicBool::new(false));
+        let refresh_reader = refresh_requested.clone();
         let server_label = std::path::Path::new(command)
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| command.to_string());
+        let server_label_for_client = server_label.clone();
 
         // Spawn background reader thread to process JSON-RPC responses & diagnostics
         thread::spawn(move || {
@@ -184,6 +228,9 @@ impl NativeLspClient {
                 // It must be answered and must never be matched against our own
                 // pending ids, which share the same integer space.
                 if msg.get("method").is_some() && msg.get("id").is_some() {
+                    if msg.get("method").and_then(Value::as_str) == Some("workspace/diagnostic/refresh") {
+                        refresh_reader.store(true, Ordering::SeqCst);
+                    }
                     let _ = write_frame_to(&reader_writer, &reply_to_server_request(&msg));
                     continue;
                 }
@@ -205,57 +252,11 @@ impl NativeLspClient {
                     if let Some(params) = msg.get("params") {
                         if let Some(uri) = params.get("uri").and_then(|u| u.as_str()) {
                             let path = uri_to_path(uri);
-                            let mut markers = Vec::new();
-                            if let Some(diag_array) =
-                                params.get("diagnostics").and_then(|d| d.as_array())
-                            {
-                                for d in diag_array {
-                                    let message = d
-                                        .get("message")
-                                        .and_then(|m| m.as_str())
-                                        .unwrap_or("")
-                                        .to_string();
-                                    let severity = match d.get("severity").and_then(|s| s.as_i64())
-                                    {
-                                        Some(1) => DiagnosticSeverity::Error,
-                                        Some(2) => DiagnosticSeverity::Warning,
-                                        Some(3) => DiagnosticSeverity::Information,
-                                        _ => DiagnosticSeverity::Hint,
-                                    };
-                                    let range = d.get("range").cloned().unwrap_or(json!({}));
-                                    let start = range.get("start").cloned().unwrap_or(json!({}));
-                                    let line =
-                                        start.get("line").and_then(|l| l.as_u64()).unwrap_or(0)
-                                            as usize;
-                                    let col = start
-                                        .get("character")
-                                        .and_then(|c| c.as_u64())
-                                        .unwrap_or(0)
-                                        as usize;
-                                    let end_char = range
-                                        .get("end")
-                                        .and_then(|e| e.get("character"))
-                                        .and_then(|c| c.as_u64())
-                                        .unwrap_or(col as u64 + 1)
-                                        as usize;
-
-                                    let diag_source = d
-                                        .get("source")
-                                        .and_then(|v| v.as_str())
-                                        .filter(|s| !s.is_empty())
-                                        .map(|s| s.to_string())
-                                        .unwrap_or_else(|| server_label.clone());
-
-                                    markers.push(DiagnosticMarker {
-                                        row: line,
-                                        start_col: col,
-                                        end_col: end_char.max(col + 1),
-                                        message,
-                                        severity,
-                                        source: diag_source,
-                                    });
-                                }
-                            }
+                            let markers = params
+                                .get("diagnostics")
+                                .and_then(|d| d.as_array())
+                                .map(|items| parse_diagnostics(items, &server_label))
+                                .unwrap_or_default();
 
                             if let Ok(mut store) = diags_clone.write() {
                                 store.insert(path, markers);
@@ -279,6 +280,8 @@ impl NativeLspClient {
             ready: ready.clone(),
             queued: queued.clone(),
             docs: Mutex::new(HashMap::new()),
+            refresh_requested,
+            label: server_label_for_client,
         };
 
         // Handshake on a background thread so the UI thread never blocks on a
@@ -771,6 +774,36 @@ impl NativeLspClient {
         Some(parse_workspace_edit(result))
     }
 
+    /// Pull diagnostics for `path` (`textDocument/diagnostic`). Current
+    /// rust-analyzer publishes once on open and then only answers pulls, so
+    /// without this edits never refresh the markers. Blocks until the server has
+    /// analysed the document: call from a worker thread. Servers without pull
+    /// support answer with an error, which is a no-op here (they push instead).
+    pub fn pull_diagnostics(&self, path: &Path) -> Result<()> {
+        let res = self.send_request_timeout(
+            "textDocument/diagnostic",
+            json!({ "textDocument": { "uri": path_to_uri(path) } }),
+            Duration::from_secs(30),
+        )?;
+        let Some(result) = res.get("result") else {
+            return Ok(()); // error response: pull unsupported
+        };
+        if result.get("kind").and_then(Value::as_str) != Some("full") {
+            return Ok(()); // "unchanged": keep what we have
+        }
+        let items = result.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+        let markers = parse_diagnostics(&items, &self.label);
+        if let Ok(mut store) = self.diagnostics.write() {
+            store.insert(path.to_path_buf(), markers);
+        }
+        Ok(())
+    }
+
+    /// True once after the server asked for a diagnostics refresh.
+    pub fn take_refresh_request(&self) -> bool {
+        self.refresh_requested.swap(false, Ordering::SeqCst)
+    }
+
     pub fn get_diagnostics(&self, path: &Path) -> Vec<DiagnosticMarker> {
         if let Ok(store) = self.diagnostics.read() {
             store.get(path).cloned().unwrap_or_default()
@@ -1208,6 +1241,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn push_and_pull_share_one_marker_parser() {
+        let items = vec![
+            json!({"severity": 1, "message": "boom", "source": "rustc",
+                   "range": {"start": {"line": 3, "character": 4}, "end": {"line": 3, "character": 9}}}),
+            json!({"message": "zero width",
+                   "range": {"start": {"line": 0, "character": 2}, "end": {"line": 0, "character": 2}}}),
+            json!({"severity": 2, "message": "no range"}),
+        ];
+        let m = parse_diagnostics(&items, "srv");
+        assert_eq!((m[0].row, m[0].start_col, m[0].end_col), (3, 4, 9));
+        assert_eq!(m[0].severity, DiagnosticSeverity::Error);
+        assert_eq!(m[0].source, "rustc");
+        // Zero-width ranges are widened so something is drawn; missing source falls back.
+        assert_eq!((m[1].start_col, m[1].end_col), (2, 3));
+        assert_eq!(m[1].severity, DiagnosticSeverity::Hint);
+        assert_eq!(m[1].source, "srv");
+        assert_eq!((m[2].row, m[2].start_col, m[2].end_col), (0, 0, 1));
+    }
+
     fn rust_analyzer_on_path() -> bool {
         Command::new("rust-analyzer")
             .arg("--version")
@@ -1224,7 +1277,7 @@ mod tests {
     #[test]
     fn rust_analyzer_hover_definition_and_diagnostics() {
         if !rust_analyzer_on_path() {
-            eprintln!("rust-analyzer not on PATH; skipping");
+            // Not installed: nothing to test against.
             return;
         }
         // Canonical: on macOS temp_dir() is under the /var -> /private/var symlink and
@@ -1277,21 +1330,21 @@ mod tests {
         // An edit that introduces a type mismatch (`i32` fn returning a str) must produce a diagnostic.
         let broken = src.replace("a + b", "\"x\"");
         client.did_change(&file, &broken).unwrap();
-        thread::sleep(Duration::from_secs(3));
-        let pulled = client.send_request("textDocument/diagnostic", json!({"textDocument": {"uri": path_to_uri(&file)}}));
-        eprintln!("PULLDBG {:?}", pulled);
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        // Pull, as the editor's worker does after each didChange.
+        client.pull_diagnostics(&file).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         let mut diags = Vec::new();
         while std::time::Instant::now() < deadline && diags.is_empty() {
             diags = client.get_diagnostics(&file);
-            thread::sleep(Duration::from_millis(500));
+            if diags.is_empty() {
+                let _ = client.pull_diagnostics(&file);
+            }
         }
         assert!(
             diags
                 .iter()
                 .any(|d| d.severity == DiagnosticSeverity::Error && d.row == 1),
-            "expected an error on line 1 after didChange, got {diags:?}; all: {:?}",
-            client.get_all_diagnostics()
+            "expected an error on line 1 after didChange, got {diags:?}"
         );
 
         drop(client);

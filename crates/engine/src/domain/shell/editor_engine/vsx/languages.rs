@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::domain::shell::editor_engine::completion::{CompletionItem, CompletionState};
+use crate::domain::shell::editor_engine::completion::CompletionItem;
 use crate::domain::shell::editor_engine::decorations::DiagnosticMarker;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

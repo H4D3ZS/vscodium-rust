@@ -607,12 +607,11 @@ impl HadesAppView {
                     );
                     // Mid-line: only the rest of this line is worth predicting.
                     let single_line = !suffix.split('\n').next().unwrap_or("").trim().is_empty();
-                    Some(vscode_rust_app::domain::editor::inline_completion::InlineCompletionArgs {
+                    Some(::engine::domain::ai::inline_completion::InlineCompletionArgs {
                         prefix,
                         suffix,
                         language,
                         single_line,
-                        base_url: None,
                     })
                 })
                 .ok()
@@ -626,7 +625,7 @@ impl HadesAppView {
                     .build()
                     .ok()
                     .and_then(|rt| {
-                        rt.block_on(vscode_rust_app::domain::editor::inline_completion::complete(args)).ok()
+                        rt.block_on(::engine::domain::ai::inline_completion::ai_inline_completion(args)).ok()
                     })
                     .map(|c| c.text)
                     .unwrap_or_default();
@@ -654,7 +653,7 @@ impl HadesAppView {
     /// Cmd-K: send the instruction and the selection to the local edit model;
     /// the answer comes back as a diff awaiting accept (Enter) or reject (Esc).
     pub(crate) fn submit_inline_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use vscode_rust_app::domain::editor::inline_edit::{edit_selection, InlineEditArgs};
+        use ::engine::domain::editor::inline_edit::{edit_selection, InlineEditArgs};
         let st = &self.state.inline_edit;
         if st.prompt.trim().is_empty() || st.is_generating {
             return;
