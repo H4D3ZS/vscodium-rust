@@ -10,7 +10,8 @@ Updated: 2026-12-01
 - feat/nav-watcher (editor navigation, line ops, file watcher) — last of parity batch 1.
 - Next infra (after nav-watcher): one root Cargo workspace (single lockfile/target, deps built once) + split engine/src-native into per-feature crates (architecture-v2) for build parallelism; swap huacnlee cargo fork for kache.
 - Soak a2 slope is load-sensitive (fails only when other builds run): switch to growth-per-iteration metric.
-- Zero-JS: feat/vega-rust (port 50 Vega JS modules to Rust rules with parity fixtures, drop boa_engine), feat/wasm-extensions (WASM/wasmtime extension host + Rust SDK; VS Code JS compat dropped per owner).
+- Zero-JS: feat/vega-rust (port 50 Vega JS modules to Rust rules with parity fixtures, drop boa_engine), feat/wasm-extensions (WASM/wasmtime extension host + Rust SDK).
+- VS Code compat on Open VSX, after wasm-extensions merges: tier 1 data-only contributions (pure Rust .vsix loader) + tier 2 LSP-based extensions; tier 3 deno_core JS host later, optional, no webviews.
 - Parity batch 2: git blame/conflicts/checkpoints, terminal split, then remaining backlog.
 
 ## Open issues
