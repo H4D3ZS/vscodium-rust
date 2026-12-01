@@ -1,0 +1,19 @@
+@charset	@charset "<charset>";
+@container	@container <container-condition># {
+@counter-style	@counter-style <counter-style-name> {
+@document	@document [ <url> | url-prefix(<string>) | domain(<string>) | media-document(<string>) | regexp(<string>) ]# {
+@font-face	@font-face {
+@font-feature-values	@font-feature-values <family-name># {
+@font-palette-values	@font-palette-values <dashed-ident> {
+@import	@import [ <string> | <url> ]
+@keyframes	@keyframes <keyframes-name> {
+@layer	@layer [ <layer-name># | <layer-name>?  {
+@media	@media <media-query-list> {
+@namespace	@namespace <namespace-prefix>? [ <string> | <url> ];
+@page	@page <page-selector-list> {
+@position-try	@position-try <dashed-ident> {
+@property	@property <custom-property-name> {
+@scope	@scope [(<scope-start>)]? [to (<scope-end>)]? {
+@starting-style	@starting-style {
+@supports	@supports <supports-condition> {
+@view-transition	@view-transition {

@@ -1,0 +1,129 @@
+::-moz-progress-bar	::-moz-progress-bar
+::-moz-range-progress	::-moz-range-progress
+::-moz-range-thumb	::-moz-range-thumb
+::-moz-range-track	::-moz-range-track
+::-ms-browse	::-ms-browse
+::-ms-check	::-ms-check
+::-ms-clear	::-ms-clear
+::-ms-expand	::-ms-expand
+::-ms-fill	::-ms-fill
+::-ms-fill-lower	::-ms-fill-lower
+::-ms-fill-upper	::-ms-fill-upper
+::-ms-reveal	::-ms-reveal
+::-ms-thumb	::-ms-thumb
+::-ms-ticks-after	::-ms-ticks-after
+::-ms-ticks-before	::-ms-ticks-before
+::-ms-tooltip	::-ms-tooltip
+::-ms-track	::-ms-track
+::-ms-value	::-ms-value
+::-webkit-progress-bar	::-webkit-progress-bar
+::-webkit-progress-inner-value	::-webkit-progress-inner-value
+::-webkit-progress-value	::-webkit-progress-value
+::-webkit-slider-runnable-track	::-webkit-slider-runnable-track
+::-webkit-slider-thumb	::-webkit-slider-thumb
+::after	::after
+::backdrop	::backdrop
+::before	::before
+::checkmark	::checkmark
+::cue	::cue
+::cue()	::cue( <selector> )
+::cue-region	::cue-region
+::cue-region()	::cue-region( <selector> )
+::details-content	::details-content
+::file-selector-button	::file-selector-button
+::first-letter	::first-letter
+::first-line	::first-line
+::grammar-error	::grammar-error
+::highlight()	::highlight( <custom-ident> )
+::marker	::marker
+::part()	::part( <ident>+ )
+::picker()	::picker( <form-control-identifier>+ )
+::picker-icon	::picker-icon
+::placeholder	::placeholder
+::scroll-marker	::scroll-marker
+::scroll-marker-group	::scroll-marker-group
+::selection	::selection
+::slotted()	::slotted( <compound-selector> )
+::spelling-error	::spelling-error
+::target-text	::target-text
+::view-transition	::view-transition
+::view-transition-group()	::view-transition-group([ '*' | <custom-ident> ])
+::view-transition-image-pair()	::view-transition-image-pair([ '*' | <custom-ident> ])
+::view-transition-new()	::view-transition-new([ '*' | <custom-ident> ])
+::view-transition-old()	::view-transition-old([ '*' | <custom-ident> ])
+:active	:active
+:active-view-transition	:active-view-transition
+:active-view-transition-type()	:active-view-transition-type( <custom-ident># )
+:any-link	:any-link
+:autofill	:autofill
+:blank	:blank
+:buffering	:buffering
+:checked	:checked
+:current	:current
+:default	:default
+:defined	:defined
+:dir()	:dir( [ ltr | rtl ] )
+:disabled	:disabled
+:empty	:empty
+:enabled	:enabled
+:first	:first
+:first-child	:first-child
+:first-of-type	:first-of-type
+:focus	:focus
+:focus-visible	:focus-visible
+:focus-within	:focus-within
+:fullscreen	:fullscreen
+:future	:future
+:has()	:has( <forgiving-relative-selector-list> )
+:has-slotted	:has-slotted
+:host	:host
+:host()	:host( <compound-selector> )
+:host-context()	:host-context( <compound-selector> )
+:hover	:hover
+:in-range	:in-range
+:indeterminate	:indeterminate
+:invalid	:invalid
+:is()	:is( <forgiving-selector-list> )
+:lang()	:lang( <language-code> )
+:last-child	:last-child
+:last-of-type	:last-of-type
+:left	:left
+:link	:link
+:local-link	:local-link
+:modal	:modal
+:muted	:muted
+:not()	:not( <complex-selector-list> )
+:nth-child()	:nth-child( <an+b> [ of <complex-selector-list> ]? )
+:nth-last-child()	:nth-last-child( <an+b> [ of <complex-selector-list> ]? )
+:nth-last-of-type()	:nth-last-of-type( <an+b> )
+:nth-of-type()	:nth-of-type( <an+b> )
+:only-child	:only-child
+:only-of-type	:only-of-type
+:open	:open
+:optional	:optional
+:out-of-range	:out-of-range
+:past	:past
+:paused	:paused
+:picture-in-picture	:picture-in-picture
+:placeholder-shown	:placeholder-shown
+:playing	:playing
+:popover-open	:popover-open
+:read-only	:read-only
+:read-write	:read-write
+:required	:required
+:right	:right
+:root	:root
+:scope	:scope
+:seeking	:seeking
+:stalled	:stalled
+:state()	:state( <custom-ident> )
+:target	:target
+:target-current	:target-current
+:target-within	:target-within
+:user-invalid	:user-invalid
+:user-valid	:user-valid
+:valid	:valid
+:visited	:visited
+:volume-locked	:volume-locked
+:where()	:where( <complex-selector-list> )
+:xr-overlay	:xr-overlay

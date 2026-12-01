@@ -1,0 +1,156 @@
+align-content	Distributes space between and around flex or grid lines along the cross axis.
+align-items	Sets the default cross-axis alignment of all items in a flex or grid container.
+align-self	Overrides align-items for a single flex or grid item.
+all	Resets all properties except unicode-bidi and direction to their initial or inherited values.
+animation	Shorthand that applies a keyframe animation: name, duration, timing function, delay, count, direction, fill mode and play state.
+animation-delay	Time to wait before an animation starts.
+animation-direction	Whether an animation plays forwards, backwards or alternates.
+animation-duration	How long one cycle of an animation takes.
+animation-fill-mode	Which styles apply before and after an animation runs.
+animation-iteration-count	How many times an animation repeats.
+animation-name	Names the @keyframes rules to apply.
+animation-play-state	Pauses or runs an animation.
+animation-timing-function	Easing curve used between keyframes.
+appearance	Controls native widget styling of form controls.
+aspect-ratio	Preferred width-to-height ratio of the box.
+backdrop-filter	Applies graphical effects to the area behind an element.
+backface-visibility	Whether the back face of a transformed element is visible.
+background	Shorthand for all background properties: color, image, position, size, repeat, origin, clip and attachment.
+background-attachment	Whether the background scrolls with the page or stays fixed.
+background-clip	Extent of the background painting area.
+background-color	Background color of the element.
+background-image	One or more background images or gradients.
+background-origin	Positioning area of the background image.
+background-position	Initial position of each background image.
+background-repeat	How background images tile.
+background-size	Size of the background images.
+border	Shorthand for border width, style and color on all sides.
+border-bottom	Shorthand for the bottom border.
+border-collapse	Whether table borders are collapsed into one.
+border-color	Color of the border on all sides.
+border-image	Draws an image in place of the border.
+border-left	Shorthand for the left border.
+border-radius	Rounds the corners of the border box.
+border-right	Shorthand for the right border.
+border-spacing	Gap between adjacent table cell borders.
+border-style	Line style of the border on all sides.
+border-top	Shorthand for the top border.
+border-width	Thickness of the border on all sides.
+bottom	Offset of a positioned box from the bottom edge of its containing block.
+box-shadow	Adds one or more shadow effects around the element's frame.
+box-sizing	Whether width and height include padding and border.
+caret-color	Color of the text insertion caret.
+clear	Whether an element must move below preceding floats.
+clip-path	Clips the element to a shape.
+color	Foreground color of text and text decorations.
+column-count	Number of columns in a multi-column layout.
+column-gap	Gap between columns of a multi-column, flex or grid container.
+columns	Shorthand for column width and count.
+content	Generated content for ::before and ::after, or replaced content.
+contain	Indicates that an element's subtree is independent for layout, style or paint.
+counter-increment	Increments named counters.
+counter-reset	Resets named counters.
+cursor	Mouse cursor shown over the element.
+direction	Text direction of inline content.
+display	Sets the outer and inner display type of the box, such as block, inline, flex or grid.
+filter	Applies graphical effects such as blur or color shifts.
+flex	Shorthand for flex-grow, flex-shrink and flex-basis.
+flex-basis	Initial main size of a flex item.
+flex-direction	Main axis direction of a flex container.
+flex-flow	Shorthand for flex-direction and flex-wrap.
+flex-grow	How much a flex item grows relative to its siblings.
+flex-shrink	How much a flex item shrinks relative to its siblings.
+flex-wrap	Whether flex items wrap onto multiple lines.
+float	Takes the element out of normal flow and places it left or right.
+font	Shorthand for font style, variant, weight, size, line height and family.
+font-family	Prioritized list of font families.
+font-feature-settings	Low-level control over OpenType features.
+font-size	Size of the font.
+font-style	Normal, italic or oblique face.
+font-variant	Small-caps and other variant glyph choices.
+font-weight	Weight (boldness) of the font.
+gap	Shorthand for row-gap and column-gap.
+grid	Shorthand for the explicit and implicit grid properties.
+grid-area	Places an item by line numbers or a named area.
+grid-auto-columns	Size of implicitly created columns.
+grid-auto-flow	How auto-placed items fill the grid.
+grid-auto-rows	Size of implicitly created rows.
+grid-column	Shorthand for grid-column-start and grid-column-end.
+grid-row	Shorthand for grid-row-start and grid-row-end.
+grid-template	Shorthand for template rows, columns and areas.
+grid-template-areas	Named grid areas.
+grid-template-columns	Track sizes of the grid columns.
+grid-template-rows	Track sizes of the grid rows.
+height	Height of the content box (or border box with box-sizing: border-box).
+inset	Shorthand for top, right, bottom and left.
+isolation	Whether the element creates a new stacking context.
+justify-content	Distributes space along the main axis of a flex or grid container.
+justify-items	Default inline-axis alignment of grid items.
+justify-self	Inline-axis alignment of a single grid item.
+left	Offset of a positioned box from the left edge of its containing block.
+letter-spacing	Extra spacing between characters.
+line-height	Height of a line box.
+list-style	Shorthand for list marker type, position and image.
+list-style-type	Marker type of list items.
+margin	Outer spacing on all four sides.
+margin-bottom	Outer spacing below the element.
+margin-left	Outer spacing to the left of the element.
+margin-right	Outer spacing to the right of the element.
+margin-top	Outer spacing above the element.
+mask	Hides parts of an element using an image or shape.
+max-height	Upper bound for the element's height.
+max-width	Upper bound for the element's width.
+min-height	Lower bound for the element's height.
+min-width	Lower bound for the element's width.
+mix-blend-mode	How an element's content blends with what is behind it.
+object-fit	How replaced content fits its box.
+object-position	Alignment of replaced content within its box.
+opacity	Transparency of the element, from 0 to 1.
+order	Visual order of a flex or grid item.
+outline	Shorthand for outline color, style and width.
+outline-offset	Distance between the outline and the border edge.
+overflow	Behavior when content overflows the box: visible, hidden, scroll or auto.
+overflow-x	Horizontal overflow behavior.
+overflow-y	Vertical overflow behavior.
+padding	Inner spacing on all four sides.
+padding-bottom	Inner spacing at the bottom.
+padding-left	Inner spacing at the left.
+padding-right	Inner spacing at the right.
+padding-top	Inner spacing at the top.
+perspective	Distance of the z=0 plane from the viewer for 3D transforms.
+place-content	Shorthand for align-content and justify-content.
+place-items	Shorthand for align-items and justify-items.
+pointer-events	Whether the element can be the target of pointer events.
+position	Positioning scheme: static, relative, absolute, fixed or sticky.
+resize	Whether and how the user can resize the element.
+right	Offset of a positioned box from the right edge of its containing block.
+rotate	Individual rotation transform.
+row-gap	Gap between rows of a flex or grid container.
+scale	Individual scale transform.
+scroll-behavior	Smooth or instant scrolling for scroll boxes.
+scroll-snap-type	Whether and how strictly a scroll container snaps.
+text-align	Horizontal alignment of inline content.
+text-decoration	Shorthand for underline, overline and line-through styling.
+text-indent	Indentation of the first line.
+text-overflow	How hidden overflowing text is signaled, e.g. with an ellipsis.
+text-shadow	Shadows applied to text.
+text-transform	Capitalization of text.
+top	Offset of a positioned box from the top edge of its containing block.
+transform	Applies 2D or 3D transformations.
+transform-origin	Origin point for transformations.
+transition	Shorthand for animating property changes: property, duration, timing function and delay.
+transition-delay	Wait before a transition starts.
+transition-duration	Length of a transition.
+transition-property	Properties that transition.
+transition-timing-function	Easing curve for a transition.
+translate	Individual translation transform.
+user-select	Whether text can be selected by the user.
+vertical-align	Vertical alignment of inline or table-cell content.
+visibility	Shows or hides the element without affecting layout.
+white-space	How whitespace and line breaks are handled.
+width	Width of the content box (or border box with box-sizing: border-box).
+will-change	Hints which properties will change so the browser can optimize.
+word-break	Where lines may break within words.
+word-spacing	Extra spacing between words.
+writing-mode	Horizontal or vertical text flow.
+z-index	Stacking order of a positioned element or flex/grid item.

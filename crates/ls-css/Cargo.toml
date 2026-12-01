@@ -1,0 +1,21 @@
+[package]
+name = "ls-css"
+version = "0.1.0"
+description = "Native CSS/SCSS/Less language server (no Node)"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "ls_css"
+
+[[bin]]
+name = "vscodium-css-ls"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1.0.150"
+raffia = "0.13"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

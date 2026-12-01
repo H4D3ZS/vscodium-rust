@@ -1,0 +1,676 @@
+-moz-float-edge	d	c- e- f1 s-	content-box	0	border-box|content-box|margin-box|padding-box	border-box | content-box | margin-box | padding-box
+-moz-force-broken-image-icon	d	c- e- f1 s-	0	0		0 | 1
+-moz-orient		c- e- f6 s-	inline	0	inline|block|horizontal|vertical	inline | block | horizontal | vertical
+-moz-user-input	d	c- e- f1 s-	auto	1	auto|none|enabled|disabled	auto | none | enabled | disabled
+-webkit-app-region	x	c24 e79 f- s-		0		
+-webkit-border-before		c8 e79 f- s5.1		0		<'border-top'>
+-webkit-border-horizontal-spacing		c1 e79 f- s4		0		
+-webkit-border-vertical-spacing		c1 e79 f- s4		0		
+-webkit-box-reflect		c4 e79 f- s4	none	0	above|below|right|left	[ above | below | right | left ]? <length>? <image>?
+-webkit-column-axis	x	c17 e- f- s6		0		
+-webkit-column-break-after		c1 e79 f- s4		0		
+-webkit-column-break-before		c1 e79 f- s4		0		
+-webkit-column-break-inside		c1 e79 f- s4		0		
+-webkit-column-progression	x	c22 e- f- s7		0		
+-webkit-cursor-visibility	x	c- e- f- s7		0		
+-webkit-hyphenate-limit-after	x	c11 e- f- s5.1		0		
+-webkit-hyphenate-limit-before	x	c11 e- f- s5.1		0		
+-webkit-line-align	x	c19 e- f- s6		0		
+-webkit-line-box-contain	x	c12 e- f- s5.1		0		
+-webkit-line-grid	x	c17 e- f- s6		0		
+-webkit-line-snap	x	c19 e- f- s6		0		
+-webkit-locale		c11 e79 f- s5.1		0		
+-webkit-logical-height		c8 e79 f- s5.1		0		
+-webkit-logical-width		c8 e79 f- s5.1		0		
+-webkit-mask-box-image		c1 e79 f- s3.1		0		
+-webkit-mask-composite		c1 e18 f- s3.1	source-over	0	clear|copy|source-over|source-in|source-out|source-atop|destination-over|destination-in|destination-out|destination-atop|xor	<composite-style>#
+-webkit-mask-position-x		c1 e18 f49 s3.1	0%	0	left|center|right	[ <length-percentage> | left | center | right ]#
+-webkit-mask-position-y		c1 e18 f49 s3.1	0%	0	top|center|bottom	[ <length-percentage> | top | center | bottom ]#
+-webkit-mask-source-type	x	c- e- f- s7		0		
+-webkit-max-logical-height		c8 e79 f- s5.1		0		
+-webkit-max-logical-width		c8 e79 f- s5.1		0		
+-webkit-min-logical-height		c8 e79 f- s5.1		0		
+-webkit-min-logical-width		c8 e79 f- s5.1		0		
+-webkit-nbsp-mode	x	c1 e- f- s4		0		
+-webkit-perspective-origin-x		c2 e79 f- s4		0		
+-webkit-perspective-origin-y		c2 e79 f- s4		0		
+-webkit-rtl-ordering		c1 e79 f- s4		0		
+-webkit-tap-highlight-color		c16 e12 f- spreview	black	1		<color>
+-webkit-text-combine		c9 e79 f- s5.1		0		
+-webkit-text-decorations-in-effect		c1 e79 f- s4		0		
+-webkit-text-fill-color	s	c1 e12 f49 s3	currentcolor	1		<color>
+-webkit-text-security		c1 e79 f114 s3		0		
+-webkit-text-stroke	s	c4 e15 f49 s3		1		<length> || <color>
+-webkit-text-stroke-color	s	c1 e15 f49 s3	currentcolor	1		<color>
+-webkit-text-stroke-width	s	c1 e15 f49 s3	0	1		<length>
+-webkit-text-zoom	x	c- e- f- s10		0		
+-webkit-touch-callout		c- e- f- s-	default	1	default|none	default | none
+-webkit-transform-origin-x		c1 e79 f- s4		0		
+-webkit-transform-origin-y		c1 e79 f- s4		0		
+-webkit-transform-origin-z		c2 e79 f- s4		0		
+-webkit-user-drag		c1 e79 f- s4		0		
+accent-color	s	c93 e93 f92 s26.2	auto	1	auto	auto | <color>
+align-content	s	c29 e12 f28 s9	normal	0	normal|first|last|baseline|space-between|space-around|space-evenly|stretch|unsafe|safe|center|start|end|flex-start|flex-end	normal | <baseline-position> | <content-distribution> | <overflow-position>? <content-position>
+align-items	s	c29 e12 f20 s9	normal	0	normal|stretch|first|last|baseline|unsafe|safe|center|start|end|self-start|self-end|flex-start|flex-end|anchor-center	normal | stretch | <baseline-position> | [ <overflow-position>? <self-position> ] | anchor-center
+align-self	s	c29 e12 f20 s9	auto	0	auto|normal|stretch|first|last|baseline|unsafe|safe|center|start|end|self-start|self-end|flex-start|flex-end|anchor-center	auto | normal | stretch | <baseline-position> | <overflow-position>? <self-position> | anchor-center
+alignment-baseline	s	c1 e79 f149 s5.1	baseline	0	baseline|alphabetic|ideographic|middle|central|mathematical|text-before-edge|text-after-edge	baseline | alphabetic | ideographic | middle | central | mathematical | text-before-edge | text-after-edge
+all	s	c37 e79 f27 s9.1	noPracticalInitialValue	0	revert-layer	initial | inherit | unset | revert | revert-layer
+anchor-name	s	c125 e125 f147 s26	none	0	none	none | <dashed-ident>#
+anchor-scope	s	c131 e131 f147 s26	none	0	none|all	none | all | <dashed-ident>#
+animation	s	c43 e12 f16 s9		0	linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end|infinite|normal|reverse|alternate|alternate-reverse|none|forwards|backwards|both|running|paused|auto	<single-animation>#
+animation-composition	s	c112 e112 f115 s16	replace	0	replace|add|accumulate	<single-animation-composition>#
+animation-delay	s	c43 e12 f16 s9	0s	0		<time>#
+animation-direction	s	c43 e12 f16 s9	normal	0	normal|reverse|alternate|alternate-reverse	<single-animation-direction>#
+animation-duration	s	c43 e12 f16 s9	0s	0	auto	[ auto | <time [0s,∞]> ]#
+animation-fill-mode	s	c43 e12 f16 s9	none	0	none|forwards|backwards|both	<single-animation-fill-mode>#
+animation-iteration-count	s	c43 e12 f16 s9	1	0	infinite	<single-animation-iteration-count>#
+animation-name	s	c43 e12 f16 s9	none	0	none	[ none | <keyframes-name> ]#
+animation-play-state	s	c43 e12 f16 s9	running	0	running|paused	<single-animation-play-state>#
+animation-range	s	c115 e115 f159 s26		0		[ <'animation-range-start'> <'animation-range-end'>? ]#
+animation-range-end	s	c115 e115 f159 s26	normal	0	normal|cover|contain|entry|exit|entry-crossing|exit-crossing	[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#
+animation-range-start	s	c115 e115 f159 s26	normal	0	normal|cover|contain|entry|exit|entry-crossing|exit-crossing	[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#
+animation-timeline	s	c115 e115 f159 s26	auto	0	auto|none	<single-animation-timeline>#
+animation-timing-function	s	c43 e12 f16 s9	ease	0	linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end	<easing-function>#
+animation-trigger	xs	c146 e146 f- s-	none	0	none|play|play-once|play-forwards|play-backwards|pause|reset|replay	[ none | [ <dashed-ident> <animation-action>+ ]+ ]#
+appearance	s	c84 e84 f80 s15.4	none	0	none|auto|searchfield|textarea|checkbox|radio|menulist|listbox|meter|progress-bar|button|textfield|menulist-button	none | auto | <compat-auto> | <compat-special>
+aspect-ratio	s	c88 e88 f89 s15	auto	0	auto	auto || <ratio>
+backdrop-filter	s	c76 e79 f103 s18	none	0	none	none | <filter-value-list>
+backface-visibility	s	c36 e12 f16 s15.4	visible	0	visible|hidden	visible | hidden
+background	s	c1 e12 f1 s1		0	none|left|center|right|top|bottom|auto|cover|contain|repeat-x|repeat-y|repeat|space|round|no-repeat|scroll|fixed|local|content-box|padding-box|border-box	<bg-layer>#? , <final-bg-layer>
+background-attachment	s	c1 e12 f1 s1	scroll	0	scroll|fixed|local	<attachment>#
+background-blend-mode	s	c35 e79 f30 s8	normal	0	normal|multiply|screen|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion|hue|saturation|color|luminosity	<blend-mode>#
+background-clip	s	c1 e12 f4 s5	border-box	0	content-box|padding-box|border-box|border-area|text	<bg-clip>#
+background-color	s	c1 e12 f1 s1	transparent	0		<color>
+background-image	s	c1 e12 f1 s1	none	0	none	<bg-image>#
+background-origin	s	c1 e12 f4 s3	padding-box	0	content-box|padding-box|border-box	<visual-box>#
+background-position	s	c1 e12 f1 s1	0% 0%	0	left|center|right|top|bottom	<bg-position>#
+background-position-x	s	c1 e12 f49 s1	0%	0	center|left|right|x-start|x-end	[ center | [ [ left | right | x-start | x-end ]? <length-percentage>? ]! ]#
+background-position-y	s	c1 e12 f49 s1	0%	0	center|top|bottom|y-start|y-end	[ center | [ [ top | bottom | y-start | y-end ]? <length-percentage>? ]! ]#
+background-repeat	s	c1 e12 f1 s1	repeat	0	repeat-x|repeat-y|repeat|space|round|no-repeat	<repeat-style>#
+background-repeat-x	xs	c5 e79 f- s5		0		
+background-repeat-y	xs	c5 e79 f- s5		0		
+background-size	s	c3 e12 f4 s5	auto auto	0	auto|cover|contain	<bg-size>#
+baseline-shift	s	c1 e79 f149 s4	0	0	sub|super|baseline	<length-percentage> | sub | super | baseline
+baseline-source	s	c111 e111 f115 s-	auto	0	auto|first|last	auto | first | last
+block-ellipsis	xs	c- e- f- spreview		0		
+block-size	s	c57 e79 f41 s12.1	auto	0		<'width'>
+border	s	c1 e12 f1 s1		0	thin|medium|thick|none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-width> || <line-style> || <color>
+border-block	s	c87 e87 f66 s14.1		0		<'border-top'>
+border-block-color	s	c87 e87 f66 s14.1		0		<'border-top-color'>{1,2}
+border-block-end	s	c69 e79 f41 s12.1		0		<'border-top'>
+border-block-end-color	s	c69 e79 f41 s12.1	currentcolor	0		<'border-top-color'>
+border-block-end-radius	xs	c- e- f- spreview		0		
+border-block-end-style	s	c69 e79 f41 s12.1	none	0		<'border-top-style'>
+border-block-end-width	s	c69 e79 f41 s12.1	medium	0		<'border-top-width'>
+border-block-start	s	c69 e79 f41 s12.1		0		<'border-top'>
+border-block-start-color	s	c69 e79 f41 s12.1	currentcolor	0		<'border-top-color'>
+border-block-start-radius	xs	c- e- f- spreview		0		
+border-block-start-style	s	c69 e79 f41 s12.1	none	0		<'border-top-style'>
+border-block-start-width	s	c69 e79 f41 s12.1	medium	0		<'border-top-width'>
+border-block-style	s	c87 e87 f66 s14.1		0		<'border-top-style'>{1,2}
+border-block-width	s	c87 e87 f66 s14.1		0		<'border-top-width'>{1,2}
+border-bottom	s	c1 e12 f1 s1		0	thin|medium|thick|none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-width> || <line-style> || <color>
+border-bottom-color	s	c1 e12 f1 s1	currentcolor	0		<'border-top-color'>
+border-bottom-left-radius	s	c4 e12 f4 s5	0	0		<length-percentage [0,∞]>{1,2}
+border-bottom-radius	xs	c- e- f- spreview		0		
+border-bottom-right-radius	s	c4 e12 f4 s5	0	0		<length-percentage [0,∞]>{1,2}
+border-bottom-style	s	c1 e12 f1 s1	none	0	none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-style>
+border-bottom-width	s	c1 e12 f1 s1	medium	0	thin|medium|thick	<line-width>
+border-collapse	s	c1 e12 f1 s1.1	separate	1	separate|collapse	separate | collapse
+border-color	s	c1 e12 f1 s1		0		<color>{1,4}
+border-end-end-radius	s	c89 e89 f66 s15	0	0		<'border-top-left-radius'>
+border-end-start-radius	s	c89 e89 f66 s15	0	0		<'border-top-left-radius'>
+border-image	s	c16 e12 f15 s6		0		<'border-image-source'> || <'border-image-slice'> [ / <'border-image-width'> | / <'border-image-width'>? / <'border-image-outset'> ]? || <'border-image-repeat'>
+border-image-outset	s	c15 e12 f15 s6	0	0		[ <length [0,∞]> | <number [0,∞]> ]{1,4}
+border-image-repeat	s	c15 e12 f15 s6	stretch	0	stretch|repeat|round|space	[ stretch | repeat | round | space ]{1,2}
+border-image-slice	s	c15 e12 f15 s6	100%	0	fill	[ <number [0,∞]> | <percentage [0,∞]> ]{1,4} && fill?
+border-image-source	s	c15 e12 f15 s6	none	0	none	none | <image>
+border-image-width	s	c16 e12 f13 s6	1	0	auto	[ <length-percentage [0,∞]> | <number [0,∞]> | auto ]{1,4}
+border-inline	s	c87 e87 f66 s14.1		0		<'border-top'>
+border-inline-color	s	c87 e87 f66 s14.1		0		<'border-top-color'>{1,2}
+border-inline-end	s	c69 e79 f41 s12.1		0		<'border-top'>
+border-inline-end-color	s	c69 e79 f41 s12.1	currentcolor	0		<'border-top-color'>
+border-inline-end-radius	xs	c- e- f- spreview		0		
+border-inline-end-style	s	c69 e79 f41 s12.1	none	0		<'border-top-style'>
+border-inline-end-width	s	c69 e79 f41 s12.1	medium	0		<'border-top-width'>
+border-inline-start	s	c69 e79 f41 s12.1		0		<'border-top'>
+border-inline-start-color	s	c69 e79 f41 s12.1	currentcolor	0		<'border-top-color'>
+border-inline-start-radius	xs	c- e- f- spreview		0		
+border-inline-start-style	s	c69 e79 f41 s12.1	none	0		<'border-top-style'>
+border-inline-start-width	s	c69 e79 f41 s12.1	medium	0		<'border-top-width'>
+border-inline-style	s	c87 e87 f66 s14.1		0		<'border-top-style'>{1,2}
+border-inline-width	s	c87 e87 f66 s14.1		0		<'border-top-width'>{1,2}
+border-left	s	c1 e12 f1 s1		0	thin|medium|thick|none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-width> || <line-style> || <color>
+border-left-color	s	c1 e12 f1 s1	currentcolor	0		<color>
+border-left-radius	xs	c- e- f- spreview		0		
+border-left-style	s	c1 e12 f1 s1	none	0	none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-style>
+border-left-width	s	c1 e12 f1 s1	medium	0	thin|medium|thick	<line-width>
+border-radius	s	c4 e12 f4 s5		0		<length-percentage [0,∞]>{1,4} [ / <length-percentage [0,∞]>{1,4} ]?
+border-right	s	c1 e12 f1 s1		0	thin|medium|thick|none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-width> || <line-style> || <color>
+border-right-color	s	c1 e12 f1 s1	currentcolor	0		<color>
+border-right-radius	xs	c- e- f- spreview		0		
+border-right-style	s	c1 e12 f1 s1	none	0	none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-style>
+border-right-width	s	c1 e12 f1 s1	medium	0	thin|medium|thick	<line-width>
+border-shape	xs	c147 e147 f- s-	none	0	none|content-box|padding-box|border-box|margin-box|fill-box|stroke-box|view-box	none | [ <basic-shape> <geometry-box>?]{1,2}
+border-spacing	s	c1 e12 f1 s1	0	1		<length>{1,2}
+border-start-end-radius	s	c89 e89 f66 s15	0	0		<'border-top-left-radius'>
+border-start-start-radius	s	c89 e89 f66 s15	0	0		<'border-top-left-radius'>
+border-style	s	c1 e12 f1 s1		0	none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-style>{1,4}
+border-top	s	c1 e12 f1 s1		0	thin|medium|thick|none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-width> || <line-style> || <color>
+border-top-color	s	c1 e12 f1 s1	currentcolor	0		<color>
+border-top-left-radius	s	c4 e12 f4 s5	0	0		<length-percentage [0,∞]>{1,2}
+border-top-radius	xs	c- e- f- spreview		0		
+border-top-right-radius	s	c4 e12 f4 s5	0	0		<length-percentage [0,∞]>{1,2}
+border-top-style	s	c1 e12 f1 s1	none	0	none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-style>
+border-top-width	s	c1 e12 f1 s1	medium	0	thin|medium|thick	<line-width>
+border-width	s	c1 e12 f1 s1		0	thin|medium|thick	<line-width>{1,4}
+bottom	s	c1 e12 f1 s1	auto	0	auto	auto | <length-percentage> | <anchor()> | <anchor-size()>
+box-align	d	c1 e12 f49 s3	stretch	0	start|center|end|baseline|stretch	start | center | end | baseline | stretch
+box-decoration-break	s	c130 e130 f32 s7	slice	0	slice|clone	slice | clone
+box-direction	d	c1 e12 f49 s3	normal	0	normal|reverse	normal | reverse | inherit
+box-flex	d	c1 e12 f49 s3	0	0		<number>
+box-flex-group	d	c1 e- f- s3	1	0		<integer>
+box-lines	d	c1 e- f- s3	single	0	single|multiple	single | multiple
+box-ordinal-group	d	c1 e12 f49 s3	1	0		<integer>
+box-orient	d	c1 e12 f49 s3	inline-axis	0	horizontal|vertical|inline-axis|block-axis	horizontal | vertical | inline-axis | block-axis | inherit
+box-pack	d	c1 e12 f49 s3	start	0	start|center|end|justify	start | center | end | justify
+box-shadow	s	c10 e12 f4 s5.1	none	0	none|inset	none | <shadow>#
+box-sizing	s	c10 e12 f29 s5.1	content-box	0	content-box|border-box	content-box | border-box
+break-after	s	c50 e12 f65 s10	auto	0	auto|avoid|always|all|avoid-page|page|left|right|recto|verso|avoid-column|column|avoid-region|region	auto | avoid | always | all | avoid-page | page | left | right | recto | verso | avoid-column | column | avoid-region | region
+break-before	s	c50 e12 f65 s10	auto	0	auto|avoid|always|all|avoid-page|page|left|right|recto|verso|avoid-column|column|avoid-region|region	auto | avoid | always | all | avoid-page | page | left | right | recto | verso | avoid-column | column | avoid-region | region
+break-inside	s	c50 e12 f65 s10	auto	0	auto|avoid|avoid-page|avoid-column|avoid-region	auto | avoid | avoid-page | avoid-column | avoid-region
+buffered-rendering	d	c28 e79 f- s7		0		
+caption-side	s	c1 e12 f1 s1	top	1	top|bottom	top | bottom
+caret-animation	xs	c140 e140 f- s-	auto	1	auto|manual	auto | manual
+caret-color	s	c57 e79 f53 s11.1	auto	1	auto	auto | <color>
+caret-shape	xs	c144 e144 f- s-	auto	1	auto|bar|block|underscore	auto | bar | block | underscore
+clear	s	c1 e12 f1 s1	none	0	none|left|right|both|inline-start|inline-end	none | left | right | both | inline-start | inline-end
+clip	ds	c1 e12 f1 s1	auto	0	auto	<shape> | auto
+clip-path	s	c55 e79 f3.5 s9.1	none	0	content-box|padding-box|border-box|margin-box|fill-box|stroke-box|view-box|none	<clip-source> | [ <basic-shape> || <geometry-box> ] | none
+clip-rule	s	c15 e79 f3.5 s5	nonzero	1	nonzero|evenodd	nonzero | evenodd
+color	s	c1 e12 f1 s1	canvastext	1		<color>
+color-adjust	ds	c- e- f48 s15.4		0		
+color-interpolation	s	c1 e79 f3 s4	sRGB	1	auto|s|linear	auto | sRGB | linearRGB | <color-interpolation-method>
+color-interpolation-filters	s	c1 e79 f3 s3	linearRGB	1	auto|s|linear	auto | sRGB | linearRGB
+color-rendering	d	c1 e79 f- s4		0		
+color-scheme	s	c81 e81 f96 s13	normal	1	normal|light|dark|only	normal | [ light | dark | <custom-ident> ]+ && only?
+column-count	s	c50 e12 f52 s9	auto	0	auto	<integer> | auto
+column-fill	s	c50 e12 f52 s9	balance	0	auto|balance	auto | balance
+column-gap	s	c1 e12 f1.5 s3	normal	0	normal	normal | <length-percentage>
+column-height	xs	c145 e145 f- s-	auto	0	auto	auto | <length [0,∞]>
+column-rule	s	c50 e12 f52 s9		0		<'column-rule-width'> || <'column-rule-style'> || <'column-rule-color'>
+column-rule-break	xs	c149 e149 f- s-		0		
+column-rule-color	s	c50 e12 f52 s9	currentcolor	0		<color>
+column-rule-inset	xs	c149 e149 f- s-		0		
+column-rule-inset-cap	xs	c149 e149 f- s-		0		
+column-rule-inset-cap-end	xs	c149 e149 f- s-		0		
+column-rule-inset-cap-start	xs	c149 e149 f- s-		0		
+column-rule-inset-end	xs	c149 e149 f- s-		0		
+column-rule-inset-junction	xs	c149 e149 f- s-		0		
+column-rule-inset-junction-end	xs	c149 e149 f- s-		0		
+column-rule-inset-junction-start	xs	c149 e149 f- s-		0		
+column-rule-inset-start	xs	c149 e149 f- s-		0		
+column-rule-style	s	c50 e12 f52 s9	none	0	none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset	<line-style>
+column-rule-visibility-items	xs	c149 e149 f- s-		0		
+column-rule-width	s	c50 e12 f52 s9	medium	0	thin|medium|thick	<line-width>
+column-span	s	c50 e12 f71 s9	none	0	none|all	none | all
+column-width	s	c50 e12 f50 s9	auto	0	auto	auto | <length [0,∞]>
+column-wrap	xs	c145 e145 f- s-	auto	0	auto|nowrap|wrap	auto | nowrap | wrap
+columns	s	c50 e12 f52 s9		0		[ <'column-width'> || <'column-count'> ] [ / <'column-height'> ]?
+contain	s	c52 e79 f69 s15.4	none	0	none|strict|content|size|inline-size|layout|style|paint	none | strict | content | [ [ size || inline-size ] || layout || style || paint ]
+contain-intrinsic-block-size	s	c95 e95 f107 s17	none	0	auto|none	auto? [ none | <length> ]
+contain-intrinsic-height	s	c95 e95 f107 s17	none	0	auto|none	auto? [ none | <length> ]
+contain-intrinsic-inline-size	s	c95 e95 f107 s17	none	0	auto|none	auto? [ none | <length> ]
+contain-intrinsic-size	s	c83 e83 f107 s17		0	auto|none	[ auto? [ none | <length> ] ]{1,2}
+contain-intrinsic-width	s	c95 e95 f107 s17	none	0	auto|none	auto? [ none | <length> ]
+container	s	c105 e105 f110 s16		0		<'container-name'> [ / <'container-type'> ]?
+container-name	s	c105 e105 f110 s16	none	0	none	none | <custom-ident>+
+container-type	s	c105 e105 f110 s16	normal	0	normal|size|inline-size|scroll-state	normal | [ [ size | inline-size ] || scroll-state ]
+content	s	c1 e12 f1 s1	normal	0	normal|none|open-quote|close-quote|no-open-quote|no-close-quote	normal | none | [ <content-replacement> | <content-list> ] [ / [ <string> | <counter> | <attr()> ]+ ]?
+content-visibility	s	c85 e85 f125 s18	visible	0	visible|auto|hidden	visible | auto | hidden
+continue	xs	c- e- f- spreview		0		
+corner	xs	cpreview e- f- s-		0		
+corner-block-end	xs	cpreview e- f- s-		0		
+corner-block-end-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-block-start	xs	cpreview e- f- s-		0		
+corner-block-start-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-bottom	xs	cpreview e- f- s-		0		
+corner-bottom-left	xs	cpreview e- f- s-		0		
+corner-bottom-left-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-bottom-right	xs	cpreview e- f- s-		0		
+corner-bottom-right-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-bottom-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-end-end	xs	cpreview e- f- s-		0		
+corner-end-end-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-end-start	xs	cpreview e- f- s-		0		
+corner-end-start-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-inline-end	xs	cpreview e- f- s-		0		
+corner-inline-end-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-inline-start	xs	cpreview e- f- s-		0		
+corner-inline-start-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-left	xs	cpreview e- f- s-		0		
+corner-left-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-right	xs	cpreview e- f- s-		0		
+corner-right-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+corner-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,4}
+corner-start-end	xs	cpreview e- f- s-		0		
+corner-start-end-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-start-start	xs	cpreview e- f- s-		0		
+corner-start-start-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-top	xs	cpreview e- f- s-		0		
+corner-top-left	xs	cpreview e- f- s-		0		
+corner-top-left-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-top-right	xs	cpreview e- f- s-		0		
+corner-top-right-shape	s	c139 e139 fpreview s27.3	round	0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>
+corner-top-shape	s	c139 e139 fpreview s27.3		0	round|scoop|bevel|notch|square|squircle	<corner-shape-value>{1,2}
+counter-increment	s	c2 e12 f1 s3	none	0	none	[ <counter-name> <integer>? ]+ | none
+counter-reset	s	c2 e12 f1 s3	none	0	none	[ <counter-name> <integer>? | <reversed-counter-name> <integer>? ]+ | none
+counter-set	s	c85 e85 f68 s17.2	none	0	none	[ <counter-name> <integer>? ]+ | none
+cursor	s	c1 e12 f1 s1.2	auto	1	auto|default|none|context-menu|help|pointer|progress|wait|cell|crosshair|text|vertical-text|alias|copy|move|no-drop|not-allowed|e-resize|n-resize|ne-resize|nw-resize|s-resize|se-resize|sw-resize|w-resize|ew-resize|ns-resize|nesw-resize|nwse-resize|col-resize|row-resize|all-scroll|zoom-in|zoom-out|grab|grabbing	[ [ <url> [ <x> <y> ]? , ]* <cursor-predefined> ]
+custom-property	s	c49 e15 f31 s9.1		0		
+cx	s	c43 e79 f69 s9	0	0		<length> | <percentage>
+cy	s	c43 e79 f69 s9	0	0		<length> | <percentage>
+d	s	c52 e79 f97 s-	none	0	none	none | path(<string>)
+direction	s	c2 e12 f1 s1	ltr	1	ltr|rtl	ltr | rtl
+display	s	c1 e12 f1 s1	inline	0	block|inline|run-in|flow|flow-root|table|flex|grid|ruby|list-item|table-row-group|table-header-group|table-footer-group|table-row|table-cell|table-column-group|table-column|table-caption|ruby-base|ruby-text|ruby-base-container|ruby-text-container|contents|none|inline-block|inline-list-item|inline-table|inline-flex|inline-grid	[ <display-outside> || <display-inside> ] | <display-listitem> | <display-internal> | <display-box> | <display-legacy>
+dominant-baseline	s	c1 e79 f1 s4	auto	1	auto|text-bottom|alphabetic|ideographic|middle|central|mathematical|hanging|text-top	auto | text-bottom | alphabetic | ideographic | middle | central | mathematical | hanging | text-top
+dynamic-range-limit	s	c136 e136 f- s26	no-limit	1	standard|no-limit|constrained	standard | no-limit | constrained | <dynamic-range-limit-mix()>
+empty-cells	s	c1 e12 f1 s1.2	show	1	show|hide	show | hide
+field-sizing	s	c123 e123 f152 s26.2	fixed	0	content|fixed	content | fixed
+fill	s	c1 e15 f3 s4	black	1	none|context-fill|context-stroke	<paint>
+fill-opacity	s	c1 e15 f1 s4	1	1		<'opacity'>
+fill-rule	s	c1 e15 f3 s4	nonzero	1	nonzero|evenodd	nonzero | evenodd
+filter	s	c53 e12 f35 s9.1	none	0	none	none | <filter-value-list>
+fit-tolerance	xs	c- e- fpreview s27.2		0		
+flex	s	c29 e12 f22 s9		0	none	none | [ <'flex-grow'> <'flex-shrink'>? || <'flex-basis'> ]
+flex-basis	s	c29 e12 f22 s9	auto	0	content	content | <'width'>
+flex-direction	s	c29 e12 f22 s9	row	0	row|row-reverse|column|column-reverse	row | row-reverse | column | column-reverse
+flex-flow	s	c29 e12 f28 s9		0		<'flex-direction'> || <'flex-wrap'>
+flex-grow	s	c29 e12 f20 s9	0	0		<number>
+flex-line-count	xs	c150 e150 f- s-	1	0		<integer [1,∞]>
+flex-shrink	s	c29 e12 f20 s9	1	0		<number>
+flex-wrap	s	c29 e12 f28 s9	nowrap	0	nowrap|wrap|wrap-reverse|balance	nowrap | [ wrap | wrap-reverse ] || balance
+float	s	c1 e12 f1 s1	none	0	left|right|none|inline-start|inline-end	left | right | none | inline-start | inline-end
+flood-color	s	c5 e12 f3 s6	black	0		<color>
+flood-opacity	s	c5 e12 f3 s6	black	0		<'opacity'>
+font	s	c1 e12 f1 s1		1	normal|small-caps|ultra-condensed|extra-condensed|condensed|semi-condensed|semi-expanded|expanded|extra-expanded|ultra-expanded|caption|icon|menu|message-box|small-caption|status-bar	[ [ <'font-style'> || <font-variant-css2> || <'font-weight'> || <font-width-css3> ]? <'font-size'> [ / <'line-height'> ]? <'font-family'># ] | <system-family-name>
+font-family	s	c1 e12 f1 s1	dependsOnUserAgent	1	serif|sans-serif|system-ui|cursive|fantasy|math|monospace|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|fangsong	[ <family-name> | <generic-family> ]#
+font-feature-settings	s	c48 e12 f34 s9.1	normal	1	normal|on|off	normal | <feature-tag-value>#
+font-kerning	s	c33 e79 f32 s9	auto	1	auto|normal|none	auto | normal | none
+font-language-override	s	c143 e143 f34 s-	normal	1	normal	normal | <string>
+font-optical-sizing	s	c79 e17 f62 s13.1	auto	1	auto|none	auto | none
+font-palette	s	c101 e101 f107 s15.4	normal	1	normal|light|dark	normal | light | dark | <palette-identifier> | <palette-mix()>
+font-size	s	c1 e12 f1 s1	medium	1	xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|larger|smaller|math	<absolute-size> | <relative-size> | <length-percentage [0,∞]> | math
+font-size-adjust	s	c127 e127 f3 s16.4	none	1	none|ex-height|cap-height|ch-width|ic-width|ic-height|from-font	none | [ ex-height | cap-height | ch-width | ic-width | ic-height ]? [ from-font | <number> ]
+font-smooth		c5 e79 f25 s4	auto	1	auto|never|always|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large	auto | never | always | <absolute-size> | <length>
+font-stretch	s	c60 e12 f9 s11	normal	1	normal|ultra-condensed|extra-condensed|condensed|semi-condensed|semi-expanded|expanded|extra-expanded|ultra-expanded	<font-stretch-absolute>
+font-style	s	c1 e12 f1 s1	normal	1	normal|italic|oblique	normal | italic | oblique <angle>?
+font-synthesis	s	c97 e97 f34 s9	weight style small-caps position 	1	none|weight|style|small-caps|position	none | [ weight || style || small-caps || position]
+font-synthesis-position	xs	c- e- f118 s-	none	1	auto|none	auto | none
+font-synthesis-small-caps	s	c97 e97 f111 s16.4	auto	1	auto|none	auto | none
+font-synthesis-style	s	c97 e97 f111 s16.4	auto	1	auto|none	auto | none
+font-synthesis-weight	s	c97 e97 f111 s16.4	auto	1	auto|none	auto | none
+font-variant	s	c1 e12 f1 s1	normal	1	normal|none|common-ligatures|no-common-ligatures|discretionary-ligatures|no-discretionary-ligatures|historical-ligatures|no-historical-ligatures|contextual|no-contextual|historical-forms|small-caps|all-small-caps|petite-caps|all-petite-caps|unicase|titling-caps|lining-nums|oldstyle-nums|proportional-nums|tabular-nums|diagonal-fractions|stacked-fractions|ordinal|slashed-zero|jis78|jis83|jis90|jis04|simplified|traditional|full-width|proportional-width|ruby	normal | none | [ <common-lig-values> || <discretionary-lig-values> || <historical-lig-values> || <contextual-alt-values> || stylistic( <feature-value-name> ) || historical-forms || styleset( <feature-value-name># ) || character-variant( <feature-value-name># ) || swash( <feature-value-name> ) || ornaments( <feature-value-name> ) || annotation( <feature-value-name> ) || [ small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps ] || <numeric-figure-values> || <numeric-spacing-values> || <numeric-fraction-values> || ordinal || slashed-zero || <east-asian-variant-values> || <east-asian-width-values> || ruby ]
+font-variant-alternates	s	c111 e111 f34 s9.1	normal	1	normal|historical-forms	normal | [ stylistic( <feature-value-name> ) || historical-forms || styleset( <feature-value-name># ) || character-variant( <feature-value-name># ) || swash( <feature-value-name> ) || ornaments( <feature-value-name> ) || annotation( <feature-value-name> ) ]
+font-variant-caps	s	c52 e79 f34 s9.1	normal	1	normal|small-caps|all-small-caps|petite-caps|all-petite-caps|unicase|titling-caps	normal | small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps
+font-variant-east-asian	s	c63 e79 f34 s9.1	normal	1	normal|jis78|jis83|jis90|jis04|simplified|traditional|full-width|proportional-width|ruby	normal | [ <east-asian-variant-values> || <east-asian-width-values> || ruby ]
+font-variant-emoji	s	c131 e131 f141 spreview	normal	1	normal|text|emoji|unicode	normal | text | emoji | unicode
+font-variant-ligatures	s	c34 e79 f34 s9.1	normal	1	normal|none|common-ligatures|no-common-ligatures|discretionary-ligatures|no-discretionary-ligatures|historical-ligatures|no-historical-ligatures|contextual|no-contextual	normal | none | [ <common-lig-values> || <discretionary-lig-values> || <historical-lig-values> || <contextual-alt-values> ]
+font-variant-numeric	s	c52 e79 f34 s9.1	normal	1	normal|lining-nums|oldstyle-nums|proportional-nums|tabular-nums|diagonal-fractions|stacked-fractions|ordinal|slashed-zero	normal | [ <numeric-figure-values> || <numeric-spacing-values> || <numeric-fraction-values> || ordinal || slashed-zero ]
+font-variant-position	s	c117 e117 f34 s9.1	normal	1	normal|sub|super	normal | sub | super
+font-variation-settings	s	c62 e17 f62 s11	normal	1	normal	normal | [ <string> <number> ]#
+font-weight	s	c2 e12 f1 s1	normal	1	normal|bold|bolder|lighter	<font-weight-absolute> | bolder | lighter
+font-width	s	c- e- f155 s18.4	normal	1	normal|ultra-condensed|extra-condensed|condensed|semi-condensed|semi-expanded|expanded|extra-expanded|ultra-expanded	normal | <percentage [0,∞]> | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded
+forced-color-adjust	s	c89 e79 f113 s-	auto	1	auto|none|preserve-parent-color	auto | none | preserve-parent-color
+frame-sizing	xs	c154 e154 f- s-	auto	0	auto|content-width|content-height|content-block-size|content-inline-size	auto | content-width | content-height | content-block-size | content-inline-size
+gap	s	c57 e16 f52 s10.1		0		<'row-gap'> <'column-gap'>?
+glyph-orientation-vertical	ds	c- e- f- s4		0		
+grid	s	c57 e16 f52 s10.1		0	auto-flow|dense	<'grid-template'> | <'grid-template-rows'> / [ auto-flow && dense? ] <'grid-auto-columns'>? | [ auto-flow && dense? ] <'grid-auto-rows'>? / <'grid-template-columns'>
+grid-area	s	c57 e16 f52 s10.1		0	auto|span	<grid-line> [ / <grid-line> ]{0,3}
+grid-auto-columns	s	c57 e16 f70 s10.1	auto	0	min-content|max-content|auto	<track-size>+
+grid-auto-flow	s	c57 e16 f52 s10.1	row	0	row|column|dense	[ row | column ] || dense
+grid-auto-rows	s	c57 e16 f70 s10.1	auto	0	min-content|max-content|auto	<track-size>+
+grid-column	s	c57 e16 f52 s10.1		0	auto|span	<grid-line> [ / <grid-line> ]?
+grid-column-end	s	c57 e16 f52 s10.1	auto	0	auto|span	<grid-line>
+grid-column-start	s	c57 e16 f52 s10.1	auto	0	auto|span	<grid-line>
+grid-row	s	c57 e16 f52 s10.1		0	auto|span	<grid-line> [ / <grid-line> ]?
+grid-row-end	s	c57 e16 f52 s10.1	auto	0	auto|span	<grid-line>
+grid-row-start	s	c57 e16 f52 s10.1	auto	0	auto|span	<grid-line>
+grid-template	s	c57 e16 f52 s10.1		0	none|min-content|max-content|auto	none | [ <'grid-template-rows'> / <'grid-template-columns'> ] | [ <line-names>? <string> <track-size>? <line-names>? ]+ [ / <explicit-track-list> ]?
+grid-template-areas	s	c57 e16 f52 s10.1	none	0	none	none | <string>+
+grid-template-columns	s	c57 e16 f52 s10.1	none	0	none|min-content|max-content|auto|auto-fill|auto-fit|subgrid	none | <track-list> | <auto-track-list> | subgrid <line-name-list>?
+grid-template-rows	s	c57 e16 f52 s10.1	none	0	none|min-content|max-content|auto|auto-fill|auto-fit|subgrid	none | <track-list> | <auto-track-list> | subgrid <line-name-list>?
+hanging-punctuation	s	c- e- f- s26.5	none	1	none|first|force-end|allow-end|last	none | [ first || [ force-end | allow-end ] || last ]
+height	s	c1 e12 f1 s1	auto	0	auto|min-content|max-content|fit-content	auto | <length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,∞]>) | <calc-size()> | <anchor-size()>
+hyphenate-character	s	c106 e106 f98 s17	auto	1	auto	auto | <string>
+hyphenate-limit-chars	s	c109 e109 f137 s27.3	auto	1	auto	[ auto | <integer> ]{1,3}
+hyphenate-limit-lines	xs	c16 e- f- s27.3		0		
+hyphens	s	c55 e79 f43 s17	manual	1	none|manual|auto	none | manual | auto
+image-orientation	s	c81 e81 f26 s13.1	from-image	1	from-image|flip	from-image | <angle> | [ <angle>? flip ]
+image-rendering	s	c13 e79 f3.6 s6	auto	1	auto|crisp-edges|pixelated|smooth	auto | crisp-edges | pixelated | smooth
+ime-mode	ds	c- e12 f3 s-	auto	0	auto|normal|active|inactive|disabled	auto | normal | active | inactive | disabled
+initial-letter	s	c110 e110 f- s9	normal	0	normal	normal | [ <number> <integer>? ]
+inline-size	s	c57 e79 f41 s12.1	auto	0		<'width'>
+inset	s	c87 e87 f66 s14.1		0		<'top'>{1,4}
+inset-block	s	c87 e87 f63 s14.1		0		<'top'>{1,2}
+inset-block-end	s	c87 e87 f63 s14.1	auto	0		<'top'>
+inset-block-start	s	c87 e87 f63 s14.1	auto	0		<'top'>
+inset-inline	s	c87 e87 f63 s14.1		0		<'top'>{1,2}
+inset-inline-end	s	c87 e87 f63 s14.1	auto	0		<'top'>
+inset-inline-start	s	c87 e87 f63 s14.1	auto	0		<'top'>
+interactivity	xs	c135 e135 f- s-	auto	1	auto|inert	auto | inert
+interest-delay	xs	c142 e142 f- s-		1		<'interest-delay-start'>{1,2}
+interest-delay-end	xs	c142 e142 f- s-	normal	1	normal	normal | <time>
+interest-delay-start	xs	c142 e142 f- s-	normal	1	normal	normal | <time>
+interpolate-size	xs	c129 e129 f- spreview	numeric-only	1	numeric-only|allow-keywords	numeric-only | allow-keywords
+isolation	s	c41 e79 f36 s8	auto	0	auto|isolate	auto | isolate
+justify-content	s	c29 e12 f20 s9	normal	0	normal|space-between|space-around|space-evenly|stretch|unsafe|safe|center|start|end|flex-start|flex-end|left|right	normal | <content-distribution> | <overflow-position>? [ <content-position> | left | right ]
+justify-items	s	c52 e12 f20 s9	legacy	0	normal|stretch|first|last|baseline|unsafe|safe|center|start|end|self-start|self-end|flex-start|flex-end|left|right|legacy|anchor-center	normal | stretch | <baseline-position> | <overflow-position>? [ <self-position> | left | right ] | legacy | legacy && [ left | right | center ] | anchor-center
+justify-self	s	c57 e16 f45 s10.1	auto	0	auto|normal|stretch|first|last|baseline|unsafe|safe|center|start|end|self-start|self-end|flex-start|flex-end|left|right|anchor-center	auto | normal | stretch | <baseline-position> | <overflow-position>? [ <self-position> | left | right ] | anchor-center
+left	s	c1 e12 f1 s1	auto	0	auto	auto | <length-percentage> | <anchor()> | <anchor-size()>
+letter-spacing	s	c1 e12 f1 s1	normal	1	normal	normal | <length>
+lighting-color	s	c5 e12 f3 s6	white	0		<color>
+line-break	s	c58 e14 f69 s11	auto	1	auto|loose|normal|strict|anywhere	auto | loose | normal | strict | anywhere
+line-clamp	s	c6 e79 f68 spreview	none	0	none	none | <integer>
+line-height	s	c1 e12 f1 s1	normal	1	normal	normal | <number> | <length> | <percentage>
+link-parameters	xs	c- e- fpreview spreview	none	0	none	none | <param()>#
+list-style	s	c1 e12 f1 s1		1		<'list-style-type'> || <'list-style-position'> || <'list-style-image'>
+list-style-image	s	c1 e12 f1 s1	none	1	none	<image> | none
+list-style-position	s	c1 e12 f1 s1	outside	1	inside|outside	inside | outside
+list-style-type	s	c1 e12 f1 s1	disc	1	none	<counter-style> | <string> | none
+margin	s	c1 e12 f1 s1		0		<'margin-top'>{1,4}
+margin-block	s	c87 e87 f66 s14.1		0		<'margin-top'>{1,2}
+margin-block-end	s	c69 e79 f41 s12.1	0	0		<'margin-top'>
+margin-block-start	s	c69 e79 f41 s12.1	0	0		<'margin-top'>
+margin-bottom	s	c1 e12 f1 s1	0	0	auto	<length-percentage> | auto | <anchor-size()>
+margin-inline	s	c87 e87 f66 s14.1		0		<'margin-top'>{1,2}
+margin-inline-end	s	c69 e79 f41 s12.1	0	0		<'margin-top'>
+margin-inline-start	s	c69 e79 f41 s12.1	0	0		<'margin-top'>
+margin-left	s	c1 e12 f1 s1	0	0	auto	<length-percentage> | auto | <anchor-size()>
+margin-right	s	c1 e12 f1 s1	0	0	auto	<length-percentage> | auto | <anchor-size()>
+margin-top	s	c1 e12 f1 s1	0	0	auto	<length-percentage> | auto | <anchor-size()>
+margin-trim	s	c155 e155 fpreview s16.4	none	0	none|block|block-start|block-end	none | block | [ block-start || block-end ]
+marker	s	c1 e15 f3 s4		1	none	none | <url>
+marker-end	s	c1 e15 f3 s4	none	1	none	none | <url>
+marker-mid	s	c1 e15 f3 s4	none	1	none	none | <url>
+marker-start	s	c1 e15 f3 s4	none	1	none	none | <url>
+mask	s	c120 e120 f53 s15.4		0	none|left|center|right|top|bottom|auto|cover|contain|repeat-x|repeat-y|repeat|space|round|no-repeat|margin-box|fill-box|stroke-box|view-box|no-clip|add|subtract|intersect|exclude|alpha|luminance|match-source	<mask-layer>#
+mask-border	s	c1 e79 f- s17.2		0		<'mask-border-source'> || <'mask-border-slice'> [ / <'mask-border-width'>? [ / <'mask-border-outset'> ]? ]? || <'mask-border-repeat'> || <'mask-border-mode'>
+mask-border-outset	s	c1 e79 f- s17.2	0	0		[ <length> | <number> ]{1,4}
+mask-border-repeat	s	c1 e79 f- s17.2	stretch	0	stretch|repeat|round|space	[ stretch | repeat | round | space ]{1,2}
+mask-border-slice	s	c1 e79 f- s17.2	0	0	fill	<number-percentage>{1,4} fill?
+mask-border-source	s	c1 e79 f- s17.2	none	0	none	none | <image>
+mask-border-width	s	c1 e79 f- s17.2	auto	0	auto	[ <length-percentage> | <number> | auto ]{1,4}
+mask-clip	s	c120 e120 f53 s15.4	border-box	0	content-box|padding-box|border-box|fill-box|stroke-box|view-box|no-clip	[ <coord-box> | no-clip ]#
+mask-composite	s	c120 e120 f53 s15.4	add	0	add|subtract|intersect|exclude	<compositing-operator>#
+mask-image	s	c120 e120 f53 s15.4	none	0	none	<mask-reference>#
+mask-mode	s	c120 e120 f53 s15.4	match-source	0	alpha|luminance|match-source	<masking-mode>#
+mask-origin	s	c120 e120 f53 s15.4	border-box	0	content-box|padding-box|border-box|fill-box|stroke-box|view-box	<coord-box>#
+mask-position	s	c120 e120 f53 s15.4	0% 0%	0	left|center|right|top|bottom	<position>#
+mask-repeat	s	c120 e120 f53 s15.4	repeat	0	repeat-x|repeat-y|repeat|space|round|no-repeat	<repeat-style>#
+mask-size	s	c120 e120 f53 s15.4	auto	0	auto|cover|contain	<bg-size>#
+mask-type	s	c24 e79 f35 s7	luminance	0	luminance|alpha	luminance | alpha
+math-depth	s	c109 e109 f117 s26.4	0	1	auto-add	auto-add | add(<integer>) | <integer>
+math-shift	s	c109 e109 f146 s26.2	normal	1	normal|compact	normal | compact
+math-style	s	c109 e109 f117 s14.1	normal	1	normal|compact	normal | compact
+max-block-size	s	c57 e79 f41 s12.1	none	0		<'max-width'>
+max-height	s	c1 e12 f1 s1.3	none	0	none|min-content|max-content|fit-content	none | <length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,∞]>) | <calc-size()> | <anchor-size()>
+max-inline-size	s	c57 e79 f41 s12.1	none	0		<'max-width'>
+max-lines	xs	c- e- f- spreview	none	0	none	none | <integer>
+max-size	xs	c- e- f- spreview		0		
+max-width	s	c1 e12 f1 s1	none	0	none|min-content|max-content|fit-content	none | <length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,∞]>) | <calc-size()> | <anchor-size()>
+min-block-size	s	c57 e79 f41 s12.1	0	0		<'min-width'>
+min-height	s	c1 e12 f3 s1.3	auto	0	auto|min-content|max-content|fit-content	auto | <length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,∞]>) | <calc-size()> | <anchor-size()>
+min-inline-size	s	c57 e79 f41 s12.1	0	0		<'min-width'>
+min-size	xs	c- e- f- spreview		0		
+min-width	s	c1 e12 f1 s1	auto	0	auto|min-content|max-content|fit-content	auto | <length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,∞]>) | <calc-size()> | <anchor-size()>
+mix-blend-mode	s	c41 e79 f32 s8	normal	0	normal|multiply|screen|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion|hue|saturation|color|luminosity|plus-darker|plus-lighter	<blend-mode> | plus-darker | plus-lighter
+object-fit	s	c32 e79 f36 s10	fill	0	fill|contain|cover|none|scale-down	fill | contain | cover | none | scale-down
+object-position	s	c32 e79 f36 s10	50% 50%	0	left|center|right|top|bottom	<position>
+object-view-box	s	c104 e104 f- s27.3	none	0	none	none | <basic-shape-rect>
+offset	s	c55 e79 f72 s16		0		[ <'offset-position'>? [ <'offset-path'> [ <'offset-distance'> || <'offset-rotate'> ]? ]? ]! [ / <'offset-anchor'> ]?
+offset-anchor	s	c116 e116 f72 s16	auto	0	auto|left|center|right|top|bottom	auto | <position>
+offset-distance	s	c55 e79 f72 s16	0	0		<length-percentage>
+offset-path	s	c55 e79 f72 s15.4	none	0	none|content-box|padding-box|border-box|fill-box|stroke-box|view-box	none | <offset-path> || <coord-box>
+offset-position	s	c116 e116 f122 s16	normal	0	normal|auto|left|center|right|top|bottom	normal | auto | <position>
+offset-rotate	s	c56 e79 f72 s16	auto	0	auto|reverse	[ auto | reverse ] || <angle>
+opacity	s	c1 e12 f1 s2	1	0		<opacity-value>
+order	s	c29 e12 f20 s9	0	0		<integer>
+orphans	s	c25 e12 f- s1.3	2	1		<integer>
+outline	s	c94 e94 f88 s16.4		0		<'outline-width'> || <'outline-style'> || <'outline-color'>
+outline-color	s	c1 e12 f1.5 s1.2	auto	0	auto	auto | <color>
+outline-offset	s	c1 e15 f1.5 s1.2	0	0		<length>
+outline-style	s	c1 e12 f1.5 s1.2	none	0	auto|none|dotted|dashed|solid|double|groove|ridge|inset|outset	auto | <outline-line-style>
+outline-width	s	c1 e12 f1.5 s1.2	medium	0	thin|medium|thick	<line-width>
+overflow	s	c1 e12 f1 s1	visible	0	visible|hidden|clip|scroll|auto	[ visible | hidden | clip | scroll | auto ]{1,2}
+overflow-anchor	s	c56 e79 f66 s27	auto	0	auto|none	auto | none
+overflow-block	s	c135 e135 f69 s26	auto	0	visible|hidden|clip|scroll|auto	visible | hidden | clip | scroll | auto
+overflow-clip-margin	s	c90 e90 f102 s-	0px	0	content-box|padding-box|border-box	<visual-box> || <length [0,∞]>
+overflow-inline	s	c135 e135 f69 s26	auto	0	visible|hidden|clip|scroll|auto	visible | hidden | clip | scroll | auto
+overflow-wrap	s	c23 e18 f49 s7	normal	1	normal|break-word|anywhere	normal | break-word | anywhere
+overflow-x	s	c1 e12 f3.5 s3	visible	0	visible|hidden|clip|scroll|auto	visible | hidden | clip | scroll | auto
+overflow-y	s	c1 e12 f3.5 s3	visible	0	visible|hidden|clip|scroll|auto	visible | hidden | clip | scroll | auto
+overlay	xs	c117 e117 f- s-	none	0	none|auto	none | auto
+overscroll-behavior	s	c144 e18 f150 s16	auto	0	contain|none|auto	[ contain | none | auto ]{1,2}
+overscroll-behavior-block	s	c144 e144 f150 s16	auto	0	contain|none|auto	contain | none | auto
+overscroll-behavior-inline	s	c144 e144 f150 s16	auto	0	contain|none|auto	contain | none | auto
+overscroll-behavior-x	s	c144 e18 f150 s16	auto	0	contain|none|auto	contain | none | auto
+overscroll-behavior-y	s	c144 e18 f150 s16	auto	0	contain|none|auto	contain | none | auto
+padding	s	c1 e12 f1 s1		0		<'padding-top'>{1,4}
+padding-block	s	c87 e87 f66 s14.1		0		<'padding-top'>{1,2}
+padding-block-end	s	c69 e79 f41 s12.1	0	0		<'padding-top'>
+padding-block-start	s	c69 e79 f41 s12.1	0	0		<'padding-top'>
+padding-bottom	s	c1 e12 f1 s1	0	0		<length-percentage [0,∞]>
+padding-inline	s	c87 e87 f66 s14.1		0		<'padding-top'>{1,2}
+padding-inline-end	s	c69 e79 f41 s12.1	0	0		<'padding-top'>
+padding-inline-start	s	c69 e79 f41 s12.1	0	0		<'padding-top'>
+padding-left	s	c1 e12 f1 s1	0	0		<length-percentage [0,∞]>
+padding-right	s	c1 e12 f1 s1	0	0		<length-percentage [0,∞]>
+padding-top	s	c1 e12 f1 s1	0	0		<length-percentage [0,∞]>
+page	s	c85 e85 f110 s1	auto	0	auto	auto | <custom-ident>
+page-break-after	ds	c1 e12 f1 s1.2	auto	0	auto|always|avoid|left|right|recto|verso	auto | always | avoid | left | right | recto | verso
+page-break-before	ds	c1 e12 f1 s1.2	auto	0	auto|always|avoid|left|right|recto|verso	auto | always | avoid | left | right | recto | verso
+page-break-inside	ds	c1 e12 f19 s1.3	auto	0	auto|avoid	auto | avoid
+paint-order	s	c123 e123 f60 s11	normal	1	normal|fill|stroke|markers	normal | [ fill || stroke || markers ]
+path-length	xs	c149 e149 f- s-	none	0	none	none | <length> [0,∞]
+perspective	s	c36 e12 f16 s9	none	0	none	none | <length>
+perspective-origin	s	c36 e12 f16 s9	50% 50%	0	left|center|right|top|bottom	<position>
+place-content	s	c59 e79 f45 s9		0		<'align-content'> <'justify-content'>?
+place-items	s	c59 e79 f45 s11		0		<'align-items'> <'justify-items'>?
+place-self	s	c59 e79 f45 s11		0		<'align-self'> <'justify-self'>?
+pointer-events	s	c1 e12 f1.5 s4	auto	1	auto|none|visible|ainted|ill|troke|painted|fill|stroke|all	auto | none | visiblePainted | visibleFill | visibleStroke | visible | painted | fill | stroke | all | inherit
+position	s	c1 e12 f1 s1	static	0	static|relative|absolute|sticky|fixed	static | relative | absolute | sticky | fixed
+position-anchor	s	c151 e151 f151 s27	normal	0	normal|auto|none|match-parent	normal | auto | none | <anchor-name> | match-parent
+position-area	s	c129 e129 f147 s26	none	0	none|left|center|right|span-left|span-right|x-start|x-end|span-x-start|span-x-end|x-self-start|x-self-end|span-x-self-start|span-x-self-end|span-all|top|bottom|span-top|span-bottom|y-start|y-end|span-y-start|span-y-end|y-self-start|y-self-end|span-y-self-start|span-y-self-end|block-start|block-end|span-block-start|span-block-end|inline-start|inline-end|span-inline-start|span-inline-end|self-block-start|self-block-end|span-self-block-start|span-self-block-end|self-inline-start|self-inline-end|span-self-inline-start|span-self-inline-end|start|end|span-start|span-end|self-start|self-end|span-self-start|span-self-end	none | <position-area>
+position-try	s	c125 e125 f147 s26		0		<'position-try-order'>? <'position-try-fallbacks'>
+position-try-fallbacks	s	c128 e128 f147 s26	none	0	none|flip-block|flip-inline|flip-start|left|center|right|span-left|span-right|x-start|x-end|span-x-start|span-x-end|x-self-start|x-self-end|span-x-self-start|span-x-self-end|span-all|top|bottom|span-top|span-bottom|y-start|y-end|span-y-start|span-y-end|y-self-start|y-self-end|span-y-self-start|span-y-self-end|block-start|block-end|span-block-start|span-block-end|inline-start|inline-end|span-inline-start|span-inline-end|self-block-start|self-block-end|span-self-block-start|span-self-block-end|self-inline-start|self-inline-end|span-self-inline-start|span-self-inline-end|start|end|span-start|span-end|self-start|self-end|span-self-start|span-self-end	none | [ [<dashed-ident> || <try-tactic>] | <'position-area'> ]#
+position-try-order	s	c125 e125 f148 s26	normal	0	normal|most-width|most-height|most-block-size|most-inline-size	normal | <try-size>
+position-visibility	s	c125 e125 f147 s26.2	anchors-visible	0	always|anchors-valid|anchors-visible|no-overflow	always | [ anchors-valid || anchors-visible || no-overflow ]
+print-color-adjust	s	c136 e136 f97 s15.4	economy	1	economy|exact	economy | exact
+quotes	s	c11 e12 f1.5 s9	dependsOnUserAgent	1	none|auto	none | auto | [ <string> <string> ]+
+r	s	c43 e79 f69 s9	0	0		<length> | <percentage>
+reading-flow	xs	c137 e137 f- s-	normal	0	normal|source-order|flex-visual|flex-flow|grid-rows|grid-columns|grid-order	normal | source-order | flex-visual | flex-flow | grid-rows | grid-columns | grid-order
+reading-order	xs	c137 e137 f- s-	0	0		<integer>
+resize	s	c1 e79 f4 s3	none	0	none|both|horizontal|vertical|block|inline	none | both | horizontal | vertical | block | inline
+right	s	c1 e12 f1 s1	auto	0	auto	auto | <length-percentage> | <anchor()> | <anchor-size()>
+rotate	s	c104 e104 f72 s14.1	none	0	none|x|y|z	none | <angle> | [ x | y | z | <number>{3} ] && <angle>
+row-gap	s	c47 e16 f52 s10.1	normal	0	normal	normal | <length-percentage>
+row-rule	xs	c149 e149 f- s-		0		
+row-rule-break	xs	c149 e149 f- s-		0		
+row-rule-color	xs	c149 e149 f- s-		0		
+row-rule-inset	xs	c149 e149 f- s-		0		
+row-rule-inset-cap	xs	c149 e149 f- s-		0		
+row-rule-inset-cap-end	xs	c149 e149 f- s-		0		
+row-rule-inset-cap-start	xs	c149 e149 f- s-		0		
+row-rule-inset-end	xs	c149 e149 f- s-		0		
+row-rule-inset-junction	xs	c149 e149 f- s-		0		
+row-rule-inset-junction-end	xs	c149 e149 f- s-		0		
+row-rule-inset-junction-start	xs	c149 e149 f- s-		0		
+row-rule-inset-start	xs	c149 e149 f- s-		0		
+row-rule-style	xs	c149 e149 f- s-		0		
+row-rule-visibility-items	xs	c149 e149 f- s-		0		
+row-rule-width	xs	c149 e149 f- s-		0		
+ruby-align	s	c128 e128 f38 s18.2	space-around	1	start|center|space-between|space-around	start | center | space-between | space-around
+ruby-overhang	s	c151 e151 f- s18.2	auto	1	auto|none	auto | none
+ruby-position	s	c84 e84 f38 s18.2	alternate	1	alternate|over|under|inter-character	[ alternate || [ over | under ] ] | inter-character
+rule	xs	c149 e149 f- s-		0		
+rule-break	xs	c149 e149 f- s-		0		
+rule-color	xs	c149 e149 f- s-		0		
+rule-inset	xs	c149 e149 f- s-		0		
+rule-inset-cap	xs	c149 e149 f- s-		0		
+rule-inset-end	xs	c149 e149 f- s-		0		
+rule-inset-junction	xs	c149 e149 f- s-		0		
+rule-inset-start	xs	c149 e149 f- s-		0		
+rule-overlap	xs	c149 e149 f- s-		0		
+rule-style	xs	c149 e149 f- s-		0		
+rule-visibility-items	xs	c149 e149 f- s-		0		
+rule-width	xs	c149 e149 f- s-		0		
+rx	s	c43 e79 f69 s17.4	auto	0	auto	<length-percentage> | auto
+ry	s	c43 e79 f69 s17.4	auto	0	auto	<length-percentage> | auto
+scale	s	c104 e104 f72 s14.1	none	0	none	none | [ <number> | <percentage> ]{1,3}
+scroll-axis-lock	xs	c153 e153 f- s-	auto	0	auto|none	auto | none
+scroll-behavior	s	c61 e79 f36 s15.4	auto	0	auto|smooth	auto | smooth
+scroll-initial-target	xs	c133 e133 f- s-	none	0	none|nearest	none | nearest
+scroll-margin	s	c69 e79 f90 s14.1		0		<length>{1,4}
+scroll-margin-block	s	c69 e79 f68 s15		0		<length>{1,2}
+scroll-margin-block-end	s	c69 e79 f68 s15	0	0		<length>
+scroll-margin-block-start	s	c69 e79 f68 s15	0	0		<length>
+scroll-margin-bottom	s	c69 e79 f68 s14.1	0	0		<length>
+scroll-margin-inline	s	c69 e79 f68 s15		0		<length>{1,2}
+scroll-margin-inline-end	s	c69 e79 f68 s15	0	0		<length>
+scroll-margin-inline-start	s	c69 e79 f68 s15	0	0		<length>
+scroll-margin-left	s	c69 e79 f68 s14.1	0	0		<length>
+scroll-margin-right	s	c69 e79 f68 s14.1	0	0		<length>
+scroll-margin-top	s	c69 e79 f68 s14.1	0	0		<length>
+scroll-marker-group	xs	c135 e135 f- s-	none	0	none|before|after	none | before | after
+scroll-padding	s	c69 e79 f68 s14.1		0	auto	[ auto | <length-percentage> ]{1,4}
+scroll-padding-block	s	c69 e79 f68 s15		0	auto	[ auto | <length-percentage> ]{1,2}
+scroll-padding-block-end	s	c69 e79 f68 s15	auto	0	auto	auto | <length-percentage>
+scroll-padding-block-start	s	c69 e79 f68 s15	auto	0	auto	auto | <length-percentage>
+scroll-padding-bottom	s	c69 e79 f68 s14.1	auto	0	auto	auto | <length-percentage>
+scroll-padding-inline	s	c69 e79 f68 s15		0	auto	[ auto | <length-percentage> ]{1,2}
+scroll-padding-inline-end	s	c69 e79 f68 s15	auto	0	auto	auto | <length-percentage>
+scroll-padding-inline-start	s	c69 e79 f68 s15	auto	0	auto	auto | <length-percentage>
+scroll-padding-left	s	c69 e79 f68 s14.1	auto	0	auto	auto | <length-percentage>
+scroll-padding-right	s	c69 e79 f68 s14.1	auto	0	auto	auto | <length-percentage>
+scroll-padding-top	s	c69 e79 f68 s14.1	auto	0	auto	auto | <length-percentage>
+scroll-snap-align	s	c69 e79 f68 s11	none	0	none|start|end|center	[ none | start | end | center ]{1,2}
+scroll-snap-stop	s	c75 e79 f103 s15	normal	0	normal|always	normal | always
+scroll-snap-type	s	c69 e79 f99 s11	none	0	none|x|y|block|inline|both|mandatory|proximity	none | [ x | y | block | inline | both ] [ mandatory | proximity ]?
+scroll-target-group	xs	c140 e140 f- s-	none	0	none|auto	none | auto
+scroll-timeline	s	c115 e115 f159 s26		0		[ <'scroll-timeline-name'> <'scroll-timeline-axis'>? ]#
+scroll-timeline-axis	s	c115 e115 f159 s26	block	0	block|inline|x|y	[ block | inline | x | y ]#
+scroll-timeline-name	s	c115 e115 f159 s26	none	0	none	[ none | <dashed-ident> ]#
+scrollbar-color	s	c121 e121 f64 s26.2	auto	1	auto	auto | <color>{2}
+scrollbar-gutter	s	c94 e94 f97 s18.2	auto	0	auto|stable|both-edges	auto | stable && both-edges?
+scrollbar-width	s	c121 e121 f64 s18.2	auto	0	auto|thin|none	auto | thin | none
+shape-image-threshold	s	c37 e79 f62 s10.1	0.0	0		<opacity-value>
+shape-margin	s	c37 e79 f62 s10.1	0	0		<length-percentage>
+shape-outside	s	c37 e79 f62 s10.1	none	0	none|content-box|padding-box|border-box|margin-box	none | [ <shape-box> || <basic-shape> ] | <image>
+shape-rendering	s	c1 e79 f3 s4	auto	1	auto|optimize|peed|crisp|dges|geometric|recision	auto | optimizeSpeed | crispEdges | geometricPrecision
+size	xs	c- e- f- spreview		0		
+speak	s	c80 e80 f- s-		0		
+speak-as	xs	c- e- f- s11.1	auto	1	normal|spell-out|digits|literal-punctuation|no-punctuation	normal | spell-out || digits || [ literal-punctuation | no-punctuation ]
+stop-color	s	c1 e15 f3 s4	black	0		<'color'>
+stop-opacity	s	c1 e15 f3 s4	black	0		<'opacity'>
+stroke	s	c1 e15 f1.5 s4		1	none|context-fill|context-stroke	<paint>
+stroke-color	xs	c- e- f- s11.1	transparent	1		<color>
+stroke-dasharray	s	c1 e15 f1.5 s4	none	1	none	none | <dasharray>
+stroke-dashoffset	s	c1 e15 f1.5 s4	0	1		<length-percentage> | <number>
+stroke-linecap	s	c1 e15 f1.5 s4	butt	1	butt|round|square	butt | round | square
+stroke-linejoin	s	c1 e15 f1.5 s4	miter	1	miter|miter-clip|round|bevel|arcs	miter | miter-clip | round | bevel | arcs
+stroke-miterlimit	s	c1 e15 f1.5 s4	4	1		<number>
+stroke-opacity	s	c1 e15 f1.5 s4	1	1		<'opacity'>
+stroke-width	s	c1 e15 f1.5 s4	1px	1		<length-percentage> | <number>
+tab-size	s	c21 e79 f91 s7	8	1		<integer> | <length>
+table-layout	s	c14 e12 f1 s1	auto	0	auto|fixed	auto | fixed
+text-align	s	c1 e12 f1 s1	startOrNamelessValueIfLTRRightIfRTL	1	start|end|left|right|center|justify|match-parent	start | end | left | right | center | justify | match-parent
+text-align-last	s	c47 e12 f49 s16	auto	1	auto|start|end|left|right|center|justify	auto | start | end | left | right | center | justify
+text-anchor	s	c1 e14 f3 s4	start	1	start|middle|end	start | middle | end
+text-autospace	s	c140 e140 f145 s18.4	normal	1	normal|auto	normal | <autospace> | auto
+text-autospace-size	xs	c- e- fpreview s-		0		
+text-box	s	c133 e133 f154 s18.2	normal	0	normal	normal | <'text-box-trim'> || <'text-box-edge'>
+text-box-edge	s	c133 e133 f154 s18.2	auto	0	auto|text|cap|ex|ideographic|ideographic-ink|alphabetic	auto | <text-edge>
+text-box-trim	s	c133 e133 f154 s18.2	none	0	none|trim-start|trim-end|trim-both	none | trim-start | trim-end | trim-both
+text-combine-upright	s	c48 e79 f48 s15.4	none	1	none|all|digits	none | all | [ digits <integer>? ]
+text-decoration	s	c1 e12 f1 s1		0		<'text-decoration-line'> || <'text-decoration-style'> || <'text-decoration-color'> || <'text-decoration-thickness'>
+text-decoration-color	s	c57 e79 f36 s12.1	currentcolor	0		<color>
+text-decoration-inset	s	c157 e157 f146 s27.3	0	0	auto	<length-percentage>{1,2} | auto
+text-decoration-line	s	c57 e79 f36 s12.1	none	0	none|underline|overline|line-through|blink|spelling-error|grammar-error	none | [ underline || overline || line-through || blink ] | spelling-error | grammar-error
+text-decoration-skip	ds	c57 e- f- s12.1	objects	1	none|objects|spaces|leading-spaces|trailing-spaces|edges|box-decoration	none | [ objects || [ spaces | [ leading-spaces || trailing-spaces ] ] || edges || box-decoration ]
+text-decoration-skip-ink	s	c64 e79 f70 s15.4	auto	1	auto|all|none	auto | all | none
+text-decoration-skip-spaces	xs	c155 e- f- s-		0		
+text-decoration-style	s	c57 e79 f36 s12.1	solid	0	solid|double|dotted|dashed|wavy	solid | double | dotted | dashed | wavy
+text-decoration-thickness	s	c89 e89 f70 s12.1	auto	0	auto|from-font	auto | from-font | <length> | <percentage>
+text-emphasis	s	c99 e99 f46 s7		1		<'text-emphasis-style'> || <'text-emphasis-color'>
+text-emphasis-color	s	c99 e99 f46 s7	currentcolor	1		<color>
+text-emphasis-position	s	c99 e99 f46 s7	auto	1	auto|over|under|right|left	auto | [ over | under ] && [ right | left ]?
+text-emphasis-style	s	c99 e99 f46 s7	none	1	none|filled|open|dot|circle|double-circle|triangle|sesame	none | [ [ filled | open ] || [ dot | circle | double-circle | triangle | sesame ] ] | <string>
+text-fit	xs	c150 e150 f- s-	none	1	none|grow|shrink|consistent|per-line|per-line-all	[ none | grow | shrink ] [consistent | per-line | per-line-all]? <percentage>?
+text-indent	s	c1 e12 f1 s1	0	1	hanging|each-line	<length-percentage> && hanging? && each-line?
+text-justify	s	c145 e145 f55 s-	auto	1	auto|inter-character|inter-word|none	auto | inter-character | inter-word | none
+text-orientation	s	c48 e79 f41 s14	mixed	1	mixed|upright|sideways	mixed | upright | sideways
+text-overflow	s	c1 e12 f7 s1.3	clip	0	clip|ellipsis	[ clip | ellipsis | <string> ]{1,2}
+text-rendering	s	c4 e79 f1 s5	auto	1	auto|optimize|peed|egibility|geometric|recision	auto | optimizeSpeed | optimizeLegibility | geometricPrecision
+text-shadow	s	c2 e12 f3.5 s1.1	none	1	none	none | <shadow-t>#
+text-size-adjust	xs	c54 e79 f- s-	autoForSmartphoneBrowsersSupportingInflation	1	none|auto	none | auto | <percentage>
+text-spacing-trim	xs	c123 e123 f- s-	normal	1	space-all|normal|space-first|trim-start	space-all | normal | space-first | trim-start
+text-transform	s	c1 e12 f1 s1	none	1	none|capitalize|uppercase|lowercase|full-width|full-size-kana|math-auto	none | [ capitalize | uppercase | lowercase ] || full-width || full-size-kana | math-auto
+text-underline-offset	s	c87 e87 f70 s12.1	auto	1	auto	auto | <length> | <percentage>
+text-underline-position	s	c33 e12 f74 s12.1	auto	1	auto|from-font|under|left|right	auto | from-font | [ under || [ left | right ] ]
+text-wrap	s	c114 e114 f121 s17.4	wrap	1		<'text-wrap-mode'> || <'text-wrap-style'>
+text-wrap-mode	s	c130 e130 f124 s17.4	wrap	1	wrap|nowrap	wrap | nowrap
+text-wrap-style	s	c130 e130 f124 s17.5	auto	1	auto|balance|stable|pretty	auto | balance | stable | pretty
+timeline-scope	s	c116 e116 f159 s26	none	0	none	none | <dashed-ident>#
+timeline-trigger	xs	c146 e146 f- s-		0	none	none | [ <'timeline-trigger-name'> <'timeline-trigger-source'> <'timeline-trigger-activation-range'> [ '/' <'timeline-trigger-active-range'> ]? ]#
+timeline-trigger-activation-range	xs	c146 e146 f- s-		0		[ <'timeline-trigger-activation-range-start'> <'timeline-trigger-activation-range-end'>? ]#
+timeline-trigger-activation-range-end	xs	c146 e146 f- s-	normal	0	normal|cover|contain|entry|exit|entry-crossing|exit-crossing	[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#
+timeline-trigger-activation-range-start	xs	c146 e146 f- s-	normal	0	normal|cover|contain|entry|exit|entry-crossing|exit-crossing	[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#
+timeline-trigger-active-range	xs	c146 e146 f- s-		0		[ <'timeline-trigger-active-range-start'> <'timeline-trigger-active-range-end'>? ]#
+timeline-trigger-active-range-end	xs	c146 e146 f- s-	auto	0	auto|normal|cover|contain|entry|exit|entry-crossing|exit-crossing	[ auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#
+timeline-trigger-active-range-start	xs	c146 e146 f- s-	auto	0	auto|normal|cover|contain|entry|exit|entry-crossing|exit-crossing	[ auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#
+timeline-trigger-name	xs	c146 e146 f- s-	none	0	none	none | <dashed-ident>#
+timeline-trigger-source	xs	c146 e146 f- s-	auto	0	auto|none	<single-animation-timeline>#
+top	s	c1 e12 f1 s1	auto	0	auto	auto | <length-percentage> | <anchor()> | <anchor-size()>
+touch-action	s	c36 e12 f52 s13	auto	0	auto|none|pan-x|pan-left|pan-right|pan-y|pan-up|pan-down|pinch-zoom|manipulation	auto | none | [ [ pan-x | pan-left | pan-right ] || [ pan-y | pan-up | pan-down ] || pinch-zoom ] | manipulation
+transform	s	c36 e12 f16 s9	none	0	none|translate|scale|skew|rotate	none | <transform-list>
+transform-box	s	c64 e79 f55 s11	view-box	0	content-box|border-box|fill-box|stroke-box|view-box	content-box | border-box | fill-box | stroke-box | view-box
+transform-origin	s	c36 e12 f16 s9	50% 50% 0	0	left|center|right|top|bottom	[ <length-percentage> | left | center | right | top | bottom ] | [ [ <length-percentage> | left | center | right ] && [ <length-percentage> | top | center | bottom ] ] <length>?
+transform-style	s	c36 e12 f16 s9	flat	0	flat|preserve-3d	flat | preserve-3d
+transition	s	c26 e12 f16 s9		0	none|all|linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end|normal|allow-discrete	<single-transition>#
+transition-behavior	s	c117 e117 f129 s17.4	normal	0	normal|allow-discrete	<transition-behavior-value>#
+transition-delay	s	c26 e12 f16 s9	0s	0		<time>#
+transition-duration	s	c26 e12 f16 s9	0s	0		<time>#
+transition-property	s	c26 e12 f16 s9	all	0	none|all	none | <single-transition-property>#
+transition-timing-function	s	c26 e12 f16 s9	ease	0	linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end	<easing-function>#
+translate	s	c104 e104 f72 s14.1	none	0	none	none | <length-percentage> [ <length-percentage> <length>? ]?
+trigger-scope	xs	c146 e146 f- s-	none	0	none|all	none | all | <dashed-ident>#
+unicode-bidi	s	c2 e12 f1 s1.3	normal	0	normal|embed|isolate|bidi-override|isolate-override|plaintext	normal | embed | isolate | bidi-override | isolate-override | plaintext
+user-modify	d	c1 e12 f1 s3		0		
+user-select	s	c54 e79 f69 s27.3	auto	0	auto|text|none|all	auto | text | none | all
+vector-effect	s	c6 e79 f15 s5.1	none	0	none|non-scaling-stroke|non-scaling-size|non-rotation|fixed-position	none | non-scaling-stroke | non-scaling-size | non-rotation | fixed-position
+vertical-align	s	c1 e12 f1 s1	baseline	0	baseline|sub|super|text-top|text-bottom|middle|top|bottom	baseline | sub | super | text-top | text-bottom | middle | top | bottom | <percentage> | <length>
+view-timeline	s	c115 e115 f159 s26		0		[ <'view-timeline-name'> [ <'view-timeline-axis'> || <'view-timeline-inset'> ]? ]#
+view-timeline-axis	s	c115 e115 f159 s26	block	0	block|inline|x|y	[ block | inline | x | y ]#
+view-timeline-inset	s	c115 e115 f159 s26	auto	0	auto	[ [ auto | <length-percentage> ]{1,2} ]#
+view-timeline-name	s	c115 e115 f159 s26	none	0	none	[ none | <dashed-ident> ]#
+view-transition-class	s	c125 e125 f144 s18.2	none	0	none	none | <custom-ident>+
+view-transition-group	xs	c140 e140 f- s-		0		
+view-transition-name	s	c111 e111 f144 s18	none	0	none|match-element	none | <custom-ident> | match-element
+view-transition-scope	xs	c147 e147 f- s-	none	0	none|all	none | all
+visibility	s	c1 e12 f1 s1	visible	1	visible|hidden|collapse	visible | hidden | collapse
+white-space	s	c1 e12 f1 s1	normal	1	normal|pre|pre-wrap|pre-line	normal | pre | pre-wrap | pre-line | <'white-space-collapse'> || <'text-wrap-mode'>
+white-space-collapse	s	c114 e114 f124 s17.4	collapse	1	collapse|preserve|preserve-breaks|preserve-spaces|break-spaces	collapse | preserve | preserve-breaks | preserve-spaces | break-spaces
+white-space-trim	xs	c- e- f- s27.3		0		
+widows	s	c25 e12 f- s1.3	2	1		<integer>
+width	s	c1 e12 f1 s1	auto	0	auto|min-content|max-content|fit-content	auto | <length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,∞]>) | <calc-size()> | <anchor-size()>
+will-change	s	c36 e79 f36 s9.1	auto	0	auto|scroll-position|contents	auto | <animateable-feature>#
+window-drag	xs	c152 e152 f- s-	none	1	none|move	none | move
+word-break	s	c1 e12 f15 s3	normal	1	normal|break-all|keep-all|break-word|auto-phrase	normal | break-all | keep-all | break-word | auto-phrase
+word-spacing	s	c1 e12 f1 s1	normal	1	normal	normal | <length>
+wrap-inside	xs	c- e- f- s27.3		0		
+writing-mode	s	c48 e12 f41 s10.1	horizontal-tb	1	horizontal-tb|vertical-rl|vertical-lr|sideways-rl|sideways-lr	horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr
+x	s	c42 e79 f69 s9	0	0		<length> | <percentage>
+y	s	c42 e79 f69 s9	0	0		<length> | <percentage>
+z-index	s	c1 e12 f1 s1	auto	0	auto	auto | <integer>
+zoom	s	c1 e12 f126 s3.1	1	0	normal|reset	normal | reset | <number [0,∞]> || <percentage [0,∞]>
