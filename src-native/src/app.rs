@@ -162,7 +162,12 @@ impl HadesAppView {
                     // costs nothing on an idle tick.
                     let automation_started = app.state.run_due_automation().is_some();
                     let changed = app.poll_mobile_dev_server();
+                    if let Some((url, model)) = app.state.local_ai.take_started() {
+                        app.state.inference_health.endpoint = url;
+                        app.state.agent_model = model;
+                    }
                     let active = engine_event
+                        || app.state.local_ai.is_busy()
                         || automation_started
                         || app.state.is_agent_thinking
                         || app.state.reasoning_active
@@ -311,6 +316,11 @@ impl HadesAppView {
                         health,
                         workspace_open,
                     );
+                    let unreachable = app.state.inference_health.readiness.iter().any(|c| {
+                        c.id == "server"
+                            && c.status == vscode_rust_app::domain::services::readiness::Status::Fail
+                    });
+                    app.state.local_ai.maybe_open_first_run(unreachable);
                     cx.notify();
                     connected
                 }).unwrap_or(false);
@@ -3517,6 +3527,9 @@ pub fn app_main() {
         panels::device_window::run_device_mirror_app();
         return;
     }
+    // Built-in local AI becomes the default backend when nothing else is
+    // configured; this must run before Akashic reads LEMONADE_URL.
+    vscode_rust_app::domain::ai::local_runtime::manager::autostart();
     vscode_rust_app::akashic::route_local_backend();
     gpui_kit::application()
         .with_assets(gpui_kit_assets::AllAssets)
@@ -3553,4 +3566,5 @@ pub fn app_main() {
             )
             .expect("Failed to create native GPUI window");
         });
+    vscode_rust_app::domain::ai::local_runtime::manager::stop();
 }

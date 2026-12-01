@@ -599,6 +599,8 @@ pub struct HadesNativeState {
     pub inline_edit: InlineEditState,
     pub current_thought: Option<crate::ui::AiThought>,
     pub inference_health: crate::ui::InferenceHealthState,
+    /// Built-in local AI: first-run wizard and settings (see `panels::local_ai`).
+    pub local_ai: crate::panels::local_ai::LocalAiState,
     pub settings_category: usize,
     pub settings_item: usize,
     pub settings_search: String,
@@ -1579,6 +1581,7 @@ impl HadesNativeState {
             inline_edit: InlineEditState::default(),
             current_thought: None,
             inference_health: crate::ui::InferenceHealthState::default(),
+            local_ai: crate::panels::local_ai::LocalAiState::default(),
             settings_category: 0,
             settings_item: 0,
             settings_search: String::new(),

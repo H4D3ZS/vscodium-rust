@@ -20,6 +20,8 @@ pub mod extensions;
 pub mod git_graph;
 pub mod jobs;
 pub mod keybindings;
+pub mod local_ai;
+pub mod local_ai_view;
 pub mod kortex;
 pub mod live_frame;
 pub mod logcat;

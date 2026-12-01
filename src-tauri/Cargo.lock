@@ -8889,6 +8889,7 @@ dependencies = [
  "sha2",
  "streaming-iterator",
  "sysinfo",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",

@@ -47,6 +47,7 @@ pub const SETTINGS_SECTIONS: &[SettingsSectionDef] = &[
             "Lemonade",
             "Free Claude Code",
             "Inference Backend",
+            "Local AI",
         ],
     },
     SettingsSectionDef {
@@ -1024,6 +1025,7 @@ fn render_ai_models_section(
                 ))
                 .into_any_element()
         }
+        5 => super::local_ai_view::render_settings_card(state, cx),
         4 => {
             // ── Inference Backend (fully interactive) ──────────────────────────────
             let backend = state.ai_inference_backend.clone();
