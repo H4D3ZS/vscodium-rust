@@ -1,9 +1,10 @@
 //! Phase modules of the autonomous agent loop (see docs/agent-loop.md).
 mod observe;
 mod control;
+mod tools;
 mod state;
 
-pub use state::LoopState;
+pub use state::{LoopState, ToolRun};
 
 /// Verify-gate retries before completion is allowed with a warning.
 pub(crate) const MAX_VERIFY_FIX_ATTEMPTS: u32 = 3;
@@ -34,3 +35,14 @@ macro_rules! step {
     };
 }
 pub(crate) use step;
+
+/// Same as [`step!`] for a phase that itself returns `Result<Flow>`.
+macro_rules! sub {
+    ($e:expr) => {
+        match $e {
+            $crate::domain::ai::engine::agent_loop::Flow::Next => {}
+            other => return Ok(other),
+        }
+    };
+}
+pub(crate) use sub;

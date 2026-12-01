@@ -65,6 +65,7 @@ pub struct LoopState {
     pub stream_stalled: bool,
     pub chat_message: ChatMessage,
     pub final_text: String,
+    pub prefetched: std::collections::HashMap<usize, Result<Value, String>>,
     pub raw_completion_keyword: bool,
     pub bailed_without_action: bool,
     pub verify_blocked_completion: bool,
@@ -73,5 +74,36 @@ pub struct LoopState {
 impl LoopState {
     pub fn new(req: AiRequest, on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>) -> Self {
         Self { req, on_chunk, ..Default::default() }
+    }
+}
+
+/// State of one tool call while it is parsed, executed and recorded.
+pub struct ToolRun {
+    pub tool_call: ToolCall,
+    pub tool_idx: usize,
+    pub tool_name: String,
+    pub tool_args_json: Value,
+    pub tool_result: Result<Value, String>,
+    pub pre_check_warning: Option<String>,
+    pub proposal_path: Option<String>,
+    pub proposal_old: Option<String>,
+    pub is_blocked: bool,
+    pub blocked_msg: String,
+}
+
+impl ToolRun {
+    pub fn new(tool_call: ToolCall, tool_idx: usize) -> Self {
+        Self {
+            tool_call,
+            tool_idx,
+            tool_name: String::new(),
+            tool_args_json: Value::Null,
+            tool_result: Ok(Value::Null),
+            pre_check_warning: None,
+            proposal_path: None,
+            proposal_old: None,
+            is_blocked: false,
+            blocked_msg: String::new(),
+        }
     }
 }

@@ -1,4 +1,4 @@
-use super::{Flow, LoopState};
+use super::{sub, Flow, LoopState};
 use crate::domain::ai::engine::autonomous::*;
 use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
 use crate::domain::ai::engine::types::*;
@@ -283,6 +283,71 @@ impl Sentient {
                             "type": "success",
                         }));
                     }
+        Ok(Flow::Next)
+    }
+
+    pub(crate) async fn text_turn_policy(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
+                // Planning mode: emit checkpoint and STOP — let the user decide next step.
+                // (Previously this auto-pushed to execution, which caused unsolicited tool calls.)
+                if st.req.mode.as_deref() == Some("Planning") {
+                    println!("[AI] Planning response received — stopping loop. User must approve next step.");
+                    self.emit_event("ai-checkpoint", json!({
+                        "id": uuid::Uuid::new_v4().to_string(),
+                        "message": "Plan ready. Send 'execute' or switch to Execution mode to proceed.",
+                        "open_file": "task.md"
+                    }));
+                    return Ok(Flow::Break); // Return plan to user — do not auto-execute
+                } else if iteration == 0 && st.turn_tools.is_empty() && st.is_small_model {
+                    // KNOWLEDGE RETURN: Small models often ramble or hallucinate when they have 
+                    // a multi-turn history with no tools. If Turn 0 answered the question 
+                    // from memory, return now to keep latency sub-second and avoid Turn 1 timeout.
+                    println!("[AI] Knowledge turn complete. Returning results from memory.");
+                    return Ok(Flow::Break);
+                } else if st.is_persistent_mode {
+
+                    // Cursor-style autonomous continuation. The model returned a
+                    // text-only message; we treat this as "the model paused" and
+                    // nudge it to keep executing UNLESS it signaled completion.
+                    //
+                    // Only structured tokens count as completion signals. Earlier
+                    // versions also matched casual phrases like "READY FOR REVIEW",
+                    // "ALL DONE", "FULLY COMPLETE", and "EVERYTHING IS DONE" — but
+                    // those phrases appear naturally in audit/review responses
+                    // ("findings ready for review", "the refactor is fully
+                    // complete") and were terminating the loop after only 4 tool
+                    // calls on multi-step missions. The model now has to emit
+                    // the explicit token `MISSION_ACCOMPLISHED` or `TASK_COMPLETE`
+                    // (with the underscore) to stop the loop.
+                    let upper = st.final_text.to_ascii_uppercase();
+
+                    // Plan-mode pause: model output AWAITING_APPROVAL → pause loop until
+                    // the frontend sends [PROCEED] (which calls resume_ai_agent).
+                    sub!(self.await_plan_approval(st, iteration).await?);
+
+                    st.raw_completion_keyword = upper.contains("MISSION_ACCOMPLISHED")
+                        || upper.contains("TASK_COMPLETE");
+
+                    // Premature-completion guard: if the model wants to bail
+                    // before running ANY tool this turn, refuse — that's a
+                    // small model giving up instead of working.
+                    //
+                    // Action-tool guard: if the user prompt demands action
+                    // (write/run/build/deploy/weaponize/...) and the model
+                    // only ran recon tools (grep, list_files, view_file),
+                    // refuse completion. Recon alone never satisfies a
+                    // "weaponize this .env" mission.
+                    st.bailed_without_action =
+                        st.prompt_demands_action && st.action_tools_run_this_turn == 0;
+
+                    // ── Act → Verify → self-fix gate ─────────────────────────────────
+                    // Before honoring a completion keyword, if the executor edited code this
+                    // run, run the existing verify tool. Block completion while the build /
+                    // types are broken and feed the errors back so the model fixes them
+                    // (Cursor-style). Verify only runs at completion attempts, so the loop
+                    // pays the cargo-check cost a few times at most, not on every step.
+                    sub!(self.verify_gate(st, iteration).await?);
+                    sub!(self.nudge_or_finish(st, iteration).await?);
+                }
         Ok(Flow::Next)
     }
 }
