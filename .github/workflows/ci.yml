@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [src-native, crates/engine, crates/core, crates/terminal]
+        crate: [src-native, crates/engine, crates/core, crates/terminal, crates/sentinel, crates/mobhunt]
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: dtolnay/rust-toolchain@stable

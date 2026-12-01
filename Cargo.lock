@@ -2720,6 +2720,7 @@ dependencies = [
  "kortex-proxy",
  "kortex-verify",
  "lz4_flex",
+ "mobhunt",
  "notify 6.1.1",
  "openvsx",
  "portable-pty",
@@ -2732,6 +2733,7 @@ dependencies = [
  "ropey 1.6.1",
  "rusqlite",
  "semver",
+ "sentinel",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6292,6 +6294,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobhunt"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "rayon",
+ "regex",
+ "reqwest",
+ "sentinel",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "walkdir",
+ "zip",
+]
+
+[[package]]
 name = "moveit"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9504,6 +9525,26 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 dependencies = [
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "sentinel"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.21.7",
+ "chrono",
+ "core-kit",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "uuid",
+ "walkdir",
+ "zip",
 ]
 
 [[package]]
