@@ -7,6 +7,7 @@
 
 pub mod client;
 pub mod install;
+pub mod pins;
 
 use super::backend::{Endpoint, Job, LocalAi, RuntimeBackend, RuntimeDownload, StageFn};
 use super::catalog::ModelEntry;
@@ -192,7 +193,7 @@ impl RuntimeBackend for LemonadeBackend {
         if self.installed() {
             return Ok(None);
         }
-        let (tag, asset) = install::latest_embeddable(hw).await?;
+        let (tag, asset) = install::pinned_embeddable(hw)?;
         Ok(Some(RuntimeDownload {
             what: format!("Lemonade Server {tag}"),
             bytes: asset.size,
