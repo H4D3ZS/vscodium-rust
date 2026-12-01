@@ -1,4 +1,133 @@
 use super::*;
+use ::engine::domain::sentinel::jbops;
+use serde_json::Value;
+
+fn str_field(row: &Value, keys: &[&str], default: &str) -> String {
+    keys.iter()
+        .find_map(|k| row.get(k).and_then(Value::as_str))
+        .unwrap_or(default)
+        .to_string()
+}
+
+impl IPhoneDeviceInfo {
+    fn from_row(r: &Value) -> Option<Self> {
+        let udid = str_field(r, &["udid"], "");
+        if udid.is_empty() {
+            return None;
+        }
+        Some(Self {
+            udid,
+            name: str_field(r, &["devicename", "name"], "iPhone"),
+            model: str_field(r, &["model"], "iOS Device"),
+            ios_version: str_field(r, &["ios_version"], ""),
+            connection: format!("{} (usbmuxd)", str_field(r, &["connection"], "USB")),
+        })
+    }
+}
+
+impl IPhoneAppInfo {
+    fn from_row(a: &Value) -> Option<Self> {
+        let bundle_id = str_field(a, &["bundle"], "");
+        if bundle_id.is_empty() {
+            return None;
+        }
+        Some(Self {
+            display_name: str_field(a, &["name"], &bundle_id),
+            version: str_field(a, &["version"], ""),
+            app_type: str_field(a, &["type"], "User"),
+            path: str_field(a, &["path"], ""),
+            schemes: a
+                .get("schemes")
+                .and_then(Value::as_array)
+                .map(|s| s.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_default(),
+            allows_arbitrary_loads: a.get("allows_arbitrary_loads").and_then(Value::as_bool).unwrap_or(false),
+            bundle_id,
+        })
+    }
+}
+
+/// Everything one refresh probe learned, applied to `ApexState` in a single lock.
+struct Probe {
+    devices: Vec<IPhoneDeviceInfo>,
+    apps: Vec<IPhoneAppInfo>,
+    tunnel_reachable: bool,
+    frida: Option<String>,
+    go_ios: Option<std::path::PathBuf>,
+}
+
+fn probe(rt: &tokio::runtime::Runtime) -> Probe {
+    let devices = match rt.block_on(jbops::list_devices()) {
+        Ok(rows) => rows.iter().filter_map(IPhoneDeviceInfo::from_row).collect(),
+        Err(e) => {
+            log(format!("[scan] device listing notice: {e}"));
+            Vec::new()
+        }
+    };
+    let first_udid = devices.first().map(|d: &IPhoneDeviceInfo| d.udid.clone());
+    let apps = rt
+        .block_on(jbops::list_apps(first_udid.as_deref()))
+        .map(|rows| rows.iter().filter_map(IPhoneAppInfo::from_row).collect())
+        .unwrap_or_default();
+    Probe {
+        devices,
+        apps,
+        tunnel_reachable: rt.block_on(jbops::is_port_reachable(2222)),
+        frida: jbops::frida_bin(),
+        go_ios: jbops::go_ios_path(),
+    }
+}
+
+impl ApexState {
+    fn apply_probe(&mut self, p: Probe) {
+        self.is_scanning_devices = false;
+        self.tunnel_port_reachable = p.tunnel_reachable;
+        self.frida_available = p.frida.is_some();
+        self.go_ios_available = p.go_ios.is_some();
+        self.jb_console.push(match &p.go_ios {
+            Some(gp) => format!("[toolchain] ✓ go-ios toolchain ready: {}", gp.display()),
+            None => "[toolchain] [!] go-ios binary missing (place ios.exe in workspace root)".to_string(),
+        });
+        self.jb_console.push(match &p.frida {
+            Some(fp) => format!("[toolchain] ✓ Frida CLI ready: {fp}"),
+            None => "[toolchain] [!] Frida Tools Missing (Run: pip install frida-tools)".to_string(),
+        });
+        let t_port = self.tunnel_port;
+        self.jb_console.push(if p.tunnel_reachable {
+            format!("[tunnel] ✓ SSH tunnel reachable on 127.0.0.1:{t_port}")
+        } else {
+            format!("[tunnel] [-] SSH tunnel port {t_port} closed (OpenSSH unreachable — click 'Tunnel' after connecting device)")
+        });
+        self.apply_devices(p.devices);
+        if !p.apps.is_empty() {
+            self.jb_console.push(format!("[scan] enumerated {} on-device applications", p.apps.len()));
+            if self.target_app.is_none() {
+                self.target_app = Some(p.apps[0].bundle_id.clone());
+            }
+            self.device_apps = p.apps;
+        }
+    }
+
+    fn apply_devices(&mut self, devices: Vec<IPhoneDeviceInfo>) {
+        if devices.is_empty() {
+            self.connected_devices.clear();
+            self.selected_udid = None;
+            self.device_apps.clear();
+            self.jb_console.push("[scan] [-] No iOS devices detected over USB mux (USB unplugged / Trust dialog pending)".to_string());
+            self.bounty_status_line = "iPhone Disconnected (USB Unplugged / Trust Dialog Pending)".to_string();
+            return;
+        }
+        self.jb_console.push(format!("[scan] detected {} iOS device(s)", devices.len()));
+        for d in &devices {
+            self.jb_console.push(format!("[device] {} — {} ({})", d.name, d.model, d.udid));
+        }
+        if self.selected_udid.is_none() {
+            self.selected_udid = Some(devices[0].udid.clone());
+        }
+        self.bounty_status_line = format!("Device online: {}", devices[0].name);
+        self.connected_devices = devices;
+    }
+}
 
 pub fn trigger_device_refresh() {
     std::thread::spawn(move || {
@@ -6,7 +135,6 @@ pub fn trigger_device_refresh() {
             a.is_scanning_devices = true;
             a.jb_console.push("[scan] probing USB mux and go-ios for connected devices...".to_string());
         }
-        
         let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
             Ok(r) => r,
             Err(e) => {
@@ -17,131 +145,9 @@ pub fn trigger_device_refresh() {
                 return;
             }
         };
-
-        let devs_res = rt.block_on(::engine::domain::sentinel::jbops::list_devices());
-        let mut found_devices = Vec::new();
-        let mut first_udid = None;
-
-        match devs_res {
-            Ok(rows) => {
-                for r in rows {
-                    let udid = r.get("udid").and_then(|u| u.as_str()).unwrap_or("").to_string();
-                    let name = r.get("devicename").or_else(|| r.get("name"))
-                        .and_then(|n| n.as_str()).unwrap_or("iPhone").to_string();
-                    let model = r.get("model").and_then(|m| m.as_str()).unwrap_or("iOS Device").to_string();
-                    let ios_ver = r.get("ios_version").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let conn = r.get("connection").and_then(|c| c.as_str()).unwrap_or("USB").to_string();
-                    if !udid.is_empty() {
-                        if first_udid.is_none() {
-                            first_udid = Some(udid.clone());
-                        }
-                        found_devices.push(IPhoneDeviceInfo {
-                            udid,
-                            name,
-                            model,
-                            ios_version: ios_ver,
-                            connection: format!("{conn} (usbmuxd)"),
-                        });
-                    }
-                }
-            }
-            Err(e) => {
-                if let Ok(mut a) = get_apex_state().lock() {
-                    a.jb_console.push(format!("[scan] device listing notice: {e}"));
-                }
-            }
-        }
-
-        let target_udid = first_udid.clone();
-        let apps_res = rt.block_on(::engine::domain::sentinel::jbops::list_apps(target_udid.as_deref()));
-        let mut found_apps = Vec::new();
-
-        if let Ok(app_rows) = apps_res {
-            for a in app_rows {
-                let bundle = a.get("bundle").and_then(|b| b.as_str()).unwrap_or("").to_string();
-                if bundle.is_empty() {
-                    continue;
-                }
-                let name = a.get("name").and_then(|n| n.as_str()).unwrap_or(&bundle).to_string();
-                let version = a.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let app_type = a.get("type").and_then(|t| t.as_str()).unwrap_or("User").to_string();
-                let path = a.get("path").and_then(|p| p.as_str()).unwrap_or("").to_string();
-                let mut schemes = Vec::new();
-                if let Some(sc_arr) = a.get("schemes").and_then(|s| s.as_array()) {
-                    for sc in sc_arr {
-                        if let Some(s) = sc.as_str() {
-                            schemes.push(s.to_string());
-                        }
-                    }
-                }
-                let allows_arbitrary = a.get("allows_arbitrary_loads").and_then(|b| b.as_bool()).unwrap_or(false);
-
-                found_apps.push(IPhoneAppInfo {
-                    bundle_id: bundle,
-                    display_name: name,
-                    version,
-                    app_type,
-                    path,
-                    schemes,
-                    allows_arbitrary_loads: allows_arbitrary,
-                });
-            }
-        }
-
-        let tunnel_reachable = rt.block_on(::engine::domain::sentinel::jbops::is_port_reachable(2222));
-        let frida_path = ::engine::domain::sentinel::jbops::frida_bin();
-        let go_ios_path = ::engine::domain::sentinel::jbops::go_ios_path();
-
+        let p = probe(&rt);
         if let Ok(mut a) = get_apex_state().lock() {
-            a.is_scanning_devices = false;
-            a.tunnel_port_reachable = tunnel_reachable;
-            a.frida_available = frida_path.is_some();
-            a.go_ios_available = go_ios_path.is_some();
-
-            if let Some(ref gp) = go_ios_path {
-                a.jb_console.push(format!("[toolchain] ✓ go-ios toolchain ready: {}", gp.display()));
-            } else {
-                a.jb_console.push("[toolchain] [!] go-ios binary missing (place ios.exe in workspace root)".to_string());
-            }
-
-            if let Some(ref fp) = frida_path {
-                a.jb_console.push(format!("[toolchain] ✓ Frida CLI ready: {fp}"));
-            } else {
-                a.jb_console.push("[toolchain] [!] Frida Tools Missing (Run: pip install frida-tools)".to_string());
-            }
-
-            let t_port = a.tunnel_port;
-            if tunnel_reachable {
-                a.jb_console.push(format!("[tunnel] ✓ SSH tunnel reachable on 127.0.0.1:{t_port}"));
-            } else {
-                a.jb_console.push(format!("[tunnel] [-] SSH tunnel port {t_port} closed (OpenSSH unreachable — click 'Tunnel' after connecting device)"));
-            }
-
-            if !found_devices.is_empty() {
-                a.jb_console.push(format!("[scan] detected {} iOS device(s)", found_devices.len()));
-                for d in &found_devices {
-                    a.jb_console.push(format!("[device] {} — {} ({})", d.name, d.model, d.udid));
-                }
-                a.connected_devices = found_devices;
-                if a.selected_udid.is_none() {
-                    a.selected_udid = first_udid;
-                }
-                a.bounty_status_line = format!("Device online: {}", a.connected_devices[0].name);
-            } else {
-                a.connected_devices.clear();
-                a.selected_udid = None;
-                a.device_apps.clear();
-                a.jb_console.push("[scan] [-] No iOS devices detected over USB mux (USB unplugged / Trust dialog pending)".to_string());
-                a.bounty_status_line = "iPhone Disconnected (USB Unplugged / Trust Dialog Pending)".to_string();
-            }
-
-            if !found_apps.is_empty() {
-                a.jb_console.push(format!("[scan] enumerated {} on-device applications", found_apps.len()));
-                if a.target_app.is_none() {
-                    a.target_app = Some(found_apps[0].bundle_id.clone());
-                }
-                a.device_apps = found_apps;
-            }
+            a.apply_probe(p);
         }
     });
 }

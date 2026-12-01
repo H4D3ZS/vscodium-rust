@@ -232,6 +232,18 @@ pub(crate) fn get_apex_state() -> &'static std::sync::Mutex<ApexState> {
     APEX_STATE.get_or_init(|| std::sync::Mutex::new(ApexState::default()))
 }
 
+/// Runs `f` on the shared state unless the lock is poisoned.
+pub(super) fn with_state(f: impl FnOnce(&mut ApexState)) {
+    if let Ok(mut a) = get_apex_state().lock() {
+        f(&mut a);
+    }
+}
+
+/// Appends one line to the jailbreak/ops console.
+pub(super) fn log(msg: impl Into<String>) {
+    with_state(|a| a.jb_console.push(msg.into()));
+}
+
 pub fn clear_jb_console() {
     if let Ok(mut a) = get_apex_state().lock() {
         a.jb_console.clear();
