@@ -15,7 +15,7 @@ impl HadesNativeState {
         };
         let (models, default_model) = ModelState::detect(&root);
         let mut state = Self::assemble(models, default_model, restored_messages, has_workspace, root);
-        state.vsx.language_services.active_ext_host = Some(state.lang.ext_host.clone());
+        state.vsx.language_services.active_ext_host = Some(native_ext::language_host(&state.lang.ext_host));
         // git status is refreshed asynchronously by HadesAppView::new so startup
         // never blocks the UI thread on git subprocesses.
         state.load_persisted_state();

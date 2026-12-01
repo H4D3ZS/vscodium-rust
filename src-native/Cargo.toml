@@ -12,6 +12,7 @@ core-kit = { path = "../crates/core" }
 dap = { path = "../crates/dap" }
 visual = { path = "../crates/visual" }
 re = { path = "../crates/re" }
+ext-host = { path = "../crates/ext-host" }
 engine = { path = "../crates/engine", default-features = false }
 gpui-kit = "0.6.1"
 gpui-kit-assets = "0.6.1"
