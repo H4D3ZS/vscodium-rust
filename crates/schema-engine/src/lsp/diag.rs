@@ -12,7 +12,7 @@ use std::str::FromStr;
 
 impl State {
     pub(super) fn schema_for(&self, doc: &Doc) -> Option<SchemaRef> {
-        let declared = self.lang.declared_schema(&doc.text);
+        let declared = self.lang.declared_schema(&doc.text, &doc.path);
         self.assoc.resolve(&doc.path, doc.parsed.roots.first(), declared.as_deref())
     }
 
@@ -52,7 +52,8 @@ impl State {
         let mut dups = Vec::new();
         doc.parsed.roots.iter().for_each(|r| duplicate_keys(r, 100, &mut dups));
         out.extend(dups.into_iter().map(|(s, e, k)| mk((s, e), DiagnosticSeverity::WARNING, format!("Duplicate object key \"{k}\""), Some("duplicateKey"))));
-        let schema = if self.cfg.validate { self.schema_for(doc) } else { None };
+        let blocked = !doc.parsed.errors.is_empty() && !self.lang.validate_despite_errors();
+        let schema = if self.cfg.validate && !blocked { self.schema_for(doc) } else { None };
         let Some(sref) = schema else { return truncate(out) };
         let loaded = self.ensure_loaded(&sref);
         let Some(doc) = self.docs.get(uri) else { return out };

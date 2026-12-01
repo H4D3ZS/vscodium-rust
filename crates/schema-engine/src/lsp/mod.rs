@@ -36,6 +36,9 @@ pub struct Parsed {
 pub struct View {
     pub text: String,
     pub parsed: Parsed,
+    /// Whether the key under the cursor already has its `:` in the real document
+    /// (`None`: infer from `text`). Set when `text` was patched to parse.
+    pub key_colon: Option<bool>,
 }
 
 pub trait Language: Send + Sync + 'static {
@@ -45,11 +48,15 @@ pub trait Language: Send + Sync + 'static {
     /// `path` is the file path, used for dialect choices such as `.jsonc`.
     fn parse(&self, text: &str, path: &str) -> Parsed;
     /// Schema declared inside the document itself (YAML modeline).
-    fn declared_schema(&self, _text: &str) -> Option<String> {
+    fn declared_schema(&self, _text: &str, _path: &str) -> Option<String> {
         None
     }
+    /// Run schema validation even when the document has syntax errors.
+    fn validate_despite_errors(&self) -> bool {
+        true
+    }
     fn completion_view(&self, text: &str, _offset: usize, path: &str) -> View {
-        View { text: text.to_string(), parsed: self.parse(text, path) }
+        View { text: text.to_string(), parsed: self.parse(text, path), key_colon: None }
     }
     /// Reformat the whole document; `None` when it cannot be formatted safely.
     fn format(&self, text: &str, parsed: &Parsed, tab_size: usize, insert_spaces: bool) -> Option<String>;

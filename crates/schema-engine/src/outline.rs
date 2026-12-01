@@ -99,21 +99,24 @@ pub fn folding(roots: &[Node], comments: &[(usize, usize)], text: &str, li: &Lin
             out.push((a, b, k));
         }
     };
-    fn walk(n: &Node, add: &mut dyn FnMut(usize, usize, FoldKind)) {
-        if matches!(n.kind, Kind::Object(_) | Kind::Array(_)) {
+    fn walk(n: &Node, own: bool, add: &mut dyn FnMut(usize, usize, FoldKind)) {
+        if own && matches!(n.kind, Kind::Object(_) | Kind::Array(_)) {
             add(n.start, n.end, FoldKind::Region);
         }
         if let Kind::Object(props) = &n.kind {
-            for p in props {
-                if let Some(v) = &p.value {
-                    walk(v, add);
+            for p in props.iter().filter_map(|p| p.value.as_ref().map(|v| (p, v))) {
+                let (prop, v) = p;
+                let container = matches!(v.kind, Kind::Object(_) | Kind::Array(_));
+                if container {
+                    add(prop.key_start, v.end, FoldKind::Region);
                 }
+                walk(v, !container, add);
             }
         } else {
-            n.children().into_iter().for_each(|c| walk(c, add));
+            n.children().into_iter().for_each(|c| walk(c, true, add));
         }
     }
-    roots.iter().for_each(|r| walk(r, &mut add));
+    roots.iter().for_each(|r| walk(r, true, &mut add));
     comments.iter().for_each(|(s, e)| add(*s, *e, FoldKind::Comment));
     out
 }

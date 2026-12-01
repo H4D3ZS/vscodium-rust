@@ -118,11 +118,11 @@ impl State {
         let t = Text { text: &doc.text, index: &doc.index };
         let offset = t.offset(pos.position);
         let view = self.lang.completion_view(&doc.text, offset, &doc.path);
-        let sref = self.assoc.resolve(&doc.path, view.parsed.roots.first(), self.lang.declared_schema(&doc.text).as_deref())?;
+        let sref = self.assoc.resolve(&doc.path, view.parsed.roots.first(), self.lang.declared_schema(&doc.text, &doc.path).as_deref())?;
         let loaded = self.engine.load(&sref).ok()?;
         let doc = self.doc(&pos.text_document.uri)?;
         let root = pick_root(&view.parsed.roots, offset)?;
-        let req = CompleteReq { reg: &loaded.registry, schema_uri: &loaded.uri, root, text: &view.text, offset, syntax: self.lang.syntax() };
+        let req = CompleteReq { reg: &loaded.registry, schema_uri: &loaded.uri, root, text: &view.text, offset, syntax: self.lang.syntax(), key_colon: view.key_colon };
         let t = Text { text: &doc.text, index: &doc.index };
         let items = complete(&req).into_iter().take(500).map(|c| completion_item(c, &t)).collect();
         Some(CompletionResponse::Array(items))
@@ -137,7 +137,7 @@ impl State {
         let loaded = self.engine.load(&sref).ok()?;
         let doc = self.doc(&pos.text_document.uri)?;
         let root = pick_root(&doc.parsed.roots, offset).filter(|r| r.contains(offset))?;
-        let req = CompleteReq { reg: &loaded.registry, schema_uri: &loaded.uri, root, text: &doc.text, offset, syntax: self.lang.syntax() };
+        let req = CompleteReq { reg: &loaded.registry, schema_uri: &loaded.uri, root, text: &doc.text, offset, syntax: self.lang.syntax(), key_colon: None };
         let h = hover(&req)?;
         let t = Text { text: &doc.text, index: &doc.index };
         Some(Hover { contents: HoverContents::Markup(markdown(h.markdown)), range: Some(t.range(h.range)) })

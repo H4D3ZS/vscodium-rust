@@ -30,7 +30,7 @@ fn at(file: &str, text: &str) -> (Registry, String, String, usize) {
 fn complete_json(file: &str, text: &str) -> Vec<Candidate> {
     let (reg, uri, text, offset) = at(file, text);
     let root = parse(&text, Options::JSONC).root.unwrap();
-    complete(&Request { reg: &reg, schema_uri: &uri, root: &root, text: &text, offset, syntax: Syntax::Json })
+    complete(&Request { reg: &reg, schema_uri: &uri, root: &root, text: &text, offset, syntax: Syntax::Json, key_colon: None })
 }
 
 fn labels(c: &[Candidate]) -> Vec<&str> {
@@ -68,7 +68,7 @@ fn tsconfig_value_completion_and_hover() {
 
     let (reg, uri, text, offset) = at("tsconfig.json", "{ \"compilerOptions\": { \"str|ict\": true } }");
     let root = parse(&text, Options::JSONC).root.unwrap();
-    let h = hover(&Request { reg: &reg, schema_uri: &uri, root: &root, text: &text, offset, syntax: Syntax::Json }).unwrap();
+    let h = hover(&Request { reg: &reg, schema_uri: &uri, root: &root, text: &text, offset, syntax: Syntax::Json, key_colon: None }).unwrap();
     assert!(h.markdown.to_lowercase().contains("strict"), "{}", h.markdown);
     assert_eq!(&text[h.range.0..h.range.1], "\"strict\"");
 }
@@ -102,7 +102,7 @@ fn compose_service_keys_and_snippet_free_value() {
     let off = text.find('|').unwrap();
     let text = text.replacen('|', "", 1);
     let root = parse(&text, Options::JSONC).root.unwrap();
-    let c = complete(&Request { reg: &reg, schema_uri: &uri, root: &root, text: &text, offset: off, syntax: Syntax::Json });
+    let c = complete(&Request { reg: &reg, schema_uri: &uri, root: &root, text: &text, offset: off, syntax: Syntax::Json, key_colon: None });
     let l = labels(&c);
     assert!(l.contains(&"image") && l.contains(&"ports") && l.contains(&"environment"), "{l:?}");
 }
@@ -118,7 +118,7 @@ fn default_snippets_offered_at_object_level() {
     reg.add("memory://s", schema).unwrap();
     let text = "{ }";
     let root = parse(text, Options::JSON).root.unwrap();
-    let c = complete(&Request { reg: &reg, schema_uri: "memory://s", root: &root, text, offset: 2, syntax: Syntax::Json });
+    let c = complete(&Request { reg: &reg, schema_uri: "memory://s", root: &root, text, offset: 2, syntax: Syntax::Json, key_colon: None });
     let sn = c.iter().find(|c| c.kind == CandKind::Snippet).expect("snippet");
     assert_eq!(sn.label, "New entry");
     assert!(sn.insert.contains("\"a\": \"${1:x}\""), "{}", sn.insert);

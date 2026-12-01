@@ -38,6 +38,8 @@ pub struct Request<'a> {
     pub text: &'a str,
     pub offset: usize,
     pub syntax: Syntax,
+    /// Override for "the key under the cursor already has a colon" (`None`: look at `text`).
+    pub key_colon: Option<bool>,
 }
 
 pub(crate) enum Ctx {
@@ -58,7 +60,7 @@ fn context(req: &Request) -> Ctx {
             if let Some(p) = loc.key_of {
                 path.pop();
                 let after = req.text.get(p.key_end..).unwrap_or("").trim_start();
-                let has_colon = after.starts_with(':');
+                let has_colon = req.key_colon.unwrap_or_else(|| after.starts_with(':'));
                 return Ctx::Key { obj: path, range: (p.key_start, p.key_end), has_colon, cursor_key: Some(p.key.clone()) };
             }
             let open = props.iter().find(|p| p.value.is_none() && p.key_end <= off && colon_between(req.text, p.key_end, off));
