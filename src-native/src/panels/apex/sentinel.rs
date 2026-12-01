@@ -345,107 +345,19 @@ fn inspector_actions(
     theme: &Th,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let finding_clone = f.clone();
-    let finding_clone_for_h1 = f.clone();
-    let target_app_clone = report.target_app.clone();
-    let target_pkg_str = target_pkg
-        .clone()
-        .unwrap_or_else(|| report.target_app.identifier.clone());
     div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme.accent)
-                                        .child(format!("Finding Detail: {}", f.title)),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .gap_1p5()
-                                        .child(
-                                            div()
-                                                .px_2()
-                                                .py_0p5()
-                                                .rounded(px(3.0))
-                                                .cursor_pointer()
-                                                .bg(theme.accent)
-                                                .hover(|s| s.bg(theme.accent_hover))
-                                                .text_xs()
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(rgb(0xffffff))
-                                                .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _event, _window, cx| {
-                                                    let poc = ::engine::domain::mobhunt::MobHuntEngine::generate_poc(&finding_clone, Some(&target_pkg_str));
-                                                    if let Ok(mut a) = get_apex_state().lock() {
-                                                        if let Some(ref p) = poc {
-                                                            a.jb_console.push(format!("[poc] ✓ Synthesized {}: {}", p.title, p.payload_or_command));
-                                                        }
-                                                        a.active_generated_poc = poc;
-                                                    }
-                                                    cx.notify();
-                                                }))
-                                                .child("⚡ Synthesize PoC"),
-                                        )
-                                        .child(
-                                            div()
-                                                .px_2()
-                                                .py_0p5()
-                                                .rounded(px(3.0))
-                                                .cursor_pointer()
-                                                .bg(theme.bg_raised)
-                                                .border_1()
-                                                .border_color(theme.border_subtle)
-                                                .hover(|s| s.bg(theme.bg_hover))
-                                                .text_xs()
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(theme.text_primary)
-                                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                                    let h1 = ::engine::domain::mobhunt::MobHuntEngine::generate_h1_report(&finding_clone_for_h1, Some(&target_app_clone));
-                                                    let slug: String = finding_clone_for_h1
-                                                        .rule_id
-                                                        .chars()
-                                                        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
-                                                        .collect::<String>()
-                                                        .trim_matches('-')
-                                                        .to_string();
-                                                    let slug = if slug.is_empty() { "finding".to_string() } else { slug };
-                                                    if !this.state.workspace.is_open {
-                                                        if let Ok(mut a) = get_apex_state().lock() {
-                                                            a.jb_console.push("[h1] Open a folder first: the report is written to <workspace>/reports/".to_string());
-                                                        }
-                                                        return;
-                                                    }
-                                                    let dir = this.state.workspace.root.join("reports");
-                                                    if let Err(e) = std::fs::create_dir_all(&dir) {
-                                                        if let Ok(mut a) = get_apex_state().lock() {
-                                                            a.jb_console.push(format!("[h1] cannot create reports/: {e}"));
-                                                        }
-                                                        return;
-                                                    }
-                                                    let path = dir.join(format!("h1-{slug}.md"));
-                                                    match std::fs::write(&path, &h1) {
-                                                        Ok(()) => {
-                                                            if let Ok(mut a) = get_apex_state().lock() {
-                                                                a.jb_console.push(format!("[h1] ✓ Wrote {}", path.display()));
-                                                                a.active_h1_report = Some(h1);
-                                                            }
-                                                        }
-                                                        Err(e) => {
-                                                            if let Ok(mut a) = get_apex_state().lock() {
-                                                                a.jb_console.push(format!("[h1] write failed: {e}"));
-                                                            }
-                                                        }
-                                                    }
-                                                    cx.notify();
-                                                }))
-                                                .child("Save H1 Report"),
-                                        ),
-                                )
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.accent)
+                .child(format!("Finding Detail: {}", f.title)),
+        )
+        .child(inspector_buttons(f, report, target_pkg, theme, cx))
 }
 
 fn frida_preset_grid(
@@ -659,67 +571,173 @@ fn finding_item(
                 cx.notify();
             }),
         )
+        .child(finding_title(f, theme))
+        .child(finding_badges(f, gate_text, gate_color, sev_color, theme))
+}
+
+fn finding_badges(
+    f: &::engine::domain::mobhunt::models::Finding,
+    gate_text: &'static str,
+    gate_color: Rgba,
+    sev_color: Rgba,
+    theme: &Th,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
         .child(
             div()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(f.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .font_family("Cascadia Code, Consolas, monospace")
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(format!("[{}]", f.rule_id)),
-                        ),
-                )
-                .child(
-                    div()
-                        .font_family("Cascadia Code, Consolas, monospace")
-                        .text_xs()
-                        .text_color(theme.text_muted)
-                        .child(format!("{}:{}", f.file_path, f.line)),
-                ),
+                .px_1p5()
+                .py_0p5()
+                .rounded(px(3.0))
+                .bg(theme.bg_card)
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(gate_color)
+                .child(gate_text),
         )
+        .child(
+            div()
+                .px_1p5()
+                .py_0p5()
+                .rounded(px(3.0))
+                .bg(theme.bg_card)
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(sev_color)
+                .child(f.severity.as_str()),
+        )
+}
+
+fn finding_title(f: &::engine::domain::mobhunt::models::Finding, theme: &Th) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap_0p5()
         .child(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap_1()
+                .gap_1p5()
                 .child(
                     div()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_card)
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(gate_color)
-                        .child(gate_text),
+                        .text_color(theme.text_primary)
+                        .child(f.title.clone()),
                 )
                 .child(
                     div()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_card)
+                        .font_family("Cascadia Code, Consolas, monospace")
                         .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(sev_color)
-                        .child(f.severity.as_str()),
+                        .text_color(theme.text_subtle)
+                        .child(format!("[{}]", f.rule_id)),
                 ),
         )
+        .child(
+            div()
+                .font_family("Cascadia Code, Consolas, monospace")
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(format!("{}:{}", f.file_path, f.line)),
+        )
+}
+
+fn inspector_buttons(
+    f: &::engine::domain::mobhunt::models::Finding,
+    report: &::engine::domain::mobhunt::models::ScanReport,
+    target_pkg: &Option<String>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let finding_clone = f.clone();
+    let finding_clone_for_h1 = f.clone();
+    let target_app_clone = report.target_app.clone();
+    let target_pkg_str = target_pkg
+        .clone()
+        .unwrap_or_else(|| report.target_app.identifier.clone());
+    div()
+                                        .flex()
+                                        .flex_row()
+                                        .gap_1p5()
+                                        .child(
+                                            div()
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded(px(3.0))
+                                                .cursor_pointer()
+                                                .bg(theme.accent)
+                                                .hover(|s| s.bg(theme.accent_hover))
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(rgb(0xffffff))
+                                                .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _event, _window, cx| {
+                                                    let poc = ::engine::domain::mobhunt::MobHuntEngine::generate_poc(&finding_clone, Some(&target_pkg_str));
+                                                    if let Ok(mut a) = get_apex_state().lock() {
+                                                        if let Some(ref p) = poc {
+                                                            a.jb_console.push(format!("[poc] ✓ Synthesized {}: {}", p.title, p.payload_or_command));
+                                                        }
+                                                        a.active_generated_poc = poc;
+                                                    }
+                                                    cx.notify();
+                                                }))
+                                                .child("⚡ Synthesize PoC"),
+                                        )
+                                        .child(
+                                            div()
+                                                .px_2()
+                                                .py_0p5()
+                                                .rounded(px(3.0))
+                                                .cursor_pointer()
+                                                .bg(theme.bg_raised)
+                                                .border_1()
+                                                .border_color(theme.border_subtle)
+                                                .hover(|s| s.bg(theme.bg_hover))
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(theme.text_primary)
+                                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
+                                                    let h1 = ::engine::domain::mobhunt::MobHuntEngine::generate_h1_report(&finding_clone_for_h1, Some(&target_app_clone));
+                                                    let slug: String = finding_clone_for_h1
+                                                        .rule_id
+                                                        .chars()
+                                                        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                                                        .collect::<String>()
+                                                        .trim_matches('-')
+                                                        .to_string();
+                                                    let slug = if slug.is_empty() { "finding".to_string() } else { slug };
+                                                    if !this.state.workspace.is_open {
+                                                        if let Ok(mut a) = get_apex_state().lock() {
+                                                            a.jb_console.push("[h1] Open a folder first: the report is written to <workspace>/reports/".to_string());
+                                                        }
+                                                        return;
+                                                    }
+                                                    let dir = this.state.workspace.root.join("reports");
+                                                    if let Err(e) = std::fs::create_dir_all(&dir) {
+                                                        if let Ok(mut a) = get_apex_state().lock() {
+                                                            a.jb_console.push(format!("[h1] cannot create reports/: {e}"));
+                                                        }
+                                                        return;
+                                                    }
+                                                    let path = dir.join(format!("h1-{slug}.md"));
+                                                    match std::fs::write(&path, &h1) {
+                                                        Ok(()) => {
+                                                            if let Ok(mut a) = get_apex_state().lock() {
+                                                                a.jb_console.push(format!("[h1] ✓ Wrote {}", path.display()));
+                                                                a.active_h1_report = Some(h1);
+                                                            }
+                                                        }
+                                                        Err(e) => {
+                                                            if let Ok(mut a) = get_apex_state().lock() {
+                                                                a.jb_console.push(format!("[h1] write failed: {e}"));
+                                                            }
+                                                        }
+                                                    }
+                                                    cx.notify();
+                                                }))
+                                                .child("Save H1 Report"),
+                                        )
 }

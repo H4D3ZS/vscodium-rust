@@ -101,42 +101,67 @@ pub(super) fn render_bundle_intel_tab(
                 rows.push(div().p_3().rounded(px(6.0)).bg(theme.bg_card).text_xs().text_color(theme.text_muted).child("No leaked secrets found in bundle output.").into_any_element());
             } else {
                 for f in summary.findings.iter().take(100) {
-                    let sev_color = match f.severity.as_str() {
-                        "Critical" => rgb(0xb91c1cu32),
-                        "High" => rgb(0xef4444u32),
-                        "Medium" => rgb(0xf97316u32),
-                        _ => rgb(0xeab308u32),
-                    };
-                    rows.push(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .p_2p5()
-                            .rounded(px(6.0))
-                            .bg(theme.bg_card)
-                            .border_1()
-                            .border_color(theme.border_subtle)
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(sev_color))
-                                    .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.text_primary).child(f.kind.clone()))
-                                    .child(div().text_xs().text_color(theme.text_muted).child(format!("{}:{}:{}", f.file, f.line, f.column))),
-                            )
-                            .child(div().text_xs().text_color(theme.text_muted).child(f.redacted.clone()))
-                            .children((!f.bounty_hint.is_empty()).then(|| {
-                                div().text_xs().text_color(theme.text_subtle).child(f.bounty_hint.clone()).into_any_element()
-                            }))
-                            .into_any_element(),
-                    );
+                    rows.push(bundle_finding_row(f, theme).into_any_element());
                 }
             }
             rows
         } else {
             vec![div().p_3().rounded(px(6.0)).bg(theme.bg_card).text_xs().text_color(theme.text_muted).child("No scan yet. Press \"Scan Workspace\" to check shipped bundle output for leaked secrets.").into_any_element()]
         })
+}
+
+fn bundle_finding_row(
+    f: &::engine::domain::security::chunk_secrets::ChunkSecretFinding,
+    theme: &Th,
+) -> impl IntoElement {
+    let sev_color = match f.severity.as_str() {
+        "Critical" => rgb(0xb91c1cu32),
+        "High" => rgb(0xef4444u32),
+        "Medium" => rgb(0xf97316u32),
+        _ => rgb(0xeab308u32),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_2p5()
+        .rounded(px(6.0))
+        .bg(theme.bg_card)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(sev_color))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child(f.kind.clone()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(format!("{}:{}:{}", f.file, f.line, f.column)),
+                ),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(f.redacted.clone()),
+        )
+        .children((!f.bounty_hint.is_empty()).then(|| {
+            div()
+                .text_xs()
+                .text_color(theme.text_subtle)
+                .child(f.bounty_hint.clone())
+                .into_any_element()
+        }))
+        .into_any_element()
 }
