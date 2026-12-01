@@ -10,6 +10,7 @@ pub mod file_edit_tools;
 pub mod fs_tools;
 pub mod git_tools;
 pub mod kb_tools;
+pub(crate) mod path_confine;
 pub mod re_schemas;
 pub mod re_tools;
 pub mod registry;
