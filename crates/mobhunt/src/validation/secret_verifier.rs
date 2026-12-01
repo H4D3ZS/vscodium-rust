@@ -70,7 +70,7 @@ impl SecretVerifier {
             "anthropic_api_key" => self.validate_anthropic_key(secret_value, masked).await,
             "gemini_api_key" => self.validate_gemini_key(secret_value, masked).await,
             "sendgrid_key" => self.validate_sendgrid_key(secret_value, masked).await,
-            "aws_access_key" => self.validate_aws_key_format(secret_value, masked),
+            "aws_access_key" => super::aws_sigv4::verify_aws(&self.client, secret_value, masked).await,
             _ => SecretVerificationResult {
                 secret_type: secret_type.to_string(),
                 masked_value: masked,
@@ -577,22 +577,6 @@ impl SecretVerifier {
                 details: "Connection error validating SendGrid key".to_string(),
                 error: Some(e.to_string()),
             },
-        }
-    }
-
-    fn validate_aws_key_format(&self, key: &str, masked: String) -> SecretVerificationResult {
-        let is_format_valid = key.starts_with("AKIA") && key.len() == 20 && key.chars().all(|c| c.is_ascii_alphanumeric());
-        SecretVerificationResult {
-            secret_type: "aws_access_key".to_string(),
-            masked_value: masked,
-            is_valid: is_format_valid,
-            access_level: if is_format_valid { "unknown".to_string() } else { "none".to_string() },
-            details: if is_format_valid {
-                "Valid AWS IAM Access Key ID format (AKIA). Live credential test requires corresponding AWS Secret Key.".to_string()
-            } else {
-                "Invalid AWS Access Key format".to_string()
-            },
-            error: None,
         }
     }
 }

@@ -18,6 +18,8 @@ uuid = { version = "1.23.3", features = ["v4", "serde"] }
 chrono = "0.4"
 rayon = "1.10"
 tempfile = "3"
+hmac = "0.12"
+sha2 = "0.10"
 
 [dev-dependencies]
 sentinel = { path = "../sentinel" }  # test-only: Mach-O cryptid patch fixture

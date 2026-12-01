@@ -1,3 +1,4 @@
+pub mod aws_sigv4;
 pub mod poc_generator;
 pub mod secret_verifier;
 pub use poc_generator::{generate_poc_for_finding, ExploitPoc, PocType};
@@ -15,7 +16,12 @@ pub struct NeverSubmitRule {
 pub const NEVER_SUBMIT_RULES: &[NeverSubmitRule] = &[
     NeverSubmitRule {
         id: "NS-01",
-        patterns: &["cert_pinning", "certificate_pinning", "missing_pinning", "ssl_pinning"],
+        patterns: &[
+            "cert_pinning",
+            "certificate_pinning",
+            "missing_pinning",
+            "ssl_pinning",
+        ],
         description: "Missing certificate pinning alone",
         chain_eligible: true,
     },
@@ -27,15 +33,23 @@ pub const NEVER_SUBMIT_RULES: &[NeverSubmitRule] = &[
     },
     NeverSubmitRule {
         id: "NS-03",
-        patterns: &["root_detection", "jailbreak_detection", "missing_root", "missing_jailbreak"],
+        patterns: &[
+            "root_detection",
+            "jailbreak_detection",
+            "missing_root",
+            "missing_jailbreak",
+        ],
         description: "Missing root/jailbreak detection alone",
         chain_eligible: false,
     },
     NeverSubmitRule {
         id: "NS-04",
         patterns: &[
-            "cleartext_traffic", "cleartext_config", "ats_disabled",
-            "ats globally disabled", "nsallowsarbitraryloads",
+            "cleartext_traffic",
+            "cleartext_config",
+            "ats_disabled",
+            "ats globally disabled",
+            "nsallowsarbitraryloads",
             "cleartexttrafficpermitted",
         ],
         description: "Cleartext traffic configuration alone without MITM proof",
@@ -43,7 +57,12 @@ pub const NEVER_SUBMIT_RULES: &[NeverSubmitRule] = &[
     },
     NeverSubmitRule {
         id: "NS-05",
-        patterns: &["missing_aslr", "missing_pie", "missing_canary", "binary_protection"],
+        patterns: &[
+            "missing_aslr",
+            "missing_pie",
+            "missing_canary",
+            "binary_protection",
+        ],
         description: "Missing binary protections on modern OS",
         chain_eligible: false,
     },
@@ -69,7 +88,11 @@ pub const NEVER_SUBMIT_RULES: &[NeverSubmitRule] = &[
 
 pub fn evaluate_gates(finding: &Finding) -> GateResult {
     let mut notes = Vec::new();
-    let text = format!("{} {} {}", finding.title, finding.vuln_class, finding.description).to_ascii_lowercase();
+    let text = format!(
+        "{} {} {}",
+        finding.title, finding.vuln_class, finding.description
+    )
+    .to_ascii_lowercase();
 
     // 1. Check Never-Submit list
     for rule in NEVER_SUBMIT_RULES {
@@ -103,7 +126,10 @@ pub fn evaluate_gates(finding: &Finding) -> GateResult {
 
     // 2. Exploitability & Proof Check (The 7-Question Gate #3 & #4)
     if finding.snippet.is_empty() {
-        notes.push("Missing concrete code snippet or evidence artifact — requires manual verification.".into());
+        notes.push(
+            "Missing concrete code snippet or evidence artifact — requires manual verification."
+                .into(),
+        );
         return GateResult {
             status: GateStatus::NeedsManualPoc,
             notes,
@@ -116,7 +142,10 @@ pub fn evaluate_gates(finding: &Finding) -> GateResult {
         notes.push("Demoted: Attack scenario requires unrestricted physical device access.".into());
     }
 
-    notes.push("✓ Passes 7-Question Mobile Validation Gate (In-Scope, Exploitability, Concrete Evidence)".into());
+    notes.push(
+        "✓ Passes 7-Question Mobile Validation Gate (In-Scope, Exploitability, Concrete Evidence)"
+            .into(),
+    );
     GateResult {
         status: GateStatus::Passed,
         notes,
