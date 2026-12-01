@@ -27,6 +27,9 @@ cargo audit --file <crate>/Cargo.lock   # 0 vulnerabilities
 ## Porting from the deleted React app
 Reference: `git show cbccfbe0^1:src/<path>`. A green test suite is not parity: record the old behaviour on real inputs, compare step by step, fingerprint the first difference, add a regression test per fix.
 
+## Pushing
+Push only behind a clean scan, in one command: `gitleaks git --log-opts="github/main..HEAD" . && git push github <branch>:main`. Reviewed false positives go in `.gitleaksignore` with a reason.
+
 ## Workflow
 - Work on `feat/…`, `fix/…`, `chore/…` branches; only `main` lives on GitHub.
 - Update `progress.md` after each meaningful stage: what changed, checks run, open issues, next action.
