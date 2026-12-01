@@ -1,6 +1,7 @@
 //! Native Hermes skills integration — loads SKILL.md from the `third_party/hermes-agent` submodule,
 //! bundled installer resources, and user Skill Store installs.
 
+use super::skill_packs;
 use crate::ide_shell;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -94,12 +95,25 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
                 out.push((p, tag));
             }
         }
+        out.extend(pack_roots_under(&root).into_iter().filter(|(p, _)| seen.insert(p.to_string_lossy().to_string())));
     }
 
     if let Some(p) = skill_store_installed_root() {
         out.push((p, "skill-store"));
     }
     out
+}
+
+/// Skill roots of the cybersecurity packs checked out under `<repo>/third_party`.
+pub fn pack_roots_under(repo: &Path) -> Vec<(PathBuf, &'static str)> {
+    skill_packs::PACK_ROOTS
+        .iter()
+        .map(|p| {
+            let base = repo.join("third_party").join(p.dir);
+            (if p.sub.is_empty() { base } else { base.join(p.sub) }, p.tag)
+        })
+        .filter(|(p, _)| p.is_dir())
+        .collect()
 }
 
 fn skill_store_installed_root() -> Option<PathBuf> {
@@ -133,7 +147,7 @@ fn is_excluded(path: &Path) -> bool {
     })
 }
 
-fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
+pub(crate) fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
     let mut meta = HashMap::new();
     let body = content.trim();
     if !body.starts_with("---") {
@@ -141,12 +155,26 @@ fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
     }
     if let Some(end) = body[3..].find("\n---") {
         let fm = &body[3..3 + end];
+        let mut last: Option<String> = None;
         for line in fm.lines() {
+            // An indented plain-scalar continuation (`description: a\n  b`) belongs to the previous key.
+            if line.starts_with([' ', '\t']) && !line.trim_start().starts_with('-') {
+                if let Some(v) = last.as_ref().and_then(|k| meta.get_mut(k)) {
+                    let more = line.trim().trim_matches('"');
+                    let folded = matches!(v.as_str(), ">" | "|" | ">-" | "|-");
+                    if folded || v.is_empty() {
+                        *v = more.to_string();
+                    } else if !more.contains(": ") {
+                        v.push(' ');
+                        v.push_str(more);
+                    }
+                    continue;
+                }
+            }
             if let Some((k, v)) = line.split_once(':') {
-                meta.insert(
-                    k.trim().to_lowercase(),
-                    v.trim().trim_matches('"').to_string(),
-                );
+                let k = k.trim().to_lowercase();
+                meta.insert(k.clone(), v.trim().trim_matches('"').to_string());
+                last = Some(k);
             }
         }
         let rest = body[3 + end + 4..].trim_start();
@@ -183,14 +211,23 @@ fn skill_id_from_path(skill_md: &Path, root: &Path, source: &str) -> String {
 }
 
 pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
+    scan_roots(hermes_skills_roots())
+}
+
+/// Scan the given `(root, source tag)` list. Each submodule is lock-checked
+/// once per scan, however many of its roots are listed.
+pub(crate) fn scan_roots(roots: Vec<(PathBuf, &'static str)>) -> Vec<IntegratedSkill> {
     let mut skills: Vec<IntegratedSkill> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut refused = Vec::new();
-    for (root, source) in hermes_skills_roots() {
+    let mut verdicts: HashMap<PathBuf, Result<(), String>> = HashMap::new();
+    for (root, source) in roots {
         // Submodule skills load only when they match `third_party/skills.lock`.
-        if let Err(e) = super::skills_lock::verify_path(&root) {
+        let key = super::skills_lock::submodule_dir(&root).unwrap_or_else(|| root.clone());
+        let verdict = verdicts.entry(key).or_insert_with(|| super::skills_lock::verify_path(&root));
+        if let Err(e) = verdict {
             eprintln!("[skills] {e}");
-            refused.push(e);
+            refused.push(e.clone());
             continue;
         }
         scan_root(&root, source, &mut seen, &mut skills);
@@ -213,7 +250,8 @@ fn scan_root(
     {
         // Untrusted bug-bounty skills: only `<root>/<name>/SKILL.md`, never
         // anything nested deeper (runbooks, payload folders, scripts).
-        let depth = if source == BUG_BOUNTY_TAG { 2 } else { usize::MAX };
+        let pack = skill_packs::pack_for_root(root);
+        let depth = if source == BUG_BOUNTY_TAG { 2 } else if pack.is_some() { 5 } else { usize::MAX };
         let walker = walkdir::WalkDir::new(root)
             .max_depth(depth)
             .into_iter()
@@ -230,7 +268,14 @@ fn scan_root(
                 continue;
             };
             let (meta, _) = parse_frontmatter(&content);
-            let id = skill_id_from_path(path, root, source);
+            let mut source = source;
+            let mut id = skill_id_from_path(path, root, source);
+            if let Some(p) = pack {
+                let dir = path.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string());
+                let dir = dir.unwrap_or_default();
+                source = skill_packs::tag_for(p, &dir);
+                id = format!("{}/{dir}", p.prefix);
+            }
             // Dedup on the file, not on the id. `hermes_skills_roots` contains
             // overlapping roots on purpose (`mobile-security-skills` and
             // `mobile-security-skills/skills`), and an id is relative to its
@@ -302,7 +347,10 @@ pub fn load_skill_body(id_or_name: &str) -> Option<String> {
 /// Body plus the skill's `allowed-tools` (None = default tier rules). Re-checks
 /// the lock at load, so a checkout edited after the scan is refused.
 pub fn load_skill(id_or_name: &str) -> Option<(String, Option<Vec<String>>)> {
-    let skill = find_skill(id_or_name)?;
+    load_from(&find_skill(id_or_name)?)
+}
+
+pub(crate) fn load_from(skill: &IntegratedSkill) -> Option<(String, Option<Vec<String>>)> {
     if let Err(e) = super::skills_lock::verify_path(Path::new(&skill.path)) {
         eprintln!("[skills] {e}");
         invalidate_skill_cache();
@@ -310,22 +358,35 @@ pub fn load_skill(id_or_name: &str) -> Option<(String, Option<Vec<String>>)> {
     }
     let content = std::fs::read_to_string(&skill.path).ok()?;
     let (_, body) = parse_frontmatter(&content);
-    Some((body, crate::domain::skills::policy::parse_allowed_tools(&content)))
+    // Pack-declared `allowed-tools` are not trusted: only `name` and
+    // `description` of a pack's frontmatter mean anything here.
+    let allowed = if skill_packs::is_pack_source(&skill.source) {
+        None
+    } else {
+        crate::domain::skills::policy::parse_allowed_tools(&content)
+    };
+    Some((skill_packs::with_scope_rule(skill, body), allowed))
 }
 
-/// Compact catalog for system prompt (Hermes-style progressive disclosure).
+/// Compact catalog for the system prompt (progressive disclosure). Skills of
+/// the cybersecurity packs are summarised as tags with counts and found with
+/// `search_skills`; listing them would cost tokens on every turn.
 pub fn build_skills_catalog_for_prompt(max_entries: usize) -> String {
-    let skills = cached_skills();
+    let home = ide_shell::hades_home().to_string_lossy().to_string();
+    render_catalog(&cached_skills(), &home, max_entries)
+}
+
+pub(crate) fn render_catalog(skills: &[IntegratedSkill], home: &str, max_entries: usize) -> String {
     if skills.is_empty() {
         return String::new();
     }
-    let home = ide_shell::hades_home().to_string_lossy().to_string();
+    let (packs, listed): (Vec<_>, Vec<_>) = skills.iter().partition(|s| skill_packs::is_pack_source(&s.source));
     let mut out = format!(
         "\n### HADES INTEGRATED SKILLS (agentskills.io — native, no subprocess)\n\
          Skill Store: `{home}/skills/installed`. Install via Settings → Skill Store or \
          `use_skill` with id/folder name. Full SKILL.md loads on invoke.\n",
     );
-    for s in skills.iter().take(max_entries) {
+    for s in listed.iter().take(max_entries) {
         let desc = if s.description.len() > 120 {
             format!("{}…", s.description.chars().take(120).collect::<String>())
         } else {
@@ -333,35 +394,36 @@ pub fn build_skills_catalog_for_prompt(max_entries: usize) -> String {
         };
         out.push_str(&format!("- **{}** ({}) — {}\n", s.id, s.source, desc));
     }
-    if skills.len() > max_entries {
+    if listed.len() > max_entries {
+        out.push_str(&format!("… and {} more — use `search_skills` to find by keyword.\n", listed.len() - max_entries));
+    }
+    if !packs.is_empty() {
+        let tags: Vec<String> = skill_packs::tag_counts(skills).iter().map(|(t, n)| format!("{t} {n}")).collect();
         out.push_str(&format!(
-            "… and {} more — use `search_skills` to find by keyword.\n",
-            skills.len() - max_entries
+            "Security skill tags: {}. Not listed: call `search_skills` {{query, tag?, limit?}} for the top matches, \
+             then `use_skill` with the id. `offense` and `bounty` skills apply only to in-scope, approved targets.\n",
+            tags.join(", ")
         ));
     }
     out
 }
 
-pub fn search_skills(query: &str, limit: usize) -> Vec<IntegratedSkill> {
-    let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return cached_skills().into_iter().take(limit).collect();
-    }
-    cached_skills()
-        .into_iter()
-        .filter(|s| {
-            s.id.to_lowercase().contains(&q)
-                || s.name.to_lowercase().contains(&q)
-                || s.description.to_lowercase().contains(&q)
-                || s.category.to_lowercase().contains(&q)
-        })
-        .take(limit)
-        .collect()
+/// `search_skills` tool arguments (`query`, `tag`, `limit`) to compact JSON matches.
+pub fn search_json(args: &serde_json::Value) -> serde_json::Value {
+    let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+    let tag = args.get("tag").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty());
+    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 25) as usize;
+    let hits = search_skills(query, tag, limit).into_iter().map(|s| {
+        let desc: String = s.description.chars().take(110).collect();
+        serde_json::json!({ "id": s.id, "tag": s.source, "description": desc })
+    });
+    hits.collect()
 }
 
-
-
-
+/// Top-`limit` skills for `query` (ranked), optionally within one source `tag`.
+pub fn search_skills(query: &str, tag: Option<&str>, limit: usize) -> Vec<IntegratedSkill> {
+    skill_packs::find(&cached_skills(), query, tag, limit)
+}
 
 #[cfg(test)]
 #[path = "hermes_skills_tests.rs"]

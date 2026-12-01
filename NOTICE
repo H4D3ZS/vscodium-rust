@@ -1,0 +1,67 @@
+Third-party notices
+===================
+
+This file carries the attribution that licences of bundled third-party
+content require. The full inventory, with pins and sizes, is in
+docs/third-party.md. Each pack's own licence text is kept unmodified at
+third_party/<pack>/LICENSE and is part of that pack's hash in
+third_party/skills.lock.
+
+Cybersecurity skill packs
+-------------------------
+
+These are text-only skill definitions (Markdown), fetched sparsely by
+`cargo xtask setup --only cyber-skills` and read in place by the skills
+loader. Nothing in them is executed, and none of their frontmatter grants
+tools. Files were selected from the upstream repositories; the selected files
+are unmodified.
+
+1. Trail of Bits skills (Creative Commons Attribution-ShareAlike 4.0
+   International, CC BY-SA 4.0)
+
+   Source:  https://github.com/trailofbits/skills
+   Pin:     149d7b21f4067765b82e67029730b42d228ef4b4
+   Author:  Trail of Bits, and the contributors to that repository
+   Licence: https://creativecommons.org/licenses/by-sa/4.0/
+            (full text: third_party/trailofbits-skills/LICENSE)
+   Used:    the SKILL.md and reference Markdown of 26 security plugins
+            (62 skills) under plugins/<name>/skills/. Hooks, MCP
+            configuration, scripts, tests and the other plugins are not
+            included.
+   Changes: none to the files. They are listed in the skills catalog under
+            the source tag `audit` with ids `tob/<skill>`, and the loader
+            prepends no text to them.
+
+   ShareAlike: if you adapt this material (edit, translate or build on the
+   files in third_party/trailofbits-skills) and distribute the result, you
+   must give appropriate credit, indicate changes, and distribute your
+   contributions under CC BY-SA 4.0 or a compatible licence. This applies to
+   the adapted material only; it does not extend to the IDE's source code,
+   which only reads these files.
+
+2. Anthropic-Cybersecurity-Skills by mukul975 (Apache License 2.0)
+
+   Source:  https://github.com/mukul975/Anthropic-Cybersecurity-Skills
+   Pin:     54a798831d2266a3ca61ce68a7acb80b81160d57
+   Licence: Apache-2.0 (full text: third_party/mukul975-skills/LICENSE)
+   Used:    SKILL.md and references/*.md of a reviewed allowlist of
+            defensive skills (xtask/src/pack_data.rs). Scripts, assets and
+            files that pipe a download into a shell are not included.
+   Changes: none to the files.
+
+   This project is NOT affiliated with, endorsed by, or sponsored by
+   Anthropic, PBC, despite the repository's name. "Anthropic" in that name is
+   not used here as an indication of origin; the IDE refers to the pack as
+   "mukul975 cybersecurity skills".
+
+MIT-licensed packs (copyright notice and permission text are kept in each
+pack's LICENSE file)
+-----------------------------------------------------------------------
+
+   trilwu/secskills                       Copyright (c) 2025 Tri Luu
+   umbrasec-labs/umbra-blue               Copyright (c) 2026 UMBRASEC (0xdev1)
+   briiirussell/cybersecurity-skills      Copyright (c) 2026 Bri Russell
+   UnitOneAI/SecuritySkills               Copyright (c) 2025 UnitOne.ai
+   m4vic/bug-hunting                      Copyright (c) 2026 m4vic
+   ivan-sincek/threat-modeling-agent-skills  Copyright (c) 2026 Ivan Sincek
+   SnailSploit/claude-red                 Copyright (c) 2024-2025 SnailSploit / Kai Aizen

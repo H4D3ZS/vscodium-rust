@@ -7,6 +7,27 @@
       ],
       "sha256": "465b26402b9e9374fd09face6b57213a0e04f681fd9549afbdb2d09479232888"
     },
+    "briiirussell-skills": {
+      "commit": "b19875422c1388db8c14d91ba7c1f8343e98c48b",
+      "roots": [
+        "."
+      ],
+      "sha256": "2f5c2663b53d5bbdac19c55a1c9b4a40ca4ee3f3c75cb33e34dd6bca3de959b6"
+    },
+    "bug-hunting": {
+      "commit": "5c6946fc797ce25cfc613684a0808347b096961d",
+      "roots": [
+        "."
+      ],
+      "sha256": "2a3658582f7f6e0d1dc26c4fcf3e37e7edd1682327e5071af3439deeac9af6d8"
+    },
+    "claude-red": {
+      "commit": "6196ba7464662de34e8744d359f175d1a7bca530",
+      "roots": [
+        "."
+      ],
+      "sha256": "b20a8904919feccaa3d0e3e0eaa55a21246ebac70be6f9330337e7e5ce775bd3"
+    },
     "hermes-agent": {
       "commit": "a428f5344f777ccafe389c79d5b09384abef1437",
       "roots": [
@@ -14,6 +35,48 @@
         "optional-skills"
       ],
       "sha256": "054f679fd50bb61073d2207351cf0d9dedd360ba6289be359a5b724b1d400660"
+    },
+    "mukul975-skills": {
+      "commit": "54a798831d2266a3ca61ce68a7acb80b81160d57",
+      "roots": [
+        "."
+      ],
+      "sha256": "742de900e5f5605b338d62b1301492995d141ca61d0779dc779566b324456191"
+    },
+    "secskills": {
+      "commit": "ca53957bcd8e3b83b5d4d190bb3ad008a4f15c84",
+      "roots": [
+        "."
+      ],
+      "sha256": "6fc538eb1bada275c93fb8c6e18a0abe238cd9e7b37e3dc3d077090e25ddc9a6"
+    },
+    "threat-modeling-skills": {
+      "commit": "e6edc3df7d365e1797e4f4483a2f8fadff328771",
+      "roots": [
+        "."
+      ],
+      "sha256": "2e3fdf5c73a1bb9f7c45a6257dd8bcd3a36ea1ab0900822877fb4452e9f68602"
+    },
+    "trailofbits-skills": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "roots": [
+        "."
+      ],
+      "sha256": "f57a328bbb4198a76083ea6649bce6e58e6c1513d2ba079489dd7e03af765bc9"
+    },
+    "umbra-blue": {
+      "commit": "7cdda709364c0e099e97067106ba6c71f35a3722",
+      "roots": [
+        "."
+      ],
+      "sha256": "b42622050e478baccee4abaa46dc172695c30de7fa2be0f4d558b4748d1d6127"
+    },
+    "unitone-skills": {
+      "commit": "70bc259bb01abb3015ad2ad859ad5253cbf0bcab",
+      "roots": [
+        "."
+      ],
+      "sha256": "ce550c5182d0d7a0cd48d595431b3cf1c2cfa9b4a804234350009cb7f3f9477e"
     }
   },
   "version": 1

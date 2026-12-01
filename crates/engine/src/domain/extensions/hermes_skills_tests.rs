@@ -148,3 +148,17 @@ fn the_skill_id_is_its_path_under_the_root() {
         "my-skill"
     );
 }
+
+/// Packs fold long descriptions over indented lines; the catalog and
+/// `search_skills` must see the whole sentence, not `>` or the first line.
+#[test]
+fn indented_continuation_lines_extend_the_description() {
+    let (meta, body) = parse_frontmatter(
+        "---\nname: ir\ndescription: Designs runbooks\n  with decision trees,\n  and escalation.\ntags:\n- IR\nlicense: MIT\n---\nBody",
+    );
+    assert_eq!(meta["description"], "Designs runbooks with decision trees, and escalation.");
+    assert_eq!(meta["license"], "MIT");
+    assert_eq!(body, "Body");
+    let (meta, _) = parse_frontmatter("---\nname: x\ndescription: >\n  Folded text\n---\nb");
+    assert_eq!(meta["description"], "Folded text");
+}

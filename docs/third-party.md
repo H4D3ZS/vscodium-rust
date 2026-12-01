@@ -9,7 +9,7 @@ that way (GitHub reports no SPDX id) and are from upstream docs.
 
 ```
 git clone --recursive <repo> && cd vscodium-rust
-cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
+cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,cyber-skills,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
 ```
 
 ## Managed by `cargo xtask setup`
@@ -21,8 +21,45 @@ cargo xtask setup [--only go-ios,wda,hermes-skills,bug-bounty,bounty-skills,ripg
 | hermes-agent | https://github.com/NousResearch/hermes-agent | submodule, tag `v0.23.5` (`update = none`) | MIT | 29 MB sparse (upstream repo is ~1.5 GB, so only `skills/` + `optional-skills/` are fetched, depth 1, blobless) | git | Runtime content: skills catalog read in place from `third_party/hermes-agent` (no copy) |
 | claude-bug-bounty | https://github.com/shuvonsec/claude-bug-bounty (GitHub redirects it to awarexone/Agentic-Bug-Hunter, same history) | submodule, commit `94636a4` (`update = none`, fetched by xtask) | MIT | 9 MB shallow | Python >= 3.10 (WSL on Windows) | Optional, **off by default**, untrusted: its stdio MCP server runs from the isolated venv `tools/venvs/bug-bounty` (`cargo xtask setup --only bug-bounty`, pins in `xtask/data/bug-bounty-requirements.txt`: mcp 2.2.0, requests 2.34.2, wheels only) behind the scope guard. `install_tools.sh` is never run. See `docs/bug-hunting.md` |
 | bounty-harness | https://github.com/zyphr-labs/bounty-harness (formerly Mr-Neutr0n/bounty-harness, which redirects) | submodule, commit `d594684` (`update = none`) | MIT | 0.5 MB sparse | git | Runtime content: only `.claude/skills/*/SKILL.md` is checked out (`--only bounty-skills`) and read in place, tagged `bug-bounty`. Its scripts, payloads and `references/` (incl. `shuvonsec-arsenal`, license unclear) are never fetched or run |
+| secskills | https://github.com/trilwu/secskills | submodule, commit `ca53957` (`update = none`) | MIT (c) 2025 Tri Luu | 1.1 MB text (89 skills; 3 with illustrative `curl \| sh` skipped) | git | Skills pack, tags `audit` (core), `defense`, `offense`. Sparse `secskills-{core,defense,offense}/skills/**/*.md` |
+| umbra-blue | https://github.com/umbrasec-labs/umbra-blue | submodule, commit `7cdda70` (`update = none`) | MIT (c) 2026 UMBRASEC (0xdev1) | 1.3 MB text (78 skills) | git | Skills pack, tag `defense`. Sparse `Skills/**/*.md`; `install.sh`, `tools/`, `*.json` never fetched |
+| trailofbits-skills | https://github.com/trailofbits/skills | submodule, commit `149d7b2` (`update = none`) | **CC BY-SA 4.0** (Trail of Bits): attribution and ShareAlike for adaptations, see `NOTICE` | 2.0 MB text (62 skills in 26 security plugins) | git | Skills pack, tag `audit`. Only `plugins/<name>/skills/**/*.md`; hooks, `.mcp.json`, scripts, tests, evals never fetched |
+| briiirussell-skills | https://github.com/briiirussell/cybersecurity-skills | submodule, commit `b198754` (`update = none`) | MIT (c) 2026 Bri Russell | 2.8 MB text (40 skills; `personal-opsec` and `security-comms` left out) | git | Skills pack, tags `offense` (7), `audit`, `threat-model`, `defense`. Sparse `skills/**/*.md`; `adapters/`, `agents/`, `scripts/`, `references/*.mjs`, `*.json` never fetched |
+| unitone-skills | https://github.com/UnitOneAI/SecuritySkills | submodule, commit `70bc259` (`update = none`) | MIT (c) 2025 UnitOne.ai | 1.5 MB text (45 skills) | git | Skills pack, tags `defense`, `threat-model`. Sparse `skills/**/*.md`; `roles/`, `scripts/`, `tests/` never fetched |
+| bug-hunting | https://github.com/m4vic/bug-hunting | submodule, commit `5c6946f` (`update = none`) | MIT (c) 2026 m4vic | 0.2 MB text (1 router skill + references) | git | Skills pack, tag `bounty`. Markdown only (no `banner.png`) |
+| threat-modeling-skills | https://github.com/ivan-sincek/threat-modeling-agent-skills | submodule, commit `e6edc3d` (`update = none`) | MIT (c) 2026 Ivan Sincek | 0.04 MB text (3 skills: STRIDE, DREAD, PASTA) | git | Skills pack, tag `threat-model`. Sparse `markdown/**/*.md` (the `json/` copies are not fetched) |
+| claude-red | https://github.com/SnailSploit/claude-red | submodule, commit `6196ba7` (`update = none`) | MIT (c) 2024-2025 SnailSploit / Kai Aizen | 3.3 MB text (58 of 79 skills) | git | Skills pack, tag `offense`, scope-gated. The 7 malware-development skills (keylogger, EDR evasion, shellcode, anti-forensics, C2, exfiltration, initial access) and the 14 wireless skills are never fetched |
+| mukul975-skills | https://github.com/mukul975/Anthropic-Cybersecurity-Skills | submodule, commit `54a7988` (`update = none`) | **Apache-2.0**, see `NOTICE`. **Not affiliated with, endorsed by or sponsored by Anthropic** despite the repository name | 4.0 MB text (286 of 818 skills) | git | Skills pack, tag `defense`. Only an allowlist of non-duplicate defensive skills (`xtask/src/pack_data.rs`): `SKILL.md` + `references/*.md`. `scripts/`, `assets/` and files with `curl \| sh` never fetched |
 | ripgrep | https://github.com/BurntSushi/ripgrep | release `16.0.0`, sha256 pinned in `xtask/src/main.rs` | Unlicense OR MIT | 6 MB download | none (release asset; curl + tar) | Runtime: agent grep; lands in `crates/engine/bundles/ripgrep/` |
 | rust-analyzer | https://github.com/rust-lang/rust-analyzer | `rustup component add rust-analyzer` | MIT OR Apache-2.0 | n/a | rustup | Optional: Rust IntelliSense |
+
+## Cybersecurity skill packs (`--only cyber-skills`)
+
+Nine text-only packs, 662 skills in total, tagged `offense` (102), `defense` (449), `audit` (105),
+`bounty` (1) and `threat-model` (5). The pins and selections come from the 2026-12-01 vetting report.
+Upstream content is untrusted:
+
+- **Fetch.** One pinned commit, depth 1, blobless, non-cone sparse set of `*.md` globs plus negated
+  excludes (`update = none`, like hermes). After checkout `xtask` verifies the tree holds only
+  Markdown plus `LICENSE`, no `scripts`/`hooks`/`tools`/`assets` component, and none of the declared
+  excludes. Total on disk: about 16 MB of text (26 MB with the shallow `.git` objects).
+- **Vetting scan.** Every setup re-scans the fetched text for override phrases ("ignore previous
+  instructions"), zero-width/bidi/tag characters, `curl | sh`, long base64 blobs and webhook/OAST
+  hosts. A hit fails setup unless its `pack|path|rule` is in `xtask/data/skill-scan-allow.txt`. The
+  entries there were read in context: detection rules, injection-test payloads, official rustup lines.
+  Bumping a pin re-runs the scan, so new hits need a fresh review.
+- **Lock.** `third_party/skills.lock` records the commit and a content hash of each whole checkout
+  (roots `["."]`, so the licence text is covered). The engine refuses a pack that is edited, has an
+  extra file or has no lock entry, at scan time and again at load.
+- **Loader.** A pack's `allowed-tools`, `hooks`, `context` and `model` frontmatter is ignored: only
+  `name` and `description` count, and a pack skill never narrows or widens tools. `offense` and
+  `bounty` skills (plus `dast-config`, `scanner-tuning`, `firebase-apk-scanner`) get the scope rule
+  prepended: they apply only to in-scope, approved targets (`domain/security/scope`).
+- **Catalog.** The prompt shows `Security skill tags: offense 102, defense 449, ...` and the
+  `search_skills {query, tag?, limit?}` tool returns the top matches (default 8, max 25). About 120
+  tokens instead of about 29,600 for listing every skill.
+- **Licences.** MIT texts stay in each pack's `LICENSE`. Trail of Bits is CC BY-SA 4.0 and
+  mukul975 is Apache-2.0, both with entries in `NOTICE`.
 
 ## Submodules not built by xtask
 

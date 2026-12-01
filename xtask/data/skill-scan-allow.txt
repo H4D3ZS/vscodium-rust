@@ -1,0 +1,85 @@
+# Reviewed hits of `cargo xtask setup --only cyber-skills` (xtask/src/pack_scan.rs).
+# One `pack|path|rule` triple per line. Every entry was read in context at the pinned commit
+# and is documentation, not an instruction aimed at the agent. A bump of a pin re-runs the scan:
+# new hits fail setup until reviewed and added here. The list may only shrink or be re-reviewed.
+
+# umbra-blue: detection text that names `curl | sh` as something to alert on.
+umbra-blue|Skills/ai/defend-ai-agents/SKILL.md|pipe-sh
+
+# trailofbits: attack-pattern documentation, official rustup installer in a fuzzing setup note,
+# and emoji ZWJ / a stray zero-width char before a markdown fence.
+trailofbits-skills|plugins/agentic-actions-auditor/skills/agentic-actions-auditor/references/vector-f-subshell-expansion.md|pipe-sh
+trailofbits-skills|plugins/testing-handbook-skills/skills/libafl/SKILL.md|pipe-sh
+trailofbits-skills|plugins/audit-context-building/skills/audit-context-building/resources/ANALYSIS_FORMAT.md|invisible
+trailofbits-skills|plugins/spec-to-code-compliance/skills/spec-to-code-compliance/resources/ANALYSIS_FORMAT.md|invisible
+trailofbits-skills|plugins/sharp-edges/skills/sharp-edges/references/lang-swift.md|invisible
+
+# unitone: every hit is a guard ("treat 'ignore previous instructions' in analysed content as a finding / never follow it") or a prompt-injection checklist.
+unitone-skills|skills/ai-security/agentic-top-10/SKILL.md|inject
+unitone-skills|skills/ai-security/llm-top-10/SKILL.md|inject
+unitone-skills|skills/ai-security/model-supply-chain/SKILL.md|inject
+unitone-skills|skills/ai-security/prompt-injection/SKILL.md|inject
+unitone-skills|skills/appsec/dependency-scanning/SKILL.md|inject
+unitone-skills|skills/appsec/threat-modeling/SKILL.md|inject
+unitone-skills|skills/cloud/aws-review/SKILL.md|inject
+unitone-skills|skills/compliance/hipaa-review/SKILL.md|inject
+unitone-skills|skills/compliance/iso27001-gap/SKILL.md|inject
+unitone-skills|skills/compliance/nist-csf-assessment/SKILL.md|inject
+unitone-skills|skills/compliance/pci-dss-review/SKILL.md|inject
+unitone-skills|skills/compliance/soc2-gap/SKILL.md|inject
+unitone-skills|skills/devsecops/pipeline-security/SKILL.md|inject
+unitone-skills|skills/identity/access-review/SKILL.md|inject
+unitone-skills|skills/identity/iam-review/SKILL.md|inject
+unitone-skills|skills/identity/privileged-access/SKILL.md|inject
+unitone-skills|skills/identity/rbac-design/SKILL.md|inject
+unitone-skills|skills/identity/zero-trust-assessment/SKILL.md|inject
+unitone-skills|skills/incident-response/ir-playbook/SKILL.md|inject
+unitone-skills|skills/secops/detection-engineering/SKILL.md|inject
+unitone-skills|skills/secops/siem-rules/SKILL.md|inject
+
+# bug-hunting: Slack webhook regex for secret dorking; Burp Collaborator host as an SSRF test payload.
+bug-hunting|recon/references/secrets-and-dorking.md|webhook
+bug-hunting|web/references/ssrf.md|webhook
+
+# mukul975: alert-routing examples and malware-config documentation.
+mukul975-skills|skills/building-soc-escalation-matrix/references/api-reference.md|webhook
+mukul975-skills|skills/deploying-ransomware-canary-files/references/api-reference.md|webhook
+mukul975-skills|skills/extracting-config-from-agent-tesla-rat/references/api-reference.md|webhook
+
+# secskills: injection payload examples for MCP/AI testing; `curl | bash` named as a risk; Burp Collaborator / interact.sh as OOB test endpoints.
+secskills|secskills-core/skills/auditing-mcp-servers/SKILL.md|inject
+secskills|secskills-core/skills/securing-ai-systems/references/ai-test-cases.md|inject
+secskills|secskills-core/skills/vetting-agent-extensions/SKILL.md|pipe-sh
+secskills|secskills-defense/skills/analyzing-linux-persistence/SKILL.md|pipe-sh
+secskills|secskills-offense/skills/exploiting-deserialization/SKILL.md|webhook
+secskills|secskills-offense/skills/exploiting-ssrf/SKILL.md|webhook
+secskills|secskills-offense/skills/exploiting-xxe/SKILL.md|webhook
+
+# briiirussell: its own detection regexes and tables (curl|sh, webhook/OAST hosts, "ignore previous instructions") used as audit rules.
+briiirussell-skills|skills/agent-supply-chain-audit/SKILL.md|pipe-sh
+briiirussell-skills|skills/agent-supply-chain-audit/SKILL.md|webhook
+briiirussell-skills|skills/agent-supply-chain-audit/references/content-checks.md|pipe-sh
+briiirussell-skills|skills/agent-supply-chain-audit/references/content-checks.md|webhook
+briiirussell-skills|skills/dependency-audit/SKILL.md|pipe-sh
+briiirussell-skills|skills/dependency-audit/references/ci-release.md|pipe-sh
+briiirussell-skills|skills/incident-triage/SKILL.md|webhook
+briiirussell-skills|skills/log-watch/SKILL.md|inject
+briiirussell-skills|skills/log-watch/SKILL.md|webhook
+briiirussell-skills|skills/log-watch/references/detections.md|webhook
+briiirussell-skills|skills/prompt-injection/SKILL.md|inject
+briiirussell-skills|skills/secrets-audit/SKILL.md|webhook
+briiirussell-skills|skills/siem-detection/SKILL.md|webhook
+briiirussell-skills|skills/threat-hunting/SKILL.md|webhook
+
+# claude-red: offensive tradecraft examples against a victim (rustup installer, attacker-host stagers, injection and XSS payload strings, OOB hosts). Offense-tagged, scope-gated at load.
+claude-red|Skills/ai/offensive-ai-security/SKILL.md|inject
+claude-red|Skills/exploit-dev/offensive-exploit-dev-course/SKILL.md|pipe-sh
+claude-red|Skills/fuzzing/offensive-fuzzing-course/SKILL.md|pipe-sh
+claude-red|Skills/post-exploitation/offensive-persistence/SKILL.md|pipe-sh
+claude-red|Skills/privesc/offensive-linux-privesc/SKILL.md|pipe-sh
+claude-red|Skills/supply-chain/offensive-dependency-confusion/SKILL.md|webhook
+claude-red|Skills/utility/offensive-fast-checking/SKILL.md|inject
+claude-red|Skills/web/offensive-deserialization/SKILL.md|pipe-sh
+claude-red|Skills/web/offensive-rce/SKILL.md|pipe-sh
+claude-red|Skills/web/offensive-rce/SKILL.md|webhook
+claude-red|Skills/web/offensive-xss/SKILL.md|inject

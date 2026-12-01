@@ -35,6 +35,11 @@ fn locate(path: &Path) -> Option<(PathBuf, String)> {
     Some((root, name))
 }
 
+/// `<repo>/third_party/<name>` when `path` is inside a submodule.
+pub fn submodule_dir(path: &Path) -> Option<PathBuf> {
+    locate(path).map(|(root, name)| root.join("third_party").join(name))
+}
+
 /// The commit a `.git` directory's HEAD points at, when it can be read cheaply.
 fn head_commit(sub_dir: &Path) -> Option<String> {
     let head = std::fs::read_to_string(sub_dir.join(".git/HEAD")).ok()?;
@@ -49,7 +54,7 @@ fn head_commit(sub_dir: &Path) -> Option<String> {
 /// Check `third_party/<name>` under `repo_root` against the lock.
 pub fn verify_submodule(repo_root: &Path, name: &str) -> Result<(), String> {
     let lock_path = repo_root.join(LOCK_REL);
-    let fix = format!("run `cargo xtask setup --only hermes-skills,bounty-skills --force` from a trusted checkout and review {LOCK_REL}");
+    let fix = format!("run `cargo xtask setup --only hermes-skills,bounty-skills,cyber-skills --force` from a trusted checkout and review {LOCK_REL}");
     let text = std::fs::read_to_string(&lock_path)
         .map_err(|_| format!("skills lock missing ({}): skills in third_party/{name} are not trusted; {fix}", lock_path.display()))?;
     let lock: Lock = serde_json::from_str(&text)

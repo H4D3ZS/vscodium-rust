@@ -11,11 +11,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod hunting;
+mod pack_data;
+mod pack_scan;
+mod packs;
 mod release;
 mod skills_lock;
 mod tools;
 
-const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills"];
+const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills", "cyber-skills"];
 
 /// Pinned ripgrep release (sha256 as published by the release, verified here).
 const RG_VERSION: &str = "16.0.0";
@@ -87,6 +90,7 @@ fn main() {
             "ripgrep" => ripgrep(&ctx),
             "bug-bounty" => hunting::bug_bounty(&ctx),
             "bounty-skills" => skills_lock::with_lock(&ctx, "bounty-harness", &[".claude/skills"], hunting::bounty_skills(&ctx)),
+            "cyber-skills" => packs::setup(&ctx),
             _ => rust_analyzer(),
         };
         let (tag, msg) = match &out {
