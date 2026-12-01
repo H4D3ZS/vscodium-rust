@@ -578,4 +578,75 @@ impl Sentient {
                     }));
         Ok(Flow::Next)
     }
+
+    pub(crate) async fn run_tool_calls(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
+        let tool_calls = st.chat_message.tool_calls.clone().unwrap_or_default();
+                // This turn yielded executable tool calls (native, MD-JSON parsed,
+                // or AutoApplied) — reset the no-tool recovery counter.
+                st.no_tool_content_turns = 0;
+                let prefetch_specs: Vec<(String, String)> = tool_calls
+                    .iter()
+                    .map(|tc| {
+                        (
+                            crate::tool_aliases::canonical_tool_name(&tc.function.name).to_string(),
+                            tc.function.arguments.clone(),
+                        )
+                    })
+                    .collect();
+                st.prefetched = crate::streaming_tool_executor::prefetch_parallel_tools(
+                    &self.tool_invoker,
+                    &prefetch_specs,
+                )
+                .await;
+
+                for (tool_idx, tool_call) in tool_calls.iter().enumerate() {
+                    let mut tr = ToolRun::new(tool_call.clone(), tool_idx);
+                    sub!(self.announce_tool(st, &mut tr).await?);
+
+                    sub!(self.normalize_call(st, &mut tr).await?);
+
+                    sub!(self.pre_check(st, &mut tr, iteration).await?);
+
+                    sub!(self.track_call(st, &mut tr).await?);
+
+                    sub!(self.snapshot_proposal(st, &mut tr).await?);
+
+                    sub!(self.execute_tool(st, &mut tr, iteration).await?);
+
+                    sub!(self.auto_apply_patch(st, &mut tr).await?);
+
+                    sub!(self.queue_proposal(st, &mut tr).await?);
+
+                    sub!(self.inject_diagnostics(st, &mut tr, iteration).await?);
+
+                    sub!(self.record_result(st, &mut tr, iteration).await?);
+
+                    sub!(self.track_edits(st, &mut tr).await?);
+                }
+
+                // Compress old tool results for small models to prevent context overflow.
+                // Keep only the last 3 full results; summarize older ones to one-liners.
+                if st.is_small_model {
+                    let tool_indices: Vec<usize> = st.messages.iter().enumerate()
+                        .filter(|(_, m)| m.role == "tool")
+                        .map(|(i, _)| i)
+                        .collect();
+                    if tool_indices.len() > 3 {
+                        for &idx in tool_indices.iter().take(tool_indices.len() - 3) {
+                            if let Some(msg) = st.messages.get_mut(idx) {
+                                let text = msg.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
+                                if text.len() > 200 {
+                                    let first = text.lines().next().unwrap_or("");
+                                    msg.content = Some(MessageContent::Text(
+                                        format!("[tool result — {} chars] {}…", text.len(), truncate_bytes(first, 100))
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return Ok(Flow::Continue); // Continue next iteration with tool results
+        Ok(Flow::Next)
+    }
 }

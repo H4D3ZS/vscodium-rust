@@ -2957,9 +2957,9 @@ impl Sentient {
             // can promote it to the answer if no real content/tool-call ever arrives.
             st.reasoning_buf = String::new();
             st.native_tool_calls = Vec::new(); // Accumulate native tool calls
-            let mut sse_lines_seen = 0usize; // SSE lines that actually arrived (stall + empty-stream detection)
+            st.stream.sse_lines_seen = 0usize; // SSE lines that actually arrived (stall + empty-stream detection)
             // Anthropic streaming: track in-progress tool_use blocks by index
-            let mut anthropic_tool_builders: std::collections::HashMap<usize, (String, String, String)> = std::collections::HashMap::new(); // index -> (id, name, partial_json)
+            st.stream.anthropic_tool_builders = std::collections::HashMap::new(); // index -> (id, name, partial_json)
 
             // Check if the response is actually an error disguised as HTTP 200.
             // Some servers (Lemonade) return HTTP 200 with JSON error body + wrong
@@ -3059,12 +3059,12 @@ impl Sentient {
             }
 
             let mut stream = response.bytes_stream();
-            let mut line_buffer = String::new();
+            st.stream.line_buffer = String::new();
             
             // Progress tracking for local inference
-            let start_time = std::time::Instant::now();
-            let mut tokens_count = 0;
-            let mut last_progress_emit = std::time::Instant::now();
+            st.stream.start_time = std::time::Instant::now();
+            st.stream.tokens_count = 0;
+            st.stream.last_progress_emit = std::time::Instant::now();
 
             println!(
                 "[{}] AI Stream started for provider: {}",
@@ -3074,14 +3074,14 @@ impl Sentient {
             // Show the prefill/generation HUD for ALL local OpenAI-compat servers,
             // not just the native /api path. Without this a Lemonade turn looks frozen during the
             // (potentially minute-long) prompt prefill on weak GPUs.
-            let emit_progress = matches!(
+            st.stream.emit_progress = matches!(
                 st.active_provider.to_lowercase().as_str(),
                 "antigravity" | "lemonade" | "huggingface"
                     | "vllm" | "lmstudio" | "lm-studio" | "lm_studio"
                     | "litellm" | "lite-llm" | "lite_llm"
             );
 
-            if emit_progress {
+            if st.stream.emit_progress {
                 self.emit_event("inference-progress", json!({
                     "progress": 2,
                     "status": "prefill",
@@ -3112,27 +3112,27 @@ impl Sentient {
             // streamed so far instead of blocking the whole turn.
             const COLD_START_SECS: u64 = 120;
             const WARM_TOKEN_SECS: u64 = 180;
-            let mut token_deadline =
+            st.stream.token_deadline =
                 std::time::Instant::now() + std::time::Duration::from_secs(COLD_START_SECS);
             // Monotonic fingerprint of everything that grows with generated tokens.
             // Keepalives/pings don't touch any of these, so they can't reset the clock.
-            let mut max_activity: usize = 0;
+            st.stream.max_activity = 0;
             // Degenerate-loop guard: last combined buffer length we scanned, so
             // the O(window·period) check only runs every ~600 new chars.
-            let mut last_loop_scan_len: usize = 0;
+            st.stream.last_loop_scan_len = 0;
             loop {
-                let activity: usize = tokens_count
+                let activity: usize = st.stream.tokens_count
                     + st.full_content.len()
                     + st.reasoning_buf.len()
                     + st.native_tool_calls
                         .iter()
                         .map(|t| t.id.len() + t.function.name.len() + t.function.arguments.len())
                         .sum::<usize>()
-                    + anthropic_tool_builders.values().map(|b| b.2.len()).sum::<usize>();
-                if activity > max_activity {
-                    max_activity = activity;
+                    + st.stream.anthropic_tool_builders.values().map(|b| b.2.len()).sum::<usize>();
+                if activity > st.stream.max_activity {
+                    st.stream.max_activity = activity;
                     // A real token landed — reset to the tight warm budget.
-                    token_deadline = std::time::Instant::now()
+                    st.stream.token_deadline = std::time::Instant::now()
                         + std::time::Duration::from_secs(WARM_TOKEN_SECS);
                 }
 
@@ -3143,8 +3143,8 @@ impl Sentient {
                 // generation; on a hit, drop the bad tail (keep the clean
                 // prefix) and salvage the turn via the stall path.
                 let combined_len = st.full_content.len() + st.reasoning_buf.len();
-                if combined_len >= 400 && combined_len - last_loop_scan_len >= 600 {
-                    last_loop_scan_len = combined_len;
+                if combined_len >= 400 && combined_len - st.stream.last_loop_scan_len >= 600 {
+                    st.stream.last_loop_scan_len = combined_len;
                     let buf_name = if st.reasoning_buf.len() >= st.full_content.len() {
                         "reasoning"
                     } else {
@@ -3178,15 +3178,15 @@ impl Sentient {
                 }
 
                 let now = std::time::Instant::now();
-                if now >= token_deadline {
+                if now >= st.stream.token_deadline {
                     // No new tokens within the budget. Only flag a stall (→ salvage +
                     // recovery) if transport data actually arrived; a totally silent
                     // cold start with zero lines is handled by the empty-stream path.
-                    if sse_lines_seen > 0 {
+                    if st.stream.sse_lines_seen > 0 {
                         st.stream_stalled = true;
                         println!(
                             "[{}] STREAM STALL: no new tokens for {}s after {} lines (model: {}, provider: {}) — salvaging partial turn.{}",
-                            st.request_id, WARM_TOKEN_SECS, sse_lines_seen, st.active_model, st.active_provider,
+                            st.request_id, WARM_TOKEN_SECS, st.stream.sse_lines_seen, st.active_model, st.active_provider,
                             st.offload_stall_hint.as_deref()
                                 .map(|h| format!(" Likely cause: {}", h))
                                 .unwrap_or_default()
@@ -3194,7 +3194,7 @@ impl Sentient {
                     }
                     break;
                 }
-                let wait = token_deadline.saturating_duration_since(now);
+                let wait = st.stream.token_deadline.saturating_duration_since(now);
                 let chunk_result = match tokio::time::timeout(wait, stream.next()).await {
                     Ok(Some(r)) => r,
                     Ok(None) => break, // clean end of stream
@@ -3228,16 +3228,16 @@ impl Sentient {
                     }
                 };
                 let text = String::from_utf8_lossy(&chunk);
-                line_buffer.push_str(&text);
+                st.stream.line_buffer.push_str(&text);
 
-                while let Some(pos) = line_buffer.find('\n') {
+                while let Some(pos) = st.stream.line_buffer.find('\n') {
                     if let Some(msg) = self.stopped_message() {
                         println!("[AI] Stream line parse interrupted by stop signal");
                         return Ok(msg);
                     }
-                    let line = line_buffer[..pos].trim().to_string();
-                    line_buffer = line_buffer[pos + 1..].to_string();
-                    sse_lines_seen += 1;
+                    let line = st.stream.line_buffer[..pos].trim().to_string();
+                    st.stream.line_buffer = st.stream.line_buffer[pos + 1..].to_string();
+                    st.stream.sse_lines_seen += 1;
 
                     if line.is_empty() || line == "data: [DONE]" {
                         continue;
@@ -3252,352 +3252,12 @@ impl Sentient {
                     if let Ok(val) = serde_json::from_str::<Value>(json_str) {
                         let mut delta_to_emit = None;
 
-                        // OpenAI v1 format — ONLY if not already handled by native /api
-                        if val["message"]["content"].is_null() {
-                            if let Some(content) = val["choices"][0]["delta"]["content"].as_str() {
-                                if !content.is_empty() {
-                                    st.full_content.push_str(content);
-                                    delta_to_emit = Some(content.to_string());
-                                    tokens_count += content.chars().count() / 4;
-
-                                    push_chat_stream(&self.chat_stream_buf, content);
-                                    if let Some(ref cb) = st.on_chunk {
-                                        cb(content);
-                                    }
-                                }
-                            }
-                        }
-                        // Lemonade reasoning_content format (thinking models)
-                        if let Some(reasoning) = val["choices"][0]["delta"]["reasoning_content"].as_str() {
-                            if !reasoning.is_empty() {
-                                self.emit_event("ai-thinking", json!({ "thought": reasoning }));
-                                st.reasoning_buf.push_str(reasoning);
-                                // Cap the in-turn reasoning buffer — a verbose thinking
-                                // model (GLM / Qwen-MTP) can otherwise grow it to
-                                // hundreds of MB in one turn (backend RSS spike). Keep
-                                // the tail; only used for promotion when content empty.
-                                const MAX_REASONING_BUF: usize = 256_000;
-                                drain_front_to_cap(&mut st.reasoning_buf, MAX_REASONING_BUF);
-                                tokens_count += reasoning.chars().count() / 4;
-
-                                // Stream reasoning to the UI so the user sees live
-                                // progress instead of a frozen "Thinking..." state.
-                                // For thinking models the reasoning IS the visible content.
-                                push_chat_stream(&self.chat_stream_buf, reasoning);
-                                if let Some(ref cb) = st.on_chunk {
-                                    cb(&format!("<think>{}</think>", reasoning));
-                                }
-                            }
-                        }
-                        // Lemonade non-streaming: content in message.reasoning_content
-                        if let Some(reasoning) = val["message"]["reasoning_content"].as_str() {
-                            if !reasoning.is_empty() && st.full_content.is_empty() {
-                                st.full_content.push_str(reasoning);
-                                delta_to_emit = Some(reasoning.to_string());
-                                tokens_count += reasoning.chars().count() / 4;
-                                if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                    b.push_str(reasoning);
-                                }
-                                if let Some(ref cb) = st.on_chunk {
-                                    cb(&format!("<think>{}</think>", reasoning));
-                                }
-                            }
-                        }
-
-                        // Capture local engine timings (predicted_per_second, prompt_per_second, MTP draft acceptance, cache hits)
-                        if let Some(timings) = val.get("timings") {
-                            if let Some(ref cb) = st.on_chunk {
-                                cb(&format!("[METRICS:{}]", timings));
-                            }
-                        }
-                            
-                        // Emit live stats every 250ms for local inference
-                        if emit_progress && last_progress_emit.elapsed().as_millis() >= 250 {
-                            let elapsed = start_time.elapsed().as_secs_f64();
-                            let tokens_per_sec = if elapsed > 0.05 { tokens_count as f64 / elapsed } else { 0.0 };
-                            let estimated_total_tokens = tokens_count * 3; // Rough estimate: we're ~30% through
-                            let remaining_secs = if tokens_per_sec > 0.1 { ((estimated_total_tokens.saturating_sub(tokens_count)) as f64 / tokens_per_sec).max(0.0) } else { 0.0 };
-                            
-                            let progress_pct = if estimated_total_tokens > 0 { ((tokens_count as f64 / estimated_total_tokens as f64) * 100.0).min(99.0) as u32 } else { 0 };
-                            
-                            self.emit_event("inference-progress", serde_json::json!({
-                                "progress": progress_pct,
-                                "tokens_per_sec": tokens_per_sec.round(),
-                                "elapsed_secs": elapsed.round() as u64,
-                                "remaining_secs": remaining_secs.round(),
-                                "status": "generating"
-                            }));
-
-                            if let Some(ref cb) = st.on_chunk {
-                                cb(&format!("[STREAM_STATS:{{\"tokens\":{},\"tps\":{:.1},\"elapsed\":{:.1}}}]", tokens_count, tokens_per_sec, elapsed));
-                            }
-
-                            last_progress_emit = std::time::Instant::now();
-                        }
-                        // native /api /api/chat — thinking models stream `message.thinking`
-                        // long before `message.content`; without this the UI looks frozen for minutes.
-                        if let Some(thinking) = val["message"]["thinking"].as_str() {
-                            if !thinking.is_empty() {
-                                self.emit_event("ai-thinking", json!({ "thought": thinking }));
-                                st.reasoning_buf.push_str(thinking);
-                                const MAX_REASONING_BUF: usize = 256_000;
-                                drain_front_to_cap(&mut st.reasoning_buf, MAX_REASONING_BUF);
-                                tokens_count += thinking.chars().count().max(1) / 4;
-
-                                // Stream thinking tokens to UI so user sees live progress
-                                push_chat_stream(&self.chat_stream_buf, thinking);
-                                if let Some(ref cb) = st.on_chunk {
-                                    cb(&format!("<think>{}</think>", thinking));
-                                }
-
-                                if emit_progress
-                                    && last_progress_emit.elapsed().as_millis() >= 250
-                                {
-                                    let elapsed = start_time.elapsed().as_secs();
-                                    self.emit_event("inference-progress", json!({
-                                        "progress": 15,
-                                        "status": "thinking",
-                                        "elapsed_secs": elapsed,
-                                        "tokens_per_sec": 0,
-                                        "remaining_secs": 0,
-                                    }));
-                                    last_progress_emit = std::time::Instant::now();
-                                }
-                            }
-                        }
-                        // native /api format — answer tokens
-                        if let Some(content) = val["message"]["content"].as_str() {
-                            if content.is_empty() {
-                                // thinking-only chunk; already handled above
-                            } else {
-                            st.full_content.push_str(content);
-                            delta_to_emit = Some(content.to_string());
-                            tokens_count += content.chars().count() / 4;
-
-                            push_chat_stream(&self.chat_stream_buf, content);
-                            if let Some(ref cb) = st.on_chunk {
-                                cb(content);
-                            }
-                            
-                            // Emit progress every 500ms for local inference (native format)
-                            if emit_progress && last_progress_emit.elapsed().as_millis() >= 500 {
-                                let elapsed = start_time.elapsed().as_secs();
-                                let tokens_per_sec = if elapsed > 0 { tokens_count as f64 / elapsed as f64 } else { 1.0 };
-                                let estimated_total_tokens = tokens_count * 3;
-                                let remaining_secs = ((estimated_total_tokens - tokens_count) as f64 / tokens_per_sec).max(0.0);
-                                
-                                let progress_pct = ((tokens_count as f64 / estimated_total_tokens as f64) * 100.0).min(99.0) as u32;
-                                
-                                self.emit_event("inference-progress", serde_json::json!({
-                                    "progress": progress_pct,
-                                    "tokens_per_sec": tokens_per_sec.round(),
-                                    "elapsed_secs": elapsed,
-                                    "remaining_secs": remaining_secs.round(),
-                                    "status": "generating"
-                                }));
-
-                                last_progress_emit = std::time::Instant::now();
-                            }
-                            }
-                        }
-                        // Anthropic: prompt-cache telemetry. message_start carries token
-                        // usage incl. cache_read (billed ~0.1x) and cache_creation (~1.25x).
-                        // Lets you VERIFY caching works — cache_read climbs across a loop's
-                        // iterations once the stable prefix is warm. NOTE: this only applies
-                        // to the API (x-api-key, pay-per-token) path, not the claude.ai
-                        // subscription/WebUI path, which isn't billed per token.
-                        if val["type"] == "message_start" {
-                            let usage = &val["message"]["usage"];
-                            let input = usage["input_tokens"].as_u64().unwrap_or(0);
-                            let cache_read = usage["cache_read_input_tokens"].as_u64().unwrap_or(0);
-                            let cache_write = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0);
-                            if cache_read > 0 || cache_write > 0 {
-                                println!(
-                                    "[CACHE] anthropic: input={} cache_read={} cache_write={} (read ~0.1x, write ~1.25x)",
-                                    input, cache_read, cache_write
-                                );
-                            } else {
-                                println!("[CACHE] anthropic: input={} (no cache this turn)", input);
-                            }
-                            self.emit_event("ai-cache-usage", json!({
-                                "provider": "anthropic",
-                                "input_tokens": input,
-                                "cache_read_input_tokens": cache_read,
-                                "cache_creation_input_tokens": cache_write,
-                            }));
-                        }
-                        // Anthropic format
-                        if val["type"] == "content_block_delta" {
-                            if let Some(content) = val["delta"]["text"].as_str() {
-                                st.full_content.push_str(content);
-                                delta_to_emit = Some(content.to_string());
-                                if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                    b.push_str(content);
-                                }
-                                if let Some(ref cb) = st.on_chunk {
-                                    cb(content);
-                                }
-                            }
-                        }
-
-                        // Extract native tool calls (OpenAI-compatible streaming style).
-                        if let Some(tool_calls) =
-                            val["choices"][0]["delta"]["tool_calls"].as_array()
-                        {
-                            for tc in tool_calls {
-                                let index = tc["index"].as_u64().unwrap_or(0) as usize;
-                                while st.native_tool_calls.len() <= index {
-                                    st.native_tool_calls.push(ToolCall {
-                                        id: String::new(),
-                                        type_field: "function".to_string(),
-                                        function: ToolFunction {
-                                            name: String::new(),
-                                            arguments: String::new(),
-                                        },
-                                        context: None,
-                                    });
-                                }
-
-                                let current_tc = &mut st.native_tool_calls[index];
-                                if let Some(id) = tc["id"].as_str() {
-                                    current_tc.id.push_str(id);
-                                }
-                                if let Some(name) = tc["function"]["name"].as_str() {
-                                    current_tc.function.name.push_str(name);
-                                }
-                                if let Some(args) = tc["function"]["arguments"].as_str() {
-                                    current_tc.function.arguments.push_str(args);
-                                }
-                            }
-                        }
-                        // Extract native /api /api/chat tool calls.
-                        //
-                        // This is the critical path for local and remote native /api servers
-                        // servers that return chunks shaped like:
-                        // { "message": { "tool_calls": [{ "function": { ... } }] } }
-                        //
-                        // Before this, capable Qwen/DeepSeek/MoE models could
-                        // choose a tool successfully and the IDE would ignore it,
-                        // making the agent look alive while doing nothing.
-                        if let Some(tool_calls) = val["message"]["tool_calls"].as_array() {
-                            for tc in tool_calls {
-                                let function = &tc["function"];
-                                let name = function["name"]
-                                    .as_str()
-                                    .or_else(|| tc["name"].as_str())
-                                    .unwrap_or("")
-                                    .to_string();
-                                if name.trim().is_empty() {
-                                    continue;
-                                }
-
-                                let args_value = function
-                                    .get("arguments")
-                                    .or_else(|| tc.get("arguments"))
-                                    .cloned()
-                                    .unwrap_or_else(|| json!({}));
-                                let arguments = match args_value {
-                                    Value::String(s) => s,
-                                    other => other.to_string(),
-                                };
-
-                                let id = tc["id"]
-                                    .as_str()
-                                    .map(|s| s.to_string())
-                                    .unwrap_or_else(|| {
-                                        format!(
-                                            "local_call_{}_{}",
-                                            iteration,
-                                            st.native_tool_calls.len() + 1
-                                        )
-                                    });
-
-                                st.native_tool_calls.push(ToolCall {
-                                    id,
-                                    type_field: "function".to_string(),
-                                    function: ToolFunction { name, arguments },
-                                    context: None,
-                                });
-                            }
-                        }
-                        // Anthropic streaming: content_block_start starts a tool_use block
-                        if val["type"] == "content_block_start" {
-                            let block = &val["content_block"];
-                            if block["type"] == "tool_use" {
-                                let idx = val["index"].as_u64().unwrap_or(0) as usize;
-                                let id = block["id"].as_str().unwrap_or("").to_string();
-                                let name = block["name"].as_str().unwrap_or("").to_string();
-                                anthropic_tool_builders.insert(idx, (id, name, String::new()));
-                            }
-                            // Anthropic streaming: thinking content blocks
-                            if block["type"] == "thinking" {
-                                self.emit_event("ai-thinking", json!({ "thought": "(thinking...)" }));
-                            }
-                        }
-                        // Anthropic streaming: content_block_delta accumulates tool input JSON OR thinking text
-                        else if val["type"] == "content_block_delta" {
-                            let delta = &val["delta"];
-                            if delta["type"] == "input_json_delta" {
-                                let idx = val["index"].as_u64().unwrap_or(0) as usize;
-                                if let Some(partial) = delta["partial_json"].as_str() {
-                                    if let Some(builder) = anthropic_tool_builders.get_mut(&idx) {
-                                        builder.2.push_str(partial);
-                                    }
-                                }
-                            }
-                            // Anthropic thinking content blocks
-                            if delta["type"] == "thinking" {
-                                if let Some(text) = delta["thinking"].as_str() {
-                                    self.emit_event("ai-thinking", json!({ "thought": text }));
-                                    st.reasoning_buf.push_str(text);
-                                }
-                            }
-                            // Regular text content blocks
-                            if let Some(text) = delta["text"].as_str() {
-                                st.full_content.push_str(text);
-                                delta_to_emit = Some(text.to_string());
-                                if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                    b.push_str(text);
-                                }
-                                if let Some(ref cb) = st.on_chunk {
-                                    cb(text);
-                                }
-                            }
-                        }
-                        // Anthropic streaming: content_block_stop finalizes the tool call
-                        else if val["type"] == "content_block_stop" {
-                            let idx = val["index"].as_u64().unwrap_or(0) as usize;
-                            if let Some((id, name, args)) = anthropic_tool_builders.remove(&idx) {
-                                if !name.is_empty() {
-                                    st.native_tool_calls.push(ToolCall {
-                                        id,
-                                        type_field: "function".to_string(),
-                                        function: ToolFunction {
-                                            name,
-                                            arguments: args,
-                                        },
-                                        context: None,
-                                    });
-                                }
-                            }
-                        }
-                        // Anthropic non-streaming tool_use (fallback for non-streaming responses)
-                        else if val["type"] == "tool_use" {
-                            if let (Some(id), Some(name)) =
-                                (val["id"].as_str(), val["name"].as_str())
-                            {
-                                st.native_tool_calls.push(ToolCall {
-                                    id: id.to_string(),
-                                    type_field: "function".to_string(),
-                                    function: ToolFunction {
-                                        name: name.to_string(),
-                                        arguments: val["input"].to_string(),
-                                    },
-                                    context: None,
-                                });
-                            }
-                        }
-
+                        self.parse_openai_delta(&mut st, &val, &mut delta_to_emit).await;
+                        self.emit_stream_progress(&mut st, &val, &mut delta_to_emit).await;
+                        self.parse_native_chat(&mut st, &val, &mut delta_to_emit).await;
+                        self.parse_anthropic_text(&mut st, &val, &mut delta_to_emit).await;
+                        self.parse_stream_tool_calls(&mut st, &val, &mut delta_to_emit, iteration).await;
+                        self.parse_anthropic_blocks(&mut st, &val, &mut delta_to_emit).await;
                         if let Some(delta) = delta_to_emit {
                             if !delta.is_empty() && st.on_chunk.is_none() {
                                 self.emit_event("ai-content-delta", json!({ "delta": delta }));
@@ -3639,7 +3299,7 @@ impl Sentient {
             // than render a blank "(no response)" turn that looks like the agent is
             // broken, fail loudly with an actionable message. This is the single
             // most common "agent isn't working" symptom for local-model setups.
-            if sse_lines_seen == 0
+            if st.stream.sse_lines_seen == 0
                 && st.full_content.trim().is_empty()
                 && st.reasoning_buf.trim().is_empty()
                 && st.native_tool_calls.is_empty()
@@ -3691,9 +3351,9 @@ impl Sentient {
             }
             
             // Emit completion event with final stats for all local providers.
-            if emit_progress {
-                let total_elapsed = start_time.elapsed().as_secs();
-                let final_tokens_per_sec = if total_elapsed > 0 { tokens_count as f64 / total_elapsed as f64 } else { 0.0 };
+            if st.stream.emit_progress {
+                let total_elapsed = st.stream.start_time.elapsed().as_secs();
+                let final_tokens_per_sec = if total_elapsed > 0 { st.stream.tokens_count as f64 / total_elapsed as f64 } else { 0.0 };
                 
                 {
                     self.emit_event("inference-progress", serde_json::json!({
@@ -3702,7 +3362,7 @@ impl Sentient {
                         "elapsed_secs": total_elapsed,
                         "remaining_secs": 0,
                         "status": "complete",
-                        "total_tokens": tokens_count
+                        "total_tokens": st.stream.tokens_count
                     }));
                 }
             }
@@ -3822,94 +3482,11 @@ impl Sentient {
             }
 
             // Process tool calls if present
-            if let Some(tool_calls) = st.chat_message.tool_calls.clone() {
-                // This turn yielded executable tool calls (native, MD-JSON parsed,
-                // or AutoApplied) — reset the no-tool recovery counter.
-                st.no_tool_content_turns = 0;
-                let prefetch_specs: Vec<(String, String)> = tool_calls
-                    .iter()
-                    .map(|tc| {
-                        (
-                            crate::tool_aliases::canonical_tool_name(&tc.function.name).to_string(),
-                            tc.function.arguments.clone(),
-                        )
-                    })
-                    .collect();
-                st.prefetched = crate::streaming_tool_executor::prefetch_parallel_tools(
-                    &self.tool_invoker,
-                    &prefetch_specs,
-                )
-                .await;
-
-                for (tool_idx, tool_call) in tool_calls.iter().enumerate() {
-                    let mut tr = ToolRun::new(tool_call.clone(), tool_idx);
-                    step!(self.announce_tool(&mut st, &mut tr).await?);
-
-                    step!(self.normalize_call(&mut st, &mut tr).await?);
-
-                    step!(self.pre_check(&mut st, &mut tr, iteration).await?);
-
-                    step!(self.track_call(&mut st, &mut tr).await?);
-
-                    step!(self.snapshot_proposal(&mut st, &mut tr).await?);
-
-                    step!(self.execute_tool(&mut st, &mut tr, iteration).await?);
-
-                    step!(self.auto_apply_patch(&mut st, &mut tr).await?);
-
-                    step!(self.queue_proposal(&mut st, &mut tr).await?);
-
-                    step!(self.inject_diagnostics(&mut st, &mut tr, iteration).await?);
-
-                    step!(self.record_result(&mut st, &mut tr, iteration).await?);
-
-                    step!(self.track_edits(&mut st, &mut tr).await?);
-                }
-
-                // Compress old tool results for small models to prevent context overflow.
-                // Keep only the last 3 full results; summarize older ones to one-liners.
-                if st.is_small_model {
-                    let tool_indices: Vec<usize> = st.messages.iter().enumerate()
-                        .filter(|(_, m)| m.role == "tool")
-                        .map(|(i, _)| i)
-                        .collect();
-                    if tool_indices.len() > 3 {
-                        for &idx in tool_indices.iter().take(tool_indices.len() - 3) {
-                            if let Some(msg) = st.messages.get_mut(idx) {
-                                let text = msg.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
-                                if text.len() > 200 {
-                                    let first = text.lines().next().unwrap_or("");
-                                    msg.content = Some(MessageContent::Text(
-                                        format!("[tool result — {} chars] {}…", text.len(), truncate_bytes(first, 100))
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                }
-
-                continue; // Continue next iteration with tool results
+            if st.chat_message.tool_calls.is_some() {
+                step!(self.run_tool_calls(&mut st, iteration).await?);
             } else {
                 // No tool calls, AI just answered.
-                st.final_text = st.chat_message
-                    .content
-                    .as_ref()
-                    .map(|c| c.as_str().to_string())
-                    .unwrap_or_default();
-
-                step!(self.refusal_recovery(&mut st).await?);
-
-                step!(self.text_turn_policy(&mut st, iteration).await?);
-
-                step!(self.record_outcome(&mut st, iteration).await?);
-
-                step!(self.no_tool_recovery(&mut st).await?);
-
-                step!(self.stall_guard(&mut st).await?);
-
-                step!(self.yolo_nudge(&mut st, iteration).await?);
-
-                step!(self.finalize_answer(&mut st).await?);
+                step!(self.text_turn(&mut st, iteration).await?);
             }
         } // end of iteration loop
 

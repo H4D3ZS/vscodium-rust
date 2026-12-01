@@ -2,9 +2,10 @@
 mod observe;
 mod control;
 mod tools;
+mod stream;
 mod state;
 
-pub use state::{LoopState, ToolRun};
+pub use state::{LoopState, StreamStats, ToolRun};
 
 /// Verify-gate retries before completion is allowed with a warning.
 pub(crate) const MAX_VERIFY_FIX_ATTEMPTS: u32 = 3;

@@ -65,6 +65,7 @@ pub struct LoopState {
     pub stream_stalled: bool,
     pub chat_message: ChatMessage,
     pub final_text: String,
+    pub stream: StreamStats,
     pub prefetched: std::collections::HashMap<usize, Result<Value, String>>,
     pub raw_completion_keyword: bool,
     pub bailed_without_action: bool,
@@ -104,6 +105,38 @@ impl ToolRun {
             proposal_old: None,
             is_blocked: false,
             blocked_msg: String::new(),
+        }
+    }
+}
+
+/// Bookkeeping of the SSE stream being read for the current turn.
+pub struct StreamStats {
+    pub sse_lines_seen: usize,
+    pub anthropic_tool_builders: std::collections::HashMap<usize, (String, String, String)>,
+    pub tokens_count: usize,
+    pub start_time: std::time::Instant,
+    pub last_progress_emit: std::time::Instant,
+    pub emit_progress: bool,
+    pub line_buffer: String,
+    pub token_deadline: std::time::Instant,
+    pub max_activity: usize,
+    pub last_loop_scan_len: usize,
+}
+
+impl Default for StreamStats {
+    fn default() -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            sse_lines_seen: 0,
+            anthropic_tool_builders: Default::default(),
+            tokens_count: 0,
+            start_time: now,
+            last_progress_emit: now,
+            emit_progress: false,
+            line_buffer: String::new(),
+            token_deadline: now,
+            max_activity: 0,
+            last_loop_scan_len: 0,
         }
     }
 }

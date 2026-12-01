@@ -1,4 +1,4 @@
-use super::{Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS};
+use super::{sub, Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS};
 use crate::domain::ai::engine::autonomous::*;
 use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
 use crate::domain::ai::engine::types::*;
@@ -244,6 +244,29 @@ impl Sentient {
                     });
                     return Ok(Flow::Continue);
                 }
+        Ok(Flow::Next)
+    }
+
+    pub(crate) async fn text_turn(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
+                st.final_text = st.chat_message
+                    .content
+                    .as_ref()
+                    .map(|c| c.as_str().to_string())
+                    .unwrap_or_default();
+
+                sub!(self.refusal_recovery(st).await?);
+
+                sub!(self.text_turn_policy(st, iteration).await?);
+
+                sub!(self.record_outcome(st, iteration).await?);
+
+                sub!(self.no_tool_recovery(st).await?);
+
+                sub!(self.stall_guard(st).await?);
+
+                sub!(self.yolo_nudge(st, iteration).await?);
+
+                sub!(self.finalize_answer(st).await?);
         Ok(Flow::Next)
     }
 }
