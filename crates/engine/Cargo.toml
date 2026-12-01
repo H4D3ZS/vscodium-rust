@@ -76,8 +76,15 @@ futures-util = "0.3"
 bytes = "1"
 agent-client-protocol = { version = "=5.6.1", features = ["process", "stdio"] }
 enigo = "0.6.1"
+# craft-anything (pinned submodule): library crates only, never its egui app, CLI or MCP server.
+# Optional: see docs/craft.md for the build-size numbers.
+craft-anything-engine = { path = "../../third_party/craft-anything/crates/engine", optional = true }
+craft-anything-platform = { path = "../../third_party/craft-anything/crates/platform", optional = true }
+craft-anything-evidence = { path = "../../third_party/craft-anything/crates/evidence", optional = true }
 
 [features]
+# Off by default: the native craft-anything study/check engine (docs/craft.md).
+craft = ["dep:craft-anything-engine", "dep:craft-anything-platform", "dep:craft-anything-evidence"]
 # Build the IDA Pro (idalib) decompiler backend. Needs the IDA SDK, LLVM and a licensed IDA; see docs/third-party.md.
 ida = ["re/ida"]
 
@@ -121,14 +128,9 @@ codegen-units = 16
 strip = true # smaller installer
 
 [patch.crates-io]
-rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
-# rand's git tag pulls rand_core/rand_chacha from the same repo. Patch them
-# explicitly too, so crates that depend on rand_core directly (e.g. rand_distr,
-# used by turbovec) link the SAME rand_core instance — otherwise the git and
-# crates.io copies of rand_core@0.6.4 are distinct crates and trait impls
-# (SeedableRng/Distribution) don't line up. See turbovec integration.
-rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
-rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+# rand/rand_core/rand_chacha were patched to the git tag 0.8.6 before it hit crates.io.
+# That git rand_core drops the `CryptoRng` supertrait of `CryptoRngCore`, which breaks
+# crypto-bigint 0.5 (craft-anything -> rsa/p256), so the published 0.8.6 is used instead.
 # candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
 candle-core = { path = "../../third_party/candle-core" }
 half = { git = "https://github.com/starkat99/half-rs", tag = "v2.3.1" }
