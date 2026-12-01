@@ -25,7 +25,7 @@ mod plan;
 mod tool_exec;
 mod state;
 
-pub use state::{LoopState, StreamStats, ToolRun};
+pub use state::{LoopState, StreamStats, ToolRun, YoloGuard};
 pub use prompt_parts::PromptParts;
 
 /// Cold-start (model load + prefill) and warm inter-token budgets of a stream.

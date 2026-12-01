@@ -1,4 +1,4 @@
-use super::LoopState;
+use super::{LoopState, YoloGuard};
 use crate::domain::ai::engine::sentient::Sentient;
 use std::sync::atomic::Ordering;
 
@@ -28,6 +28,7 @@ impl Sentient {
         let auto_yolo = st.is_persistent_mode && !st.is_chat_mode;
         if auto_yolo && !yolo_already_on {
             self.set_yolo_mode(true);
+            st.yolo_guard = Some(YoloGuard(self.yolo_mode.clone()));
             println!("[AI] Auto-enabled YOLO for persistent mode '{}'", st.mode_str.as_str());
         }
         let yolo_start = self.yolo_mode.load(Ordering::SeqCst);

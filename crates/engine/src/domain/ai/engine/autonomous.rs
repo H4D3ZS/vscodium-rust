@@ -22,9 +22,21 @@ impl Sentient {
         req: AiRequest,
         on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     ) -> Result<String> {
+        // FIM completions are a latency path: nothing to persist.
+        let persist = req.mode.as_deref() != Some("Completion");
         let mut st = LoopState::new(req, on_chunk);
-        early!(self.begin_run(&mut st).await?);
-        early!(self.prepare_run(&mut st).await?);
+        let result = self.run_loop(&mut st).await;
+        if persist {
+            self.memory_store.flush_to_disk().await;
+        }
+        result
+    }
+
+    /// The phase sequence. Every exit goes back through `autonomous_loop`, which
+    /// flushes memory; `st` owns the YOLO guard, so dropping it restores YOLO.
+    async fn run_loop(&self, st: &mut LoopState) -> Result<String> {
+        early!(self.begin_run(st).await?);
+        early!(self.prepare_run(st).await?);
         let budget = crate::domain::ai::memory_budget::MemoryBudget::new(
             crate::domain::ai::memory_budget::BudgetConfig::default(),
         );
@@ -32,16 +44,16 @@ impl Sentient {
             if !self.within_budget(&budget, iteration) {
                 break;
             }
-            step!(self.prepare_turn(&mut st, iteration).await?);
-            let request = self.build_turn_request(&mut st, iteration).await?;
-            step!(self.call_model(&mut st, &request, iteration).await?);
-            step!(self.interpret_response(&mut st).await?);
+            step!(self.prepare_turn(st, iteration).await?);
+            let request = self.build_turn_request(st, iteration).await?;
+            step!(self.call_model(st, &request, iteration).await?);
+            step!(self.interpret_response(st).await?);
             if st.chat_message.tool_calls.is_some() {
-                step!(self.run_tool_calls(&mut st, iteration).await?);
+                step!(self.run_tool_calls(st, iteration).await?);
             } else {
-                step!(self.text_turn(&mut st, iteration).await?);
+                step!(self.text_turn(st, iteration).await?);
             }
         }
-        self.finish_without_answer(&mut st).await
+        self.finish_without_answer(st).await
     }
 }

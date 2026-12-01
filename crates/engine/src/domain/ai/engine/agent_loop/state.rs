@@ -66,6 +66,7 @@ pub struct LoopState {
     pub stream_stalled: bool,
     pub chat_message: ChatMessage,
     pub final_text: String,
+    pub yolo_guard: Option<YoloGuard>,
     pub mcp_tools: Vec<Value>,
     pub supports_native_tools_payload: bool,
     pub system_msg: String,
@@ -163,5 +164,15 @@ impl Default for StreamStats {
             max_activity: 0,
             last_loop_scan_len: 0,
         }
+    }
+}
+
+/// Turns YOLO back off when the run that auto-enabled it ends, on any exit path
+/// (success, error, early `Done`, panic or a dropped future).
+pub struct YoloGuard(pub std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for YoloGuard {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 }

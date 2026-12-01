@@ -219,7 +219,6 @@ impl Sentient {
             };
             self.memory_store.store_message(&assistant_msg).await;
         }
-        self.memory_store.flush_to_disk().await;
         Ok(self.ground_final_answer(return_res, st.is_local_provider))
     }
 }

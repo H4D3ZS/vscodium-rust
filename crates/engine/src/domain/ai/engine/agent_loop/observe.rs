@@ -47,8 +47,6 @@ impl Sentient {
                     }).await;
                 }
 
-                // Synchronous flush: guarantees memory is safely on disk even if AI is unloaded immediately
-                self.memory_store.flush_to_disk().await;
                 return Ok(Flow::Done(self.ground_final_answer(final_res, st.is_local_provider)));
     }
 

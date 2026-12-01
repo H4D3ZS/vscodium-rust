@@ -295,3 +295,52 @@ fn huge_user_message_is_cut_in_the_middle_with_a_visible_marker() {
     assert!(sent.contains("omitted from the middle"), "no visible truncation marker");
     assert!(sent.len() < 60_000, "user message was not shortened");
 }
+
+fn stop_after_first_tool() -> Hook {
+    Box::new(|engine| {
+        let cb: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |c: &str| {
+            if c.starts_with("[TOOL_START") {
+                engine.stop();
+            }
+        });
+        Some(cb)
+    })
+}
+
+/// The three ways a run can end: success, provider error, early `Done` (stop signal).
+fn three_exits() -> Vec<(&'static str, Out)> {
+    let (url, _s) = serve(vec![sse_text("Plain reply.")]);
+    let ok = run_with(request(&url, "Agent", "What is two plus two?"), None);
+    let err = run_with(request("http://127.0.0.1:1", "Agent", "What is two plus two?"), None);
+    let (url, _s) = serve(vec![sse_tool("view_file", json!({"path": "hello.txt"}))]);
+    let early = run_with(request(&url, "Agent", "Analyze hello.txt."), Some(stop_after_first_tool()));
+    assert_eq!(early.res.as_ref().unwrap(), "Execution stopped by user.");
+    assert!(err.res.is_err());
+    vec![("success", ok), ("error", err), ("early done", early)]
+}
+
+#[test]
+fn yolo_is_restored_after_every_exit() {
+    for (name, o) in three_exits() {
+        assert!(!o.engine.is_yolo_mode(), "YOLO left on after {name}");
+    }
+}
+
+#[test]
+fn yolo_that_was_already_on_stays_on() {
+    let (url, _s) = serve(vec![sse_text("Plain reply.")]);
+    let hook: Hook = Box::new(|e| {
+        e.set_yolo_mode(true);
+        None
+    });
+    let o = run_with(request(&url, "Agent", "What is two plus two?"), Some(hook));
+    assert!(o.engine.is_yolo_mode(), "a pre-existing YOLO setting must not be cleared");
+}
+
+#[test]
+fn memory_is_flushed_after_every_exit() {
+    for (name, o) in three_exits() {
+        let dirty = o.engine.memory_store.is_dirty.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(!dirty, "memory left unflushed after {name}");
+    }
+}
