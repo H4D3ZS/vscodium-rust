@@ -67,6 +67,7 @@ impl Sentient {
         sub!(self.merge_history(st).await?);
         self.load_tools(st).await;
         self.trim_tools(st).await;
+        crate::domain::ai::mcp_names::qualify_tool_list(&mut st.tools);
         // 4. System Prompt Logic
         let has_custom_system = st.messages.iter().any(|m| m.role == "system");
         if !has_custom_system {
@@ -110,6 +111,18 @@ impl Sentient {
             "error": format!("Memory budget exceeded (RSS: {rss_mb}MB, state: {:?}). Stopping to prevent crash.", state)
         }));
         false
+    }
+
+    /// Token / cost / wall-clock ceiling of the run: the stop message once one is
+    /// hit. Auto mode does not lift these.
+    pub(crate) fn budget_stop(&self, st: &LoopState) -> Option<String> {
+        let why = st.budget.exceeded()?;
+        println!("[AI] Run budget exceeded: {why} - stopping.");
+        self.emit_event("ai-error", json!({ "error": format!("Run stopped: {why} exceeded") }));
+        Some(format!(
+            "Run stopped: the {why} was exceeded. Raise it with KORTEX_RUN_MAX_TOKENS / \
+             KORTEX_RUN_MAX_COST_USD / KORTEX_RUN_MAX_SECS if this run is meant to be that large."
+        ))
     }
 
     /// Per-iteration context hygiene, directives and provider/model routing.

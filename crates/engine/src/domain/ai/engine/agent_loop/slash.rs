@@ -58,7 +58,8 @@ impl Sentient {
             return Ok(SlashResult::Handled(Self::slash_help()));
         }
         if cmd == "/yolo" {
-            let new_state = !self.is_yolo_mode();
+            let new_state = !self.auto_mode();
+            self.set_auto_mode(new_state);
             self.set_yolo_mode(new_state);
             return Ok(SlashResult::Handled(if new_state {
                 " **YOLO MODE ENGAGED**— Full sentient autonomy. Pre-flight checks disabled. Auto-applying patches. 200 iteration ceiling. I will not stop until MISSION_ACCOMPLISHED.".into()

@@ -39,10 +39,20 @@ impl HadesNativeState {
         let preamble = self.build_context_preamble(trimmed);
         let engine_messages = self.build_engine_messages(&preamble);
         let engine = self.ensure_services().state.ai.engine.clone();
+        // The Auto mode switch is the user's alone; the engine mirrors it per run.
+        engine.set_auto_mode(self.chat.yolo);
         let req = self.build_ai_request(engine_messages);
         let on_chunk = super::ai_stream::start_turn_stream(&self.chat.turn);
         super::ai_stream::spawn_turn(engine, req, on_chunk, self.chat.turn.clone());
         true
+    }
+
+    /// Pushes the user's Auto mode switch to the engine right away, so turning it
+    /// off also stops a run in progress from auto-approving its next tool call.
+    pub fn sync_auto_mode(&mut self) {
+        if let Some(svc) = self.services.as_ref() {
+            svc.state.ai.engine.set_auto_mode(self.chat.yolo);
+        }
     }
 
     /// Text prepended to the last message: the active agent profile's

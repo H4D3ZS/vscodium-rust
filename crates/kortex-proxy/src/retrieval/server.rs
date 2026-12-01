@@ -3,7 +3,7 @@
 //! Extracted from `main.rs` so the IDE can host this router **in-process**
 //! (see [`super::host`]) as well as from the standalone `aim-proxy` binary. Each intercepted request has the
 //! last user turn pulled out, matching workspace chunks retrieved, and those
-//! prepended as a leading system block; anything that finds nothing (or is too
+//! prepended as a fenced UNTRUSTED block to that user turn (never the system role); anything that finds nothing (or is too
 //! slow, or has no catalog) is forwarded untouched.
 
 use axum::{

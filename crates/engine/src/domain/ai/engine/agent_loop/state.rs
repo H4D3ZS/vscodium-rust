@@ -67,6 +67,10 @@ pub struct LoopState {
     pub chat_message: ChatMessage,
     pub final_text: String,
     pub yolo_guard: Option<YoloGuard>,
+    /// Untrusted content (web, outside file, MCP, skill) entered this run and
+    /// no Dangerous action has been confirmed since.
+    pub tainted: bool,
+    pub budget: super::budget::RunBudget,
     pub mcp_tools: Vec<Value>,
     pub supports_native_tools_payload: bool,
     pub system_msg: String,

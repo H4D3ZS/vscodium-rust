@@ -351,7 +351,7 @@ impl AiTools {
     }
 
     /// Tools whose output is untrusted external content.
-    fn is_external_tool(canonical: &str) -> bool {
+    pub(crate) fn is_external_tool(canonical: &str) -> bool {
         matches!(
             canonical,
             "web_fetch"

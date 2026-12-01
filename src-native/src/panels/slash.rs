@@ -52,10 +52,11 @@ impl HadesNativeState {
             }
             SlashAction::ToggleAutoApprove => {
                 self.chat.yolo = !self.chat.yolo;
+                self.sync_auto_mode();
                 let msg = if self.chat.yolo {
-                    "Auto-approve ON — tools run without asking"
+                    "Auto mode: ON — tools run without asking (risky actions after untrusted input still ask)"
                 } else {
-                    "Auto-approve OFF — dangerous tools will ask"
+                    "Auto mode: OFF — writes and commands will ask"
                 };
                 self.toast_manager.push_info(msg);
             }

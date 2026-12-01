@@ -44,9 +44,14 @@ impl Sentient {
             if !self.within_budget(&budget, iteration) {
                 break;
             }
+            if let Some(stop) = self.budget_stop(st) {
+                return Ok(stop);
+            }
             step!(self.prepare_turn(st, iteration).await?);
             let request = self.build_turn_request(st, iteration).await?;
+            st.budget.charge_request(st.payload.to_string().len());
             step!(self.call_model(st, &request, iteration).await?);
+            st.budget.charge_response(st.full_content.len() + st.reasoning_buf.len());
             step!(self.interpret_response(st).await?);
             if st.chat_message.tool_calls.is_some() {
                 step!(self.run_tool_calls(st, iteration).await?);

@@ -1086,7 +1086,7 @@ impl Sentient {
 
     pub async fn summarize_mcp_tools(&self) -> String {
         let mut summary = String::new();
-        if let Ok(mcp_tools) = self.mcp_registry.list_tools().await {
+        if let Ok(mut mcp_tools) = self.mcp_registry.list_tools().await { crate::domain::ai::mcp_names::qualify_tool_list(&mut mcp_tools);
             if !mcp_tools.is_empty() {
                 summary.push_str("\n\n### REGISTERED MCP TOOLS:\n");
                 for tool in mcp_tools {

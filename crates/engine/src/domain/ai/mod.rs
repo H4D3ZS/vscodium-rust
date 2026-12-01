@@ -36,5 +36,7 @@ pub mod streaming_tool_executor;
 pub mod task_planner;
 pub mod tool_aliases;
 pub mod tool_invoker;
+pub mod run_policy;
+pub mod mcp_names;
 pub mod vision_sidecar;
 pub mod workflow_engine;
