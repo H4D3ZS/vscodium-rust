@@ -68,7 +68,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "io-ut
 walkdir = "2"
 tauri-plugin-dialog = { version = "2", optional = true }
 portable-pty = "0.9.0"
-tokio-util = { version = "0.7.10", features = ["codec"] }
+tokio-util = { version = "0.7.10", features = ["codec", "compat"] }
 lsp-types = "0.97"
 axum = "0.7"
 anyhow = "1"
@@ -122,6 +122,7 @@ tokio-tungstenite = "0.20"
 futures-util = "0.3"
 bytes = "1"
 lazy_static = "1.5.0"
+agent-client-protocol = { version = "=5.6.1", features = ["process", "stdio"] }
 enigo = "0.6.1"
 
 [dev-dependencies]
@@ -131,6 +132,12 @@ rmp-serde = "1.3"
 [[bench]]
 name = "ipc_bench"
 harness = false
+
+# ACP (Agent Client Protocol) server: exposes the built-in local agent over stdio
+# so other ACP editors (e.g. Zed) can use it. Headless engine only.
+[[bin]]
+name = "vscodium-rust-acp"
+path = "src/bin/vscodium_rust_acp.rs"
 
 # Standalone CLI shim around the kortex_gac module.
 # Build with: cargo build --release --bin kortex-gac-cli

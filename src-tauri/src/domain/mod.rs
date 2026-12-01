@@ -1,6 +1,7 @@
 //! Domain layer: pure business logic. No `tauri::` imports allowed here.
 //! See ARCHITECTURE.md.
 
+pub mod acp;
 pub mod ai;
 pub mod compat;
 pub mod correlation;

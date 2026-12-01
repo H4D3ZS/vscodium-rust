@@ -440,6 +440,8 @@ pub struct HadesNativeState {
     pub chat_messages: Vec<ChatMessage>,
     pub is_agent_thinking: bool,
     pub ai_turn: Arc<Mutex<AiTurnState>>,
+    /// ACP agent picker/session (see `panels::acp_chat`).
+    pub acp: crate::panels::acp_chat::AcpChatState,
     pub agent_threads: Vec<AgentThread>,
     pub active_thread_idx: usize,
     /// Conversation history has unsaved changes. A streaming answer mutates the
@@ -1454,6 +1456,7 @@ impl HadesNativeState {
             chat_messages: active_messages,
             is_agent_thinking: false,
             ai_turn: Arc::new(Mutex::new(AiTurnState::default())),
+            acp: Default::default(),
             agent_threads: vec![initial_thread],
             active_thread_idx: 0,
             chats_dirty: false,
@@ -3705,6 +3708,7 @@ impl HadesNativeState {
     }
 
     pub fn cancel_ai_turn(&mut self) {
+        self.acp.cancel();
         if let Ok(mut t) = self.ai_turn.lock() {
             t.is_running = false;
         }
@@ -5277,6 +5281,9 @@ impl HadesNativeState {
     /// Sends a prompt to the agent. Returns false when nothing was sent
     /// (empty prompt, or an agent turn is already running).
     pub fn send_ai_prompt(&mut self, prompt: &str) -> bool {
+        if self.acp.is_active() {
+            return self.send_acp_prompt(prompt);
+        }
         let trimmed = prompt.trim();
         if trimmed.is_empty() || self.is_agent_thinking {
             return false;
