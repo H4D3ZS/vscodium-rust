@@ -310,7 +310,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
     });
 
     registry.register(Command {
-        id: "editor.action.rename",
+        id: "editor.action.lang.rename",
         title: "Rename Symbol",
         category: "Editor",
         shortcut: Some("F2"),
@@ -634,8 +634,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Code,
         handler: Arc::new(|view, _window, cx| {
-            view.state.bracket_pairs.toggle_colorization();
-            let enabled = view.state.bracket_pairs.colorization_enabled;
+            view.state.lang.bracket_pairs.toggle_colorization();
+            let enabled = view.state.lang.bracket_pairs.colorization_enabled;
             view.state.status_message = format!(
                 "Bracket Pair Colorization: {}",
                 if enabled { "On" } else { "Off" }
@@ -651,8 +651,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Code,
         handler: Arc::new(|view, _window, cx| {
-            view.state.bracket_pairs.toggle_indent_guides();
-            let enabled = view.state.bracket_pairs.indent_guides.enabled;
+            view.state.lang.bracket_pairs.toggle_indent_guides();
+            let enabled = view.state.lang.bracket_pairs.indent_guides.enabled;
             view.state.status_message =
                 format!("Indent Guides: {}", if enabled { "On" } else { "Off" });
             cx.notify();

@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use lsp::LanguageState;
 pub use automations::WhiteboardState;
 pub use automations::AutomationState;
 pub use settings::SettingsState;
@@ -192,33 +193,14 @@ pub struct HadesNativeState {
     /// Built-in local AI: first-run wizard and settings (see `panels::local_ai`).
     pub local_ai: crate::panels::local_ai::LocalAiState,
     pub settings: SettingsState,
-    pub minimap_hover: Option<(usize, f32)>,
+    pub lang: LanguageState,
 
     // On-Demand Vision for Chat
     pub vision_chat_enabled: bool,
 
-    // Hover Tooltip State
-    pub hover_info: Option<crate::editor::engine::vsx::languages::HoverInfo>,
-    pub hover_row: usize,
-
     // Open VSX & Extensions Subsystem
     pub vsx: crate::editor::vsx::manager::VsxManager,
     pub extensions_category: usize,
-
-    // Standalone Pure Rust LSP Engine
-    pub lsp: Arc<Mutex<crate::editor::engine::lsp::LspManager>>,
-
-    // Ext-Host Sidecar Bridge
-    pub ext_host: Arc<Mutex<crate::editor::engine::vsx::ext_host::ExtHostBridge>>,
-
-    // LSP Advanced Language Features
-    pub code_actions: crate::editor::engine::code_actions::CodeActionState,
-    pub rename: crate::editor::engine::rename::RenameState,
-    pub references: crate::editor::engine::references::ReferencesState,
-    pub sticky_scroll: crate::editor::engine::sticky_scroll::StickyScrollModel,
-    pub minimap: crate::editor::engine::minimap::MinimapModel,
-    pub bracket_pairs: crate::editor::engine::bracket_pairs::BracketPairState,
-    pub multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState,
 }
 
 fn resolve_workspace_root(explicit: Option<PathBuf>) -> (Option<PathBuf>, bool) {

@@ -1522,7 +1522,7 @@ impl HadesAppView {
             let _ = this.update_in(cx, |app, _w, cx| {
                 if !refs.is_empty() {
                     let count = refs.len();
-                    app.state.references.open(word.clone(), refs, row, col);
+                    app.state.lang.references.open(word.clone(), refs, row, col);
                     app.state.status_message =
                         format!("Found {} reference(s) for '{}'", count, word);
                 } else {
@@ -1866,10 +1866,10 @@ impl HadesAppView {
         }
 
         // Rename Symbol modal handling when open
-        if self.state.rename.is_open {
+        if self.state.lang.rename.is_open {
             match key {
                 "escape" => {
-                    self.state.rename.close();
+                    self.state.lang.rename.close();
                     cx.notify();
                     return;
                 }
@@ -1879,13 +1879,13 @@ impl HadesAppView {
                     return;
                 }
                 "backspace" => {
-                    self.state.rename.backspace();
+                    self.state.lang.rename.backspace();
                     cx.notify();
                     return;
                 }
                 c if c.chars().count() == 1 && !ctrl && !alt => {
                     if let Some(ch) = c.chars().next() {
-                        self.state.rename.insert_char(ch);
+                        self.state.lang.rename.insert_char(ch);
                         cx.notify();
                     }
                     return;
@@ -1895,20 +1895,20 @@ impl HadesAppView {
         }
 
         // Code Action menu handling when open
-        if self.state.code_actions.is_open {
+        if self.state.lang.code_actions.is_open {
             match key {
                 "escape" => {
-                    self.state.code_actions.close();
+                    self.state.lang.code_actions.close();
                     cx.notify();
                     return;
                 }
                 "up" => {
-                    self.state.code_actions.select_prev();
+                    self.state.lang.code_actions.select_prev();
                     cx.notify();
                     return;
                 }
                 "down" => {
-                    self.state.code_actions.select_next();
+                    self.state.lang.code_actions.select_next();
                     cx.notify();
                     return;
                 }
@@ -1922,25 +1922,25 @@ impl HadesAppView {
         }
 
         // References Peek overlay handling when open
-        if self.state.references.is_open {
+        if self.state.lang.references.is_open {
             match key {
                 "escape" => {
-                    self.state.references.close();
+                    self.state.lang.references.close();
                     cx.notify();
                     return;
                 }
                 "up" => {
-                    self.state.references.select_prev();
+                    self.state.lang.references.select_prev();
                     cx.notify();
                     return;
                 }
                 "down" => {
-                    self.state.references.select_next();
+                    self.state.lang.references.select_next();
                     cx.notify();
                     return;
                 }
                 "enter" => {
-                    if let Some(loc) = self.state.references.selected_reference().cloned() {
+                    if let Some(loc) = self.state.lang.references.selected_reference().cloned() {
                         let path = loc.file_path.to_string_lossy().to_string();
                         let row = loc.row;
                         let col = loc.col;
@@ -1950,7 +1950,7 @@ impl HadesAppView {
                             tab.cursor_col = col;
                             tab.scroll_row = row.saturating_sub(5);
                         }
-                        self.state.references.close();
+                        self.state.lang.references.close();
                         cx.notify();
                     }
                     return;
@@ -2605,8 +2605,8 @@ impl HadesAppView {
                     cx.spawn_in(window, async move |this, cx| {
                         if let Ok(info) = rx.await {
                             let _ = this.update_in(cx, |app, _w, cx| {
-                                app.state.hover_info = info;
-                                app.state.hover_row = row;
+                                app.state.lang.hover_info = info;
+                                app.state.lang.hover_row = row;
                                 cx.notify();
                             });
                         }
@@ -3202,7 +3202,7 @@ impl HadesAppView {
                             tab.model.ghost_text.clear();
                             tab.model.snippet_session = None;
                             tab.clear_secondary_cursors();
-                            self.state.hover_info = None;
+                            self.state.lang.hover_info = None;
                             cx.notify();
                         }
                         c if c.chars().count() == 1 && !ctrl => {

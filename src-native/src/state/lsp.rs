@@ -1,5 +1,25 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct LanguageState {
+    // Standalone Pure Rust LSP Engine
+    pub lsp: Arc<Mutex<crate::editor::engine::lsp::LspManager>>,
+    // Ext-Host Sidecar Bridge
+    pub ext_host: Arc<Mutex<crate::editor::engine::vsx::ext_host::ExtHostBridge>>,
+    // LSP Advanced Language Features
+    pub code_actions: crate::editor::engine::code_actions::CodeActionState,
+    pub rename: crate::editor::engine::rename::RenameState,
+    pub references: crate::editor::engine::references::ReferencesState,
+    pub sticky_scroll: crate::editor::engine::sticky_scroll::StickyScrollModel,
+    pub minimap: crate::editor::engine::minimap::MinimapModel,
+    pub bracket_pairs: crate::editor::engine::bracket_pairs::BracketPairState,
+    pub multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState,
+    // Hover Tooltip State
+    pub hover_info: Option<crate::editor::engine::vsx::languages::HoverInfo>,
+    pub hover_row: usize,
+    pub minimap_hover: Option<(usize, f32)>,
+}
+
 impl HadesNativeState {
     /// Synchronize active LSP client and notify didOpen for active tab
     pub fn sync_lsp_for_active_tab(&mut self) {
@@ -26,7 +46,7 @@ impl HadesNativeState {
             return;
         }
 
-        if let Ok(mut mgr) = self.lsp.lock() {
+        if let Ok(mut mgr) = self.lang.lsp.lock() {
             if let Some(client) = mgr.ensure_client(&lang) {
                 let _ = client.did_open(&path, &lang, &content);
                 self.vsx.language_services.active_lsp = Some(client);
@@ -35,7 +55,7 @@ impl HadesNativeState {
             }
         }
 
-        if let Ok(bridge) = self.ext_host.lock() {
+        if let Ok(bridge) = self.lang.ext_host.lock() {
             bridge.document_opened(&path, &lang, &content);
         }
     }
@@ -131,7 +151,7 @@ impl HadesNativeState {
             .language_services
             .get_code_actions(&path, row, 0, row, col.max(1));
         if !actions.is_empty() {
-            self.code_actions.open(actions, row, col);
+            self.lang.code_actions.open(actions, row, col);
         } else {
             self.status_message = "No code actions available".to_string();
         }
@@ -139,7 +159,7 @@ impl HadesNativeState {
 
     /// Apply the currently selected Code Action
     pub fn apply_selected_code_action(&mut self) -> bool {
-        let action = match self.code_actions.selected_action() {
+        let action = match self.lang.code_actions.selected_action() {
             Some(a) => a.clone(),
             None => return false,
         };
@@ -159,7 +179,7 @@ impl HadesNativeState {
             }
         }
 
-        self.code_actions.close();
+        self.lang.code_actions.close();
         if applied {
             self.status_message = format!("Applied: {}", action.title);
         }
@@ -181,26 +201,26 @@ impl HadesNativeState {
             return;
         }
 
-        self.rename.open(word, row, col, path);
+        self.lang.rename.open(word, row, col, path);
     }
 
     /// Commit rename symbol across workspace
     pub fn commit_rename(&mut self) -> bool {
-        if !self.rename.has_changed() {
-            self.rename.close();
+        if !self.lang.rename.has_changed() {
+            self.lang.rename.close();
             return false;
         }
 
-        let path = self.rename.file_path.clone();
-        let row = self.rename.row;
-        let col = self.rename.col;
-        let new_name = self.rename.new_name.clone();
+        let path = self.lang.rename.file_path.clone();
+        let row = self.lang.rename.row;
+        let col = self.lang.rename.col;
+        let new_name = self.lang.rename.new_name.clone();
 
         let ws_edit = self
             .vsx
             .language_services
             .rename_symbol(&path, row, col, &new_name);
-        self.rename.close();
+        self.lang.rename.close();
 
         if let Some(edit) = ws_edit {
             let mut edit_count = 0;
@@ -268,7 +288,7 @@ impl HadesNativeState {
             .find_references(&lines, &path, row, col);
         if !refs.is_empty() {
             let count = refs.len();
-            self.references.open(word.clone(), refs, row, col);
+            self.lang.references.open(word.clone(), refs, row, col);
             self.status_message = format!("Found {} reference(s) for '{}'", count, word);
         } else {
             self.status_message = format!("No references found for '{}'", word);

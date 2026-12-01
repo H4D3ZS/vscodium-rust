@@ -144,12 +144,12 @@ impl HadesNativeState {
     }
 
     pub fn toggle_sticky_scroll(&mut self) {
-        self.sticky_scroll.enabled = !self.sticky_scroll.enabled;
+        self.lang.sticky_scroll.enabled = !self.lang.sticky_scroll.enabled;
         self.save_preferences();
     }
 
     pub fn toggle_minimap(&mut self) -> bool {
-        let res = self.minimap.toggle();
+        let res = self.lang.minimap.toggle();
         self.save_preferences();
         res
     }
@@ -211,10 +211,10 @@ impl HadesNativeState {
                     .map(|t| t.model.wrap.enabled)
                     .unwrap_or(true),
                 build_bridge_url: self.build_studio.bridge_url.clone(),
-                minimap: self.minimap.enabled,
-                bracket_pairs: self.bracket_pairs.colorization_enabled,
-                indent_guides: self.bracket_pairs.indent_guides.enabled,
-                sticky_scroll: self.sticky_scroll.enabled,
+                minimap: self.lang.minimap.enabled,
+                bracket_pairs: self.lang.bracket_pairs.colorization_enabled,
+                indent_guides: self.lang.bracket_pairs.indent_guides.enabled,
+                sticky_scroll: self.lang.sticky_scroll.enabled,
                 format_on_save: self.settings.format_on_save,
                 inlay_hints: self.settings.inlay_hints_enabled,
                 theme: self.settings.theme_name.clone(),
@@ -255,10 +255,10 @@ impl HadesNativeState {
             if let Ok(content) = std::fs::read_to_string(file) {
                 if let Ok(prefs) = serde_json::from_str::<EditorPreferences>(&content) {
                     self.settings.tab_size = prefs.tab_size;
-                    self.minimap.enabled = prefs.minimap;
-                    self.bracket_pairs.colorization_enabled = prefs.bracket_pairs;
-                    self.bracket_pairs.indent_guides.enabled = prefs.indent_guides;
-                    self.sticky_scroll.enabled = prefs.sticky_scroll;
+                    self.lang.minimap.enabled = prefs.minimap;
+                    self.lang.bracket_pairs.colorization_enabled = prefs.bracket_pairs;
+                    self.lang.bracket_pairs.indent_guides.enabled = prefs.indent_guides;
+                    self.lang.sticky_scroll.enabled = prefs.sticky_scroll;
                     self.settings.format_on_save = prefs.format_on_save;
                     self.settings.inlay_hints_enabled = prefs.inlay_hints;
                     self.settings.theme_name = prefs.theme.clone();

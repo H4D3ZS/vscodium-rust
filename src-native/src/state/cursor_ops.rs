@@ -72,7 +72,7 @@ impl HadesNativeState {
     }
 
     pub fn toggle_word_highlight(&mut self) -> bool {
-        let res = self.multi_cursor.toggle_highlights();
+        let res = self.lang.multi_cursor.toggle_highlights();
         self.status_message = format!(
             "Word Occurrence Highlights: {}",
             if res { "On" } else { "Off" }

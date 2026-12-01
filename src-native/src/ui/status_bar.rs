@@ -229,7 +229,7 @@ pub fn render_status_bar(
                 // LSP Status — real detected servers and live clients, never a
                 // fixed "rust-analyzer active" claim.
                 .child({
-                    let (detected, running) = match state.lsp.lock() {
+                    let (detected, running) = match state.lang.lsp.lock() {
                         Ok(lsp) => (
                             lsp.detected_servers
                                 .iter()

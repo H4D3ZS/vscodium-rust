@@ -781,13 +781,13 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.sticky_scroll.enabled = !this.state.sticky_scroll.enabled;
+                        this.state.lang.sticky_scroll.enabled = !this.state.lang.sticky_scroll.enabled;
                         this.state.save_preferences();
                         cx.notify();
                     }),
                 )
                 .child(div().text_xs().text_color(theme.text_primary).child(
-                    if state.sticky_scroll.enabled {
+                    if state.lang.sticky_scroll.enabled {
                         "On"
                     } else {
                         "Off"
@@ -2719,7 +2719,7 @@ fn render_advanced_section(
         }
         6 => {
             // Language Servers — real LSP detection
-            let (servers, running) = match state.lsp.lock() {
+            let (servers, running) = match state.lang.lsp.lock() {
                 Ok(g) => (g.detected_servers.clone(), g.clients.len()),
                 Err(_) => (Vec::new(), 0),
             };

@@ -422,5 +422,5 @@ fn test_state_extensions_integration() {
     // Search query and hover fields
     state.vsx.search_query = "rust".to_string();
     assert_eq!(state.vsx.search_query, "rust");
-    assert!(state.hover_info.is_none());
+    assert!(state.lang.hover_info.is_none());
 }

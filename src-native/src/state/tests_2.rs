@@ -57,11 +57,11 @@ fn test_state_multi_cursor_and_word_highlight() {
     state.editor.active_idx = Some(tab_idx);
 
     // Word occurrence highlights toggle
-    assert!(state.multi_cursor.highlight_occurrences);
+    assert!(state.lang.multi_cursor.highlight_occurrences);
     state.toggle_word_highlight();
-    assert!(!state.multi_cursor.highlight_occurrences);
+    assert!(!state.lang.multi_cursor.highlight_occurrences);
     state.toggle_word_highlight();
-    assert!(state.multi_cursor.highlight_occurrences);
+    assert!(state.lang.multi_cursor.highlight_occurrences);
 
     // Put cursor inside 'apple' on line 0
     if let Some(tab) = state.active_tab_mut() {

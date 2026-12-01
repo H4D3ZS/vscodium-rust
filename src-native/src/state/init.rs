@@ -332,12 +332,23 @@ impl HadesNativeState {
                 auto_approve_file_write: true,
                 reasoning_effort: "High".to_string(),
             },
-            minimap_hover: None,
+            lang: LanguageState {
+                lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone()))),
+                ext_host: Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root))),
+                code_actions: crate::editor::engine::code_actions::CodeActionState::new(),
+                rename: crate::editor::engine::rename::RenameState::new(),
+                references: crate::editor::engine::references::ReferencesState::new(),
+                sticky_scroll: crate::editor::engine::sticky_scroll::StickyScrollModel::new(),
+                minimap: crate::editor::engine::minimap::MinimapModel::new(),
+                bracket_pairs: crate::editor::engine::bracket_pairs::BracketPairState::default(),
+                multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState::default(),
+                hover_info: None,
+                hover_row: 0,
+                minimap_hover: None,
+            },
 
             vision_chat_enabled: false,
 
-            hover_info: None,
-            hover_row: 0,
 
             vsx: {
                 let extensions_dir = dirs::home_dir()
@@ -346,17 +357,8 @@ impl HadesNativeState {
                 crate::editor::vsx::manager::VsxManager::new(extensions_dir)
             },
             extensions_category: 0,
-            lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone()))),
-            ext_host: Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root))),
-            code_actions: crate::editor::engine::code_actions::CodeActionState::new(),
-            rename: crate::editor::engine::rename::RenameState::new(),
-            references: crate::editor::engine::references::ReferencesState::new(),
-            sticky_scroll: crate::editor::engine::sticky_scroll::StickyScrollModel::new(),
-            minimap: crate::editor::engine::minimap::MinimapModel::new(),
-            bracket_pairs: crate::editor::engine::bracket_pairs::BracketPairState::default(),
-            multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState::default(),
         };
-        state.vsx.language_services.active_ext_host = Some(state.ext_host.clone());
+        state.vsx.language_services.active_ext_host = Some(state.lang.ext_host.clone());
 
         // git status is refreshed asynchronously by HadesAppView::new so startup
         // never blocks the UI thread on git subprocesses.

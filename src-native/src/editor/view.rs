@@ -46,19 +46,19 @@ pub fn render_editor_pane(
             .child(render_active_editor_tab(
                 tab,
                 is_focused,
-                &state.hover_info,
-                state.hover_row,
-                &state.code_actions,
-                &state.rename,
-                &state.references,
-                &state.sticky_scroll,
-                &state.minimap,
-                &state.bracket_pairs,
-                &state.multi_cursor,
+                &state.lang.hover_info,
+                state.lang.hover_row,
+                &state.lang.code_actions,
+                &state.lang.rename,
+                &state.lang.references,
+                &state.lang.sticky_scroll,
+                &state.lang.minimap,
+                &state.lang.bracket_pairs,
+                &state.lang.multi_cursor,
                 &state.debug,
                 &state.find.query,
                 &state.markdown_preview,
-                &state.minimap_hover,
+                &state.lang.minimap_hover,
                 theme,
                 cx,
             ))
@@ -165,8 +165,8 @@ fn render_active_editor_tab(
                 .px_3()
                 .text_xs()
                 .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-                    if this.state.minimap_hover.is_some() {
-                        this.state.minimap_hover = None;
+                    if this.state.lang.minimap_hover.is_some() {
+                        this.state.lang.minimap_hover = None;
                         cx.notify();
                     }
                 }))
@@ -384,7 +384,7 @@ fn render_active_editor_tab(
                                 .cursor_pointer()
                                 .child("⟨⟩")
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.bracket_pairs.toggle_colorization();
+                                    this.state.lang.bracket_pairs.toggle_colorization();
                                     cx.notify();
                                 }))
                         )
@@ -399,7 +399,7 @@ fn render_active_editor_tab(
                                 .cursor_pointer()
                                 .child("⫼")
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.bracket_pairs.toggle_indent_guides();
+                                    this.state.lang.bracket_pairs.toggle_indent_guides();
                                     cx.notify();
                                 }))
                         )
@@ -510,8 +510,8 @@ fn render_active_editor_tab(
                 .w_full()
                 .overflow_hidden()
                 .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _window, cx| {
-                    if this.state.minimap_hover.is_some() {
-                        this.state.minimap_hover = None;
+                    if this.state.lang.minimap_hover.is_some() {
+                        this.state.lang.minimap_hover = None;
                     }
                     if let Some(tab) = this.state.active_tab_mut() {
                         let dy = match event.delta {
@@ -527,8 +527,8 @@ fn render_active_editor_tab(
                     }
                 }))
                 .on_mouse_exit(cx.listener(|this, _event, _window, cx| {
-                    if this.state.minimap_hover.is_some() {
-                        this.state.minimap_hover = None;
+                    if this.state.lang.minimap_hover.is_some() {
+                        this.state.lang.minimap_hover = None;
                         cx.notify();
                     }
                 }))
@@ -543,13 +543,13 @@ fn render_active_editor_tab(
                         .py_2()
                         .cursor_text()
                         .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-                            if this.state.minimap_hover.is_some() {
-                                this.state.minimap_hover = None;
+                            if this.state.lang.minimap_hover.is_some() {
+                                this.state.lang.minimap_hover = None;
                                 cx.notify();
                             }
                         }))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.minimap_hover = None;
+                            this.state.lang.minimap_hover = None;
                             this.state.layout.focused = FocusedPanel::Editor;
                             cx.notify();
                         }))
@@ -945,8 +945,8 @@ fn render_active_editor_tab(
                         .cursor_pointer()
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-                            if this.state.minimap_hover.is_some() {
-                                this.state.minimap_hover = None;
+                            if this.state.lang.minimap_hover.is_some() {
+                                this.state.lang.minimap_hover = None;
                                 cx.notify();
                             }
                         }))
@@ -1052,8 +1052,8 @@ fn render_active_editor_tab(
                             let pos_y: f32 = event.position.y.into();
                             let track_y = pos_y - 94.0;
                             if track_y < 0.0 || track_y > 400.0 {
-                                if this.state.minimap_hover.is_some() {
-                                    this.state.minimap_hover = None;
+                                if this.state.lang.minimap_hover.is_some() {
+                                    this.state.lang.minimap_hover = None;
                                     cx.notify();
                                 }
                             } else if let Some(tab) = this.state.active_tab() {
@@ -1062,12 +1062,12 @@ fn render_active_editor_tab(
                                     400.0,
                                     tab.lines.len(),
                                 );
-                                this.state.minimap_hover = Some((target_line, pos_y));
+                                this.state.lang.minimap_hover = Some((target_line, pos_y));
                                 cx.notify();
                             }
                         }))
                         .on_mouse_exit(cx.listener(|this, _event, _window, cx| {
-                            this.state.minimap_hover = None;
+                            this.state.lang.minimap_hover = None;
                             cx.notify();
                         }))
                         // Viewport Lens Box (VS Code subtle translucent slider)
@@ -1827,7 +1827,7 @@ fn render_code_action_menu(
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _e, _w, cx| {
-                                    this.state.code_actions.selected_idx = idx;
+                                    this.state.lang.code_actions.selected_idx = idx;
                                     this.state.apply_selected_code_action();
                                     cx.notify();
                                 }),
@@ -1914,7 +1914,7 @@ fn render_rename_dialog(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.rename.close();
+                                this.state.lang.rename.close();
                                 cx.notify();
                             }),
                         ),
@@ -2006,7 +2006,7 @@ fn render_references_peek(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.references.close();
+                                this.state.lang.references.close();
                                 cx.notify();
                             }),
                         ),
@@ -2061,7 +2061,7 @@ fn render_references_peek(
                                             tab.cursor_col = col;
                                             tab.scroll_row = row.saturating_sub(5);
                                         }
-                                        this.state.references.close();
+                                        this.state.lang.references.close();
                                         cx.notify();
                                     }),
                                 )
@@ -2143,11 +2143,11 @@ fn render_minimap_magnifier(
         .flex_col()
         // Monaco parity: hovering out of minimap or moving into/across the preview lens dismisses it
         .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-            this.state.minimap_hover = None;
+            this.state.lang.minimap_hover = None;
             cx.notify();
         }))
         .on_mouse_exit(cx.listener(|this, _event, _window, cx| {
-            this.state.minimap_hover = None;
+            this.state.lang.minimap_hover = None;
             cx.notify();
         }))
         // Clicking directly on the magnifier jumps to that line and exits
@@ -2157,7 +2157,7 @@ fn render_minimap_magnifier(
                 tab.scroll_to(hover_line.saturating_sub(15));
                 this.state.layout.focused = FocusedPanel::Editor;
             }
-            this.state.minimap_hover = None;
+            this.state.lang.minimap_hover = None;
             cx.notify();
         }))
         // Header
@@ -2224,7 +2224,7 @@ fn render_minimap_magnifier(
                                 .text_color(theme.text_subtle)
                                 .child("✕")
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.minimap_hover = None;
+                                    this.state.lang.minimap_hover = None;
                                     cx.notify();
                                 }))
                         ),

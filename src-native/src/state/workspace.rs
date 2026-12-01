@@ -208,11 +208,11 @@ impl HadesNativeState {
             self.refresh_mobile_framework();
 
             // Re-instantiate LSP Manager for the new workspace root
-            self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(path.clone())));
+            self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(path.clone())));
 
             // Re-spawn VSX ExtHostBridge for the new workspace root
-            self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&path)));
-            self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
+            self.lang.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&path)));
+            self.vsx.language_services.active_ext_host = Some(self.lang.ext_host.clone());
 
             // Reset terminals for the new workspace root
             self.terminal.sessions.clear();
@@ -267,9 +267,9 @@ impl HadesNativeState {
         self.search = crate::panels::SearchState::default();
 
         let home = self.workspace_or_home();
-        self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(home.clone())));
-        self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&home)));
-        self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
+        self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(home.clone())));
+        self.lang.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&home)));
+        self.vsx.language_services.active_ext_host = Some(self.lang.ext_host.clone());
 
         self.terminal.sessions.clear();
         self.terminal.pty = None;
@@ -305,9 +305,9 @@ impl HadesNativeState {
         self.refresh_canvases();
 
         // Refresh LSP & ExtHost
-        self.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone())));
-        self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root)));
-        self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
+        self.lang.lsp = Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.clone())));
+        self.lang.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&root)));
+        self.vsx.language_services.active_ext_host = Some(self.lang.ext_host.clone());
 
         for tab in &mut self.editor.tabs {
             let p = Path::new(&tab.path);
