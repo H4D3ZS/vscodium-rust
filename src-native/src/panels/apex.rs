@@ -3376,8 +3376,8 @@ fn render_bundle_intel_tab(
 ) -> impl IntoElement {
     let scan = apex.last_bundle_scan.clone();
     let running = apex.bundle_scan_running;
-    let has_workspace = state.has_workspace;
-    let root = state.workspace_root.clone();
+    let has_workspace = state.workspace.is_open;
+    let root = state.workspace.root.clone();
 
     div()
         .flex()
@@ -3409,7 +3409,7 @@ fn render_bundle_intel_tab(
                         .text_color(if running || !has_workspace { theme.text_muted } else { rgb(0xffffff) })
                         .child(if running { "Scanning…" } else { "Scan Workspace" })
                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
-                            if this.state.has_workspace && !get_apex_state().lock().map(|a| a.bundle_scan_running).unwrap_or(false) {
+                            if this.state.workspace.is_open && !get_apex_state().lock().map(|a| a.bundle_scan_running).unwrap_or(false) {
                                 scan_bundle_intel_background(root.clone());
                                 this.state.toast_manager.push_info("Bundle Intel scan started");
                                 cx.notify();
@@ -3481,21 +3481,21 @@ fn render_bundle_intel_tab(
 }
 
 fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) -> impl IntoElement {
-    let workspace_open = state.has_workspace;
-    let kortex_up = state.kortex_server_running;
+    let workspace_open = state.workspace.is_open;
+    let kortex_up = state.inference.server_running;
     let gate_summary = format!(
         "Terminal: {} · File write: {} · Plan approval: {}",
-        if state.agent_auto_approve_terminal {
+        if state.settings.auto_approve_terminal {
             "auto"
         } else {
             "ask"
         },
-        if state.agent_auto_approve_file_write {
+        if state.settings.auto_approve_file_write {
             "auto"
         } else {
             "ask"
         },
-        if state.require_plan_approval { "on" } else { "off" }
+        if state.settings.require_plan_approval { "on" } else { "off" }
     );
 
     div()
@@ -3511,7 +3511,7 @@ fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) ->
                 theme.text_muted
             },
             &if workspace_open {
-                state.workspace_root.display().to_string()
+                state.workspace.root.display().to_string()
             } else {
                 "Open a folder to scan".to_string()
             },
@@ -3594,7 +3594,7 @@ fn render_scanner_tab(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                let root = this.state.workspace_root.clone();
+                                let root = this.state.workspace.root.clone();
                                 trigger_workspace_scan(root);
                                 this.state.toast_manager.push_info("Workspace Secret Audit started in background...");
                                 cx.notify();
@@ -5434,7 +5434,7 @@ fn render_sentinel_tab(
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(0xffffff))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    let root = this.state.workspace_root.clone();
+                                    let root = this.state.workspace.root.clone();
                                     trigger_workspace_scan(root);
                                     this.state.toast_manager.push_info("MobHunt: Parallel static audit started across workspace...");
                                     cx.notify();
@@ -5708,13 +5708,13 @@ fn render_sentinel_tab(
                                                         .trim_matches('-')
                                                         .to_string();
                                                     let slug = if slug.is_empty() { "finding".to_string() } else { slug };
-                                                    if !this.state.has_workspace {
+                                                    if !this.state.workspace.is_open {
                                                         if let Ok(mut a) = get_apex_state().lock() {
                                                             a.jb_console.push("[h1] Open a folder first: the report is written to <workspace>/reports/".to_string());
                                                         }
                                                         return;
                                                     }
-                                                    let dir = this.state.workspace_root.join("reports");
+                                                    let dir = this.state.workspace.root.join("reports");
                                                     if let Err(e) = std::fs::create_dir_all(&dir) {
                                                         if let Ok(mut a) = get_apex_state().lock() {
                                                             a.jb_console.push(format!("[h1] cannot create reports/: {e}"));
@@ -6203,13 +6203,13 @@ fn render_secops_advisories_section(
                                                     return;
                                                 }
                                             };
-                                            if !this.state.has_workspace {
+                                            if !this.state.workspace.is_open {
                                                 if let Ok(mut a) = get_apex_state().lock() {
                                                     a.jb_console.push("[secops] Open a workspace first to save reports/".to_string());
                                                 }
                                                 return;
                                             }
-                                            let dir = this.state.workspace_root.join("reports");
+                                            let dir = this.state.workspace.root.join("reports");
                                             let _ = std::fs::create_dir_all(&dir);
                                             let path = dir.join(format!("secknowledge-{slug}.md"));
                                             match std::fs::write(&path, &md) {
@@ -6833,7 +6833,7 @@ fn render_jailbreak_tab(
                                                             if let Ok(mut a) = get_apex_state().lock() {
                                                                 a.active_tab = ApexSubTab::Scanner;
                                                             }
-                                                            this.state.active_activity = crate::domain::layout::ActivityTab::ApexSecurity;
+                                                            this.state.layout.activity = crate::domain::layout::ActivityTab::ApexSecurity;
                                                             this.state
                                                                 .toast_manager
                                                                 .push_success(&format!("Audited {pkg_for_audit}: imported {count} findings into APEX Scanner"));

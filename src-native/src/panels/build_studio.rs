@@ -396,7 +396,7 @@ pub fn render_build_studio_panel(
                                 MouseButton::Left,
                                 cx.listener(move |this, _e, _w, cx| {
                                     this.state.browser.navigate(&url);
-                                    this.state.active_right_tab =
+                                    this.state.layout.right_tab =
                                         crate::domain::layout::RightSidebarTab::AgentStudio;
                                     this.state.toast_manager.push_info("Preview opened in the browser panel");
                                     cx.notify();

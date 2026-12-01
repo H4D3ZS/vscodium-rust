@@ -79,8 +79,8 @@ pub fn render_treemap_panel(
     let scan = read();
 
     // First open: start on the workspace root.
-    if scan.dir.as_os_str().is_empty() && state.has_workspace && state.workspace_root.is_dir() {
-        scan_dir(state.workspace_root.clone());
+    if scan.dir.as_os_str().is_empty() && state.workspace.is_open && state.workspace.root.is_dir() {
+        scan_dir(state.workspace.root.clone());
     }
 
     let total: u64 = scan.entries.iter().map(|e| e.size).sum();
@@ -102,10 +102,10 @@ pub fn render_treemap_panel(
         Vec::new()
     };
 
-    let at_root = state.has_workspace && scan.dir == state.workspace_root;
+    let at_root = state.workspace.is_open && scan.dir == state.workspace.root;
     let dir_label = scan
         .dir
-        .strip_prefix(&state.workspace_root)
+        .strip_prefix(&state.workspace.root)
         .map(|p| {
             if p.as_os_str().is_empty() {
                 ".".to_string()
@@ -146,7 +146,7 @@ pub fn render_treemap_panel(
                                 let current = read().dir;
                                 if let Some(parent) = current.parent() {
                                     // Never climb above the workspace.
-                                    if current != this.state.workspace_root {
+                                    if current != this.state.workspace.root {
                                         scan_dir(parent.to_path_buf());
                                     }
                                 }

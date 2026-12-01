@@ -22,14 +22,14 @@ pub fn render_editor_pane(
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let theme = &state.theme;
-    let is_focused = state.focused_panel == FocusedPanel::Editor && state.active_pane == pane_idx;
+    let is_focused = state.layout.focused == FocusedPanel::Editor && state.editor.active_pane == pane_idx;
 
     let target_tab = if pane_idx == 0 {
-        state.active_tab_idx.and_then(|idx| state.tabs.get(idx))
+        state.editor.active_idx.and_then(|idx| state.editor.tabs.get(idx))
     } else {
         state
-            .active_secondary_tab_idx
-            .and_then(|idx| state.secondary_tabs.get(idx))
+            .editor.active_secondary_idx
+            .and_then(|idx| state.editor.secondary_tabs.get(idx))
     };
 
     if let Some(tab) = target_tab {
@@ -38,7 +38,7 @@ pub fn render_editor_pane(
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _event, _window, cx| {
-                    this.state.focused_panel = FocusedPanel::Editor;
+                    this.state.layout.focused = FocusedPanel::Editor;
                     this.state.focus_pane(pane_idx);
                     cx.notify();
                 }),
@@ -46,19 +46,19 @@ pub fn render_editor_pane(
             .child(render_active_editor_tab(
                 tab,
                 is_focused,
-                &state.hover_info,
-                state.hover_row,
-                &state.code_actions,
-                &state.rename,
-                &state.references,
-                &state.sticky_scroll,
-                &state.minimap,
-                &state.bracket_pairs,
-                &state.multi_cursor,
+                &state.lang.hover_info,
+                state.lang.hover_row,
+                &state.lang.code_actions,
+                &state.lang.rename,
+                &state.lang.references,
+                &state.lang.sticky_scroll,
+                &state.lang.minimap,
+                &state.lang.bracket_pairs,
+                &state.lang.multi_cursor,
                 &state.debug,
-                &state.find_query,
+                &state.find.query,
                 &state.markdown_preview,
-                &state.minimap_hover,
+                &state.lang.minimap_hover,
                 theme,
                 cx,
             ))
@@ -70,7 +70,7 @@ pub fn render_editor_pane(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _event, _window, cx| {
-                this.state.focused_panel = FocusedPanel::Editor;
+                this.state.layout.focused = FocusedPanel::Editor;
                 this.state.focus_pane(pane_idx);
                 cx.notify();
             }),
@@ -126,7 +126,7 @@ fn render_active_editor_tab(
         .bg(theme.bg_editor)
         .cursor_text()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-            this.state.focused_panel = FocusedPanel::Editor;
+            this.state.layout.focused = FocusedPanel::Editor;
             cx.notify();
         }))
         // Breadcrumbs Bar
@@ -165,8 +165,8 @@ fn render_active_editor_tab(
                 .px_3()
                 .text_xs()
                 .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-                    if this.state.minimap_hover.is_some() {
-                        this.state.minimap_hover = None;
+                    if this.state.lang.minimap_hover.is_some() {
+                        this.state.lang.minimap_hover = None;
                         cx.notify();
                     }
                 }))
@@ -384,7 +384,7 @@ fn render_active_editor_tab(
                                 .cursor_pointer()
                                 .child("⟨⟩")
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.bracket_pairs.toggle_colorization();
+                                    this.state.lang.bracket_pairs.toggle_colorization();
                                     cx.notify();
                                 }))
                         )
@@ -399,7 +399,7 @@ fn render_active_editor_tab(
                                 .cursor_pointer()
                                 .child("⫼")
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.bracket_pairs.toggle_indent_guides();
+                                    this.state.lang.bracket_pairs.toggle_indent_guides();
                                     cx.notify();
                                 }))
                         )
@@ -510,8 +510,8 @@ fn render_active_editor_tab(
                 .w_full()
                 .overflow_hidden()
                 .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _window, cx| {
-                    if this.state.minimap_hover.is_some() {
-                        this.state.minimap_hover = None;
+                    if this.state.lang.minimap_hover.is_some() {
+                        this.state.lang.minimap_hover = None;
                     }
                     if let Some(tab) = this.state.active_tab_mut() {
                         let dy = match event.delta {
@@ -527,8 +527,8 @@ fn render_active_editor_tab(
                     }
                 }))
                 .on_mouse_exit(cx.listener(|this, _event, _window, cx| {
-                    if this.state.minimap_hover.is_some() {
-                        this.state.minimap_hover = None;
+                    if this.state.lang.minimap_hover.is_some() {
+                        this.state.lang.minimap_hover = None;
                         cx.notify();
                     }
                 }))
@@ -543,14 +543,14 @@ fn render_active_editor_tab(
                         .py_2()
                         .cursor_text()
                         .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-                            if this.state.minimap_hover.is_some() {
-                                this.state.minimap_hover = None;
+                            if this.state.lang.minimap_hover.is_some() {
+                                this.state.lang.minimap_hover = None;
                                 cx.notify();
                             }
                         }))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.minimap_hover = None;
-                            this.state.focused_panel = FocusedPanel::Editor;
+                            this.state.lang.minimap_hover = None;
+                            this.state.layout.focused = FocusedPanel::Editor;
                             cx.notify();
                         }))
                         // Line Numbers Gutter with Folding toggles
@@ -666,7 +666,7 @@ fn render_active_editor_tab(
                                                                     tab.model.set_cursor(tab.cursor_row, tab.cursor_col);
                                                                 }
                                                             }
-                                                            this.state.focused_panel = FocusedPanel::Editor;
+                                                            this.state.layout.focused = FocusedPanel::Editor;
                                                             cx.notify();
                                                         }))
                                                         .children(diag.map(|d| {
@@ -832,7 +832,7 @@ fn render_active_editor_tab(
                                                             tab.model.set_cursor(tab.cursor_row, tab.cursor_col);
                                                         }
                                                     }
-                                                    this.state.focused_panel = FocusedPanel::Editor;
+                                                    this.state.layout.focused = FocusedPanel::Editor;
                                                     cx.notify();
                                                 }))
                                                 // Indent Guide Vertical Lines (Subtle Monochrome VS Code Parity)
@@ -945,8 +945,8 @@ fn render_active_editor_tab(
                         .cursor_pointer()
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-                            if this.state.minimap_hover.is_some() {
-                                this.state.minimap_hover = None;
+                            if this.state.lang.minimap_hover.is_some() {
+                                this.state.lang.minimap_hover = None;
                                 cx.notify();
                             }
                         }))
@@ -1044,7 +1044,7 @@ fn render_active_editor_tab(
                                 tab.cursor_row = target_line;
                                 tab.cursor_col = tab.current_line().chars().count().min(tab.cursor_col);
                                 tab.scroll_to(target_line.saturating_sub(15));
-                                this.state.focused_panel = FocusedPanel::Editor;
+                                this.state.layout.focused = FocusedPanel::Editor;
                                 cx.notify();
                             }
                         }))
@@ -1052,8 +1052,8 @@ fn render_active_editor_tab(
                             let pos_y: f32 = event.position.y.into();
                             let track_y = pos_y - 94.0;
                             if track_y < 0.0 || track_y > 400.0 {
-                                if this.state.minimap_hover.is_some() {
-                                    this.state.minimap_hover = None;
+                                if this.state.lang.minimap_hover.is_some() {
+                                    this.state.lang.minimap_hover = None;
                                     cx.notify();
                                 }
                             } else if let Some(tab) = this.state.active_tab() {
@@ -1062,12 +1062,12 @@ fn render_active_editor_tab(
                                     400.0,
                                     tab.lines.len(),
                                 );
-                                this.state.minimap_hover = Some((target_line, pos_y));
+                                this.state.lang.minimap_hover = Some((target_line, pos_y));
                                 cx.notify();
                             }
                         }))
                         .on_mouse_exit(cx.listener(|this, _event, _window, cx| {
-                            this.state.minimap_hover = None;
+                            this.state.lang.minimap_hover = None;
                             cx.notify();
                         }))
                         // Viewport Lens Box (VS Code subtle translucent slider)
@@ -1107,7 +1107,7 @@ fn render_active_editor_tab(
                                         tab.cursor_col = tab.current_line().chars().count().min(tab.cursor_col);
                                         tab.scroll_to(line_idx.saturating_sub(25));
                                     }
-                                    this.state.focused_panel = FocusedPanel::Editor;
+                                    this.state.layout.focused = FocusedPanel::Editor;
                                     cx.notify();
                                 }))
                                 .child(
@@ -1827,7 +1827,7 @@ fn render_code_action_menu(
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _e, _w, cx| {
-                                    this.state.code_actions.selected_idx = idx;
+                                    this.state.lang.code_actions.selected_idx = idx;
                                     this.state.apply_selected_code_action();
                                     cx.notify();
                                 }),
@@ -1914,7 +1914,7 @@ fn render_rename_dialog(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.rename.close();
+                                this.state.lang.rename.close();
                                 cx.notify();
                             }),
                         ),
@@ -2006,7 +2006,7 @@ fn render_references_peek(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.references.close();
+                                this.state.lang.references.close();
                                 cx.notify();
                             }),
                         ),
@@ -2061,7 +2061,7 @@ fn render_references_peek(
                                             tab.cursor_col = col;
                                             tab.scroll_row = row.saturating_sub(5);
                                         }
-                                        this.state.references.close();
+                                        this.state.lang.references.close();
                                         cx.notify();
                                     }),
                                 )
@@ -2143,11 +2143,11 @@ fn render_minimap_magnifier(
         .flex_col()
         // Monaco parity: hovering out of minimap or moving into/across the preview lens dismisses it
         .on_mouse_move(cx.listener(|this, _event: &MouseMoveEvent, _window, cx| {
-            this.state.minimap_hover = None;
+            this.state.lang.minimap_hover = None;
             cx.notify();
         }))
         .on_mouse_exit(cx.listener(|this, _event, _window, cx| {
-            this.state.minimap_hover = None;
+            this.state.lang.minimap_hover = None;
             cx.notify();
         }))
         // Clicking directly on the magnifier jumps to that line and exits
@@ -2155,9 +2155,9 @@ fn render_minimap_magnifier(
             if let Some(tab) = this.state.active_tab_mut() {
                 tab.cursor_row = hover_line;
                 tab.scroll_to(hover_line.saturating_sub(15));
-                this.state.focused_panel = FocusedPanel::Editor;
+                this.state.layout.focused = FocusedPanel::Editor;
             }
-            this.state.minimap_hover = None;
+            this.state.lang.minimap_hover = None;
             cx.notify();
         }))
         // Header
@@ -2224,7 +2224,7 @@ fn render_minimap_magnifier(
                                 .text_color(theme.text_subtle)
                                 .child("✕")
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.minimap_hover = None;
+                                    this.state.lang.minimap_hover = None;
                                     cx.notify();
                                 }))
                         ),

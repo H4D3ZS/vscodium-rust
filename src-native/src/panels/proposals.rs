@@ -41,9 +41,9 @@ pub fn render_proposals_panel(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.text_primary)
-                        .child(format!("PENDING EDITS ({})", state.proposals.len())),
+                        .child(format!("PENDING EDITS ({})", state.chat.proposals.len())),
                 )
-                .children((!state.proposals.is_empty()).then(|| {
+                .children((!state.chat.proposals.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_row()
@@ -82,8 +82,8 @@ pub fn render_proposals_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _e, _w, cx| {
-                                        let n = this.state.proposals.len();
-                                        this.state.proposals.clear();
+                                        let n = this.state.chat.proposals.len();
+                                        this.state.chat.proposals.clear();
                                         this.state
                                             .toast_manager
                                             .push_info(&format!("Rejected {n} pending edit(s)"));
@@ -103,7 +103,7 @@ pub fn render_proposals_panel(
                 .min_h(px(0.0))
                 .gap_1()
                 .overflow_y_scroll()
-                .children(state.proposals.iter().enumerate().map(|(idx, p)| {
+                .children(state.chat.proposals.iter().enumerate().map(|(idx, p)| {
                     let (added, removed) = p.line_delta();
                     let path = p.path.clone();
                     let short = path
@@ -215,8 +215,8 @@ pub fn render_proposals_panel(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _e, _w, cx| {
-                                                if idx < this.state.proposals.len() {
-                                                    this.state.proposals.remove(idx);
+                                                if idx < this.state.chat.proposals.len() {
+                                                    this.state.chat.proposals.remove(idx);
                                                 }
                                                 cx.notify();
                                             }),
@@ -225,7 +225,7 @@ pub fn render_proposals_panel(
                                 ),
                         )
                 }))
-                .children(state.proposals.is_empty().then(|| {
+                .children(state.chat.proposals.is_empty().then(|| {
                     div()
                         .p_2()
                         .text_xs()
@@ -248,7 +248,7 @@ impl crate::panels::traits::BottomPanelTab for ProposalsPanel {
 
     fn badge(&self, state: &HadesNativeState) -> Option<String> {
         // The count is the point: an edit waiting unseen is the failure mode.
-        (!state.proposals.is_empty()).then(|| state.proposals.len().to_string())
+        (!state.chat.proposals.is_empty()).then(|| state.chat.proposals.len().to_string())
     }
 
     fn render(&self, state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> AnyElement {

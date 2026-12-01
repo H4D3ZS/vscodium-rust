@@ -30,7 +30,7 @@ pub fn render_rules_panel(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let rules_present = state.cursorrules_exists();
-    let rules_badge = if !state.has_workspace {
+    let rules_badge = if !state.workspace.is_open {
         "No folder open"
     } else if rules_present {
         ".cursorrules present"

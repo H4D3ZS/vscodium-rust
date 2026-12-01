@@ -203,20 +203,20 @@ pub fn execute_context_menu_action(
                 } else {
                     p.parent().map(|d| d.to_path_buf())
                 }
-            } else if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            } else if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
             if let Some(ref p) = parent {
-                crate::state::file_tree::FileNode::expand_path(&mut view.state.file_tree, p);
+                crate::state::file_tree::FileNode::expand_path(&mut view.state.workspace.tree, p);
             }
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: false,
                 name: String::new(),
                 parent_dir: parent,
             });
-            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
             window.focus(&view.focus_handle, cx);
             cx.notify();
         }
@@ -233,7 +233,7 @@ pub fn execute_context_menu_action(
             view.prompt_save_file_as(window, cx);
         }
         "Save All" => {
-            for tab in &mut view.state.tabs {
+            for tab in &mut view.state.editor.tabs {
                 if tab.dirty {
                     let _ = std::fs::write(&tab.path, tab.content());
                     tab.dirty = false;
@@ -249,22 +249,22 @@ pub fn execute_context_menu_action(
             view.close_workspace(window, cx);
         }
         "Close" | "Close Tab" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
+            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
             if let Some(idx) = target_idx {
                 view.close_tab(idx, window, cx);
             }
         }
         "Close Others" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
+            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
             if let Some(idx) = target_idx {
-                if idx < view.state.tabs.len() {
-                    let target_path = view.state.tabs[idx].path.clone();
+                if idx < view.state.editor.tabs.len() {
+                    let target_path = view.state.editor.tabs[idx].path.clone();
                     view.state
-                        .tabs
+                        .editor.tabs
                         .retain(|t| t.is_pinned || t.path == target_path);
-                    view.state.active_tab_idx = view
+                    view.state.editor.active_idx = view
                         .state
-                        .tabs
+                        .editor.tabs
                         .iter()
                         .position(|t| t.path == target_path)
                         .or(Some(0));
@@ -273,42 +273,42 @@ pub fn execute_context_menu_action(
             }
         }
         "Close to the Right" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
+            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
             if let Some(idx) = target_idx {
                 let mut i = 0;
-                view.state.tabs.retain(|t| {
+                view.state.editor.tabs.retain(|t| {
                     let keep = i <= idx || t.is_pinned;
                     i += 1;
                     keep
                 });
-                if let Some(active) = view.state.active_tab_idx {
-                    if active >= view.state.tabs.len() {
-                        view.state.active_tab_idx = view.state.tabs.len().checked_sub(1);
+                if let Some(active) = view.state.editor.active_idx {
+                    if active >= view.state.editor.tabs.len() {
+                        view.state.editor.active_idx = view.state.editor.tabs.len().checked_sub(1);
                     }
                 }
                 view.state.save_session();
             }
         }
         "Close All" | "Close All Tabs" => {
-            view.state.tabs.retain(|t| t.is_pinned);
-            if view.state.tabs.is_empty() {
-                view.state.active_tab_idx = None;
+            view.state.editor.tabs.retain(|t| t.is_pinned);
+            if view.state.editor.tabs.is_empty() {
+                view.state.editor.active_idx = None;
                 view.editor.update(cx, |ed, cx| {
                     ed.set_value("", window, cx);
                 });
             } else {
-                view.state.active_tab_idx = Some(0);
+                view.state.editor.active_idx = Some(0);
             }
             view.state.save_session();
         }
         "Reveal in Explorer" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
+            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
             if let Some(idx) = target_idx {
-                let title = view.state.tabs.get(idx).map(|t| t.title.clone());
+                let title = view.state.editor.tabs.get(idx).map(|t| t.title.clone());
                 if let Some(t) = title {
                     view.state
                         .set_activity(crate::app_state::ActivityTab::Explorer);
-                    view.state.left_sidebar_open = true;
+                    view.state.layout.left_open = true;
                     view.state
                         .toast_manager
                         .push_info(&format!("Revealed: {t}"));
@@ -316,14 +316,14 @@ pub fn execute_context_menu_action(
             }
         }
         "Pin Tab" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
+            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
             if let Some(idx) = target_idx {
                 view.state.pin_tab(idx);
                 view.state.toast_manager.push_info("Tab pinned");
             }
         }
         "Unpin Tab" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.active_tab_idx);
+            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
             if let Some(idx) = target_idx {
                 view.state.unpin_tab(idx);
                 view.state.toast_manager.push_info("Tab unpinned");
@@ -372,51 +372,51 @@ pub fn execute_context_menu_action(
             view.state.toggle_left_sidebar();
         }
         "Toggle Bottom Terminal" | "Toggle Terminal" => {
-            if !view.state.bottom_panel_open || view.state.active_bottom_tab != crate::domain::layout::BottomPanelTab::Terminal {
-                view.state.bottom_panel_open = true;
+            if !view.state.layout.bottom_open || view.state.layout.bottom_tab != crate::domain::layout::BottomPanelTab::Terminal {
+                view.state.layout.bottom_open = true;
                 view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
-                view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+                view.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
                 view.state.ensure_pty();
             } else {
-                view.state.bottom_panel_open = false;
+                view.state.layout.bottom_open = false;
             }
             cx.notify();
         }
         "Toggle Agent Studio" => {
-            view.state.right_sidebar_open = !view.state.right_sidebar_open;
+            view.state.layout.right_open = !view.state.layout.right_open;
         }
         "Zoom In" => {
-            view.state.editor_font_size = (view.state.editor_font_size + 1).min(36);
-            view.state.toast_manager.push_info(&format!("Zoom In (Font: {}px)", view.state.editor_font_size));
+            view.state.settings.font_size = (view.state.settings.font_size + 1).min(36);
+            view.state.toast_manager.push_info(&format!("Zoom In (Font: {}px)", view.state.settings.font_size));
         }
         "Zoom Out" => {
-            view.state.editor_font_size = (view.state.editor_font_size.saturating_sub(1)).max(9);
-            view.state.toast_manager.push_info(&format!("Zoom Out (Font: {}px)", view.state.editor_font_size));
+            view.state.settings.font_size = (view.state.settings.font_size.saturating_sub(1)).max(9);
+            view.state.toast_manager.push_info(&format!("Zoom Out (Font: {}px)", view.state.settings.font_size));
         }
         "Reset Zoom" => {
-            view.state.editor_font_size = 14;
+            view.state.settings.font_size = 14;
             view.state.toast_manager.push_info("Reset Zoom (Font: 14px)");
         }
         "New Terminal" => {
-            view.state.bottom_panel_open = true;
+            view.state.layout.bottom_open = true;
             view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
-            view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+            view.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
             view.state.spawn_terminal(None);
             cx.notify();
         }
         "Clear Terminal" => {
-            view.state.clear_terminal();
+            view.state.terminal.clear();
         }
         "Split Terminal" => {
-            view.state.bottom_panel_open = true;
+            view.state.layout.bottom_open = true;
             view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
-            view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+            view.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
             view.state.spawn_terminal(None);
             view.state.toast_manager.push_info("Spawned new split terminal session");
             cx.notify();
         }
         "Kill Terminal" => {
-            view.state.kill_active_terminal();
+            view.state.terminal.kill_active();
         }
         "Open" => {
             if !context.is_empty() {
@@ -425,7 +425,7 @@ pub fn execute_context_menu_action(
         }
         "Open to the Side" => {
             if !context.is_empty() {
-                if !view.state.is_split_editor {
+                if !view.state.editor.is_split {
                     view.state.split_editor();
                 }
                 view.open_file(context, window, cx);
@@ -439,20 +439,20 @@ pub fn execute_context_menu_action(
                 } else {
                     p.parent().map(|d| d.to_path_buf())
                 }
-            } else if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            } else if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
             if let Some(ref p) = parent {
-                crate::state::file_tree::FileNode::expand_path(&mut view.state.file_tree, p);
+                crate::state::file_tree::FileNode::expand_path(&mut view.state.workspace.tree, p);
             }
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: true,
                 name: String::new(),
                 parent_dir: parent,
             });
-            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
             window.focus(&view.focus_handle, cx);
             cx.notify();
         }
@@ -489,7 +489,7 @@ pub fn execute_context_menu_action(
                     .push_warning("No path to copy");
             } else {
                 let rel = std::path::Path::new(path_str)
-                    .strip_prefix(&view.state.workspace_root)
+                    .strip_prefix(&view.state.workspace.root)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|_| path_str.to_string());
                 cx.write_to_clipboard(ClipboardItem::new_string(rel.clone()));
@@ -533,7 +533,7 @@ pub fn execute_context_menu_action(
             let target = if !context.is_empty() {
                 std::path::PathBuf::from(context)
             } else {
-                view.state.workspace_root.clone()
+                view.state.workspace.root.clone()
             };
             #[cfg(target_os = "windows")]
             {
@@ -554,8 +554,8 @@ pub fn execute_context_menu_action(
             }
         }
         "Open in Integrated Terminal" => {
-            view.state.bottom_panel_open = true;
-            view.state.active_bottom_tab = crate::app_state::BottomPanelTab::Terminal;
+            view.state.layout.bottom_open = true;
+            view.state.layout.bottom_tab = crate::app_state::BottomPanelTab::Terminal;
             view.state.spawn_terminal(None);
             cx.notify();
         }

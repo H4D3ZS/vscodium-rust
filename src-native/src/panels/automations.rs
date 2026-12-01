@@ -76,21 +76,21 @@ pub fn render_automations_panel(
         )
         .child(field(
             "Name",
-            state.automation_draft_name.clone(),
+            state.automation.draft_name.clone(),
             "Morning digest",
             TextFieldCapture::AutomationName,
             state.text_capture == TextFieldCapture::AutomationName,
         ))
         .child(field(
             "Prompt",
-            state.automation_draft_prompt.clone(),
+            state.automation.draft_prompt.clone(),
             "Summarise what changed since yesterday and flag anything broken",
             TextFieldCapture::AutomationPrompt,
             state.text_capture == TextFieldCapture::AutomationPrompt,
         ))
         .child(field(
             "Schedule",
-            state.automation_draft_schedule.clone(),
+            state.automation.draft_schedule.clone(),
             SCHEDULE_HINT,
             TextFieldCapture::AutomationSchedule,
             state.text_capture == TextFieldCapture::AutomationSchedule,
@@ -98,7 +98,7 @@ pub fn render_automations_panel(
         .child(div().text_xs().text_color(theme.text_subtle).child(SCHEDULE_HINT))
         // The error sits next to the field that caused it and stays until it is
         // fixed; a toast is gone before it has been read.
-        .children(state.automation_draft_error.as_ref().map(|e| {
+        .children(state.automation.draft_error.as_ref().map(|e| {
             div()
                 .px_2()
                 .py_1()
@@ -126,7 +126,7 @@ pub fn render_automations_panel(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
                         if let Err(why) = this.state.add_automation_from_draft() {
-                            this.state.automation_draft_error = Some(why);
+                            this.state.automation.draft_error = Some(why);
                         }
                         cx.notify();
                     }),
@@ -141,7 +141,7 @@ pub fn render_automations_panel(
                 ),
         );
 
-    let list = state.automations.iter().map(|a| {
+    let list = state.automation.list.iter().map(|a| {
         let id_toggle = a.id.clone();
         let id_remove = a.id.clone();
         let enabled = a.enabled;
@@ -254,7 +254,7 @@ pub fn render_automations_panel(
             )
     });
 
-    let is_empty = state.automations.is_empty();
+    let is_empty = state.automation.list.is_empty();
 
     div()
         .id("automations_panel_scroll")

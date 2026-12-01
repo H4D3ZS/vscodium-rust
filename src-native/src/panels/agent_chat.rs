@@ -15,7 +15,7 @@ pub fn render_agent_chat_body(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let is_focused = state.focused_panel == FocusedPanel::Composer;
+    let is_focused = state.layout.focused == FocusedPanel::Composer;
     let streaming_text = state.current_streaming_text();
     let streaming_thoughts = state.current_streaming_thoughts();
 
@@ -36,10 +36,10 @@ pub fn render_agent_chat_body(
                 .p_2p5()
                 .gap_2p5()
                 .children(
-                    (state.chat_messages.is_empty())
+                    (state.chat.messages.is_empty())
                         .then(|| render_fresh_agent_view(state, cx).into_any_element()),
                 )
-                .children((!state.chat_messages.is_empty()).then(|| {
+                .children((!state.chat.messages.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_col()
@@ -49,7 +49,7 @@ pub fn render_agent_chat_body(
                         .into_any_element()
                 }))
                 // Live streaming response bubble while agent is actively generating
-                .children((state.is_agent_thinking).then(|| {
+                .children((state.chat.thinking).then(|| {
                     let (live_tokens, live_tps, live_elapsed, live_mtp) = state.current_live_metrics();
                     let tps_label = if live_tps > 0.0 {
                         format!("{:.1} tok/s", live_tps)
@@ -115,7 +115,7 @@ pub fn render_agent_chat_body(
                                 &streaming_thoughts,
                                 None,
                                 true,
-                                state.live_thought_expanded,
+                                state.chat.live_thought_expanded,
                                 None,
                                 theme,
                                 cx,
@@ -153,18 +153,18 @@ pub fn render_agent_chat_body(
                 .border_color(theme.border_subtle)
                 .gap_1p5()
                 // Floating Model Picker Dropdown
-                .children((state.model_picker_open).then(|| {
+                .children((state.chat.model_picker_open).then(|| {
                     render_model_picker(state, cx).into_any_element()
                 }))
                 // Floating Mode Switcher Dropdown
-                .children((state.mode_picker_open).then(|| {
+                .children((state.chat.mode_picker_open).then(|| {
                     render_mode_switcher(state, cx).into_any_element()
                 }))
                 // Slash-command palette: `/` as the first character of the
                 // prompt. Enter runs the highlighted row (see app.rs), ↑/↓ move.
-                .children(crate::panels::slash::query(&state.composer_input).map(|q| {
+                .children(crate::panels::slash::query(&state.chat.composer).map(|q| {
                     let hits = crate::panels::slash::matches(q);
-                    let selected = state.slash_selected.min(hits.len().saturating_sub(1));
+                    let selected = state.chat.slash_selected.min(hits.len().saturating_sub(1));
                     div()
                         .flex()
                         .flex_col()
@@ -221,20 +221,20 @@ pub fn render_agent_chat_body(
                 // @mention autocomplete popup
                 .children(
                     (state
-                        .composer_input
+                        .chat.composer
                         .split_whitespace()
                         .last()
                         .map(|w| w.starts_with('@'))
                         .unwrap_or(false))
                     .then(|| {
                         let query = state
-                            .composer_input
+                            .chat.composer
                             .split_whitespace()
                             .last()
                             .unwrap_or("@")
                             .trim_start_matches('@');
                         let matching_files: Vec<_> = state
-                            .file_tree
+                            .workspace.tree
                             .iter()
                             .filter(|f| {
                                 !f.is_dir
@@ -279,11 +279,11 @@ pub fn render_agent_chat_body(
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(move |this, _event, _window, cx| {
-                                            if let Some(pos) = this.state.composer_input.rfind('@')
+                                            if let Some(pos) = this.state.chat.composer.rfind('@')
                                             {
-                                                this.state.composer_input.truncate(pos);
+                                                this.state.chat.composer.truncate(pos);
                                                 this.state
-                                                    .composer_input
+                                                    .chat.composer
                                                     .push_str(&format!("@{} ", name_click));
                                             }
                                             cx.notify();
@@ -327,7 +327,7 @@ pub fn render_agent_chat_body(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, window, cx| {
-                                this.state.focused_panel = FocusedPanel::Composer;
+                                this.state.layout.focused = FocusedPanel::Composer;
                                 window.focus(&this.focus_handle, cx);
                                 cx.notify();
                             }),
@@ -362,8 +362,8 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push_str("@Codebase ");
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.chat.composer.push_str("@Codebase ");
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -393,8 +393,8 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push_str("@Docs ");
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.chat.composer.push_str("@Docs ");
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -424,8 +424,8 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push_str("@Web ");
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.chat.composer.push_str("@Web ");
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -455,8 +455,8 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push('@');
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.chat.composer.push('@');
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -474,18 +474,18 @@ pub fn render_agent_chat_body(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
-                                        this.state.focused_panel = FocusedPanel::Composer;
+                                        this.state.layout.focused = FocusedPanel::Composer;
                                         window.focus(&this.focus_handle, cx);
                                         cx.notify();
                                     }),
                                 )
                                 .text_xs()
-                                .text_color(if state.composer_input.is_empty() {
+                                .text_color(if state.chat.composer.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
                                 })
-                                .child(if state.composer_input.is_empty() {
+                                .child(if state.chat.composer.is_empty() {
                                     div()
                                         .flex()
                                         .items_center()
@@ -507,7 +507,7 @@ pub fn render_agent_chat_body(
                                         .flex()
                                         .flex_wrap()
                                         .items_center()
-                                        .child(div().child(state.composer_input.clone()))
+                                        .child(div().child(state.chat.composer.clone()))
                                         .children(is_focused.then(|| {
                                             div()
                                                 .w(px(2.0))
@@ -543,8 +543,8 @@ pub fn render_agent_chat_body(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, window, cx| {
-                                                        this.state.composer_input.push_str("@Files ");
-                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        this.state.chat.composer.push_str("@Files ");
+                                                        this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
                                                     }),
@@ -563,8 +563,8 @@ pub fn render_agent_chat_body(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, window, cx| {
-                                                        this.state.composer_input.push_str("@Web ");
-                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        this.state.chat.composer.push_str("@Web ");
+                                                        this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
                                                     }),
@@ -592,12 +592,12 @@ pub fn render_agent_chat_body(
                                                     cx.listener(|this, _event, window, cx| {
                                                         this.state.toggle_vision_chat();
                                                         if this.state.vision_chat_enabled {
-                                                            this.state.composer_input.push_str("@Vision ");
+                                                            this.state.chat.composer.push_str("@Vision ");
                                                             this.state.toast_manager.push_success("Vision enabled for chat: focused editor file will be attached");
                                                         } else {
                                                             this.state.toast_manager.push_info("Vision disabled for chat");
                                                         }
-                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
                                                     }),
@@ -625,7 +625,7 @@ pub fn render_agent_chat_body(
                                                 .border_1()
                                                 .border_color(theme.border_subtle)
                                                 .text_xs()
-                                                .text_color(match state.agent_mode.as_str() {
+                                                .text_color(match state.models.agent_mode.as_str() {
                                                     "Ask" => rgb(0x34d399),
                                                     "Agent" => rgb(0x388bfd),
                                                     "Plan" => rgb(0xf59e0b),
@@ -645,7 +645,7 @@ pub fn render_agent_chat_body(
                                                     }),
                                                 )
                                                 .child(ui_icon(
-                                                    match state.agent_mode.as_str() {
+                                                    match state.models.agent_mode.as_str() {
                                                         "Ask" => IconName::MessageSquare,
                                                         "Agent" => IconName::Bot,
                                                         "Plan" => IconName::ListChecks,
@@ -656,7 +656,7 @@ pub fn render_agent_chat_body(
                                                         _ => IconName::MessageSquare,
                                                     },
                                                     10.0,
-                                                    match state.agent_mode.as_str() {
+                                                    match state.models.agent_mode.as_str() {
                                                         "Ask" => rgb(0x34d399),
                                                         "Agent" => rgb(0x388bfd),
                                                         "Plan" => rgb(0xf59e0b),
@@ -667,7 +667,7 @@ pub fn render_agent_chat_body(
                                                         _ => rgb(0x38bdf8),
                                                     },
                                                 ))
-                                                .child(state.agent_mode.clone())
+                                                .child(state.models.agent_mode.clone())
                                                 .child(icon_12(
                                                     IconName::ChevronDown,
                                                     theme.text_subtle,
@@ -693,7 +693,7 @@ pub fn render_agent_chat_body(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, _window, cx| {
                                                         this.state.toggle_model_picker();
-                                                        if this.state.model_picker_open {
+                                                        if this.state.chat.model_picker_open {
                                                             this.refresh_byok_models(_window, cx);
                                                         } else {
                                                             cx.notify();
@@ -704,27 +704,27 @@ pub fn render_agent_chat_body(
                                                     .w(px(6.0))
                                                     .h(px(6.0))
                                                     .rounded_full()
-                                                    .bg(if state.agent_model.is_empty() {
+                                                    .bg(if state.models.agent_model.is_empty() {
                                                         theme.text_subtle
-                                                    } else if state.agent_model.contains("GGUF")
-                                                        || state.agent_model.contains("Escha")
-                                                        || state.agent_model.starts_with("Qwen3.")
-                                                        || state.agent_model.to_lowercase().ends_with(".gguf")
-                                                        || state.agent_model.to_lowercase().contains("tartarus")
+                                                    } else if state.models.agent_model.contains("GGUF")
+                                                        || state.models.agent_model.contains("Escha")
+                                                        || state.models.agent_model.starts_with("Qwen3.")
+                                                        || state.models.agent_model.to_lowercase().ends_with(".gguf")
+                                                        || state.models.agent_model.to_lowercase().contains("tartarus")
                                                     {
                                                         match state.inference_health.status {
                                                             crate::ui::InferenceStatus::Connected => rgb(0x22c55e),
                                                             crate::ui::InferenceStatus::Checking => rgb(0xf59e0b),
                                                             crate::ui::InferenceStatus::Disconnected => rgb(0xf43f5e),
                                                         }
-                                                    } else if state.agent_model.contains("ModelScope") {
+                                                    } else if state.models.agent_model.contains("ModelScope") {
                                                         rgb(0xf97316) // Orange for ModelScope
                                                     } else {
                                                         rgb(0x38bdf8) // Blue for Cloud BYOK
                                                     })
                                                 )
                                                 .child({
-                                                    let m = &state.agent_model;
+                                                    let m = &state.models.agent_model;
                                                     let display_name = if m.is_empty() {
                                                         "Select Model".to_string()
                                                     } else if m.to_lowercase().contains("tartarus") {
@@ -777,7 +777,7 @@ pub fn render_agent_chat_body(
 
                                         )
                                         // Qwen Ambassador Pill Badge in Top Bar
-                                        .children(state.agent_model.contains("ModelScope").then(|| {
+                                        .children(state.models.agent_model.contains("ModelScope").then(|| {
                                             div()
                                                 .flex()
                                                 .items_center()
@@ -805,19 +805,19 @@ pub fn render_agent_chat_body(
                                                 .px_1p5()
                                                 .py_0p5()
                                                 .rounded(px(4.0))
-                                                .bg(if state.reasoning_active {
+                                                .bg(if state.chat.reasoning_active {
                                                     rgba(0xa855f725)
                                                 } else {
                                                     theme.bg_raised
                                                 })
                                                 .border_1()
-                                                .border_color(if state.reasoning_active {
+                                                .border_color(if state.chat.reasoning_active {
                                                     rgb(0xa855f7)
                                                 } else {
                                                     theme.border_subtle
                                                 })
                                                 .text_xs()
-                                                .text_color(if state.reasoning_active {
+                                                .text_color(if state.chat.reasoning_active {
                                                     rgb(0xc084fc)
                                                 } else {
                                                     theme.text_muted
@@ -826,10 +826,10 @@ pub fn render_agent_chat_body(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, _window, cx| {
-                                                        this.state.reasoning_active =
-                                                            !this.state.reasoning_active;
+                                                        this.state.chat.reasoning_active =
+                                                            !this.state.chat.reasoning_active;
                                                         this.state.toast_manager.push_info(
-                                                            if this.state.reasoning_active {
+                                                            if this.state.chat.reasoning_active {
                                                                 "Thinking Process: ON"
                                                             } else {
                                                                 "Thinking Process: OFF"
@@ -841,7 +841,7 @@ pub fn render_agent_chat_body(
                                                 .child(ui_icon(
                                                     IconName::Brain,
                                                     10.0,
-                                                    if state.reasoning_active {
+                                                    if state.chat.reasoning_active {
                                                         rgb(0xc084fc)
                                                     } else {
                                                         theme.text_muted
@@ -860,14 +860,14 @@ pub fn render_agent_chat_body(
                                         .px_3()
                                         .py_1()
                                         .rounded(px(6.0))
-                                        .bg(if state.is_agent_thinking {
+                                        .bg(if state.chat.thinking {
                                             rgb(0xef4444)
-                                        } else if state.composer_input.trim().is_empty() {
+                                        } else if state.chat.composer.trim().is_empty() {
                                             theme.bg_raised
                                         } else {
                                             rgb(0x388bfd)
                                         })
-                                        .text_color(if state.is_agent_thinking || !state.composer_input.trim().is_empty() {
+                                        .text_color(if state.chat.thinking || !state.chat.composer.trim().is_empty() {
                                             rgb(0xffffff)
                                         } else {
                                             theme.text_subtle
@@ -879,10 +879,10 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                if this.state.is_agent_thinking {
+                                                if this.state.chat.thinking {
                                                     this.state.cancel_ai_turn();
-                                                } else if !this.state.composer_input.trim().is_empty() {
-                                                    let prompt = this.state.composer_input.clone();
+                                                } else if !this.state.chat.composer.trim().is_empty() {
+                                                    let prompt = this.state.chat.composer.clone();
                                                     this.state.send_ai_prompt(&prompt);
                                                     window.focus(&this.focus_handle, cx);
                                                 }
@@ -890,19 +890,19 @@ pub fn render_agent_chat_body(
                                             }),
                                         )
                                         .child(ui_icon(
-                                            if state.is_agent_thinking {
+                                            if state.chat.thinking {
                                                 IconName::Square
                                             } else {
                                                 IconName::Send
                                             },
                                             12.0,
-                                            if state.is_agent_thinking || !state.composer_input.trim().is_empty() {
+                                            if state.chat.thinking || !state.chat.composer.trim().is_empty() {
                                                 rgb(0xffffff)
                                             } else {
                                                 theme.text_subtle
                                             },
                                         ))
-                                        .child(if state.is_agent_thinking { "Stop" } else { "Send" }),
+                                        .child(if state.chat.thinking { "Stop" } else { "Send" }),
                                 ),
                         ),
                 )
@@ -931,16 +931,16 @@ pub fn render_agent_chat_body(
                                         .px_1p5()
                                         .py_0p5()
                                         .rounded(px(4.0))
-                                        .bg(if state.is_yolo_mode { rgba(0x22c55e14) } else { theme.bg_editor })
+                                        .bg(if state.chat.yolo { rgba(0x22c55e14) } else { theme.bg_editor })
                                         .border_1()
-                                        .border_color(if state.is_yolo_mode { rgba(0x22c55e33) } else { theme.border_subtle })
+                                        .border_color(if state.chat.yolo { rgba(0x22c55e33) } else { theme.border_subtle })
                                         .cursor_pointer()
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                this.state.is_yolo_mode = !this.state.is_yolo_mode;
-                                                this.state.toast_manager.push_info(if this.state.is_yolo_mode {
+                                                this.state.chat.yolo = !this.state.chat.yolo;
+                                                this.state.toast_manager.push_info(if this.state.chat.yolo {
                                                     "Auto-Approve Mode: ON"
                                                 } else {
                                                     "Review Edits Mode: Active"
@@ -948,13 +948,13 @@ pub fn render_agent_chat_body(
                                                 cx.notify();
                                             }),
                                         )
-                                        .child(ui_icon(if state.is_yolo_mode { IconName::Check } else { IconName::Eye }, 11.0, if state.is_yolo_mode { rgb(0x22c55e) } else { theme.text_muted }))
+                                        .child(ui_icon(if state.chat.yolo { IconName::Check } else { IconName::Eye }, 11.0, if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted }))
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
-                                                .text_color(if state.is_yolo_mode { rgb(0x22c55e) } else { theme.text_muted })
-                                                .child(if state.is_yolo_mode { "Auto-Approve" } else { "Review Edits" }),
+                                                .text_color(if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted })
+                                                .child(if state.chat.yolo { "Auto-Approve" } else { "Review Edits" }),
                                         ),
                                 )
                                 // Clear chat button
@@ -1380,11 +1380,11 @@ fn render_model_picker(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    // Local models come from the real disk scan (state.available_ai_models holds
+    // Local models come from the real disk scan (state.models.available holds
     // GGUFs and Tartarus models found under training/output, kortex/, models/, etc.).
     let local_models: Vec<LocalModelCard> = {
         let mut ggufs: Vec<String> = state
-            .available_ai_models
+            .models.available
             .iter()
             .filter(|m| {
                 let lower = m.to_lowercase();
@@ -1409,9 +1409,9 @@ fn render_model_picker(
                 let stem = id.trim_end_matches(".gguf");
                 let exists = state.locate_local_model_file(id).is_some();
                 let (badge, color) = local_model_badge(stem, exists);
-                let is_active = state.agent_model == *id
-                    || (id.contains("tartarus") && state.agent_model.to_lowercase().contains("tartarus"))
-                    || (id.to_lowercase().contains("escha") && state.agent_model.to_lowercase().contains("escha"));
+                let is_active = state.models.agent_model == *id
+                    || (id.contains("tartarus") && state.models.agent_model.to_lowercase().contains("tartarus"))
+                    || (id.to_lowercase().contains("escha") && state.models.agent_model.to_lowercase().contains("escha"));
                 out.push(LocalModelCard {
                     id: id.clone(),
                     name: local_model_display_name(stem),
@@ -1438,14 +1438,14 @@ fn render_model_picker(
     };
 
     // Live BYOK listings — models fetched from each keyed provider's own
-    // /models endpoint (state.byok_models), never hardcoded names.
+    // /models endpoint (state.models.byok), never hardcoded names.
     let render_live_card = |model_id: &str,
                             provider_id: &'static str,
                             provider_label: &'static str,
                             badge_color: Rgba,
                             cx: &mut Context<HadesAppView>| {
-        let is_active = state.agent_model == model_id
-            && state.agent_model_provider.as_deref() == Some(provider_id);
+        let is_active = state.models.agent_model == model_id
+            && state.models.provider.as_deref() == Some(provider_id);
         let target_id = model_id.to_string();
         div()
             .flex()
@@ -1691,7 +1691,7 @@ fn render_model_picker(
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.model_picker_open = false;
+                                    this.state.chat.model_picker_open = false;
                                     cx.notify();
                                 }))
                                 .child(ui_icon(IconName::X, 11.0, theme.text_subtle))
@@ -1744,7 +1744,7 @@ fn render_model_picker(
                     for (provider_id, provider_label) in keyed {
                         let provider_id: &'static str = provider_id;
                         let badge_color = rgb(0x60a5fa);
-                        let listed = state.byok_models.get(provider_id);
+                        let listed = state.models.byok.get(provider_id);
                         let mut provider_block: Vec<AnyElement> = Vec::new();
                         provider_block.push(
                             div()
@@ -1777,7 +1777,7 @@ fn render_model_picker(
                                 }
                             }
                             _ => {
-                                let note = if state.byok_models_loading {
+                                let note = if state.models.byok_loading {
                                     format!("Fetching models from {provider_label}…")
                                 } else {
                                     format!("{provider_label}: no models listed yet — reopen the picker or check the key.")
@@ -1791,14 +1791,14 @@ fn render_model_picker(
                                         .child(note)
                                         .into_any_element(),
                                 );
-                                if !state.byok_models_error.is_empty() {
+                                if !state.models.byok_error.is_empty() {
                                     provider_block.push(
                                         div()
                                             .px_2p5()
                                             .py_0p5()
                                             .text_xs()
                                             .text_color(rgb(0xef4444))
-                                            .child(state.byok_models_error.clone())
+                                            .child(state.models.byok_error.clone())
                                             .into_any_element(),
                                     );
                                 }
@@ -1863,7 +1863,7 @@ fn render_mode_switcher(
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.mode_picker_open = false;
+                            this.state.chat.mode_picker_open = false;
                             cx.notify();
                         }))
                         .child(ui_icon(IconName::X, 11.0, theme.text_subtle))
@@ -1884,7 +1884,7 @@ fn render_mode_switcher(
                     ("Verify", "Verify", "Run tests, diagnostics, and code verification", rgb(0x06b6d4), IconName::Check),
                     ("Autonomous", "Autonomous", "Full autonomous loop with persistent task memory", rgb(0x818cf8), IconName::Sparkles),
                 ].into_iter().map(|(id, label, desc, color, ic)| {
-                    let is_active = state.agent_mode == id;
+                    let is_active = state.models.agent_mode == id;
                     let target_mode = id.to_string();
                     div()
                         .flex()
@@ -1947,7 +1947,7 @@ fn render_edit_message_box(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let edit_input = state.edit_msg_input.clone();
+    let edit_input = state.chat.edit_msg_input.clone();
     div()
         .flex()
         .flex_col()
@@ -2032,7 +2032,7 @@ fn render_message_window(
     cx: &mut Context<HadesAppView>,
 ) -> Vec<AnyElement> {
     let start = state.chat_window_start();
-    let mut elements = Vec::with_capacity(state.chat_messages.len() - start + 1);
+    let mut elements = Vec::with_capacity(state.chat.messages.len() - start + 1);
     if start > 0 {
         elements.push(
             div()
@@ -2057,7 +2057,7 @@ fn render_message_window(
                 .into_any_element(),
         );
     }
-    for (idx, msg) in state.chat_messages.iter().enumerate().skip(start) {
+    for (idx, msg) in state.chat.messages.iter().enumerate().skip(start) {
         elements.push(render_chat_message(msg, idx, state, theme, cx));
     }
     elements
@@ -2070,8 +2070,8 @@ fn render_chat_message(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
-    let model_name = &state.agent_model;
-    let is_copied = state.copied_msg_idx == Some(idx);
+    let model_name = &state.models.agent_model;
+    let is_copied = state.chat.copied_msg_idx == Some(idx);
     let is_modelscope = model_name.contains("ModelScope");
     let display_model = if is_modelscope {
         if model_name.contains("Coder") {
@@ -2235,7 +2235,7 @@ fn render_chat_message(
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                             this.state.start_edit_message(idx);
-                                            this.state.focused_panel = FocusedPanel::Composer;
+                                            this.state.layout.focused = FocusedPanel::Composer;
                                             cx.notify();
                                         }))
                                         .child(ui_icon(IconName::Replace, 10.0, theme.text_subtle))
@@ -2262,7 +2262,7 @@ fn render_chat_message(
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(text_copy.clone()));
-                                            this.state.copied_msg_idx = Some(idx);
+                                            this.state.chat.copied_msg_idx = Some(idx);
                                             this.state.toast_manager.push_info("Copied prompt to clipboard");
                                             cx.notify();
                                         }))
@@ -2298,7 +2298,7 @@ fn render_chat_message(
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                                            this.state.copied_msg_idx = Some(idx);
+                                            this.state.chat.copied_msg_idx = Some(idx);
                                             this.state.toast_manager.push_info("Copied response to clipboard");
                                             cx.notify();
                                         }))
@@ -2345,7 +2345,7 @@ fn render_chat_message(
                                                 text_for_report
                                             );
                                             cx.write_to_clipboard(ClipboardItem::new_string(report.clone()));
-                                            let reports_dir = this.state.workspace_root.join("reports");
+                                            let reports_dir = this.state.workspace.root.join("reports");
                                             let _ = std::fs::create_dir_all(&reports_dir);
                                             let file_stamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
                                             let report_file = reports_dir.join(format!("qwen_ambassador_report_{}.md", file_stamp));
@@ -2430,8 +2430,8 @@ fn render_chat_message(
                         .hover(|s| s.bg(theme.bg_hover))
                         .text_color(theme.text_primary)
                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                            if this.state.has_workspace {
-                                let root = this.state.workspace_root.clone();
+                            if this.state.workspace.is_open {
+                                let root = this.state.workspace.root.clone();
                                 let target_cp = cp_id_clone.clone();
                                 let target_cp_spawn = target_cp.clone();
                                 std::thread::spawn(move || {
@@ -2452,7 +2452,7 @@ fn render_chat_message(
         }))
         // Collapsible Thoughts / Reasoning Block matching ComposerThinkingBlock.tsx
         .children(msg.thoughts.as_ref().map(|thoughts| {
-            let is_expanded = state.expanded_thoughts.contains(&idx);
+            let is_expanded = state.chat.expanded_thoughts.contains(&idx);
             render_composer_thinking_block(
                 thoughts,
                 msg.thought_duration_ms,
@@ -2551,7 +2551,7 @@ fn render_chat_message(
                     theme.text_primary
                 })
                 .child(if msg.is_user {
-                    if state.editing_msg_idx == Some(idx) {
+                    if state.chat.editing_msg_idx == Some(idx) {
                         render_edit_message_box(idx, state, theme, cx).into_any_element()
                     } else {
                         div().child(msg.text.clone()).into_any_element()

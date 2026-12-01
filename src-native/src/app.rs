@@ -56,8 +56,8 @@ impl HadesAppView {
                     format!("take_auto_pairing returned Some(code). Length: {}\n", code.len()),
                 );
                 crate::panels::vphone::attach_from_code(&code);
-                state.active_emulator_subtab = crate::domain::layout::EmulatorSubTab::Vphone;
-                state.focused_panel = crate::domain::layout::FocusedPanel::DeviceMirror;
+                state.layout.emulator_subtab = crate::domain::layout::EmulatorSubTab::Vphone;
+                state.layout.focused = crate::domain::layout::FocusedPanel::DeviceMirror;
             }
             None => {
                 let _ = std::fs::write(
@@ -134,14 +134,14 @@ impl HadesAppView {
             let mut idle_ticks: u32 = 0;
             loop {
                 let is_streaming = this.update_in(cx, |app, _window, _cx| {
-                    app.state.is_agent_thinking
-                        || app.state.reasoning_active
+                    app.state.chat.thinking
+                        || app.state.chat.reasoning_active
                         // A vphone guest screen is a live video surface; the
                         // 250ms idle cadence would show it at 4fps.
                         || crate::panels::vphone::ui().streaming
                         // A running Warp block streams output live; drop to the
                         // idle cadence and it would arrive in ~1s lurches.
-                        || app.state.terminal_blocks.iter().any(|b| b.is_running)
+                        || app.state.terminal.blocks.iter().any(|b| b.is_running)
                 }).unwrap_or(false);
 
                 let delay_ms = if is_streaming { 16 } else { 250 };
@@ -167,13 +167,13 @@ impl HadesAppView {
                     let changed = app.poll_mobile_dev_server();
                     if let Some((url, model)) = app.state.local_ai.take_started() {
                         app.state.inference_health.endpoint = url;
-                        app.state.agent_model = model;
+                        app.state.models.agent_model = model;
                     }
                     let active = engine_event
                         || app.state.local_ai.is_busy()
                         || automation_started
-                        || app.state.is_agent_thinking
-                        || app.state.reasoning_active
+                        || app.state.chat.thinking
+                        || app.state.chat.reasoning_active
                         || app.state.inference_health.probing;
                     idle_ticks = idle_ticks.wrapping_add(1);
                     if active || changed || diagnostics_changed || idle_ticks >= 4 {
@@ -188,8 +188,8 @@ impl HadesAppView {
 
         // Initial git status refresh, off the UI thread so startup never blocks
         // on git subprocesses for the restored workspace.
-        if state.has_workspace {
-            let startup_root = state.workspace_root.clone();
+        if state.workspace.is_open {
+            let startup_root = state.workspace.root.clone();
             cx.spawn_in(window, async move |this, cx| {
                 let snap = cx
                     .background_executor()
@@ -214,7 +214,7 @@ impl HadesAppView {
             cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
             loop {
                 let endpoint = this.update_in(cx, |app, _w, _cx| {
-                    if app.state.kortex_server_running || app.state.ai_inference_backend == "kortex" {
+                    if app.state.inference.server_running || app.state.inference.backend == "kortex" {
                         "http://127.0.0.1:8001".to_string()
                     } else {
                         app.state.inference_health.endpoint.clone()
@@ -258,8 +258,8 @@ impl HadesAppView {
                         (::engine::gpu_offload::detect_vram_gb().unwrap_or(0.0) * 1024.0)
                             as u64;
                     app.state.inference_health.vram_total_mb = total_mb;
-                    app.state.inference_health.backend = if app.state.kortex_server_running
-                        || app.state.ai_inference_backend == "kortex"
+                    app.state.inference_health.backend = if app.state.inference.server_running
+                        || app.state.inference.backend == "kortex"
                     {
                         "Kortex".to_string()
                     } else {
@@ -272,7 +272,7 @@ impl HadesAppView {
                                 .iter()
                                 .map(|m| m.id.clone())
                                 .collect();
-                            let local_ggufs: Vec<String> = app.state.available_ai_models
+                            let local_ggufs: Vec<String> = app.state.models.available
                                 .iter()
                                 .filter(|m| m.to_lowercase().ends_with(".gguf"))
                                 .cloned()
@@ -288,7 +288,7 @@ impl HadesAppView {
                                     merged.push(cm);
                                 }
                             }
-                            app.state.available_ai_models = merged;
+                            app.state.models.available = merged;
                             true
                         }
                         Ok((latency_ms, _empty)) => {
@@ -312,7 +312,7 @@ impl HadesAppView {
                     // Judge the setup from what this cycle found, so the panel
                     // can say "context is 4096, reload with 32k" instead of
                     // just "disconnected".
-                    let workspace_open = app.state.has_workspace;
+                    let workspace_open = app.state.workspace.is_open;
                     app.state.inference_health.update_readiness(
                         connected,
                         probe_error,
@@ -358,14 +358,14 @@ impl HadesAppView {
 
     /// Fetch live model listings for every keyed BYOK provider on a background
     /// thread (the provider's own /models endpoint via the engine). Results
-    /// land in `state.byok_models`; failures surface in `byok_models_error`
+    /// land in `state.models.byok`; failures surface in `byok_models_error`
     /// instead of silently leaving the picker on hardcoded names.
     fn refresh_byok_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Security policy: cloud listings are unreachable while outbound
         // network is blocked — clear instead of pretending to fetch.
-        if self.state.block_outbound_network {
-            self.state.byok_models.clear();
-            self.state.byok_models_error =
+        if self.state.settings.block_outbound_network {
+            self.state.models.byok.clear();
+            self.state.models.byok_error =
                 "Outbound network is blocked (Permissions setting).".to_string();
             cx.notify();
             return;
@@ -377,15 +377,15 @@ impl HadesAppView {
             .map(|(id, _)| id.to_string())
             .collect();
         if providers.is_empty() {
-            self.state.byok_models.clear();
-            self.state.byok_models_error.clear();
+            self.state.models.byok.clear();
+            self.state.models.byok_error.clear();
             cx.notify();
             return;
         }
 
         let engine = self.state.ensure_services().state.ai.engine.clone();
-        self.state.byok_models_loading = true;
-        self.state.byok_models_error.clear();
+        self.state.models.byok_loading = true;
+        self.state.models.byok_error.clear();
         cx.notify();
 
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -413,11 +413,11 @@ impl HadesAppView {
                 return;
             };
             let _ = this.update_in(cx, |app, _w, cx| {
-                app.state.byok_models_loading = false;
-                app.state.byok_models_error = errors;
+                app.state.models.byok_loading = false;
+                app.state.models.byok_error = errors;
                 for (p, models) in results {
                     if !models.is_empty() {
-                        app.state.byok_models.insert(p, models);
+                        app.state.models.byok.insert(p, models);
                     }
                 }
                 cx.notify();
@@ -440,7 +440,7 @@ impl HadesAppView {
         }
 
         let params = self.search.params();
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         self.search.is_searching = true;
         self.search_gen += 1;
         let gen = self.search_gen;
@@ -778,8 +778,8 @@ impl HadesAppView {
                 .timer(std::time::Duration::from_millis(160))
                 .await;
             let _ = this.update_in(cx, |this, _window, cx| {
-                this.state.is_reloading = false;
-                this.state.reloading_message = None;
+                this.state.workspace.is_reloading = false;
+                this.state.workspace.reloading_message = None;
                 cx.notify();
             });
         })
@@ -798,8 +798,8 @@ impl HadesAppView {
                 .timer(std::time::Duration::from_millis(160))
                 .await;
             let _ = this.update_in(cx, |this, _window, cx| {
-                this.state.is_reloading = false;
-                this.state.reloading_message = None;
+                this.state.workspace.is_reloading = false;
+                this.state.workspace.reloading_message = None;
                 cx.notify();
             });
         })
@@ -826,8 +826,8 @@ impl HadesAppView {
                 .timer(std::time::Duration::from_millis(160))
                 .await;
             let _ = this.update_in(cx, |this, _window, cx| {
-                this.state.is_reloading = false;
-                this.state.reloading_message = None;
+                this.state.workspace.is_reloading = false;
+                this.state.workspace.reloading_message = None;
                 cx.notify();
             });
         })
@@ -835,8 +835,8 @@ impl HadesAppView {
     }
 
     pub fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current_dir = if self.state.has_workspace && self.state.workspace_root.is_dir() {
-            Some(self.state.workspace_root.clone())
+        let current_dir = if self.state.workspace.is_open && self.state.workspace.root.is_dir() {
+            Some(self.state.workspace.root.clone())
         } else {
             dirs::home_dir()
         };
@@ -862,8 +862,8 @@ impl HadesAppView {
     }
 
     pub fn prompt_open_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current_dir = if self.state.has_workspace && self.state.workspace_root.is_dir() {
-            Some(self.state.workspace_root.clone())
+        let current_dir = if self.state.workspace.is_open && self.state.workspace.root.is_dir() {
+            Some(self.state.workspace.root.clone())
         } else {
             dirs::home_dir()
         };
@@ -947,7 +947,7 @@ impl HadesAppView {
             tab.scroll_row = row.saturating_sub(10);
             self.state.status_message = format!("Jumped to {}:{}:{}", path, row + 1, col + 1);
         }
-        self.state.focused_panel = crate::app_state::FocusedPanel::Editor;
+        self.state.layout.focused = crate::app_state::FocusedPanel::Editor;
         cx.notify();
     }
 
@@ -1041,7 +1041,7 @@ impl HadesAppView {
             }
             ui::InputBoxMode::Rename => {
                 if let Some(target) = self.input_box.target_path.clone() {
-                    let parent = target.parent().unwrap_or(&self.state.workspace_root);
+                    let parent = target.parent().unwrap_or(&self.state.workspace.root);
                     let new_path = parent.join(&trimmed);
 
                     if new_path != target && new_path.exists() {
@@ -1053,13 +1053,13 @@ impl HadesAppView {
                         let old_str = target.to_string_lossy().to_string();
                         let new_str = new_path.to_string_lossy().to_string();
 
-                        for tab in &mut self.state.tabs {
+                        for tab in &mut self.state.editor.tabs {
                             if tab.path == old_str {
                                 tab.path = new_str.clone();
                                 tab.title = trimmed.to_string();
                             }
                         }
-                        for tab in &mut self.state.secondary_tabs {
+                        for tab in &mut self.state.editor.secondary_tabs {
                             if tab.path == old_str {
                                 tab.path = new_str.clone();
                                 tab.title = trimmed.to_string();
@@ -1120,7 +1120,7 @@ impl HadesAppView {
     /// The baseline is what is really on disk rather than the proposal's own
     /// `old_content`, which can be stale if the file moved on since.
     pub fn open_proposal_diff(&mut self, idx: usize) {
-        let Some(p) = self.state.proposals.get(idx).cloned() else {
+        let Some(p) = self.state.chat.proposals.get(idx).cloned() else {
             return;
         };
         let path = self.state.resolve_workspace_path(&p.path);
@@ -1152,7 +1152,7 @@ impl HadesAppView {
         // When format-on-save is enabled, run the LSP/toolchain formatter off the
         // UI thread (it can block up to ~2s on a slow server), apply the edits,
         // then write — so the saved file is formatted without freezing the editor.
-        if self.state.format_on_save {
+        if self.state.settings.format_on_save {
             let Some((path, content, tab_size)) = self.state.active_tab().map(|t| {
                 (
                     std::path::PathBuf::from(&t.path),
@@ -1228,31 +1228,31 @@ impl HadesAppView {
         cx: &mut Context<Self>,
     ) {
         use ::engine::domain::mobile::frameworks::{self, Platform, Profile};
-        if self.state.mobile_build.is_building {
+        if self.state.devices.mobile_build.is_building {
             return;
         }
-        if !self.state.has_workspace || self.state.mobile_build.detected.is_none() {
+        if !self.state.workspace.is_open || self.state.devices.mobile_build.detected.is_none() {
             self.state.toast_manager.push_error(
                 "No Flutter / React Native / KMP / Xamarin / Cordova project detected here",
             );
             cx.notify();
             return;
         }
-        let root = self.state.workspace_root.clone();
-        let platform = if self.state.mobile_build.target_ios {
+        let root = self.state.workspace.root.clone();
+        let platform = if self.state.devices.mobile_build.target_ios {
             Platform::Ios
         } else {
             Platform::Android
         };
-        let profile = if self.state.mobile_build.release {
+        let profile = if self.state.devices.mobile_build.release {
             Profile::Release
         } else {
             Profile::Debug
         };
 
-        self.state.mobile_build.is_building = true;
-        self.state.mobile_build.output.clear();
-        self.state.mobile_build.last_status = None;
+        self.state.devices.mobile_build.is_building = true;
+        self.state.devices.mobile_build.output.clear();
+        self.state.devices.mobile_build.last_status = None;
         cx.notify();
 
         // (is_done, text, is_stderr) — is_done carries the terminal status line.
@@ -1280,10 +1280,10 @@ impl HadesAppView {
             while let Some((is_done, text, is_err)) = rx.recv().await {
                 let _ = this.update_in(cx, |app, _w, cx| {
                     if is_done {
-                        app.state.mobile_build.is_building = false;
-                        app.state.mobile_build.last_status = Some(text);
+                        app.state.devices.mobile_build.is_building = false;
+                        app.state.devices.mobile_build.last_status = Some(text);
                     } else {
-                        app.state.mobile_build.push_line(text, is_err);
+                        app.state.devices.mobile_build.push_line(text, is_err);
                     }
                     cx.notify();
                 });
@@ -1298,10 +1298,10 @@ impl HadesAppView {
     /// runtime so the UI stays responsive.
     pub fn start_cloud_build(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use ::engine::domain::mobile::{cloudbuild, credentials::SecretStore, frameworks};
-        if self.state.mobile_build.is_building {
+        if self.state.devices.mobile_build.is_building {
             return;
         }
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         let framework = match frameworks::detect(&root) {
             Some(p) => p.framework,
             None => {
@@ -1342,11 +1342,11 @@ impl HadesAppView {
             }
         };
 
-        self.state.mobile_build.is_building = true;
-        self.state.mobile_build.output.clear();
-        self.state.mobile_build.last_status = None;
+        self.state.devices.mobile_build.is_building = true;
+        self.state.devices.mobile_build.output.clear();
+        self.state.devices.mobile_build.last_status = None;
         self.state
-            .mobile_build
+            .devices.mobile_build
             .push_line("☁ Cloud build starting…".to_string(), false);
         cx.notify();
 
@@ -1384,10 +1384,10 @@ impl HadesAppView {
             while let Some((is_done, text)) = rx.recv().await {
                 let _ = this.update_in(cx, |app, _w, cx| {
                     if is_done {
-                        app.state.mobile_build.is_building = false;
-                        app.state.mobile_build.last_status = Some(text);
+                        app.state.devices.mobile_build.is_building = false;
+                        app.state.devices.mobile_build.last_status = Some(text);
                     } else {
-                        app.state.mobile_build.push_line(text, false);
+                        app.state.devices.mobile_build.push_line(text, false);
                     }
                     cx.notify();
                 });
@@ -1401,20 +1401,20 @@ impl HadesAppView {
         use ::engine::domain::mobile::frameworks;
         if let Some(mut ds) = self.mobile_dev_server.take() {
             let _ = ds.stop();
-            self.state.mobile_build.dev_server_running = false;
+            self.state.devices.mobile_build.dev_server_running = false;
             self.state
-                .mobile_build
+                .devices.mobile_build
                 .push_line("[dev server stopped]".to_string(), false);
             cx.notify();
             return;
         }
-        let root = self.state.workspace_root.clone();
+        let root = self.state.workspace.root.clone();
         match frameworks::start_dev_server(&root) {
             Ok(Some(ds)) => {
                 self.state
-                    .mobile_build
+                    .devices.mobile_build
                     .push_line(format!("[dev server] {}", ds.label()), false);
-                self.state.mobile_build.dev_server_running = true;
+                self.state.devices.mobile_build.dev_server_running = true;
                 self.mobile_dev_server = Some(ds);
             }
             Ok(None) => self.state.toast_manager.push_info(
@@ -1435,7 +1435,7 @@ impl HadesAppView {
         };
         let mut changed = !lines.is_empty();
         for (line, is_err) in lines {
-            self.state.mobile_build.push_line(line, is_err);
+            self.state.devices.mobile_build.push_line(line, is_err);
         }
         let exited = self
             .mobile_dev_server
@@ -1444,9 +1444,9 @@ impl HadesAppView {
             .unwrap_or(false);
         if exited {
             self.mobile_dev_server = None;
-            self.state.mobile_build.dev_server_running = false;
+            self.state.devices.mobile_build.dev_server_running = false;
             self.state
-                .mobile_build
+                .devices.mobile_build
                 .push_line("[dev server exited]".to_string(), false);
             changed = true;
         }
@@ -1522,7 +1522,7 @@ impl HadesAppView {
             let _ = this.update_in(cx, |app, _w, cx| {
                 if !refs.is_empty() {
                     let count = refs.len();
-                    app.state.references.open(word.clone(), refs, row, col);
+                    app.state.lang.references.open(word.clone(), refs, row, col);
                     app.state.status_message =
                         format!("Found {} reference(s) for '{}'", count, word);
                 } else {
@@ -1539,18 +1539,18 @@ impl HadesAppView {
     /// format-on-save (formatting stays tied to explicit saves so a burst of
     /// typing never rewrites the file under the caret every second).
     fn poll_auto_save(&mut self, cx: &mut Context<Self>) {
-        let mode = self.state.auto_save;
+        let mode = self.state.settings.auto_save;
         let dirty = self.state.active_tab().map(|t| t.dirty).unwrap_or(false);
         if mode != crate::app_state::AutoSaveMode::AfterDelay || !dirty {
-            self.state.auto_save_dirty_since_ms = None;
+            self.state.settings.auto_save_dirty_since_ms = None;
             return;
         }
         let now = chrono::Local::now().timestamp_millis() as u64;
-        match self.state.auto_save_dirty_since_ms {
-            None => self.state.auto_save_dirty_since_ms = Some(now),
+        match self.state.settings.auto_save_dirty_since_ms {
+            None => self.state.settings.auto_save_dirty_since_ms = Some(now),
             Some(since) => {
                 if now.saturating_sub(since) >= 1000 {
-                    self.state.auto_save_dirty_since_ms = None;
+                    self.state.settings.auto_save_dirty_since_ms = None;
                     if let Some(tab) = self.state.active_tab_mut() {
                         let title = tab.title.clone();
                         if tab.save_to_disk().is_ok() {
@@ -1598,57 +1598,57 @@ impl Render for HadesAppView {
                 let window_w: f32 = window.viewport_size().width.into();
                 let window_h: f32 = window.viewport_size().height.into();
 
-                if this.state.is_resizing_sidebar {
+                if this.state.layout.resizing_sidebar {
                     // Activity bar width is 48.0
                     let new_w = (pos_x - 48.0).clamp(160.0, 700.0);
-                    if (this.state.sidebar_width - new_w).abs() > 0.5 {
-                        this.state.sidebar_width = new_w;
+                    if (this.state.layout.sidebar_width - new_w).abs() > 0.5 {
+                        this.state.layout.sidebar_width = new_w;
                         changed = true;
                     }
                 }
-                if this.state.is_resizing_right_sidebar {
-                    let preview_extra = if this.state.iphone_preview_open {
-                        this.state.iphone_preview_width + 5.0
+                if this.state.layout.resizing_right {
+                    let preview_extra = if this.state.layout.iphone_open {
+                        this.state.layout.iphone_width + 5.0
                     } else {
                         0.0
                     };
                     let new_w = (window_w - pos_x - preview_extra).clamp(240.0, 800.0);
-                    if (this.state.right_sidebar_width - new_w).abs() > 0.5 {
-                        this.state.right_sidebar_width = new_w;
+                    if (this.state.layout.right_sidebar_width - new_w).abs() > 0.5 {
+                        this.state.layout.right_sidebar_width = new_w;
                         changed = true;
                     }
                 }
-                if this.state.is_resizing_iphone_preview {
+                if this.state.layout.resizing_iphone {
                     let new_w = (window_w - pos_x).clamp(280.0, 700.0);
-                    if (this.state.iphone_preview_width - new_w).abs() > 0.5 {
-                        this.state.iphone_preview_width = new_w;
+                    if (this.state.layout.iphone_width - new_w).abs() > 0.5 {
+                        this.state.layout.iphone_width = new_w;
                         changed = true;
                     }
                 }
-                if this.state.is_resizing_bottom_panel {
+                if this.state.layout.resizing_bottom {
                     // Status bar is 24.0 at the bottom
                     let new_h =
                         (window_h - 24.0 - pos_y).clamp(100.0, (window_h * 0.75).max(300.0));
-                    if (this.state.bottom_panel_height - new_h).abs() > 0.5 {
-                        this.state.bottom_panel_height = new_h;
+                    if (this.state.layout.bottom_height - new_h).abs() > 0.5 {
+                        this.state.layout.bottom_height = new_h;
                         changed = true;
                     }
                 }
                 if this.state.markdown_preview.is_resizing {
                     let editor_start_x = 48.0
-                        + if this.state.left_sidebar_open {
-                            this.state.sidebar_width
+                        + if this.state.layout.left_open {
+                            this.state.layout.sidebar_width
                         } else {
                             0.0
                         };
                     let editor_end_x = window_w
-                        - (if this.state.right_sidebar_open {
-                            this.state.right_sidebar_width
+                        - (if this.state.layout.right_open {
+                            this.state.layout.right_sidebar_width
                         } else {
                             0.0
                         })
-                        - (if this.state.iphone_preview_open {
-                            this.state.iphone_preview_width
+                        - (if this.state.layout.iphone_open {
+                            this.state.layout.iphone_width
                         } else {
                             0.0
                         });
@@ -1667,16 +1667,16 @@ impl Render for HadesAppView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _event: &MouseUpEvent, _window, cx| {
-                    if this.state.is_resizing_sidebar
-                        || this.state.is_resizing_right_sidebar
-                        || this.state.is_resizing_iphone_preview
-                        || this.state.is_resizing_bottom_panel
+                    if this.state.layout.resizing_sidebar
+                        || this.state.layout.resizing_right
+                        || this.state.layout.resizing_iphone
+                        || this.state.layout.resizing_bottom
                         || this.state.markdown_preview.is_resizing
                     {
-                        this.state.is_resizing_sidebar = false;
-                        this.state.is_resizing_right_sidebar = false;
-                        this.state.is_resizing_iphone_preview = false;
-                        this.state.is_resizing_bottom_panel = false;
+                        this.state.layout.resizing_sidebar = false;
+                        this.state.layout.resizing_right = false;
+                        this.state.layout.resizing_iphone = false;
+                        this.state.layout.resizing_bottom = false;
                         this.state.markdown_preview.is_resizing = false;
                         cx.notify();
                     }
@@ -1738,7 +1738,7 @@ impl HadesAppView {
         // F5: Start Debugging / Continue
         if key == "f5" && !alt && !shift {
             self.state.set_activity(app_state::ActivityTab::Debug);
-            self.state.left_sidebar_open = true;
+            self.state.layout.left_open = true;
             if self.state.debug.is_debugging() {
                 if self.state.debug.adapter_attached {
                     self.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
@@ -1866,10 +1866,10 @@ impl HadesAppView {
         }
 
         // Rename Symbol modal handling when open
-        if self.state.rename.is_open {
+        if self.state.lang.rename.is_open {
             match key {
                 "escape" => {
-                    self.state.rename.close();
+                    self.state.lang.rename.close();
                     cx.notify();
                     return;
                 }
@@ -1879,13 +1879,13 @@ impl HadesAppView {
                     return;
                 }
                 "backspace" => {
-                    self.state.rename.backspace();
+                    self.state.lang.rename.backspace();
                     cx.notify();
                     return;
                 }
                 c if c.chars().count() == 1 && !ctrl && !alt => {
                     if let Some(ch) = c.chars().next() {
-                        self.state.rename.insert_char(ch);
+                        self.state.lang.rename.insert_char(ch);
                         cx.notify();
                     }
                     return;
@@ -1895,20 +1895,20 @@ impl HadesAppView {
         }
 
         // Code Action menu handling when open
-        if self.state.code_actions.is_open {
+        if self.state.lang.code_actions.is_open {
             match key {
                 "escape" => {
-                    self.state.code_actions.close();
+                    self.state.lang.code_actions.close();
                     cx.notify();
                     return;
                 }
                 "up" => {
-                    self.state.code_actions.select_prev();
+                    self.state.lang.code_actions.select_prev();
                     cx.notify();
                     return;
                 }
                 "down" => {
-                    self.state.code_actions.select_next();
+                    self.state.lang.code_actions.select_next();
                     cx.notify();
                     return;
                 }
@@ -1922,25 +1922,25 @@ impl HadesAppView {
         }
 
         // References Peek overlay handling when open
-        if self.state.references.is_open {
+        if self.state.lang.references.is_open {
             match key {
                 "escape" => {
-                    self.state.references.close();
+                    self.state.lang.references.close();
                     cx.notify();
                     return;
                 }
                 "up" => {
-                    self.state.references.select_prev();
+                    self.state.lang.references.select_prev();
                     cx.notify();
                     return;
                 }
                 "down" => {
-                    self.state.references.select_next();
+                    self.state.lang.references.select_next();
                     cx.notify();
                     return;
                 }
                 "enter" => {
-                    if let Some(loc) = self.state.references.selected_reference().cloned() {
+                    if let Some(loc) = self.state.lang.references.selected_reference().cloned() {
                         let path = loc.file_path.to_string_lossy().to_string();
                         let row = loc.row;
                         let col = loc.col;
@@ -1950,7 +1950,7 @@ impl HadesAppView {
                             tab.cursor_col = col;
                             tab.scroll_row = row.saturating_sub(5);
                         }
-                        self.state.references.close();
+                        self.state.lang.references.close();
                         cx.notify();
                     }
                     return;
@@ -1990,10 +1990,10 @@ impl HadesAppView {
         }
 
         // VS Code-Style Inline File/Folder Creation in Explorer
-        if let Some(mut create) = self.state.explorer_create.clone() {
+        if let Some(mut create) = self.state.workspace.explorer_create.clone() {
             match key {
                 "escape" => {
-                    self.state.explorer_create = None;
+                    self.state.workspace.explorer_create = None;
                     cx.notify();
                     return;
                 }
@@ -2011,7 +2011,7 @@ impl HadesAppView {
                             } else {
                                 self.state.refresh_file_tree();
                                 if let Some(ref p) = create.parent_dir {
-                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.file_tree, p);
+                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.workspace.tree, p);
                                 }
                                 self.state.toast_manager.push_success(&format!("Created folder: {trimmed}"));
                             }
@@ -2024,28 +2024,28 @@ impl HadesAppView {
                             } else {
                                 self.state.refresh_file_tree();
                                 if let Some(ref p) = create.parent_dir {
-                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.file_tree, p);
+                                    crate::state::file_tree::FileNode::expand_path(&mut self.state.workspace.tree, p);
                                 }
                                 let target_str = target.to_string_lossy().to_string();
                                 self.open_file(&target_str, window, cx);
-                                self.state.focused_panel = app_state::FocusedPanel::Editor;
+                                self.state.layout.focused = app_state::FocusedPanel::Editor;
                                 self.state.toast_manager.push_success(&format!("Created file: {trimmed}"));
                             }
                         }
                     }
-                    self.state.explorer_create = None;
+                    self.state.workspace.explorer_create = None;
                     cx.notify();
                     return;
                 }
                 "backspace" => {
                     create.name.pop();
-                    self.state.explorer_create = Some(create);
+                    self.state.workspace.explorer_create = Some(create);
                     cx.notify();
                     return;
                 }
                 "space" => {
                     create.name.push(' ');
-                    self.state.explorer_create = Some(create);
+                    self.state.workspace.explorer_create = Some(create);
                     cx.notify();
                     return;
                 }
@@ -2054,7 +2054,7 @@ impl HadesAppView {
                         if let Some(text) = item.text() {
                             let single = text.lines().next().unwrap_or("").trim();
                             create.name.push_str(single);
-                            self.state.explorer_create = Some(create);
+                            self.state.workspace.explorer_create = Some(create);
                             cx.notify();
                         }
                     }
@@ -2062,7 +2062,7 @@ impl HadesAppView {
                 }
                 c if c.chars().count() == 1 && !ctrl && !alt => {
                     create.name.push_str(c);
-                    self.state.explorer_create = Some(create);
+                    self.state.workspace.explorer_create = Some(create);
                     cx.notify();
                     return;
                 }
@@ -2270,23 +2270,23 @@ impl HadesAppView {
         if ctrl {
             match key {
                 "=" | "+" => {
-                    self.state.editor_font_size = (self.state.editor_font_size + 1).min(36);
+                    self.state.settings.font_size = (self.state.settings.font_size + 1).min(36);
                     self.state
                         .toast_manager
-                        .push_info(&format!("Zoom In (Font: {}px)", self.state.editor_font_size));
+                        .push_info(&format!("Zoom In (Font: {}px)", self.state.settings.font_size));
                     cx.notify();
                     return;
                 }
                 "-" | "_" => {
-                    self.state.editor_font_size = (self.state.editor_font_size.saturating_sub(1)).max(9);
+                    self.state.settings.font_size = (self.state.settings.font_size.saturating_sub(1)).max(9);
                     self.state
                         .toast_manager
-                        .push_info(&format!("Zoom Out (Font: {}px)", self.state.editor_font_size));
+                        .push_info(&format!("Zoom Out (Font: {}px)", self.state.settings.font_size));
                     cx.notify();
                     return;
                 }
                 "0" => {
-                    self.state.editor_font_size = 14;
+                    self.state.settings.font_size = 14;
                     self.state
                         .toast_manager
                         .push_info("Reset Zoom (Font: 14px)");
@@ -2295,11 +2295,11 @@ impl HadesAppView {
                 }
                 "b" if shift => {
                     self.state.set_activity(app_state::ActivityTab::Debug);
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     if let Some(task) = self.state.run_configs.tasks.first().cloned() {
                         let ctx = crate::panels::run_configs::VarContext {
                             workspace_folder: Some(
-                                self.state.workspace_root.to_string_lossy().to_string(),
+                                self.state.workspace.root.to_string_lossy().to_string(),
                             ),
                             file: self.state.active_tab().map(|t| t.path.clone()),
                             line_number: self.state.active_tab().map(|t| t.cursor_row + 1),
@@ -2310,7 +2310,7 @@ impl HadesAppView {
                         };
                         let cmd = crate::panels::run_configs::build_task_command(&task, &ctx);
                         self.execute_terminal_command(&cmd);
-                        self.state.bottom_panel_open = true;
+                        self.state.layout.bottom_open = true;
                         self.state
                             .toast_manager
                             .push_info(&format!("Running task: {}", task.label));
@@ -2325,33 +2325,33 @@ impl HadesAppView {
                 "m" if shift => {
                     self.state
                         .set_bottom_tab(crate::domain::layout::BottomPanelTab::Problems);
-                    self.state.bottom_panel_open = true;
+                    self.state.layout.bottom_open = true;
                     cx.notify();
                     return;
                 }
                 "u" if shift => {
-                    self.state.active_activity =
+                    self.state.layout.activity =
                         crate::domain::layout::ActivityTab::ExternalBrowser;
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     cx.notify();
                     return;
                 }
                 "y" if shift => {
                     self.state
                         .set_bottom_tab(crate::domain::layout::BottomPanelTab::DebugConsole);
-                    self.state.bottom_panel_open = true;
+                    self.state.layout.bottom_open = true;
                     cx.notify();
                     return;
                 }
                 "," => {
                     self.state.set_activity(app_state::ActivityTab::Settings);
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     cx.notify();
                     return;
                 }
                 "i" => {
-                    self.state.focused_panel = app_state::FocusedPanel::Composer;
-                    self.state.right_sidebar_open = true;
+                    self.state.layout.focused = app_state::FocusedPanel::Composer;
+                    self.state.layout.right_open = true;
                     cx.notify();
                     return;
                 }
@@ -2415,13 +2415,13 @@ impl HadesAppView {
                     return;
                 }
                 "w" => {
-                    if self.state.is_split_editor && self.state.active_pane == 1 {
-                        if let Some(idx) = self.state.active_secondary_tab_idx {
+                    if self.state.editor.is_split && self.state.editor.active_pane == 1 {
+                        if let Some(idx) = self.state.editor.active_secondary_idx {
                             self.close_secondary_tab(idx, window, cx);
                             return;
                         }
                     }
-                    if let Some(idx) = self.state.active_tab_idx {
+                    if let Some(idx) = self.state.editor.active_idx {
                         self.close_tab(idx, window, cx);
                     }
                     cx.notify();
@@ -2438,7 +2438,7 @@ impl HadesAppView {
                     return;
                 }
                 "2" => {
-                    if self.state.is_split_editor {
+                    if self.state.editor.is_split {
                         self.state.focus_pane(1);
                         cx.notify();
                         return;
@@ -2446,13 +2446,13 @@ impl HadesAppView {
                 }
                 "n" => {
                     self.state.set_activity(app_state::ActivityTab::Explorer);
-                    self.state.left_sidebar_open = true;
-                    self.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+                    self.state.layout.left_open = true;
+                    self.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                         is_dir: false,
                         name: String::new(),
                         parent_dir: None,
                     });
-                    self.state.focused_panel = app_state::FocusedPanel::Explorer;
+                    self.state.layout.focused = app_state::FocusedPanel::Explorer;
                     window.focus(&self.focus_handle, cx);
                     cx.notify();
                     return;
@@ -2488,8 +2488,8 @@ impl HadesAppView {
                     return;
                 }
                 "l" if !shift => {
-                    self.state.focused_panel = app_state::FocusedPanel::Composer;
-                    self.state.right_sidebar_open = true;
+                    self.state.layout.focused = app_state::FocusedPanel::Composer;
+                    self.state.layout.right_open = true;
                     cx.notify();
                     return;
                 }
@@ -2605,8 +2605,8 @@ impl HadesAppView {
                     cx.spawn_in(window, async move |this, cx| {
                         if let Ok(info) = rx.await {
                             let _ = this.update_in(cx, |app, _w, cx| {
-                                app.state.hover_info = info;
-                                app.state.hover_row = row;
+                                app.state.lang.hover_info = info;
+                                app.state.lang.hover_row = row;
                                 cx.notify();
                             });
                         }
@@ -2623,21 +2623,21 @@ impl HadesAppView {
         }
 
         // In-Editor Find Bar typing
-        if self.state.find_bar_open {
+        if self.state.find.open {
             match key {
                 "escape" => {
-                    self.state.find_bar_open = false;
+                    self.state.find.open = false;
                     cx.notify();
                     return;
                 }
                 "backspace" => {
-                    self.state.find_query.pop();
+                    self.state.find.query.pop();
                     self.state.update_find_matches();
                     cx.notify();
                     return;
                 }
                 c if c.chars().count() == 1 && !ctrl => {
-                    self.state.find_query.push_str(c);
+                    self.state.find.query.push_str(c);
                     self.state.update_find_matches();
                     cx.notify();
                     return;
@@ -2647,8 +2647,8 @@ impl HadesAppView {
         }
 
         // Search panel typing
-        if self.state.left_sidebar_open
-            && self.state.active_activity == app_state::ActivityTab::Search
+        if self.state.layout.left_open
+            && self.state.layout.activity == app_state::ActivityTab::Search
         {
             match key {
                 "tab" => {
@@ -2681,7 +2681,7 @@ impl HadesAppView {
                     return;
                 }
                 "enter" => {
-                    let root = self.state.workspace_root.clone();
+                    let root = self.state.workspace.root.clone();
                     match self.search.focused_field {
                         panels::search::SearchFocusedField::Query => {
                             self.run_workspace_search(window, cx);
@@ -2708,7 +2708,7 @@ impl HadesAppView {
                         self.search.query.clear();
                         self.search.matches.clear();
                     } else {
-                        self.state.focused_panel = app_state::FocusedPanel::Editor;
+                        self.state.layout.focused = app_state::FocusedPanel::Editor;
                     }
                     self.state.search = self.search.clone();
                     cx.notify();
@@ -2769,12 +2769,12 @@ impl HadesAppView {
         }
 
         // Vector search query typing (right sidebar)
-        if self.state.right_sidebar_open
-            && self.state.active_right_tab == crate::domain::layout::RightSidebarTab::VectorSearch
+        if self.state.layout.right_open
+            && self.state.layout.right_tab == crate::domain::layout::RightSidebarTab::VectorSearch
         {
             match key {
                 "enter" => {
-                    let root = self.state.workspace_root.clone();
+                    let root = self.state.workspace.root.clone();
                     if !self.state.vector_search.query.trim().is_empty() {
                         crate::panels::vector_search::execute_search(
                             &mut self.state.vector_search,
@@ -2805,8 +2805,8 @@ impl HadesAppView {
         }
 
         // SCM panel commit message typing
-        if self.state.left_sidebar_open
-            && self.state.active_activity == app_state::ActivityTab::SourceControl
+        if self.state.layout.left_open
+            && self.state.layout.activity == app_state::ActivityTab::SourceControl
         {
             match key {
                 "enter" if ctrl => {
@@ -2843,8 +2843,8 @@ impl HadesAppView {
         }
 
         // Extensions panel marketplace search typing
-        if self.state.left_sidebar_open
-            && self.state.active_activity == app_state::ActivityTab::Extensions
+        if self.state.layout.left_open
+            && self.state.layout.activity == app_state::ActivityTab::Extensions
         {
             match key {
                 "enter" => {
@@ -2897,8 +2897,8 @@ impl HadesAppView {
         }
 
         // Specs panel feature-prompt typing
-        if self.state.right_sidebar_open
-            && self.state.active_right_tab == app_state::RightSidebarTab::Specs
+        if self.state.layout.right_open
+            && self.state.layout.right_tab == app_state::RightSidebarTab::Specs
         {
             match key {
                 "enter" => {
@@ -2933,7 +2933,7 @@ impl HadesAppView {
         }
 
         // Panel-specific dispatch
-        match self.state.focused_panel {
+        match self.state.layout.focused {
             app_state::FocusedPanel::Editor => {
                 // F2 Rename Symbol
                 if key == "f2" {
@@ -3202,7 +3202,7 @@ impl HadesAppView {
                             tab.model.ghost_text.clear();
                             tab.model.snippet_session = None;
                             tab.clear_secondary_cursors();
-                            self.state.hover_info = None;
+                            self.state.lang.hover_info = None;
                             cx.notify();
                         }
                         c if c.chars().count() == 1 && !ctrl => {
@@ -3219,93 +3219,93 @@ impl HadesAppView {
                 }
             }
             app_state::FocusedPanel::Terminal => {
-                if self.state.terminal_warp_mode {
+                if self.state.terminal.warp_mode {
                     match key {
                         "enter" => {
                             // A running block consumes Enter as stdin (answering
                             // a prompt); otherwise Enter runs the typed command.
-                            if self.state.active_running_block_id().is_some() {
-                                self.state.send_input_to_running_block();
+                            if self.state.terminal.active_running_block_id().is_some() {
+                                self.state.terminal.send_input_to_running_block();
                             } else {
-                                let cmd = self.state.terminal_input.clone();
+                                let cmd = self.state.terminal.input.clone();
                                 self.state.execute_terminal_command(&cmd);
                             }
                             cx.notify();
                         }
                         "up" => {
-                            self.state.terminal_history_prev();
+                            self.state.terminal.history_prev();
                             cx.notify();
                         }
                         "down" => {
-                            self.state.terminal_history_next();
+                            self.state.terminal.history_next();
                             cx.notify();
                         }
                         "left" => {
-                            self.state.terminal_caret_left();
+                            self.state.terminal.caret_left();
                             cx.notify();
                         }
                         "right" => {
-                            self.state.terminal_caret_right();
+                            self.state.terminal.caret_right();
                             cx.notify();
                         }
                         "home" => {
-                            self.state.terminal_caret_home();
+                            self.state.terminal.caret_home();
                             cx.notify();
                         }
                         "end" => {
-                            self.state.terminal_caret_end();
+                            self.state.terminal.caret_end();
                             cx.notify();
                         }
                         "delete" => {
-                            self.state.terminal_delete();
+                            self.state.terminal.delete();
                             cx.notify();
                         }
                         "backspace" => {
-                            self.state.terminal_backspace();
+                            self.state.terminal.backspace();
                             cx.notify();
                         }
                         "a" if ctrl => {
-                            self.state.terminal_caret_home();
+                            self.state.terminal.caret_home();
                             cx.notify();
                         }
                         "e" if ctrl => {
-                            self.state.terminal_caret_end();
+                            self.state.terminal.caret_end();
                             cx.notify();
                         }
                         "w" if ctrl => {
-                            self.state.terminal_delete_word_back();
+                            self.state.terminal.delete_word_back();
                             cx.notify();
                         }
                         "u" if ctrl => {
-                            self.state.terminal_kill_to_start();
+                            self.state.terminal.kill_to_start();
                             cx.notify();
                         }
                         "k" if ctrl => {
-                            self.state.terminal_kill_to_end();
+                            self.state.terminal.kill_to_end();
                             cx.notify();
                         }
                         "c" if ctrl => {
                             // Interrupt the running block if any; else clear the line.
-                            if !self.state.interrupt_running_block() {
-                                self.state.set_terminal_input(String::new());
+                            if !self.state.terminal.interrupt_running_block() {
+                                self.state.terminal.set_input(String::new());
                             }
                             cx.notify();
                         }
                         "l" if ctrl => {
-                            self.state.clear_terminal();
-                            self.state.clear_terminal_blocks();
+                            self.state.terminal.clear();
+                            self.state.terminal.clear_blocks();
                             cx.notify();
                         }
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.terminal_insert(&text);
+                                    self.state.terminal.insert(&text);
                                     cx.notify();
                                 }
                             }
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.terminal_insert(c);
+                            self.state.terminal.insert(c);
                             cx.notify();
                         }
                         _ => {}
@@ -3317,7 +3317,7 @@ impl HadesAppView {
                         match key {
                             "enter" => {
                                 let _ = pty.write_raw(b"\r");
-                                self.state.terminal_input.clear();
+                                self.state.terminal.input.clear();
                             }
                             "backspace" => {
                                 let _ = pty.write_raw(b"\x08");
@@ -3357,15 +3357,15 @@ impl HadesAppView {
                             }
                             "c" if ctrl => {
                                 let _ = pty.send_interrupt();
-                                self.state.terminal_input.clear();
+                                self.state.terminal.input.clear();
                             }
                             "d" if ctrl => {
                                 let _ = pty.write_raw(b"\x04");
                             }
                             "l" if ctrl => {
                                 let _ = pty.write_raw(b"\x0c");
-                                self.state.clear_terminal();
-                                self.state.clear_terminal_blocks();
+                                self.state.terminal.clear();
+                                self.state.terminal.clear_blocks();
                             }
                             "z" if ctrl => {
                                 let _ = pty.write_raw(b"\x1a");
@@ -3405,22 +3405,22 @@ impl HadesAppView {
                 }
             },
             app_state::FocusedPanel::Composer => {
-                if let Some(edit_idx) = self.state.editing_msg_idx {
+                if let Some(edit_idx) = self.state.chat.editing_msg_idx {
                     match key {
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.edit_msg_input.push_str(&text);
+                                    self.state.chat.edit_msg_input.push_str(&text);
                                     cx.notify();
                                 }
                             }
                         }
                         "u" if ctrl => {
-                            self.state.edit_msg_input.clear();
+                            self.state.chat.edit_msg_input.clear();
                             cx.notify();
                         }
                         "enter" if shift => {
-                            self.state.edit_msg_input.push('\n');
+                            self.state.chat.edit_msg_input.push('\n');
                             cx.notify();
                         }
                         "enter" => {
@@ -3428,23 +3428,23 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "space" => {
-                            self.state.edit_msg_input.push(' ');
+                            self.state.chat.edit_msg_input.push(' ');
                             cx.notify();
                         }
                         "tab" => {
-                            self.state.edit_msg_input.push_str("  ");
+                            self.state.chat.edit_msg_input.push_str("  ");
                             cx.notify();
                         }
                         "backspace" if ctrl => {
-                            if let Some(idx) = self.state.edit_msg_input.rfind(|c: char| c.is_whitespace()) {
-                                self.state.edit_msg_input.truncate(idx);
+                            if let Some(idx) = self.state.chat.edit_msg_input.rfind(|c: char| c.is_whitespace()) {
+                                self.state.chat.edit_msg_input.truncate(idx);
                             } else {
-                                self.state.edit_msg_input.clear();
+                                self.state.chat.edit_msg_input.clear();
                             }
                             cx.notify();
                         }
                         "backspace" => {
-                            self.state.edit_msg_input.pop();
+                            self.state.chat.edit_msg_input.pop();
                             cx.notify();
                         }
                         "escape" => {
@@ -3452,7 +3452,7 @@ impl HadesAppView {
                             cx.notify();
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.edit_msg_input.push_str(c);
+                            self.state.chat.edit_msg_input.push_str(c);
                             cx.notify();
                         }
                         _ => {}
@@ -3462,7 +3462,7 @@ impl HadesAppView {
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.composer_input.push_str(&text);
+                                    self.state.chat.composer.push_str(&text);
                                     cx.notify();
                                 }
                             }
@@ -3471,14 +3471,14 @@ impl HadesAppView {
                             // Quick clear or highlight
                             cx.notify();
                         }
-                        "up" | "down" if crate::panels::slash::query(&self.state.composer_input).is_some() => {
+                        "up" | "down" if crate::panels::slash::query(&self.state.chat.composer).is_some() => {
                             let hits = crate::panels::slash::matches(
-                                crate::panels::slash::query(&self.state.composer_input).unwrap_or(""),
+                                crate::panels::slash::query(&self.state.chat.composer).unwrap_or(""),
                             )
                             .len();
                             if hits > 0 {
-                                let cur = self.state.slash_selected.min(hits - 1);
-                                self.state.slash_selected = if key == "up" {
+                                let cur = self.state.chat.slash_selected.min(hits - 1);
+                                self.state.chat.slash_selected = if key == "up" {
                                     (cur + hits - 1) % hits
                                 } else {
                                     (cur + 1) % hits
@@ -3487,18 +3487,18 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "u" if ctrl => {
-                            self.state.composer_input.clear();
+                            self.state.chat.composer.clear();
                             cx.notify();
                         }
                         "enter" if shift => {
-                            self.state.composer_input.push('\n');
+                            self.state.chat.composer.push('\n');
                             cx.notify();
                         }
                         "enter" => {
                             // A slash command runs instead of being sent to the
                             // model; the highlighted entry wins when the
                             // palette is open, otherwise an exact name does.
-                            let typed = self.state.composer_input.clone();
+                            let typed = self.state.chat.composer.clone();
                             if let Some(action) = self.state.slash_selection(&typed) {
                                 self.state.run_slash_command(action);
                                 cx.notify();
@@ -3508,36 +3508,36 @@ impl HadesAppView {
                             }
                         }
                         "space" => {
-                            self.state.composer_input.push(' ');
+                            self.state.chat.composer.push(' ');
                             cx.notify();
                         }
                         "tab" => {
-                            self.state.composer_input.push_str("  ");
+                            self.state.chat.composer.push_str("  ");
                             cx.notify();
                         }
                         "backspace" if ctrl => {
                             // Pop last word
-                            if let Some(idx) = self.state.composer_input.rfind(|c: char| c.is_whitespace()) {
-                                self.state.composer_input.truncate(idx);
+                            if let Some(idx) = self.state.chat.composer.rfind(|c: char| c.is_whitespace()) {
+                                self.state.chat.composer.truncate(idx);
                             } else {
-                                self.state.composer_input.clear();
+                                self.state.chat.composer.clear();
                             }
                             cx.notify();
                         }
                         "backspace" => {
-                            self.state.composer_input.pop();
+                            self.state.chat.composer.pop();
                             cx.notify();
                         }
                         "escape" => {
-                            if self.state.is_agent_thinking {
+                            if self.state.chat.thinking {
                                 self.state.cancel_ai_turn();
                             } else {
-                                self.state.focused_panel = app_state::FocusedPanel::Editor;
+                                self.state.layout.focused = app_state::FocusedPanel::Editor;
                             }
                             cx.notify();
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.composer_input.push_str(c);
+                            self.state.chat.composer.push_str(c);
                             cx.notify();
                         }
                         _ => {}

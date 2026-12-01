@@ -12,7 +12,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+B"),
         icon: IconName::PanelLeft,
         handler: Arc::new(|view, _window, cx| {
-            view.state.left_sidebar_open = !view.state.left_sidebar_open;
+            view.state.layout.left_open = !view.state.layout.left_open;
             cx.notify();
         }),
     });
@@ -24,7 +24,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+J"),
         icon: IconName::PanelBottom,
         handler: Arc::new(|view, _window, cx| {
-            view.state.bottom_panel_open = !view.state.bottom_panel_open;
+            view.state.layout.bottom_open = !view.state.layout.bottom_open;
             cx.notify();
         }),
     });
@@ -36,7 +36,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+L"),
         icon: IconName::PanelRight,
         handler: Arc::new(|view, _window, cx| {
-            view.state.right_sidebar_open = !view.state.right_sidebar_open;
+            view.state.layout.right_open = !view.state.layout.right_open;
             cx.notify();
         }),
     });
@@ -50,7 +50,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Files,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Explorer);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -63,7 +63,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Search,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Search);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -76,7 +76,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::GitBranch,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::SourceControl);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -89,7 +89,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Bug,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Debug);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -102,7 +102,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Blocks,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Extensions);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -115,7 +115,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Settings,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Settings);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -128,8 +128,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Sparkles,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Settings);
-            view.state.settings_category = 11; // Shortcuts tab
-            view.state.left_sidebar_open = true;
+            view.state.settings.category = 11; // Shortcuts tab
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -142,7 +142,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::ListTree,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Explorer);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -168,19 +168,19 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+Alt+N"),
         icon: IconName::Plus,
         handler: Arc::new(|view, window, cx| {
-            let parent = if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            let parent = if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: false,
                 name: String::new(),
                 parent_dir: parent,
             });
             view.state.set_activity(ActivityTab::Explorer);
-            view.state.left_sidebar_open = true;
-            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            view.state.layout.left_open = true;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
             window.focus(&view.focus_handle, cx);
             cx.notify();
         }),
@@ -193,19 +193,19 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::FolderPlus,
         handler: Arc::new(|view, window, cx| {
-            let parent = if view.state.has_workspace && view.state.workspace_root.is_dir() {
-                Some(view.state.workspace_root.clone())
+            let parent = if view.state.workspace.is_open && view.state.workspace.root.is_dir() {
+                Some(view.state.workspace.root.clone())
             } else {
                 None
             };
-            view.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
+            view.state.workspace.explorer_create = Some(crate::app_state::ExplorerCreateState {
                 is_dir: true,
                 name: String::new(),
                 parent_dir: parent,
             });
             view.state.set_activity(ActivityTab::Explorer);
-            view.state.left_sidebar_open = true;
-            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            view.state.layout.left_open = true;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
             window.focus(&view.focus_handle, cx);
             cx.notify();
         }),
@@ -278,7 +278,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+W"),
         icon: IconName::X,
         handler: Arc::new(|view, window, cx| {
-            if let Some(idx) = view.state.active_tab_idx {
+            if let Some(idx) = view.state.editor.active_idx {
                 view.close_tab(idx, window, cx);
                 cx.notify();
             }
@@ -310,7 +310,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
     });
 
     registry.register(Command {
-        id: "editor.action.rename",
+        id: "editor.action.lang.rename",
         title: "Rename Symbol",
         category: "Editor",
         shortcut: Some("F2"),
@@ -364,7 +364,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+2"),
         icon: IconName::PanelRight,
         handler: Arc::new(|view, _window, cx| {
-            if view.state.is_split_editor {
+            if view.state.editor.is_split {
                 view.state.focus_pane(1);
                 cx.notify();
             }
@@ -417,7 +417,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         handler: Arc::new(|view, _window, cx| {
             if let Some(tab) = view.state.active_tab() {
                 let path = tab.path.clone();
-                let root = view.state.workspace_root.clone();
+                let root = view.state.workspace.root.clone();
                 let rel_path = if let Ok(rel) = std::path::Path::new(&path).strip_prefix(&root) {
                     rel.to_string_lossy().to_string()
                 } else {
@@ -564,8 +564,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+Shift+`"),
         icon: IconName::SquareTerminal,
         handler: Arc::new(|view, _window, cx| {
-            view.state.bottom_panel_open = true;
-            view.state.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
+            view.state.layout.bottom_open = true;
+            view.state.layout.bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
             view.state.ensure_pty();
             view.state.status_message = "Integrated terminal session ready".to_string();
             cx.notify();
@@ -579,7 +579,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Trash,
         handler: Arc::new(|view, _window, cx| {
-            view.state.clear_terminal();
+            view.state.terminal.clear();
             cx.notify();
         }),
     });
@@ -607,7 +607,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Sparkles,
         handler: Arc::new(|view, _window, cx| {
             view.state.clear_ai_chat();
-            view.state.right_sidebar_open = true;
+            view.state.layout.right_open = true;
             view.state.status_message = "New AI Agent session ready".to_string();
             cx.notify();
         }),
@@ -620,8 +620,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+I"),
         icon: IconName::Sparkles,
         handler: Arc::new(|view, _window, cx| {
-            view.state.right_sidebar_open = true;
-            view.state.focused_panel = crate::app_state::FocusedPanel::Composer;
+            view.state.layout.right_open = true;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Composer;
             cx.notify();
         }),
     });
@@ -634,8 +634,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Code,
         handler: Arc::new(|view, _window, cx| {
-            view.state.bracket_pairs.toggle_colorization();
-            let enabled = view.state.bracket_pairs.colorization_enabled;
+            view.state.lang.bracket_pairs.toggle_colorization();
+            let enabled = view.state.lang.bracket_pairs.colorization_enabled;
             view.state.status_message = format!(
                 "Bracket Pair Colorization: {}",
                 if enabled { "On" } else { "Off" }
@@ -651,8 +651,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Code,
         handler: Arc::new(|view, _window, cx| {
-            view.state.bracket_pairs.toggle_indent_guides();
-            let enabled = view.state.bracket_pairs.indent_guides.enabled;
+            view.state.lang.bracket_pairs.toggle_indent_guides();
+            let enabled = view.state.lang.bracket_pairs.indent_guides.enabled;
             view.state.status_message =
                 format!("Indent Guides: {}", if enabled { "On" } else { "Off" });
             cx.notify();
@@ -751,9 +751,9 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Shield,
         handler: Arc::new(|view, _window, cx| {
-            view.state.settings_category = 10; // Workspace & Trust tab
+            view.state.settings.category = 10; // Workspace & Trust tab
             view.state.set_activity(ActivityTab::Settings);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             cx.notify();
         }),
     });
@@ -767,10 +767,10 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Play,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Debug);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             if let Some(task) = view.state.run_configs.tasks.first().cloned() {
                 let ctx = crate::panels::run_configs::VarContext {
-                    workspace_folder: Some(view.state.workspace_root.to_string_lossy().to_string()),
+                    workspace_folder: Some(view.state.workspace.root.to_string_lossy().to_string()),
                     file: view.state.active_tab().map(|t| t.path.clone()),
                     line_number: view.state.active_tab().map(|t| t.cursor_row + 1),
                     selected_text: None,
@@ -780,7 +780,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
                 };
                 let cmd = crate::panels::run_configs::build_task_command(&task, &ctx);
                 view.execute_terminal_command(&cmd);
-                view.state.bottom_panel_open = true;
+                view.state.layout.bottom_open = true;
                 view.state
                     .toast_manager
                     .push_info(&format!("Running task: {}", task.label));
@@ -800,7 +800,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::RefreshCw,
         handler: Arc::new(|view, _window, cx| {
-            let root = view.state.workspace_root.clone();
+            let root = view.state.workspace.root.clone();
             view.state.run_configs.reload(&root);
             view.state
                 .toast_manager
@@ -817,7 +817,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Bug,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Debug);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             if view.state.debug.is_debugging() {
                 if view.state.debug.adapter_attached {
                     view.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
@@ -856,7 +856,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         handler: Arc::new(|view, _window, cx| {
             view.state
                 .set_bottom_tab(crate::domain::layout::BottomPanelTab::DebugConsole);
-            view.state.bottom_panel_open = true;
+            view.state.layout.bottom_open = true;
             cx.notify();
         }),
     });
@@ -869,7 +869,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::GitBranch,
         handler: Arc::new(|view, window, cx| {
             view.state.set_activity(ActivityTab::SourceControl);
-            view.state.left_sidebar_open = true;
+            view.state.layout.left_open = true;
             view.state.scm.active_subtab = crate::panels::scm::ScmViewTab::Graph;
             crate::panels::scm::scm_run_async(view, window, cx, |_root| None);
         }),

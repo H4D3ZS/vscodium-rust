@@ -39,7 +39,7 @@ pub fn render_workspace(
         .child(render_titlebar(state, cx))
         // Workspace Trust Warning Banner (Restricted Mode)
         .children(
-            (!state.workspace_trusted && !state.workspace_trust_dismissed)
+            (!state.workspace.trusted && !state.workspace.trust_dismissed)
                 .then(|| render_workspace_trust_banner(state, cx)),
         )
         // Center Area: Activity Bar + Left Sidebar + Main Editor Area + Right Agent Sidebar
@@ -54,11 +54,11 @@ pub fn render_workspace(
                 .child(render_activity_bar(state, registry, cx))
                 // Collapsible Left Sidebar Panel (Polymorphic Registry Dispatch)
                 .children(
-                    (state.left_sidebar_open).then(|| render_left_sidebar(state, registry, cx)),
+                    (state.layout.left_open).then(|| render_left_sidebar(state, registry, cx)),
                 )
                 // Left Sidebar Draggable Splitter
-                .children((state.left_sidebar_open).then(|| {
-                    let is_resizing = state.is_resizing_sidebar;
+                .children((state.layout.left_open).then(|| {
+                    let is_resizing = state.layout.resizing_sidebar;
                     div()
                         .w(px(5.0))
                         .h_full()
@@ -72,7 +72,7 @@ pub fn render_workspace(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.is_resizing_sidebar = true;
+                                this.state.layout.resizing_sidebar = true;
                                 cx.notify();
                             }),
                         )
@@ -80,8 +80,8 @@ pub fn render_workspace(
                 // Center Editor Canvas & Bottom Terminal
                 .child(render_center_area(state, editor, diff, registry, cx))
                 // Right Col 1 Draggable Splitter (Agent Chat)
-                .children((state.right_sidebar_open).then(|| {
-                    let is_resizing = state.is_resizing_right_sidebar;
+                .children((state.layout.right_open).then(|| {
+                    let is_resizing = state.layout.resizing_right;
                     div()
                         .w(px(5.0))
                         .h_full()
@@ -95,16 +95,16 @@ pub fn render_workspace(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.is_resizing_right_sidebar = true;
+                                this.state.layout.resizing_right = true;
                                 cx.notify();
                             }),
                         )
                 }))
                 // Right Col 1: Cursor AI Agent Studio (Chat, Studio, Specs, AIM, Rules)
-                .children((state.right_sidebar_open).then(|| render_right_sidebar(state, cx)))
+                .children((state.layout.right_open).then(|| render_right_sidebar(state, cx)))
                 // Right Col 2 Draggable Splitter (iPhone Live Preview)
-                .children((state.iphone_preview_open).then(|| {
-                    let is_resizing = state.is_resizing_iphone_preview;
+                .children((state.layout.iphone_open).then(|| {
+                    let is_resizing = state.layout.resizing_iphone;
                     div()
                         .w(px(5.0))
                         .h_full()
@@ -118,13 +118,13 @@ pub fn render_workspace(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.is_resizing_iphone_preview = true;
+                                this.state.layout.resizing_iphone = true;
                                 cx.notify();
                             }),
                         )
                 }))
                 // Right Col 2: Physical iPhone Device Mirror & Simulator Preview
-                .children((state.iphone_preview_open).then(|| render_iphone_preview_sidebar(state, cx))),
+                .children((state.layout.iphone_open).then(|| render_iphone_preview_sidebar(state, cx))),
         )
         // Bottom: Status Bar
         .child(render_status_bar(state, cx))
@@ -147,7 +147,7 @@ pub fn render_workspace(
         // AI Cognitive Thought Process HUD Overlay
         .children(
             state
-                .current_thought
+                .chat.current_thought
                 .as_ref()
                 .map(|thought| crate::ui::render_thought_process_hud(state, thought, cx)),
         )
@@ -159,7 +159,7 @@ pub fn render_workspace(
                 .then(|| crate::ui::render_inference_health_dashboard(state, cx)),
         )
         // VS Code Workbench Reloading Overlay
-        .children(state.is_reloading.then(|| render_reloading_overlay(state, theme, cx)))
+        .children(state.workspace.is_reloading.then(|| render_reloading_overlay(state, theme, cx)))
 }
 
 fn render_reloading_overlay(
@@ -168,7 +168,7 @@ fn render_reloading_overlay(
     _cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let msg = state
-        .reloading_message
+        .workspace.reloading_message
         .clone()
         .unwrap_or_else(|| "Reloading workspace...".to_string());
 
@@ -225,12 +225,12 @@ fn render_left_sidebar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let panel_id = state.active_activity.id();
+    let panel_id = state.layout.activity.id();
 
     div()
         .flex()
         .flex_col()
-        .w(px(state.sidebar_width))
+        .w(px(state.layout.sidebar_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_r_1()
@@ -255,7 +255,7 @@ fn render_center_area(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    if state.tabs.is_empty() && !diff.is_open && state.show_welcome_on_startup {
+    if state.editor.tabs.is_empty() && !diff.is_open && state.settings.show_welcome_on_startup {
         return div()
             .flex()
             .flex_col()
@@ -264,7 +264,7 @@ fn render_center_area(
             .bg(theme.bg_editor)
             .overflow_hidden()
             .child(render_branded_welcome_screen(state, cx))
-            .children((state.bottom_panel_open).then(|| render_bottom_panel(state, registry, cx)));
+            .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)));
     }
 
     div()
@@ -288,8 +288,8 @@ fn render_center_area(
                 .border_color(theme.border_subtle)
                 .overflow_x_scroll()
                 .px_0()
-                .children(state.tabs.iter().enumerate().map(|(idx, tab)| {
-                    let is_active = state.active_tab_idx == Some(idx) && !diff.is_open;
+                .children(state.editor.tabs.iter().enumerate().map(|(idx, tab)| {
+                    let is_active = state.editor.active_idx == Some(idx) && !diff.is_open;
                     let is_dirty = tab.dirty;
                     let is_pinned = tab.is_pinned;
                     let tab_title = tab.title.clone();
@@ -341,7 +341,7 @@ fn render_center_area(
                             cx.listener(move |this, _event, window, cx| {
                                 this.diff_viewer.close();
                                 this.select_tab(idx, window, cx);
-                                this.state.focused_panel = FocusedPanel::Editor;
+                                this.state.layout.focused = FocusedPanel::Editor;
                                 cx.notify();
                             }),
                         )
@@ -535,7 +535,7 @@ fn render_center_area(
                         )
                         .child(icon_14(
                             IconName::PanelRight,
-                            if state.is_split_editor {
+                            if state.editor.is_split {
                                 theme.accent
                             } else {
                                 theme.text_subtle
@@ -543,7 +543,7 @@ fn render_center_area(
                         )),
                 )
                 // If split, Toggle Split Direction button
-                .children(state.is_split_editor.then(|| {
+                .children(state.editor.is_split.then(|| {
                     div()
                         .p_2()
                         .cursor_pointer()
@@ -551,13 +551,13 @@ fn render_center_area(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.split_horizontal = !this.state.split_horizontal;
+                                this.state.editor.split_horizontal = !this.state.editor.split_horizontal;
                                 cx.notify();
                             }),
                         )
                         .child(icon_14(
                             IconName::PanelBottom,
-                            if state.split_horizontal {
+                            if state.editor.split_horizontal {
                                 theme.accent
                             } else {
                                 theme.text_subtle
@@ -774,21 +774,21 @@ fn render_center_area(
                         render_markdown_preview(state, cx).into_any_element()
                     } else if is_md && state.markdown_preview.is_open {
                         render_markdown_side_by_side(state, cx).into_any_element()
-                    } else if state.is_split_editor {
+                    } else if state.editor.is_split {
                         render_split_editor_container(state, cx).into_any_element()
                     } else {
                         crate::editor::render_native_editor(state, cx).into_any_element()
                     }
-                } else if state.is_split_editor {
+                } else if state.editor.is_split {
                     render_split_editor_container(state, cx).into_any_element()
                 } else {
                     crate::editor::render_native_editor(state, cx).into_any_element()
                 })
                 // Floating In-Editor Find Bar (Ctrl+F)
-                .children((state.find_bar_open).then(|| render_in_editor_find_bar(state, cx))),
+                .children((state.find.open).then(|| render_in_editor_find_bar(state, cx))),
         )
         // Collapsible Bottom Panel (Interactive Terminal, Diagnostics, Problems, Output)
-        .children((state.bottom_panel_open).then(|| render_bottom_panel(state, registry, cx)))
+        .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)))
 }
 
 
@@ -950,8 +950,8 @@ fn render_split_editor_container(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let is_horiz = state.split_horizontal;
-    let active_pane = state.active_pane;
+    let is_horiz = state.editor.split_horizontal;
+    let active_pane = state.editor.active_pane;
 
     let base = div().relative().size_full().flex().bg(theme.bg_editor);
 
@@ -981,7 +981,7 @@ fn render_split_editor_container(
                 .hover(|s| s.bg(theme.accent))
                 .cursor_pointer()
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                    this.state.split_horizontal = !this.state.split_horizontal;
+                    this.state.editor.split_horizontal = !this.state.editor.split_horizontal;
                     cx.notify();
                 }));
             if is_horiz {
@@ -1019,8 +1019,8 @@ fn render_split_editor_container(
                                 .items_center()
                                 .h_full()
                                 .overflow_hidden()
-                                .children(state.secondary_tabs.iter().enumerate().map(|(idx, tab)| {
-                                    let is_active = state.active_secondary_tab_idx == Some(idx);
+                                .children(state.editor.secondary_tabs.iter().enumerate().map(|(idx, tab)| {
+                                    let is_active = state.editor.active_secondary_idx == Some(idx);
                                     let is_dirty = tab.dirty;
                                     let tab_title = tab.title.clone();
 
@@ -1150,11 +1150,11 @@ fn render_in_editor_find_bar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.find_replace_mode = !this.state.find_replace_mode;
+                                this.state.find.replace_mode = !this.state.find.replace_mode;
                                 cx.notify();
                             }),
                         )
-                        .child(if state.find_replace_mode {
+                        .child(if state.find.replace_mode {
                             icon_12(IconName::ChevronDown, theme.text_primary)
                         } else {
                             icon_12(IconName::ChevronRight, theme.text_muted)
@@ -1177,31 +1177,31 @@ fn render_in_editor_find_bar(
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(if state.find_query.is_empty() {
+                                .text_color(if state.find.query.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
                                 })
-                                .child(if state.find_query.is_empty() {
+                                .child(if state.find.query.is_empty() {
                                     "Find in document (Ctrl+F)...".to_string()
                                 } else {
-                                    state.find_query.clone()
+                                    state.find.query.clone()
                                 }),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(if state.find_match_count > 0 {
+                                .text_color(if state.find.match_count > 0 {
                                     theme.status_green
                                 } else {
                                     theme.text_subtle
                                 })
-                                .child(if state.find_query.is_empty() {
+                                .child(if state.find.query.is_empty() {
                                     "".to_string()
-                                } else if state.find_match_count == 0 {
+                                } else if state.find.match_count == 0 {
                                     "No results".to_string()
                                 } else {
-                                    format!("{} matches", state.find_match_count)
+                                    format!("{} matches", state.find.match_count)
                                 }),
                         ),
                 )
@@ -1251,13 +1251,13 @@ fn render_in_editor_find_bar(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.find_case_sensitive {
+                                .bg(if state.find.case_sensitive {
                                     theme.accent
                                 } else {
                                     theme.bg_input
                                 })
                                 .text_xs()
-                                .text_color(if state.find_case_sensitive {
+                                .text_color(if state.find.case_sensitive {
                                     theme.text_on_accent
                                 } else {
                                     theme.text_muted
@@ -1265,8 +1265,8 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_case_sensitive =
-                                            !this.state.find_case_sensitive;
+                                        this.state.find.case_sensitive =
+                                            !this.state.find.case_sensitive;
                                         this.state.update_find_matches();
                                         cx.notify();
                                     }),
@@ -1280,13 +1280,13 @@ fn render_in_editor_find_bar(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.find_whole_word {
+                                .bg(if state.find.whole_word {
                                     theme.accent
                                 } else {
                                     theme.bg_input
                                 })
                                 .text_xs()
-                                .text_color(if state.find_whole_word {
+                                .text_color(if state.find.whole_word {
                                     theme.text_on_accent
                                 } else {
                                     theme.text_muted
@@ -1294,7 +1294,7 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_whole_word = !this.state.find_whole_word;
+                                        this.state.find.whole_word = !this.state.find.whole_word;
                                         this.state.update_find_matches();
                                         cx.notify();
                                     }),
@@ -1308,13 +1308,13 @@ fn render_in_editor_find_bar(
                                 .py_0p5()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.find_regex {
+                                .bg(if state.find.regex {
                                     theme.accent
                                 } else {
                                     theme.bg_input
                                 })
                                 .text_xs()
-                                .text_color(if state.find_regex {
+                                .text_color(if state.find.regex {
                                     theme.text_on_accent
                                 } else {
                                     theme.text_muted
@@ -1322,7 +1322,7 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_regex = !this.state.find_regex;
+                                        this.state.find.regex = !this.state.find.regex;
                                         this.state.update_find_matches();
                                         cx.notify();
                                     }),
@@ -1339,7 +1339,7 @@ fn render_in_editor_find_bar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.find_bar_open = false;
+                                        this.state.find.open = false;
                                         cx.notify();
                                     }),
                                 )
@@ -1348,7 +1348,7 @@ fn render_in_editor_find_bar(
                 ),
         )
         // Row 2: Replace Input & Action Buttons (when replace mode is active)
-        .children(state.find_replace_mode.then(|| {
+        .children(state.find.replace_mode.then(|| {
             div()
                 .flex()
                 .flex_row()
@@ -1369,15 +1369,15 @@ fn render_in_editor_find_bar(
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(if state.replace_query.is_empty() {
+                                .text_color(if state.find.replace.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
                                 })
-                                .child(if state.replace_query.is_empty() {
+                                .child(if state.find.replace.is_empty() {
                                     "Replace with ($1)...".to_string()
                                 } else {
-                                    state.replace_query.clone()
+                                    state.find.replace.clone()
                                 }),
                         ),
                 )
@@ -1442,13 +1442,13 @@ fn render_bottom_panel(
         .flex()
         .flex_col()
         .w_full()
-        .h(px(state.bottom_panel_height))
+        .h(px(state.layout.bottom_height))
         .bg(theme.bg_sidebar)
         .border_t_1()
         .border_color(theme.border_subtle)
         // Horizontal Resize Splitter
         .child({
-            let is_resizing = state.is_resizing_bottom_panel;
+            let is_resizing = state.layout.resizing_bottom;
             div()
                 .w_full()
                 .h(px(5.0))
@@ -1462,7 +1462,7 @@ fn render_bottom_panel(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
-                        this.state.is_resizing_bottom_panel = true;
+                        this.state.layout.resizing_bottom = true;
                         cx.notify();
                     }),
                 )
@@ -1481,7 +1481,7 @@ fn render_bottom_panel(
                 .bg(theme.bg_titlebar)
                 .child(div().flex().flex_row().items_center().gap_3().children(
                     registry.bottom_tabs.iter().map(|tab| {
-                        let is_active = state.active_bottom_tab.id() == tab.id();
+                        let is_active = state.layout.bottom_tab.id() == tab.id();
                         let tab_id = tab.id();
                         let tab_title = tab.title();
 
@@ -1519,7 +1519,7 @@ fn render_bottom_panel(
                                             this.state.set_bottom_tab(
                                                 crate::domain::layout::BottomPanelTab::Terminal,
                                             );
-                                            this.state.focused_panel =
+                                            this.state.layout.focused =
                                                 crate::domain::layout::FocusedPanel::Terminal;
                                             this.state.ensure_pty();
                                         }
@@ -1650,7 +1650,7 @@ fn render_bottom_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.bottom_panel_open = false;
+                                        this.state.layout.bottom_open = false;
                                         cx.notify();
                                     }),
                                 )
@@ -1660,7 +1660,7 @@ fn render_bottom_panel(
         )
         // Bottom Panel Content
         .child(div().flex().flex_1().w_full().overflow_hidden().child(
-            if let Some(tab) = registry.find_bottom(state.active_bottom_tab.id()) {
+            if let Some(tab) = registry.find_bottom(state.layout.bottom_tab.id()) {
                 tab.render(state, cx)
             } else {
                 crate::panels::render_terminal_panel(state, cx).into_any_element()
@@ -1677,7 +1677,7 @@ fn render_right_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.right_sidebar_width))
+        .w(px(state.layout.right_sidebar_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_l_1()
@@ -1694,7 +1694,7 @@ fn render_iphone_preview_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.iphone_preview_width))
+        .w(px(state.layout.iphone_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_l_1()
@@ -1752,7 +1752,7 @@ fn render_iphone_preview_sidebar(
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.iphone_preview_open = false;
+                                    this.state.layout.iphone_open = false;
                                     cx.notify();
                                 }))
                                 .child(icon_12(IconName::X, theme.text_subtle))
@@ -1777,7 +1777,7 @@ fn render_workspace_trust_banner(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let root_name = state
-        .workspace_root
+        .workspace.root
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| "workspace".to_string());

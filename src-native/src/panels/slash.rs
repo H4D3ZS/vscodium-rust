@@ -26,7 +26,7 @@ impl HadesNativeState {
         if hits.is_empty() {
             return exact(input).map(|c| c.action);
         }
-        Some(hits[self.slash_selected.min(hits.len() - 1)].action)
+        Some(hits[self.chat.slash_selected.min(hits.len() - 1)].action)
     }
 
     /// Run a slash command. Returns false when nothing was run, so the caller
@@ -39,20 +39,20 @@ impl HadesNativeState {
                 self.status_message = "New conversation".into();
             }
             SlashAction::Clear => {
-                self.chat_messages.clear();
+                self.chat.messages.clear();
                 self.sync_active_thread();
                 self.status_message = "Transcript cleared".into();
             }
             SlashAction::Export => {
-                let idx = self.active_thread_idx;
+                let idx = self.chat.active_thread;
                 self.export_thread(idx);
             }
             SlashAction::Model => {
-                self.model_picker_open = true;
+                self.chat.model_picker_open = true;
             }
             SlashAction::ToggleAutoApprove => {
-                self.is_yolo_mode = !self.is_yolo_mode;
-                let msg = if self.is_yolo_mode {
+                self.chat.yolo = !self.chat.yolo;
+                let msg = if self.chat.yolo {
                     "Auto-approve ON — tools run without asking"
                 } else {
                     "Auto-approve OFF — dangerous tools will ask"
@@ -60,18 +60,18 @@ impl HadesNativeState {
                 self.toast_manager.push_info(msg);
             }
             SlashAction::Plan => {
-                self.agent_mode = "Ask".into();
+                self.models.agent_mode = "Ask".into();
                 self.toast_manager.push_info("Plan mode — the agent will not edit files");
             }
             SlashAction::Agent => {
-                self.agent_mode = "Agent".into();
+                self.models.agent_mode = "Agent".into();
                 self.toast_manager.push_info("Agent mode");
             }
             SlashAction::Trajectory => {
-                self.active_right_tab = RightSidebarTab::Trajectory;
+                self.layout.right_tab = RightSidebarTab::Trajectory;
             }
             SlashAction::Review => {
-                self.bottom_panel_open = true;
+                self.layout.bottom_open = true;
                 self.set_bottom_tab(crate::domain::layout::BottomPanelTab::Proposals);
             }
             SlashAction::Settings => {
@@ -100,11 +100,11 @@ impl HadesNativeState {
             SlashAction::Test => {
                 // The Test Explorer owns discovery and running; this is the
                 // shortcut to it rather than a second runner.
-                self.active_activity = crate::domain::layout::ActivityTab::Tests;
-                self.left_sidebar_open = true;
+                self.layout.activity = crate::domain::layout::ActivityTab::Tests;
+                self.layout.left_open = true;
             }
         }
-        self.composer_input.clear();
+        self.chat.composer.clear();
         true
     }
 }

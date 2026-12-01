@@ -10,7 +10,7 @@ pub fn render_status_bar(
     let theme = &state.theme;
 
     let workspace_name = state
-        .workspace_root
+        .workspace.root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "No folder open".to_string());
@@ -21,7 +21,7 @@ pub fn render_status_bar(
     };
     let (chat_tokens, ctx_tokens) = {
         let est: usize = state
-            .chat_messages
+            .chat.messages
             .iter()
             .map(|m| m.text.chars().count() / 4 + 1)
             .sum();
@@ -96,7 +96,7 @@ pub fn render_status_bar(
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                             this.state.set_activity(crate::app_state::ActivityTab::SourceControl);
-                            this.state.left_sidebar_open = true;
+                            this.state.layout.left_open = true;
                             cx.notify();
                         }))
                         .child(icon_12(IconName::GitBranch, theme.text_muted))
@@ -118,7 +118,7 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, window, cx| {
-                            let root = this.state.workspace_root.clone();
+                            let root = this.state.workspace.root.clone();
                             this.state.scm.is_refreshing = true;
                             this.state.toast_manager.push_info("Git pull: synchronizing with remote...");
                             cx.notify();
@@ -182,7 +182,7 @@ pub fn render_status_bar(
                         .border_color(rgba(0x22c55e30))
                         .hover(|s| s.bg(rgba(0x22c55e24)))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.right_sidebar_open = !this.state.right_sidebar_open;
+                            this.state.layout.right_open = !this.state.layout.right_open;
                             cx.notify();
                         }))
                         .child(
@@ -190,14 +190,14 @@ pub fn render_status_bar(
                                 .w(px(6.0))
                                 .h(px(6.0))
                                 .rounded_full()
-                                .bg(if state.is_agent_thinking { rgb(0x38bdf8) } else { rgb(0x22c55e) })
+                                .bg(if state.chat.thinking { rgb(0x38bdf8) } else { rgb(0x22c55e) })
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(if state.is_agent_thinking { theme.accent } else { rgb(0x22c55e) })
-                                .child(if state.is_agent_thinking { "✦ Agent Thinking..." } else { "✦ AI Agent: Ready" })
+                                .text_color(if state.chat.thinking { theme.accent } else { rgb(0x22c55e) })
+                                .child(if state.chat.thinking { "✦ Agent Thinking..." } else { "✦ AI Agent: Ready" })
                         )
                 )
                 // Problems / Diagnostics (Clickable: opens bottom panel PROBLEMS tab)
@@ -229,7 +229,7 @@ pub fn render_status_bar(
                 // LSP Status — real detected servers and live clients, never a
                 // fixed "rust-analyzer active" claim.
                 .child({
-                    let (detected, running) = match state.lsp.lock() {
+                    let (detected, running) = match state.lang.lsp.lock() {
                         Ok(lsp) => (
                             lsp.detected_servers
                                 .iter()
@@ -304,8 +304,8 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.workspace_trusted = !this.state.workspace_trusted;
-                            let msg = if this.state.workspace_trusted {
+                            this.state.workspace.trusted = !this.state.workspace.trusted;
+                            let msg = if this.state.workspace.trusted {
                                 "Workspace set to Trusted"
                             } else {
                                 "Workspace set to Restricted Mode"
@@ -316,12 +316,12 @@ pub fn render_status_bar(
                         .child(ui_icon(
                             IconName::Shield,
                             10.0,
-                            if state.workspace_trusted { theme.status_green } else { theme.status_yellow },
+                            if state.workspace.trusted { theme.status_green } else { theme.status_yellow },
                         ))
                         .child(
                             div()
-                                .text_color(if state.workspace_trusted { theme.status_green } else { theme.status_yellow })
-                                .child(if state.workspace_trusted { "Trusted" } else { "Restricted" })
+                                .text_color(if state.workspace.trusted { theme.status_green } else { theme.status_yellow })
+                                .child(if state.workspace.trusted { "Trusted" } else { "Restricted" })
                         )
                 )
                 // BugBot
@@ -344,8 +344,8 @@ pub fn render_status_bar(
                 )
                 // Indexed Status
                 .child({
-                    let chunks = state.kortex_chunks_indexed;
-                    let indexing = state.kortex_indexing_status.to_lowercase().contains("indexing");
+                    let chunks = state.inference.chunks_indexed;
+                    let indexing = state.inference.indexing_status.to_lowercase().contains("indexing");
                     let display = if indexing {
                         "Indexing…".to_string()
                     } else if chunks >= 1000 {
@@ -363,9 +363,9 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.active_right_tab =
+                            this.state.layout.right_tab =
                                 crate::domain::layout::RightSidebarTab::VectorSearch;
-                            this.state.right_sidebar_open = true;
+                            this.state.layout.right_open = true;
                             cx.notify();
                         }))
                         .child(ui_icon(
@@ -435,7 +435,7 @@ pub fn render_status_bar(
                 .items_center()
                 .gap_2()
                 // Token Budget progress bar (estimated from real chat + active model context)
-                .children((!state.chat_messages.is_empty() && ctx_tokens > 0).then(|| {
+                .children((!state.chat.messages.is_empty() && ctx_tokens > 0).then(|| {
                     let ratio = (chat_tokens as f32 / ctx_tokens as f32).clamp(0.0, 1.0);
                     let bar_w = (ratio * 36.0).max(1.0);
                     let bar_color = if ratio > 0.85 {

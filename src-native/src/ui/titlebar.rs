@@ -9,7 +9,7 @@ pub fn render_titlebar(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let workspace_label = state
-        .workspace_root
+        .workspace.root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .filter(|n| !n.is_empty())
@@ -469,7 +469,7 @@ pub fn render_titlebar(
                             cx.listener(|this, _event, _window, cx| {
                                 this.state
                                     .set_activity(crate::app_state::ActivityTab::Settings);
-                                this.state.left_sidebar_open = true;
+                                this.state.layout.left_open = true;
                                 cx.notify();
                             }),
                         )
@@ -487,7 +487,7 @@ pub fn render_titlebar(
                             cx.listener(|this, _event, _window, cx| {
                                 this.state
                                     .set_activity(crate::app_state::ActivityTab::ExternalBrowser);
-                                this.state.left_sidebar_open = true;
+                                this.state.layout.left_open = true;
                                 cx.notify();
                             }),
                         )
@@ -506,7 +506,7 @@ pub fn render_titlebar(
                                 .p_1()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.left_sidebar_open {
+                                .bg(if state.layout.left_open {
                                     theme.bg_hover
                                 } else {
                                     theme.bg_titlebar
@@ -515,14 +515,14 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.left_sidebar_open =
-                                            !this.state.left_sidebar_open;
+                                        this.state.layout.left_open =
+                                            !this.state.layout.left_open;
                                         cx.notify();
                                     }),
                                 )
                                 .child(icon_14(
                                     IconName::PanelLeft,
-                                    if state.left_sidebar_open {
+                                    if state.layout.left_open {
                                         theme.text_primary
                                     } else {
                                         theme.text_subtle
@@ -535,7 +535,7 @@ pub fn render_titlebar(
                                 .p_1()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.bottom_panel_open {
+                                .bg(if state.layout.bottom_open {
                                     theme.bg_hover
                                 } else {
                                     theme.bg_titlebar
@@ -544,14 +544,14 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.bottom_panel_open =
-                                            !this.state.bottom_panel_open;
+                                        this.state.layout.bottom_open =
+                                            !this.state.layout.bottom_open;
                                         cx.notify();
                                     }),
                                 )
                                 .child(icon_14(
                                     IconName::PanelBottom,
-                                    if state.bottom_panel_open {
+                                    if state.layout.bottom_open {
                                         theme.text_primary
                                     } else {
                                         theme.text_subtle
@@ -564,7 +564,7 @@ pub fn render_titlebar(
                                 .p_1()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.right_sidebar_open {
+                                .bg(if state.layout.right_open {
                                     theme.bg_hover
                                 } else {
                                     theme.bg_titlebar
@@ -573,14 +573,14 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.right_sidebar_open =
-                                            !this.state.right_sidebar_open;
+                                        this.state.layout.right_open =
+                                            !this.state.layout.right_open;
                                         cx.notify();
                                     }),
                                 )
                                 .child(icon_14(
                                     IconName::PanelRight,
-                                    if state.right_sidebar_open {
+                                    if state.layout.right_open {
                                         theme.text_primary
                                     } else {
                                         theme.text_subtle
@@ -593,7 +593,7 @@ pub fn render_titlebar(
                                 .p_1()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.iphone_preview_open {
+                                .bg(if state.layout.iphone_open {
                                     theme.bg_hover
                                 } else {
                                     theme.bg_titlebar
@@ -602,14 +602,14 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.iphone_preview_open =
-                                            !this.state.iphone_preview_open;
+                                        this.state.layout.iphone_open =
+                                            !this.state.layout.iphone_open;
                                         cx.notify();
                                     }),
                                 )
                                 .child(icon_14(
                                     IconName::Smartphone,
-                                    if state.iphone_preview_open {
+                                    if state.layout.iphone_open {
                                         theme.accent
                                     } else {
                                         theme.text_subtle
@@ -622,7 +622,7 @@ pub fn render_titlebar(
                                 .p_1()
                                 .rounded(px(3.0))
                                 .cursor_pointer()
-                                .bg(if state.right_sidebar_open && state.iphone_preview_open {
+                                .bg(if state.layout.right_open && state.layout.iphone_open {
                                     theme.bg_hover
                                 } else {
                                     theme.bg_titlebar
@@ -637,7 +637,7 @@ pub fn render_titlebar(
                                 )
                                 .child(icon_14(
                                     IconName::Columns2,
-                                    if state.right_sidebar_open && state.iphone_preview_open {
+                                    if state.layout.right_open && state.layout.iphone_open {
                                         theme.accent
                                     } else {
                                         theme.text_subtle
@@ -657,7 +657,7 @@ pub fn render_titlebar(
                             cx.listener(|this, _event, _window, cx| {
                                 this.state
                                     .set_activity(crate::app_state::ActivityTab::ApexSecurity);
-                                this.state.left_sidebar_open = true;
+                                this.state.layout.left_open = true;
                                 cx.notify();
                             }),
                         )
@@ -683,7 +683,7 @@ pub fn render_titlebar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.right_sidebar_open = true;
+                                this.state.layout.right_open = true;
                                 this.state.create_agent_thread();
                                 cx.notify();
                             }),

@@ -17,7 +17,7 @@ pub fn render_branded_welcome_screen(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let model_count = state.available_ai_models.len();
+    let model_count = state.models.available.len();
     let extension_count = state.vsx.installed.len();
     let mcp_count = state.mcp_store.installed_servers.len();
     let skill_count = state.workspace_workflows().len();
@@ -103,9 +103,9 @@ pub fn render_branded_welcome_screen(
                                 .text_color(rgb(0x38bdf8))
                                 .hover(|s| s.underline())
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.right_sidebar_open = true;
-                                    this.state.active_right_tab = crate::app_state::RightSidebarTab::AgentChat;
-                                    this.state.focused_panel = crate::app_state::FocusedPanel::Composer;
+                                    this.state.layout.right_open = true;
+                                    this.state.layout.right_tab = crate::app_state::RightSidebarTab::AgentChat;
+                                    this.state.layout.focused = crate::app_state::FocusedPanel::Composer;
                                     cx.notify();
                                 }))
                                 .child("Code with Agent · Ctrl+L")
@@ -223,7 +223,7 @@ pub fn render_branded_welcome_screen(
                                             let id = chrono::Local::now().timestamp_subsec_millis();
                                             let filename = format!("untitled_{id}.rs");
                                             this.state.create_new_file(&filename);
-                                            let full = this.state.workspace_root.join(&filename);
+                                            let full = this.state.workspace.root.join(&filename);
                                             this.open_file(&full.to_string_lossy(), window, cx);
                                             cx.notify();
                                         })
@@ -264,8 +264,8 @@ pub fn render_branded_welcome_screen(
                                         "Specs",
                                         theme,
                                         cx.listener(|this, _event, _window, cx| {
-                                            this.state.active_right_tab = crate::app_state::RightSidebarTab::Specs;
-                                            this.state.right_sidebar_open = true;
+                                            this.state.layout.right_tab = crate::app_state::RightSidebarTab::Specs;
+                                            this.state.layout.right_open = true;
                                             cx.notify();
                                         })
                                     )
@@ -281,7 +281,7 @@ pub fn render_branded_welcome_screen(
                                         cx.listener(|this, _event, _window, cx| {
                                             this.state
                                                 .set_activity(crate::app_state::ActivityTab::PyTorchStudio);
-                                            this.state.left_sidebar_open = true;
+                                            this.state.layout.left_open = true;
                                             cx.notify();
                                         })
                                     )
@@ -295,9 +295,9 @@ pub fn render_branded_welcome_screen(
                                         "Ctrl+L",
                                         theme,
                                         cx.listener(|this, _event, _window, cx| {
-                                            this.state.right_sidebar_open = true;
-                                            this.state.active_right_tab = crate::app_state::RightSidebarTab::AgentChat;
-                                            this.state.focused_panel = FocusedPanel::Composer;
+                                            this.state.layout.right_open = true;
+                                            this.state.layout.right_tab = crate::app_state::RightSidebarTab::AgentChat;
+                                            this.state.layout.focused = FocusedPanel::Composer;
                                             cx.notify();
                                         })
                                     )
@@ -318,7 +318,7 @@ pub fn render_branded_welcome_screen(
                                         .mb_1()
                                         .child("RECENT WORKSPACES")
                                 )
-                                .children(if state.recent_workspaces.is_empty() {
+                                .children(if state.workspace.recent.is_empty() {
                                     vec![
                                         render_welcome_action_row(
                                             IconName::Folder,
@@ -345,7 +345,7 @@ pub fn render_branded_welcome_screen(
                                         ).into_any_element(),
                                     ]
                                 } else {
-                                    state.recent_workspaces.iter().take(5).map(|ws_path| {
+                                    state.workspace.recent.iter().take(5).map(|ws_path| {
                                         let p_clone = ws_path.clone();
                                         let name = p_clone
                                             .file_name()
@@ -394,13 +394,13 @@ pub fn render_branded_welcome_screen(
                                         .w(px(14.0))
                                         .h(px(14.0))
                                         .rounded(px(3.0))
-                                        .bg(if state.show_welcome_on_startup {
+                                        .bg(if state.settings.show_welcome_on_startup {
                                             theme.accent
                                         } else {
                                             theme.bg_raised
                                         })
                                         .border_1()
-                                        .border_color(if state.show_welcome_on_startup {
+                                        .border_color(if state.settings.show_welcome_on_startup {
                                             theme.accent
                                         } else {
                                             theme.border_subtle
@@ -408,7 +408,7 @@ pub fn render_branded_welcome_screen(
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .child(if state.show_welcome_on_startup {
+                                        .child(if state.settings.show_welcome_on_startup {
                                             icon_12(IconName::Check, rgb(0x000000)).into_any_element()
                                         } else {
                                             div().into_any_element()

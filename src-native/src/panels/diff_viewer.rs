@@ -452,7 +452,7 @@ pub fn render_diff_viewer(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
-                                        let root = this.state.workspace_root.clone();
+                                        let root = this.state.workspace.root.clone();
                                         this.diff_viewer.revert_all(&root);
                                         crate::panels::scm::scm_run_async(
                                             this,
@@ -489,7 +489,7 @@ pub fn render_diff_viewer(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
                                         let path = this.diff_viewer.file_path.clone();
-                                        let root_clone = this.state.workspace_root.clone();
+                                        let root_clone = this.state.workspace.root.clone();
                                         let path_clone = path.clone();
                                         crate::panels::scm::scm_run_async(
                                             this,
@@ -702,7 +702,7 @@ fn render_side_by_side_diff(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _event, window, cx| {
-                                let root = this.state.workspace_root.clone();
+                                let root = this.state.workspace.root.clone();
                                 this.diff_viewer.revert_hunk(h_idx, &root);
                                 crate::panels::scm::scm_run_async(this, window, cx, |_root| None);
                             }),
@@ -880,7 +880,7 @@ fn render_unified_diff(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _event, window, cx| {
-                                let root = this.state.workspace_root.clone();
+                                let root = this.state.workspace.root.clone();
                                 this.diff_viewer.revert_hunk(h_idx, &root);
                                 crate::panels::scm::scm_run_async(this, window, cx, |_root| None);
                             }),

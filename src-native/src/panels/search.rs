@@ -736,7 +736,7 @@ pub fn render_search_panel(
                                         {
                                             return;
                                         }
-                                        let root = this.state.workspace_root.clone();
+                                        let root = this.state.workspace.root.clone();
                                         let params = this.search.params();
                                         let replace = this.search.replace.clone();
                                         let mut files: Vec<String> = this
@@ -1008,7 +1008,7 @@ pub fn render_search_panel(
                                                             return;
                                                         }
                                                         let root =
-                                                            this.state.workspace_root.clone();
+                                                            this.state.workspace.root.clone();
                                                         let params = this.search.params();
                                                         let replace =
                                                             this.search.replace.clone();

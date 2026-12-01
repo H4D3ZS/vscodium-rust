@@ -960,16 +960,16 @@ fn test_block_outbound_network_routing() {
     assert!(url.is_none());
 
     // When outbound network is blocked, bypass cloud and force localhost backend
-    state.block_outbound_network = true;
-    state.ai_inference_backend = "lemonade".to_string();
-    state.kortex_server_running = false;
+    state.settings.block_outbound_network = true;
+    state.inference.backend = "lemonade".to_string();
+    state.inference.server_running = false;
     let (p_blocked, url_blocked) = state.resolve_ai_provider_and_url("claude-3-5-sonnet");
     assert_eq!(p_blocked, "lemonade");
     assert_eq!(url_blocked.as_deref(), Some("http://127.0.0.1:13305"));
 
     // When Kortex server is active, route to localhost 8001
-    state.ai_inference_backend = "kortex".to_string();
-    state.kortex_server_running = true;
+    state.inference.backend = "kortex".to_string();
+    state.inference.server_running = true;
     let (p_kortex, url_kortex) = state.resolve_ai_provider_and_url("claude-3-5-sonnet");
     assert_eq!(p_kortex, "kortex");
     assert_eq!(url_kortex.as_deref(), Some("http://127.0.0.1:8001"));

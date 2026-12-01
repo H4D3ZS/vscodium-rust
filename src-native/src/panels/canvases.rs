@@ -218,7 +218,7 @@ fn canvas_list_item(
             MouseButton::Left,
             cx.listener(move |this, _event, _window, cx| {
                 this.state.open_canvas(&id_for_open);
-                this.state.focused_panel = crate::app_state::FocusedPanel::Editor;
+                this.state.layout.focused = crate::app_state::FocusedPanel::Editor;
                 cx.notify();
             }),
         )
@@ -387,7 +387,7 @@ pub fn render_canvas_view(
                                 {
                                     let json = spec_to_json(cv);
                                     let stash =
-                                        this.state.workspace_root.join(".agent").join("canvases");
+                                        this.state.workspace.root.join(".agent").join("canvases");
                                     let _ = std::fs::create_dir_all(&stash);
                                     let spec_path = stash.join(format!("{}.spec.json", cv.id));
                                     match std::fs::write(&spec_path, &json) {

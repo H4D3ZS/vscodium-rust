@@ -34,8 +34,8 @@ pub fn render_trajectory_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let rows = rows_cached(&state.chat_messages);
-    let visible = filter_rows(&rows, &state.trajectory_filter, state.trajectory_failures_only);
+    let rows = rows_cached(&state.chat.messages);
+    let visible = filter_rows(&rows, &state.trajectory.filter, state.trajectory.failures_only);
     let failures = rows.iter().filter(|r| r.status == RowStatus::Failed).count();
     let tools = rows.iter().filter(|r| r.kind == RowKind::Tool).count();
     let capturing = state.text_capture == TextFieldCapture::TrajectoryFilter;
@@ -92,7 +92,7 @@ pub fn render_trajectory_panel(
                                 .border_color(if capturing { theme.border_focus } else { theme.border_subtle })
                                 .cursor_pointer()
                                 .text_xs()
-                                .text_color(if state.trajectory_filter.is_empty() {
+                                .text_color(if state.trajectory.filter.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
@@ -104,10 +104,10 @@ pub fn render_trajectory_panel(
                                         cx.notify();
                                     }),
                                 )
-                                .child(if state.trajectory_filter.is_empty() {
+                                .child(if state.trajectory.filter.is_empty() {
                                     if capturing { "type to filter…".to_string() } else { "filter steps".to_string() }
                                 } else {
-                                    state.trajectory_filter.clone()
+                                    state.trajectory.filter.clone()
                                 }),
                         )
                         .child(
@@ -116,7 +116,7 @@ pub fn render_trajectory_panel(
                                 .py_1()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
-                                .bg(if state.trajectory_failures_only {
+                                .bg(if state.trajectory.failures_only {
                                     rgba(0xef444433)
                                 } else {
                                     theme.bg_raised
@@ -125,7 +125,7 @@ pub fn render_trajectory_panel(
                                 .border_color(theme.border_subtle)
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .text_xs()
-                                .text_color(if state.trajectory_failures_only {
+                                .text_color(if state.trajectory.failures_only {
                                     theme.status_red
                                 } else {
                                     theme.text_muted
@@ -133,8 +133,8 @@ pub fn render_trajectory_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _e, _w, cx| {
-                                        this.state.trajectory_failures_only =
-                                            !this.state.trajectory_failures_only;
+                                        this.state.trajectory.failures_only =
+                                            !this.state.trajectory.failures_only;
                                         cx.notify();
                                     }),
                                 )
@@ -153,7 +153,7 @@ pub fn render_trajectory_panel(
                 .gap_1()
                 .overflow_y_scroll()
                 .children(visible.into_iter().map(|(row_idx, row)| {
-                    let expanded = state.trajectory_expanded.contains(&row_idx);
+                    let expanded = state.trajectory.expanded.contains(&row_idx);
                     let has_detail = row.detail.is_some();
                     let status_color = match row.status {
                         RowStatus::Ok => theme.status_green,
@@ -183,8 +183,8 @@ pub fn render_trajectory_panel(
                                 if !has_detail {
                                     return;
                                 }
-                                if !this.state.trajectory_expanded.remove(&row_idx) {
-                                    this.state.trajectory_expanded.insert(row_idx);
+                                if !this.state.trajectory.expanded.remove(&row_idx) {
+                                    this.state.trajectory.expanded.insert(row_idx);
                                 }
                                 cx.notify();
                             }),

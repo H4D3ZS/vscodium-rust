@@ -128,7 +128,7 @@ pub fn render_pytorch_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let assets = cached_workspace_ml_assets(&state.workspace_root);
+    let assets = cached_workspace_ml_assets(&state.workspace.root);
 
     div()
         .flex()
@@ -449,10 +449,10 @@ pub fn render_pytorch_panel(
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(0xffffff))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.active_bottom_tab =
+                                    this.state.layout.bottom_tab =
                                         crate::domain::layout::BottomPanelTab::Terminal;
-                                    this.state.bottom_panel_open = true;
-                                    this.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+                                    this.state.layout.bottom_open = true;
+                                    this.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
                                     cx.notify();
                                 }))
                                 .child("Open Terminal"),

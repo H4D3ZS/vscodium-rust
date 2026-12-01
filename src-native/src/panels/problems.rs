@@ -48,7 +48,7 @@ pub fn collect_all_diagnostics(state: &HadesNativeState) -> Vec<DiagnosticItem> 
     let mut items = Vec::new();
 
     // 1. From all open editor tabs (both primary and secondary)
-    for tab in state.tabs.iter().chain(state.secondary_tabs.iter()) {
+    for tab in state.editor.tabs.iter().chain(state.editor.secondary_tabs.iter()) {
         for marker in &tab.model.diagnostics {
             let src = if tab.path.ends_with(".rs") {
                 "rust-analyzer"
@@ -86,8 +86,8 @@ pub fn collect_all_diagnostics(state: &HadesNativeState) -> Vec<DiagnosticItem> 
     let ws_diags = state.vsx.language_services.get_all_diagnostics();
     for (path, markers) in ws_diags {
         let path_str = path.to_string_lossy().to_string();
-        if !state.tabs.iter().any(|t| t.path == path_str)
-            && !state.secondary_tabs.iter().any(|t| t.path == path_str)
+        if !state.editor.tabs.iter().any(|t| t.path == path_str)
+            && !state.editor.secondary_tabs.iter().any(|t| t.path == path_str)
         {
             let src = if path_str.ends_with(".rs") {
                 "rust-analyzer"

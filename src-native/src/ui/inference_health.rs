@@ -633,7 +633,7 @@ fn render_models_section(
                                 let mid = model_id.clone();
                                 move |this, _event, _window, cx| {
                                     this.state.inference_health.select_model(&mid);
-                                    this.state.agent_model = mid.clone();
+                                    this.state.models.agent_model = mid.clone();
                                     this.state.status_message =
                                         format!("Activated AI model: {}", mid);
                                     cx.notify();
@@ -737,10 +737,10 @@ fn render_footer_actions(theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
-                        this.state.focused_panel = crate::domain::layout::FocusedPanel::Explorer;
-                        this.state.active_activity = crate::domain::layout::ActivityTab::Settings;
-                        this.state.settings_category = 1;
-                        this.state.left_sidebar_open = true;
+                        this.state.layout.focused = crate::domain::layout::FocusedPanel::Explorer;
+                        this.state.layout.activity = crate::domain::layout::ActivityTab::Settings;
+                        this.state.settings.category = 1;
+                        this.state.layout.left_open = true;
                         this.state.inference_health.visible = false;
                         this.state.status_message = "Opened AI Inference Settings.".to_string();
                         cx.notify();

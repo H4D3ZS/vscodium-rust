@@ -110,13 +110,13 @@ pub fn render_settings_page_view(
 ) -> AnyElement {
     let theme = &state.theme;
     let active_sec_idx = state
-        .settings_category
+        .settings.category
         .min(SETTINGS_SECTIONS.len().saturating_sub(1));
     let active_sec = &SETTINGS_SECTIONS[active_sec_idx];
     let active_item_idx = state
-        .settings_item
+        .settings.item
         .min(active_sec.items.len().saturating_sub(1));
-    let search_query = state.settings_search.to_lowercase();
+    let search_query = state.settings.search.to_lowercase();
 
     // Real runtime signal for the header chip: the active local inference backend
     // and its live probe status, not a static renderer/perf claim.
@@ -195,25 +195,25 @@ pub fn render_settings_page_view(
                                     div()
                                         .flex_1()
                                         .text_xs()
-                                        .text_color(if state.settings_search.is_empty() {
+                                        .text_color(if state.settings.search.is_empty() {
                                             theme.text_subtle
                                         } else {
                                             theme.text_primary
                                         })
-                                        .child(if state.settings_search.is_empty() {
+                                        .child(if state.settings.search.is_empty() {
                                             "Search settings...".to_string()
                                         } else {
-                                            state.settings_search.clone()
+                                            state.settings.search.clone()
                                         }),
                                 )
-                                .children((!state.settings_search.is_empty()).then(|| {
+                                .children((!state.settings.search.is_empty()).then(|| {
                                     div()
                                         .cursor_pointer()
                                         .hover(|s| s.text_color(theme.text_primary))
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                this.state.settings_search.clear();
+                                                this.state.settings.search.clear();
                                                 cx.notify();
                                             }),
                                         )
@@ -350,8 +350,8 @@ pub fn render_settings_page_view(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _e, _w, cx| {
-                                        this.state.settings_category = idx;
-                                        this.state.settings_item = 0;
+                                        this.state.settings.category = idx;
+                                        this.state.settings.item = 0;
                                         cx.notify();
                                     }),
                                 )
@@ -446,7 +446,7 @@ pub fn render_settings_page_view(
                                             .on_mouse_down(
                                                 MouseButton::Left,
                                                 cx.listener(move |this, _e, _w, cx| {
-                                                    this.state.settings_item = item_idx;
+                                                    this.state.settings.item = item_idx;
                                                     cx.notify();
                                                 }),
                                             )
@@ -535,7 +535,7 @@ fn render_editor_section(
                     .border_color(rgba(0xffffff1a))
                     .text_xs()
                     .text_color(theme.text_primary)
-                    .child(state.workspace_root.to_string_lossy().to_string()),
+                    .child(state.workspace.root.to_string_lossy().to_string()),
                 theme,
             ))
             .child(render_clean_row(
@@ -621,7 +621,7 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.editor_font_size = if this.state.editor_font_size == 14 {
+                        this.state.settings.font_size = if this.state.settings.font_size == 14 {
                             16
                         } else {
                             14
@@ -634,7 +634,7 @@ fn render_editor_section(
                     div()
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child(state.editor_font_size.to_string()),
+                        .child(state.settings.font_size.to_string()),
                 ),
             theme,
         ))
@@ -656,7 +656,7 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.default_tab_size = if this.state.default_tab_size == 4 {
+                        this.state.settings.tab_size = if this.state.settings.tab_size == 4 {
                             2
                         } else {
                             4
@@ -669,7 +669,7 @@ fn render_editor_section(
                     div()
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child(state.default_tab_size.to_string()),
+                        .child(state.settings.tab_size.to_string()),
                 ),
             theme,
         ))
@@ -690,12 +690,12 @@ fn render_editor_section(
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.bg_hover))
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                    this.state.auto_save = this.state.auto_save.next();
-                    this.state.auto_save_dirty_since_ms = None;
+                    this.state.settings.auto_save = this.state.settings.auto_save.next();
+                    this.state.settings.auto_save_dirty_since_ms = None;
                     this.state.save_preferences();
                     cx.notify();
                 }))
-                .child(div().text_xs().text_color(theme.text_primary).child(state.auto_save.label()))
+                .child(div().text_xs().text_color(theme.text_primary).child(state.settings.auto_save.label()))
                 .child(ui_icon(IconName::ChevronDown, 10.0, theme.text_subtle)),
             theme,
         ))
@@ -748,13 +748,13 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.line_numbers_enabled = !this.state.line_numbers_enabled;
+                        this.state.settings.line_numbers = !this.state.settings.line_numbers;
                         this.state.save_preferences();
                         cx.notify();
                     }),
                 )
                 .child(div().text_xs().text_color(theme.text_primary).child(
-                    if state.line_numbers_enabled {
+                    if state.settings.line_numbers {
                         "On"
                     } else {
                         "Off"
@@ -781,13 +781,13 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.sticky_scroll.enabled = !this.state.sticky_scroll.enabled;
+                        this.state.lang.sticky_scroll.enabled = !this.state.lang.sticky_scroll.enabled;
                         this.state.save_preferences();
                         cx.notify();
                     }),
                 )
                 .child(div().text_xs().text_color(theme.text_primary).child(
-                    if state.sticky_scroll.enabled {
+                    if state.lang.sticky_scroll.enabled {
                         "On"
                     } else {
                         "Off"
@@ -829,7 +829,7 @@ fn render_appearance_section(
                 ]
                 .into_iter()
                 .map(|(name, id)| {
-                    let is_sel = state.active_theme_name == id;
+                    let is_sel = state.settings.theme_name == id;
                     pill_button(
                         name,
                         is_sel,
@@ -903,11 +903,11 @@ fn render_ai_models_section(
                     "Composer & Agent Chat Engine",
                     "Primary model used for multi-file editing and agentic workflows (click to open the live model picker)",
                     "Routing",
-                    pill_button(state.agent_model.as_str(), true, theme, |this, _w, cx| {
-                        this.state.right_sidebar_open = true;
-                        this.state.active_right_tab =
+                    pill_button(state.models.agent_model.as_str(), true, theme, |this, _w, cx| {
+                        this.state.layout.right_open = true;
+                        this.state.layout.right_tab =
                             crate::domain::layout::RightSidebarTab::AgentChat;
-                        this.state.model_picker_open = true;
+                        this.state.chat.model_picker_open = true;
                         cx.notify();
                     }, cx),
                     theme,
@@ -1028,17 +1028,17 @@ fn render_ai_models_section(
         5 => super::local_ai_view::render_settings_card(state, cx),
         4 => {
             // ── Inference Backend (fully interactive) ──────────────────────────────
-            let backend = state.ai_inference_backend.clone();
+            let backend = state.inference.backend.clone();
             let is_kortex = backend == "kortex";
             let is_lemonade = backend == "lemonade";
             let is_openai = backend == "openai";
-            let server_running = state.kortex_server_running;
-            let model_picker_open = state.inference_model_picker_open;
-            let route_open = state.route_dropdown_open;
-            let route_label = state.route_messages_via.clone();
-            let claude_enabled = state.claude_code_cli_enabled;
-            let selected_model = state.kortex_selected_model.clone();
-            let models_list = state.available_ai_models.clone();
+            let server_running = state.inference.server_running;
+            let model_picker_open = state.inference.model_picker_open;
+            let route_open = state.inference.route_dropdown_open;
+            let route_label = state.inference.route_via.clone();
+            let claude_enabled = state.inference.claude_code_cli;
+            let selected_model = state.inference.selected_model.clone();
+            let models_list = state.models.available.clone();
 
             // Helper closures — Div doesn't implement Clone so we construct fresh each call
             let mk_radio_active = |accent: gpui_kit::gpui::Rgba| -> gpui_kit::gpui::AnyElement {
@@ -1410,7 +1410,7 @@ fn render_ai_models_section(
                                         .text_xs()
                                         .text_color(theme.text_primary)
                                         .flex_1()
-                                        .child(state.openai_custom_url.clone()),
+                                        .child(state.inference.openai_url.clone()),
                                 )
                         })),
                 )
@@ -1607,7 +1607,7 @@ fn render_ai_models_section(
                     "Anthropic Claude 3.5 Sonnet",
                     "State-of-the-art coding and agentic execution. Uses ANTHROPIC_API_KEY (sk-ant-...)",
                     "anthropic",
-                    &state.anthropic_api_key,
+                    &state.models.anthropic_key,
                     theme,
                     cx,
                 ))
@@ -1615,7 +1615,7 @@ fn render_ai_models_section(
                     "OpenAI GPT-4o",
                     "Multimodal reasoning and tool orchestration. Uses OPENAI_API_KEY (sk-...)",
                     "openai",
-                    &state.openai_api_key,
+                    &state.models.openai_key,
                     theme,
                     cx,
                 ))
@@ -1623,7 +1623,7 @@ fn render_ai_models_section(
                     "Google Gemini 1.5 Pro & 2.0 Flash",
                     "Fast context processing and long-horizon planning. Uses GEMINI_API_KEY (AIza...)",
                     "google",
-                    &state.gemini_api_key,
+                    &state.models.gemini_key,
                     theme,
                     cx,
                 ))
@@ -1631,7 +1631,7 @@ fn render_ai_models_section(
                     "DeepSeek V3 & R1",
                     "High-efficiency reasoning and open-weights architecture. Uses DEEPSEEK_API_KEY (sk-...)",
                     "deepseek",
-                    &state.deepseek_api_key,
+                    &state.models.deepseek_key,
                     theme,
                     cx,
                 ))
@@ -1639,7 +1639,7 @@ fn render_ai_models_section(
                     "ModelScope (Qwen Ambassador)",
                     "Alibaba ModelScope cloud inference (Qwen-Max, Qwen-Plus, Qwen2.5-Coder-32B). Uses MODELSCOPE_API_KEY",
                     "modelscope",
-                    &state.modelscope_api_key,
+                    &state.models.modelscope_key,
                     theme,
                     cx,
                 ))
@@ -1688,9 +1688,9 @@ fn render_agent_section(
                     "Auto-Approve Terminal Commands",
                     "Allow AI Agent to execute shell commands in the background without interactive confirmation dialogs",
                     "Permissions",
-                    state.agent_auto_approve_terminal,
+                    state.settings.auto_approve_terminal,
                     |this, _w, cx| {
-                        this.state.agent_auto_approve_terminal = !this.state.agent_auto_approve_terminal;
+                        this.state.settings.auto_approve_terminal = !this.state.settings.auto_approve_terminal;
                         this.state.save_preferences();
                         cx.notify();
                     },
@@ -1701,9 +1701,9 @@ fn render_agent_section(
                     "Auto-Approve File Modifications",
                     "Permit autonomous write_to_file and replace_file_content within the workspace root",
                     "Permissions",
-                    state.agent_auto_approve_file_write,
+                    state.settings.auto_approve_file_write,
                     |this, _w, cx| {
-                        this.state.agent_auto_approve_file_write = !this.state.agent_auto_approve_file_write;
+                        this.state.settings.auto_approve_file_write = !this.state.settings.auto_approve_file_write;
                         this.state.save_preferences();
                         cx.notify();
                     },
@@ -1714,11 +1714,11 @@ fn render_agent_section(
                     "Prevent Outbound Network Access",
                     "Force every AI request onto the local backend: cloud BYOK providers are unreachable while this is on",
                     "Permissions",
-                    state.block_outbound_network,
+                    state.settings.block_outbound_network,
                     |this, _w, cx| {
-                        this.state.block_outbound_network = !this.state.block_outbound_network;
+                        this.state.settings.block_outbound_network = !this.state.settings.block_outbound_network;
                         this.state.save_preferences();
-                        let note = if this.state.block_outbound_network {
+                        let note = if this.state.settings.block_outbound_network {
                             "Outbound network blocked: all AI requests now stay on localhost."
                         } else {
                             "Outbound network allowed: cloud BYOK providers are reachable again."
@@ -1775,9 +1775,9 @@ fn render_agent_section(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _e, _w, cx| {
-                                this.state.composer_input = format!("/{name_for_click} ");
-                                this.state.right_sidebar_open = true;
-                                this.state.active_right_tab =
+                                this.state.chat.composer = format!("/{name_for_click} ");
+                                this.state.layout.right_open = true;
+                                this.state.layout.right_tab =
                                     crate::domain::layout::RightSidebarTab::AgentChat;
                                 this.state.toast_manager.push_info(&format!(
                                     "Workflow /{name_for_click} queued in agent chat"
@@ -1828,11 +1828,11 @@ fn render_agent_section(
                     "Mandatory Implementation Plan Approval",
                     "Require interactive user sign-off on implementation_plan.md before the agent modifies code; a system directive is injected into every autonomous run while enabled",
                     "Workflow",
-                    state.require_plan_approval,
+                    state.settings.require_plan_approval,
                     |this, _w, cx| {
-                        this.state.require_plan_approval = !this.state.require_plan_approval;
+                        this.state.settings.require_plan_approval = !this.state.settings.require_plan_approval;
                         this.state.save_preferences();
-                        let note = if this.state.require_plan_approval {
+                        let note = if this.state.settings.require_plan_approval {
                             "Plan approval required: agents now gate edits on user sign-off."
                         } else {
                             "Plan approval off: agents may edit files directly."
@@ -1861,9 +1861,9 @@ fn render_agent_section(
                         .flex_row()
                         .gap_1p5()
                         .children(["Low", "Medium", "High"].into_iter().map(|effort| {
-                            let is_sel = state.agent_reasoning_effort == effort;
+                            let is_sel = state.settings.reasoning_effort == effort;
                             pill_button(effort, is_sel, theme, move |this, _w, cx| {
-                                this.state.agent_reasoning_effort = effort.to_string();
+                                this.state.settings.reasoning_effort = effort.to_string();
                                 this.state.save_preferences();
                                 cx.notify();
                             }, cx)
@@ -1880,13 +1880,13 @@ fn render_agent_section(
                         .gap_1p5()
                         .children(
                             ["0.2", "0.4", "0.7"].into_iter().map(|t| {
-                                let is_sel = (state.agent_temperature - t.parse::<f32>().unwrap()).abs() < f32::EPSILON;
+                                let is_sel = (state.settings.agent_temperature - t.parse::<f32>().unwrap()).abs() < f32::EPSILON;
                                 pill_button(
                                     t,
                                     is_sel,
                                     theme,
                                     move |this, _w, cx| {
-                                        this.state.agent_temperature = t.parse::<f32>().unwrap();
+                                        this.state.settings.agent_temperature = t.parse::<f32>().unwrap();
                                         this.state.save_preferences();
                                         cx.notify();
                                     },
@@ -1906,14 +1906,14 @@ fn render_agent_section(
                         .gap_1p5()
                         .children(
                             ["1024", "4096", "8192"].into_iter().map(|b| {
-                                let is_sel = state.agent_reasoning_budget
+                                let is_sel = state.settings.agent_reasoning_budget
                                     == b.parse::<u32>().unwrap();
                                 pill_button(
                                     b,
                                     is_sel,
                                     theme,
                                     move |this, _w, cx| {
-                                        this.state.agent_reasoning_budget =
+                                        this.state.settings.agent_reasoning_budget =
                                             b.parse::<u32>().unwrap();
                                         this.state.save_preferences();
                                         cx.notify();
@@ -2098,11 +2098,11 @@ fn render_privacy_account_section(
                 "Air-Gapped Offline Enforcement",
                 "Sever all external model APIs and cloud routing: every AI request is forced onto the local backend (the same flag as Prevent Outbound Network Access)",
                 "Enterprise",
-                state.block_outbound_network,
+                state.settings.block_outbound_network,
                 |this, _w, cx| {
-                    this.state.block_outbound_network = !this.state.block_outbound_network;
+                    this.state.settings.block_outbound_network = !this.state.settings.block_outbound_network;
                     this.state.save_preferences();
-                    let note = if this.state.block_outbound_network {
+                    let note = if this.state.settings.block_outbound_network {
                         "Air-gapped mode active: cloud providers unreachable."
                     } else {
                         "Air-gapped mode off: cloud providers reachable."
@@ -2127,9 +2127,9 @@ fn render_privacy_account_section(
                 "Telemetry & Diagnostics",
                 "Send anonymous crash reports and editor usage metrics to improve VSCodium",
                 "Privacy",
-                state.telemetry_enabled,
+                state.settings.telemetry,
                 |this, _w, cx| {
-                    this.state.telemetry_enabled = !this.state.telemetry_enabled;
+                    this.state.settings.telemetry = !this.state.settings.telemetry;
                     this.state.save_preferences();
                     cx.notify();
                 },
@@ -2194,8 +2194,8 @@ fn render_privacy_account_section(
             "Add provider API keys under AI Models → BYOK to reach cloud models; local models need no account",
             "Account",
             pill_button("Manage in AI Models", false, theme, |this, _w, cx| {
-                this.state.settings_category = 0;
-                this.state.settings_item = 0;
+                this.state.settings.category = 0;
+                this.state.settings.item = 0;
                 cx.notify();
             }, cx),
             theme,
@@ -2405,7 +2405,7 @@ fn render_advanced_section(
                                     });
                                     crate::panels::vector_search::refresh_stats(
                                         &mut this.state.vector_search,
-                                        &this.state.workspace_root,
+                                        &this.state.workspace.root,
                                     );
                                     this.state
                                         .toast_manager
@@ -2427,9 +2427,9 @@ fn render_advanced_section(
             let embed_dims = 1024usize;
             let embed_url = std::env::var("LEMONADE_URL")
                 .unwrap_or_else(|_| "http://localhost:13305".to_string());
-            let aim_files = state.workspace_root.join(".aim");
+            let aim_files = state.workspace.root.join(".aim");
             let persisted_msgs = HadesNativeState::load_persisted_kortex_messages(
-                &state.workspace_root,
+                &state.workspace.root,
             )
             .len();
             div()
@@ -2525,7 +2525,7 @@ fn render_advanced_section(
             let (files, persisted) = {
                 let mut cached = None;
                 if let Ok(guard) = cache_lock.lock() {
-                    if let Some((ts, f, p)) = guard.get(&state.workspace_root) {
+                    if let Some((ts, f, p)) = guard.get(&state.workspace.root) {
                         if ts.elapsed() < std::time::Duration::from_secs(5) {
                             cached = Some((f.clone(), *p));
                         }
@@ -2534,7 +2534,7 @@ fn render_advanced_section(
                 if let Some(res) = cached {
                     res
                 } else {
-                    let aim_dir = state.workspace_root.join(".aim");
+                    let aim_dir = state.workspace.root.join(".aim");
                     let mut fresh_files = Vec::new();
                     if let Ok(entries) = std::fs::read_dir(&aim_dir) {
                         for e in entries.flatten() {
@@ -2551,12 +2551,12 @@ fn render_advanced_section(
                         }
                     }
                     let p_count = HadesNativeState::load_persisted_kortex_messages(
-                        &state.workspace_root,
+                        &state.workspace.root,
                     )
                     .len();
                     if let Ok(mut guard) = cache_lock.lock() {
                         guard.insert(
-                            state.workspace_root.clone(),
+                            state.workspace.root.clone(),
                             (std::time::Instant::now(), fresh_files.clone(), p_count),
                         );
                     }
@@ -2594,7 +2594,7 @@ fn render_advanced_section(
                         pill_button("Delete", false, theme, {
                             let name = name.clone();
                             move |this, _w, cx| {
-                                let p = this.state.workspace_root.join(".aim").join(&name);
+                                let p = this.state.workspace.root.join(".aim").join(&name);
                                 if std::fs::remove_file(&p).is_ok() {
                                     this.state.toast_manager.push_success(&format!(
                                         "Deleted {name}"
@@ -2719,7 +2719,7 @@ fn render_advanced_section(
         }
         6 => {
             // Language Servers — real LSP detection
-            let (servers, running) = match state.lsp.lock() {
+            let (servers, running) = match state.lang.lsp.lock() {
                 Ok(g) => (g.detected_servers.clone(), g.clients.len()),
                 Err(_) => (Vec::new(), 0),
             };
@@ -2858,7 +2858,7 @@ fn render_advanced_section(
                         .text_color(rgb(0xffffff))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
                             this.state.set_activity(crate::domain::layout::ActivityTab::PyTorchStudio);
-                            this.state.left_sidebar_open = true;
+                            this.state.layout.left_open = true;
                             cx.notify();
                         }))
                         .child("Open ML Studio")
@@ -2946,7 +2946,7 @@ fn render_advanced_section(
                                             .clone();
                                         for e in engines {
                                             this.state
-                                                .apex_engine_models
+                                                .settings.apex_engine_models
                                                 .insert(e.to_string(), "qwen3.5:4b".to_string());
                                         }
                                         this.state.save_preferences();
@@ -2997,7 +2997,7 @@ fn render_advanced_section(
                         )
                         .children(engines.into_iter().map(|(key, label, desc)| {
                             let current = state
-                                .apex_engine_models
+                                .settings.apex_engine_models
                                 .get(key)
                                 .cloned()
                                 .unwrap_or_else(|| {
@@ -3034,7 +3034,7 @@ fn render_apex_engine_row(
         let is_sel = current == cand;
         pills = pills.child(pill_button(cand, is_sel, theme, move |this, _w, cx| {
             this.state
-                .apex_engine_models
+                .settings.apex_engine_models
                 .insert(engine_key.to_string(), cand.to_string());
             this.state.save_preferences();
             let apex = this.state.ensure_services().state.ai.apex.clone();

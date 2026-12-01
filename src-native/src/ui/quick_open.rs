@@ -96,7 +96,7 @@ impl QuickOpenState {
 
         // 1. Collect from open tabs
         let mut matches = Vec::new();
-        for tab in &state.tabs {
+        for tab in &state.editor.tabs {
             let path = std::path::PathBuf::from(&tab.path);
             let found = file_symbols(state, &tab.lines, &path, &tab.path);
             matches.extend(found.into_iter().filter(|m| wanted(&m.name)));
@@ -110,7 +110,7 @@ impl QuickOpenState {
             matches.extend(
                 disk.iter()
                     .filter(|m| wanted(&m.name))
-                    .filter(|m| !state.tabs.iter().any(|t| t.path == m.file_path))
+                    .filter(|m| !state.editor.tabs.iter().any(|t| t.path == m.file_path))
                     .cloned(),
             );
         }
@@ -176,7 +176,7 @@ impl QuickOpenState {
                 }
             }
         }
-        collect_files(&state.file_tree, &mut all);
+        collect_files(&state.workspace.tree, &mut all);
 
         let q = self.query.to_lowercase();
         if q.is_empty() {
@@ -229,10 +229,10 @@ fn collect_code_files(nodes: &[crate::app_state::FileNode], out: &mut Vec<String
 /// Parse the first 20 workspace code files, skipping oversized and binary ones.
 fn read_disk_symbols(state: &HadesNativeState) -> Vec<WorkspaceSymbolMatch> {
     let mut code_files = Vec::new();
-    collect_code_files(&state.file_tree, &mut code_files);
+    collect_code_files(&state.workspace.tree, &mut code_files);
     let mut symbols = Vec::new();
     for f in code_files.into_iter().take(20) {
-        let full = state.workspace_root.join(&f);
+        let full = state.workspace.root.join(&f);
         let Some(content) = ::engine::domain::safe_io::read_searchable_text(&full) else {
             continue;
         };
