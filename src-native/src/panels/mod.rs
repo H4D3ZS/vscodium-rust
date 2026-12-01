@@ -25,6 +25,8 @@ pub mod markdown_preview;
 pub mod mcp_store;
 pub mod mobile;
 pub mod mobile_bridge;
+pub mod opencyber;
+mod opencyber_model;
 pub mod outline;
 pub mod output;
 pub mod ports;

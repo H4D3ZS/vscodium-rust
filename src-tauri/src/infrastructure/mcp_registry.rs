@@ -1,3 +1,4 @@
+use crate::domain::security::opencyber::{docker, guard::ScopeGuard, preset};
 use crate::mcp_client::McpClient;
 use anyhow::Result;
 use tracing::instrument;
@@ -64,11 +65,13 @@ pub struct McpRegistry {
     servers: Arc<RwLock<std::collections::HashMap<String, Arc<McpClient>>>>,
     config: Arc<RwLock<McpConfig>>,
     config_path: std::path::PathBuf,
+    /// Authorization gate for OpenCyber tool calls.
+    pub guard: ScopeGuard,
 }
 
 impl McpRegistry {
     pub fn new(config_path: std::path::PathBuf) -> Self {
-        let config = if config_path.exists() {
+        let mut config = if config_path.exists() {
             let content = std::fs::read_to_string(&config_path).unwrap_or_default();
             serde_json::from_str(&content).unwrap_or(McpConfig {
                 mcp_servers: std::collections::HashMap::new(),
@@ -79,7 +82,14 @@ impl McpRegistry {
             }
         };
 
+        // Built-in preset, disabled; a user's own entry of that name wins.
+        config
+            .mcp_servers
+            .entry(preset::SERVER_NAME.to_string())
+            .or_insert_with(preset::preset);
+
         Self {
+            guard: ScopeGuard::default(),
             servers: Arc::new(RwLock::new(std::collections::HashMap::new())),
             config: Arc::new(RwLock::new(config)),
             config_path,
@@ -120,7 +130,13 @@ impl McpRegistry {
             } => {
                 let args_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
                 let cwd_path = cwd.as_deref().map(std::path::Path::new);
-                McpClient::spawn_with_env(command, args_refs, env, cwd_path).await
+                // GUI launches often lack Docker's directory on PATH.
+                let docker_path = (command == "docker")
+                    .then(docker::docker_binary)
+                    .flatten()
+                    .map(|p| p.to_string_lossy().into_owned());
+                let program = docker_path.as_deref().unwrap_or(command);
+                McpClient::spawn_with_env(program, args_refs, env, cwd_path).await
                     .map_err(|e| {
                         anyhow::anyhow!(
                             "MCP server '{name}' failed to start ({command}): {e}. \
@@ -132,9 +148,9 @@ impl McpRegistry {
         };
 
         client
-            .call("list_tools", Value::Object(Default::default()))
+            .list_all_tools()
             .await
-            .map_err(|e| anyhow::anyhow!("MCP server '{name}' started but list_tools failed: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("MCP server '{name}' started but tools/list failed: {e}"))?;
 
         let mut servers = self.servers.write().await;
         servers.insert(name.to_string(), client);
@@ -154,6 +170,7 @@ impl McpRegistry {
             entry.set_enabled(enabled);
             let snap = entry.clone();
             let content = serde_json::to_string_pretty(&*cfg)?;
+            self.ensure_config_file()?;
             std::fs::write(&self.config_path, content)?;
             snap
         };
@@ -167,25 +184,34 @@ impl McpRegistry {
         Ok(())
     }
 
+    /// Connected servers, without holding the lock across slow requests.
+    async fn connected(&self) -> Vec<(String, Arc<McpClient>)> {
+        let servers = self.servers.read().await;
+        servers.iter().map(|(n, c)| (n.clone(), c.clone())).collect()
+    }
+
+    /// `(enabled in config, connected)` for one server.
+    pub async fn server_state(&self, name: &str) -> (bool, bool) {
+        let enabled = self.config.read().await.mcp_servers.get(name).is_some_and(|c| c.enabled());
+        (enabled, self.servers.read().await.contains_key(name))
+    }
+
+    /// Tools in the `{name, description, parameters}` shape model providers take.
     #[instrument(skip(self))]
     pub async fn list_tools(&self) -> Result<Vec<Value>> {
-        let servers = self.servers.read().await;
         let mut all_tools = Vec::new();
 
-        for (name, server) in servers.iter() {
-            if let Ok(result) = server
-                .call("list_tools", Value::Object(Default::default()))
-                .await
-            {
-                if let Some(tools) = result.get("tools").and_then(|t| t.as_array()) {
-                    // Add server name to each tool for disambiguation if needed
-                    for tool in tools {
-                        let mut tool_with_origin = tool.clone();
-                        if let Some(obj) = tool_with_origin.as_object_mut() {
-                            obj.insert("server_name".to_string(), Value::String(name.clone()));
-                        }
-                        all_tools.push(tool_with_origin);
-                    }
+        for (name, server) in self.connected().await {
+            if let Ok(tools) = server.list_all_tools().await {
+                // Add server name to each tool for disambiguation if needed
+                for tool in tools {
+                    all_tools.push(serde_json::json!({
+                        "name": tool["name"],
+                        "description": tool["description"].as_str().unwrap_or_default(),
+                        "parameters": tool.get("inputSchema").cloned()
+                            .unwrap_or_else(|| serde_json::json!({"type": "object"})),
+                        "server_name": name,
+                    }));
                 }
             }
         }
@@ -193,33 +219,27 @@ impl McpRegistry {
         Ok(all_tools)
     }
 
-    #[instrument(skip(self))]
+    /// `workspace` is the open project; OpenCyber calls are refused without it.
+    #[instrument(skip(self, arguments))]
     pub async fn call_tool(
         &self,
         name: &str,
         arguments: Value,
-        config_dir: Option<&std::path::Path>,
+        workspace: Option<&std::path::Path>,
     ) -> Result<Value> {
-        let servers = self.servers.read().await;
-
-        for server in servers.values() {
-            let tools_result = server
-                .call("list_tools", Value::Object(Default::default()))
-                .await;
-            if let Ok(result) = tools_result {
-                if let Some(tools) = result.get("tools").and_then(|t| t.as_array()) {
-                    if tools
-                        .iter()
-                        .any(|t| t.get("name").and_then(|n| n.as_str()) == Some(name))
-                    {
-                        let params = serde_json::json!({
-                            "name": name,
-                            "arguments": arguments
-                        });
-                        return server.call("call_tool", params).await;
-                    }
-                }
+        for (server_name, server) in self.connected().await {
+            let Ok(tools) = server.list_all_tools().await else { continue };
+            if !tools.iter().any(|t| t["name"].as_str() == Some(name)) {
+                continue;
             }
+            let guarded = preset::advertises_opencyber(&tools)
+                || self.config.read().await.mcp_servers.get(&server_name)
+                    .is_some_and(|c| preset::is_opencyber_config(&server_name, c));
+            if guarded {
+                let send = |cleared| async move { server.call_tool(name, cleared).await };
+                return self.guard.run(workspace, name, arguments, send).await;
+            }
+            return server.call_tool(name, arguments).await;
         }
 
         Err(anyhow::anyhow!("Tool not found: {}", name))
