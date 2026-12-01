@@ -81,7 +81,7 @@ impl Sentient {
                 }
             }
             let keys_path = self.api_keys_path();
-            if let Ok(content) = std::fs::read_to_string(&keys_path) {
+            if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&keys_path) {
                 if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                     for k in ["lemonade", "cyberifrit"] {
                         if let Some(v) = keys[k].as_str() {
@@ -157,7 +157,7 @@ impl Sentient {
             .unwrap_or(brain_parent)
             .join("vscodium-rust").join("api_keys.json");
         for keys_path in [&brain_keys, &fallback_keys] {
-            if let Ok(content) = std::fs::read_to_string(keys_path) {
+            if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(keys_path) {
                 if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                     // If provider is gemini, check both "google" and "gemini" keys
                     let lookup = if provider_base == "gemini" { "google" } else { &provider_base };
@@ -201,7 +201,7 @@ impl Sentient {
                     }
                 }
                 let keys_path = self.api_keys_path();
-                if let Ok(content) = std::fs::read_to_string(&keys_path) {
+                if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&keys_path) {
                     if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                         if let Some(custom_url) = keys["google_base_url"].as_str() {
                             if !custom_url.is_empty() {
@@ -226,7 +226,7 @@ impl Sentient {
                     if !url.is_empty() { return url; }
                 }
                 let keys_path = self.api_keys_path();
-                if let Ok(content) = std::fs::read_to_string(&keys_path) {
+                if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&keys_path) {
                     if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                         if let Some(custom_url) = keys["anthropic_base_url"].as_str() {
                             if !custom_url.is_empty() { return custom_url.to_string(); }
@@ -246,7 +246,7 @@ impl Sentient {
                     .or_else(|| {
                         self.brain_dir.parent()
                             .map(|p| p.join("api_keys.json"))
-                            .and_then(|p| std::fs::read_to_string(p).ok())
+                            .and_then(|p| crate::domain::exfil::api_keys::read_to_string(p).ok())
                             .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                             .and_then(|k| k["highwayapi_base_url"].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())
@@ -274,7 +274,7 @@ impl Sentient {
                     .or_else(|| {
                         self.brain_dir.parent()
                             .map(|p| p.join("api_keys.json"))
-                            .and_then(|p| std::fs::read_to_string(p).ok())
+                            .and_then(|p| crate::domain::exfil::api_keys::read_to_string(p).ok())
                             .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                             .and_then(|k| k["mimo_base_url"].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())
@@ -295,7 +295,7 @@ impl Sentient {
                     .or_else(|| {
                         self.brain_dir.parent()
                             .map(|p| p.join("api_keys.json"))
-                            .and_then(|p| std::fs::read_to_string(p).ok())
+                            .and_then(|p| crate::domain::exfil::api_keys::read_to_string(p).ok())
                             .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                             .and_then(|k| k["cyberifrit_base_url"].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())
@@ -427,7 +427,7 @@ impl Sentient {
                     .or_else(|| {
                         self.brain_dir.parent()
                             .map(|p| p.join("api_keys.json"))
-                            .and_then(|p| std::fs::read_to_string(p).ok())
+                            .and_then(|p| crate::domain::exfil::api_keys::read_to_string(p).ok())
                             .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                             .and_then(|k| k["modelscope_base_url"].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())
@@ -436,7 +436,7 @@ impl Sentient {
                         let fallback_keys = self.brain_parent().parent()
                             .unwrap_or(self.brain_parent())
                             .join("vscodium-rust").join("api_keys.json");
-                        std::fs::read_to_string(fallback_keys).ok()
+                        crate::domain::exfil::api_keys::read_to_string(fallback_keys).ok()
                             .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                             .and_then(|k| k["modelscope_base_url"].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())
@@ -459,7 +459,7 @@ impl Sentient {
                     if !url.is_empty() { return url; }
                 }
                 let keys_path = self.api_keys_path();
-                if let Ok(content) = std::fs::read_to_string(&keys_path) {
+                if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&keys_path) {
                     if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                         if let Some(custom_url) = keys["openai_base_url"].as_str() {
                             if !custom_url.is_empty() {

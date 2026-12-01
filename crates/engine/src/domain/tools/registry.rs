@@ -3,7 +3,6 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -175,7 +174,7 @@ impl AiTools {
     pub(crate) async fn load_keys_value(&self) -> Value {
         if let Some(state) = self.editor_state() {
             let path = state.config_dir.join("api_keys.json");
-            if let Ok(content) = fs::read_to_string(&path) {
+            if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&path) {
                 if let Ok(v) = serde_json::from_str(&content) {
                     return v;
                 }

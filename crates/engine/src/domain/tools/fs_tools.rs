@@ -76,7 +76,7 @@ pub(crate) fn is_long_running_command(command: &str) -> bool {
 }
 
 impl AiTools {
-    pub(crate) fn validate_path(&self, root: &std::path::Path, path_str: &str) -> Result<PathBuf> {
+    pub(crate) fn validate_path_core(&self, root: &std::path::Path, path_str: &str) -> Result<PathBuf> {
         let path = PathBuf::from(path_str);
         let full_path = if path.is_absolute() {
             path
@@ -181,7 +181,7 @@ impl AiTools {
             .ok_or_else(|| anyhow!("Missing TargetFile"))?;
 
         let root = self.root_path.lock().await.clone();
-        let full_path = self.validate_path(&root, path_str)?;
+        let full_path = self.validate_read_path(&root, path_str).await?;
 
         if !full_path.exists() {
             let suggestions = self
@@ -775,7 +775,7 @@ impl AiTools {
             s.emit("ai-tool-stdout-start", start_payload);
         }
 
-        let mut cmd = std::process::Command::new(&exec_path);
+        let mut cmd = crate::domain::exfil::child_env::command(&exec_path);
         cmd.hidden()
             .args(&exec_args)
             .current_dir(&*root)
@@ -1445,7 +1445,7 @@ impl AiTools {
             .unwrap_or("Describe this image in detail.");
 
         let root = self.root_path.lock().await.clone();
-        let full = self.validate_path(&root, path)?;
+        let full = self.validate_read_path(&root, path).await?;
         if !full.exists() {
             return Err(anyhow!("Image not found: {}", full.display()));
         }
@@ -1580,7 +1580,7 @@ impl AiTools {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("get_file_signatures requires a 'path'"))?;
         let root = self.root_path.lock().await.clone();
-        let full = self.validate_path(&root, path_str)?;
+        let full = self.validate_read_path(&root, path_str).await?;
         let content = crate::domain::safe_io::safe_read(&full)
             .map_err(|e| anyhow!("failed to read {}: {}", path_str, e))?;
         let bp = crate::domain::indexing::structural_blueprints::StructuralBlueprints::new(root.clone());
@@ -1883,7 +1883,7 @@ impl AiTools {
         let end = args["end_line"].as_u64().unwrap_or(100) as usize;
 
         let root = self.root_path.lock().await.clone();
-        let full_path = self.validate_path(&root, path_str)?;
+        let full_path = self.validate_read_path(&root, path_str).await?;
 
         let metadata = fs::metadata(&full_path)?;
         let file_size = metadata.len();
@@ -1976,7 +1976,7 @@ impl AiTools {
         let length = args.get("length").and_then(|v| v.as_u64()).unwrap_or(256) as usize;
 
         let root = self.root_path.lock().await.clone();
-        let full_path = self.validate_path(&root, path_str)?;
+        let full_path = self.validate_read_path(&root, path_str).await?;
         
         use std::io::{Read, Seek, SeekFrom};
         let mut file = fs::File::open(full_path)?;
@@ -2019,7 +2019,7 @@ impl AiTools {
     pub(crate) async fn extract_strings(&self, args: Value) -> Result<Value> {
         let path_str = args["path"].as_str().ok_or_else(|| anyhow!("Missing path"))?;
         let root = self.root_path.lock().await.clone();
-        let full_path = self.validate_path(&root, path_str)?;
+        let full_path = self.validate_read_path(&root, path_str).await?;
 
         let bytes = safe_io::safe_read_bytes(&full_path)?;
         let mut strings = Vec::new();

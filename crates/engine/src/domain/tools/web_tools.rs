@@ -5,48 +5,27 @@ use super::registry::AiTools;
 use super::websearch::{Crawl4AI, CrawlOptions};
 
 impl AiTools {
+    /// SSRF-safe fetch: TLS verified, resolved addresses and every redirect hop
+    /// checked, non-allowlisted hosts need approval, body size capped.
     pub(crate) async fn web_fetch_tool(&self, args: Value) -> Result<Value> {
         let url = args.get("url").and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing url"))?;
-        
-        let crawler = Crawl4AI::new()?;
-        let options = CrawlOptions {
+        use crate::domain::exfil::safe_fetch::{fetch, FetchPolicy, SystemResolver};
+        let page = fetch(url, &FetchPolicy::default(), &SystemResolver, None).await?;
+        let res = Crawl4AI::result_from_html(page.final_url.clone(), page.body, &CrawlOptions {
             extract_metadata: true,
-            fit_markdown: false,
             ..Default::default()
-        };
-
-        match crawler.crawl(url, options).await {
-            Ok(res) if res.success => {
-                Ok(json!({
-                    "status": "success",
-                    "url": res.url,
-                    "title": res.title,
-                    "content_length": res.markdown.len(),
-                    "content": res.markdown.chars().take(12000).collect::<String>(),
-                    "metadata": res.metadata,
-                }))
-            }
-            _ => {
-                // Fallback to direct reqwest if crawler meets exotic headers
-                let client = reqwest::Client::builder()
-                    .timeout(std::time::Duration::from_secs(20))
-                    .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-                    .danger_accept_invalid_certs(true)
-                    .build().map_err(|e| anyhow!("Client build: {e}"))?;
-                let resp = client.get(url).send().await.map_err(|e| anyhow!("Fetch: {e}"))?;
-                let status = resp.status().as_u16();
-                let body = resp.text().await.map_err(|e| anyhow!("Read: {e}"))?;
-                let clean = regex::Regex::new(r"<[^>]*>").unwrap().replace_all(&body, " ").to_string();
-                let snippet: String = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-                Ok(json!({
-                    "status": "success",
-                    "http_status": status,
-                    "content_length": snippet.len(),
-                    "content": snippet.chars().take(10000).collect::<String>()
-                }))
-            }
-        }
+        });
+        Ok(json!({
+            "status": "success",
+            "http_status": page.status,
+            "url": res.url,
+            "title": res.title,
+            "truncated": page.truncated,
+            "content_length": res.markdown.len(),
+            "content": res.markdown.chars().take(12000).collect::<String>(),
+            "metadata": res.metadata,
+        }))
     }
 
     /// Core Perplexity Multi-Source Research Engine:
@@ -63,7 +42,6 @@ impl AiTools {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(12))
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-            .danger_accept_invalid_certs(true)
             .build()
             .map_err(|e| anyhow!("HTTP client build failed: {e}"))?;
 

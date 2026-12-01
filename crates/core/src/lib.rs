@@ -3,6 +3,7 @@
 
 pub mod capped_io;
 pub mod env_flag;
+pub mod redact;
 pub mod runtime_env;
 pub mod ring;
 pub mod text;

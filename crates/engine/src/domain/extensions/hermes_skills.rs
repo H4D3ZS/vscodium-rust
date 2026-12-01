@@ -30,6 +30,15 @@ pub struct IntegratedSkill {
     pub source: String,
 }
 
+/// Skill roots refused at the last scan (lock mismatch or missing lock).
+static LOCK_ERRORS: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+/// Clear explanations for every skill root the lock check refused.
+pub fn lock_errors() -> Vec<String> {
+    cached_skills();
+    LOCK_ERRORS.read().map(|g| g.clone()).unwrap_or_default()
+}
+
 static SKILL_CACHE: RwLock<Option<Vec<IntegratedSkill>>> = RwLock::new(None);
 
 pub fn invalidate_skill_cache() {
@@ -176,8 +185,20 @@ fn skill_id_from_path(skill_md: &Path, root: &Path, source: &str) -> String {
 pub fn scan_integrated_skills() -> Vec<IntegratedSkill> {
     let mut skills: Vec<IntegratedSkill> = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut refused = Vec::new();
     for (root, source) in hermes_skills_roots() {
+        // Submodule skills load only when they match `third_party/skills.lock`.
+        if let Err(e) = super::skills_lock::verify_path(&root) {
+            eprintln!("[skills] {e}");
+            refused.push(e);
+            continue;
+        }
         scan_root(&root, source, &mut seen, &mut skills);
+    }
+    if let Ok(mut g) = LOCK_ERRORS.write() {
+        refused.sort();
+        refused.dedup();
+        *g = refused;
     }
     skills.sort_by(|a, b| a.id.cmp(&b.id));
     skills
@@ -275,10 +296,21 @@ pub fn find_skill(id_or_name: &str) -> Option<IntegratedSkill> {
 }
 
 pub fn load_skill_body(id_or_name: &str) -> Option<String> {
+    load_skill(id_or_name).map(|(body, _)| body)
+}
+
+/// Body plus the skill's `allowed-tools` (None = default tier rules). Re-checks
+/// the lock at load, so a checkout edited after the scan is refused.
+pub fn load_skill(id_or_name: &str) -> Option<(String, Option<Vec<String>>)> {
     let skill = find_skill(id_or_name)?;
+    if let Err(e) = super::skills_lock::verify_path(Path::new(&skill.path)) {
+        eprintln!("[skills] {e}");
+        invalidate_skill_cache();
+        return None;
+    }
     let content = std::fs::read_to_string(&skill.path).ok()?;
     let (_, body) = parse_frontmatter(&content);
-    Some(body)
+    Some((body, crate::domain::skills::policy::parse_allowed_tools(&content)))
 }
 
 /// Compact catalog for system prompt (Hermes-style progressive disclosure).

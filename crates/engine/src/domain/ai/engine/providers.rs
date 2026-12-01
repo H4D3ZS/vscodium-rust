@@ -712,7 +712,7 @@ impl Sentient {
         }
         if !has_google_base_url {
             let keys_path = self.api_keys_path();
-            if let Ok(content) = std::fs::read_to_string(&keys_path) {
+            if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&keys_path) {
                 if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                     if let Some(custom_url) = keys["google_base_url"].as_str() {
                         if !custom_url.is_empty() {
@@ -828,7 +828,7 @@ impl Sentient {
             let endpoint = format!("{}/models", hf_url);
             let mut request = self.client.get(&endpoint);
             // HF token from env or api_keys.json
-            if let Ok(content) = std::fs::read_to_string(self.api_keys_path()) {
+            if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(self.api_keys_path()) {
                 if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                     if let Some(token) = keys["huggingface"].as_str() {
                         if !token.is_empty() {
@@ -868,7 +868,7 @@ impl Sentient {
                 .or_else(|| {
                     self.brain_dir.parent()
                         .map(|p| p.join("api_keys.json"))
-                        .and_then(|p| std::fs::read_to_string(p).ok())
+                        .and_then(|p| crate::domain::exfil::api_keys::read_to_string(p).ok())
                         .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                         .and_then(|k| k["modelscope_base_url"].as_str().map(|s| s.to_string()))
                         .filter(|s| !s.trim().is_empty())
@@ -877,7 +877,7 @@ impl Sentient {
                     let fallback_keys = self.brain_dir.parent().and_then(|p| p.parent())
                         .unwrap_or(self.brain_dir.as_path())
                         .join("vscodium-rust").join("api_keys.json");
-                    std::fs::read_to_string(fallback_keys).ok()
+                    crate::domain::exfil::api_keys::read_to_string(fallback_keys).ok()
                         .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                         .and_then(|k| k["modelscope_base_url"].as_str().map(|s| s.to_string()))
                         .filter(|s| !s.trim().is_empty())
@@ -933,7 +933,7 @@ impl Sentient {
                     .or_else(|| {
                         self.brain_dir.parent()
                             .map(|p| p.join("api_keys.json"))
-                            .and_then(|p| std::fs::read_to_string(p).ok())
+                            .and_then(|p| crate::domain::exfil::api_keys::read_to_string(p).ok())
                             .and_then(|c| serde_json::from_str::<Value>(&c).ok())
                             .and_then(|k| k[keys_field].as_str().map(|s| s.to_string()))
                             .filter(|s| !s.trim().is_empty())

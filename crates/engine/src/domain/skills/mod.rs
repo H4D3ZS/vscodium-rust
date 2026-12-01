@@ -8,11 +8,23 @@
 //! <workspace>/.agent/skills/<name>/SKILL.md
 //! ```
 //!
-//! Frontmatter is a leading `---` block. Only `name` and `description` are read;
-//! `name` falls back to the directory name.
+//! Frontmatter is a leading `---` block. `name`, `description` and
+//! `allowed-tools` are read; `name` falls back to the directory name.
+//!
+//! Workspace skills are untrusted input (a cloned repo can ship them): none is
+//! loaded, and no description reaches the prompt, until the user approves that
+//! exact content hash (see [`trust`]). `allowed-tools` can only narrow the tool
+//! set (see [`policy`]).
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub mod approve;
+pub mod hash;
+pub mod policy;
+pub mod trust;
+
+use trust::SkillTrust;
 
 const SKILL_DIRS: &[&str] = &[".claude/skills", ".agent/skills"];
 
@@ -22,11 +34,30 @@ pub struct SkillMeta {
     pub description: String,
     /// Absolute path to the SKILL.md.
     pub path: String,
+    /// Content hash of the whole skill directory; the approval key.
+    pub hash: String,
+    /// False until the user approved this hash. Unapproved skills have an
+    /// empty `description` and cannot be loaded.
+    pub approved: bool,
+    /// `allowed-tools` frontmatter; `None` means default tier rules.
+    pub allowed_tools: Option<Vec<String>>,
+}
+
+/// Why a skill could not be loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkillError {
+    NotFound,
+    /// Workspace skill whose content hash the user has not approved.
+    NeedsApproval { name: String, hash: String },
 }
 
 /// All skills discoverable under `workspace_root`. De-duplicated by name
 /// (`.claude/skills` wins over `.agent/skills` on a clash).
 pub fn discover(workspace_root: &Path) -> Vec<SkillMeta> {
+    discover_with(workspace_root, &SkillTrust::default_store())
+}
+
+pub fn discover_with(workspace_root: &Path, trust: &SkillTrust) -> Vec<SkillMeta> {
     let mut out: Vec<SkillMeta> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
 
@@ -40,12 +71,18 @@ pub fn discover(workspace_root: &Path) -> Vec<SkillMeta> {
             let dir_name = entry.file_name().to_string_lossy().to_string();
             let md = entry.path().join("SKILL.md");
             let Ok(text) = fs::read_to_string(&md) else { continue };
+            // A tree we cannot hash (symlink, unreadable file) is not loadable.
+            let Ok(hash) = hash::hash_dir(&entry.path()) else { continue };
             let (name, description) = parse_frontmatter(&text, &dir_name);
+            let approved = trust.is_approved(&hash);
             if seen.insert(name.clone()) {
                 out.push(SkillMeta {
                     name,
-                    description,
+                    description: if approved { description } else { String::new() },
                     path: md.to_string_lossy().into_owned(),
+                    allowed_tools: policy::parse_allowed_tools(&text).filter(|_| approved),
+                    hash,
+                    approved,
                 });
             }
         }
@@ -57,8 +94,12 @@ pub fn discover(workspace_root: &Path) -> Vec<SkillMeta> {
 /// Skills whose name or description contains `query` (case-insensitive).
 /// Empty query returns everything.
 pub fn search(workspace_root: &Path, query: &str) -> Vec<SkillMeta> {
+    search_with(workspace_root, query, &SkillTrust::default_store())
+}
+
+pub fn search_with(workspace_root: &Path, query: &str, trust: &SkillTrust) -> Vec<SkillMeta> {
     let q = query.trim().to_lowercase();
-    discover(workspace_root)
+    discover_with(workspace_root, trust)
         .into_iter()
         .filter(|s| {
             q.is_empty()
@@ -68,17 +109,43 @@ pub fn search(workspace_root: &Path, query: &str) -> Vec<SkillMeta> {
         .collect()
 }
 
-/// The SKILL.md body (frontmatter stripped) for the named skill.
+/// The SKILL.md body (frontmatter stripped) of an APPROVED skill.
 pub fn load_body(workspace_root: &Path, name: &str) -> Option<String> {
+    load_body_with(workspace_root, name, &SkillTrust::default_store()).ok().map(|(b, _)| b)
+}
+
+/// Body plus its `allowed-tools`, or why it cannot be loaded. The hash is
+/// re-checked after reading, so an edit between listing and loading is refused.
+pub fn load_body_with(
+    workspace_root: &Path,
+    name: &str,
+    trust: &SkillTrust,
+) -> Result<(String, Option<Vec<String>>), SkillError> {
     let want = name.trim();
-    let meta = discover(workspace_root).into_iter().find(|s| s.name == want)?;
-    let text = fs::read_to_string(PathBuf::from(&meta.path)).ok()?;
-    Some(strip_frontmatter(&text).trim().to_string())
+    let meta = discover_with(workspace_root, trust)
+        .into_iter()
+        .find(|s| s.name == want)
+        .ok_or(SkillError::NotFound)?;
+    if !meta.approved {
+        return Err(SkillError::NeedsApproval { name: meta.name, hash: meta.hash });
+    }
+    let text = fs::read_to_string(PathBuf::from(&meta.path)).map_err(|_| SkillError::NotFound)?;
+    let dir = Path::new(&meta.path).parent().unwrap_or(Path::new("."));
+    if hash::hash_dir(dir).ok().as_deref() != Some(meta.hash.as_str()) {
+        return Err(SkillError::NotFound);
+    }
+    Ok((strip_frontmatter(&text).trim().to_string(), meta.allowed_tools))
 }
 
 /// One `skill(name) — description` line per skill, for a system-prompt catalog.
 pub fn catalog(workspace_root: &Path) -> String {
-    let skills = discover(workspace_root);
+    catalog_with(workspace_root, &SkillTrust::default_store())
+}
+
+/// Only approved skills appear: unapproved text must not reach the prompt.
+pub fn catalog_with(workspace_root: &Path, trust: &SkillTrust) -> String {
+    let mut skills = discover_with(workspace_root, trust);
+    skills.retain(|s| s.approved);
     if skills.is_empty() {
         return String::new();
     }
@@ -145,69 +212,4 @@ fn first_line(s: &str) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn write_skill(root: &Path, rel: &str, name: &str, body: &str) {
-        let dir = root.join(rel).join(name);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(
-            dir.join("SKILL.md"),
-            format!("---\nname: {name}\ndescription: \"does {name} things\"\n---\n\n{body}\n"),
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn discover_parse_load() {
-        let tmp = std::env::temp_dir().join(format!("kortex-skills-{}", uuid::Uuid::new_v4()));
-        write_skill(&tmp, ".claude/skills", "alpha", "# Alpha\ndo the alpha.");
-        write_skill(&tmp, ".agent/skills", "beta", "# Beta\ndo the beta.");
-
-        let found = discover(&tmp);
-        assert_eq!(found.len(), 2);
-        assert_eq!(found[0].name, "alpha");
-        assert_eq!(found[0].description, "does alpha things");
-
-        let body = load_body(&tmp, "beta").unwrap();
-        assert!(body.starts_with("# Beta"));
-        assert!(!body.contains("description:"));
-
-        assert!(catalog(&tmp).contains("alpha — does alpha things"));
-        assert_eq!(search(&tmp, "beta").len(), 1);
-        assert_eq!(search(&tmp, "").len(), 2);
-
-        let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn dedup_prefers_claude_dir() {
-        let tmp = std::env::temp_dir().join(format!("kortex-skills-{}", uuid::Uuid::new_v4()));
-        write_skill(&tmp, ".agent/skills", "dup", "agent version");
-        write_skill(&tmp, ".claude/skills", "dup", "claude version");
-        let found = discover(&tmp);
-        assert_eq!(found.len(), 1);
-        assert!(load_body(&tmp, "dup").unwrap().contains("claude version"));
-        let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn missing_dirs_are_fine() {
-        let tmp = std::env::temp_dir().join(format!("kortex-skills-none-{}", uuid::Uuid::new_v4()));
-        assert!(discover(&tmp).is_empty());
-        assert!(catalog(&tmp).is_empty());
-        assert!(load_body(&tmp, "x").is_none());
-    }
-
-    #[test]
-    fn name_falls_back_to_dir() {
-        let tmp = std::env::temp_dir().join(format!("kortex-skills-{}", uuid::Uuid::new_v4()));
-        let dir = tmp.join(".claude/skills/nofm");
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("SKILL.md"), "# No frontmatter\njust body").unwrap();
-        let found = discover(&tmp);
-        assert_eq!(found[0].name, "nofm");
-        assert_eq!(found[0].description, "");
-        let _ = fs::remove_dir_all(&tmp);
-    }
-}
+mod tests;

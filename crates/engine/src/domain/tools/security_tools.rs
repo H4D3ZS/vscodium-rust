@@ -284,7 +284,7 @@ impl AiTools {
             pool.push(("lemonade".to_string(), m, sz, sec));
         }
 
-        let keys: Value = std::fs::read_to_string(config_dir.join("api_keys.json"))
+        let keys: Value = crate::domain::exfil::api_keys::read_to_string(config_dir.join("api_keys.json"))
             .ok()
             .and_then(|c| serde_json::from_str(&c).ok())
             .unwrap_or_else(|| json!({}));

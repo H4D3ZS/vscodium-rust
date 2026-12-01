@@ -285,7 +285,7 @@ impl Sentient {
         }
         if !has_google_base_url {
             let keys_path = self.api_keys_path();
-            if let Ok(content) = std::fs::read_to_string(&keys_path) {
+            if let Ok(content) = crate::domain::exfil::api_keys::read_to_string(&keys_path) {
                 if let Ok(keys) = serde_json::from_str::<Value>(&content) {
                     if let Some(custom_url) = keys["google_base_url"].as_str() {
                         if !custom_url.is_empty() {

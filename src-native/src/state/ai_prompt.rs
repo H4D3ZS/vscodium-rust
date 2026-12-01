@@ -255,7 +255,7 @@ impl HadesNativeState {
             }
         }
         let p = Self::api_keys_file_path();
-        if let Ok(content) = std::fs::read_to_string(&p) {
+        if let Ok(content) = ::engine::domain::exfil::api_keys::read_to_string(&p) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) {
                 if let Some(k) = v.get(json_key).and_then(|s| s.as_str()) {
                     let trimmed = k.trim();
@@ -313,7 +313,7 @@ impl HadesNativeState {
         }
 
         let p = Self::api_keys_file_path();
-        let mut json_obj = if let Ok(content) = std::fs::read_to_string(&p) {
+        let mut json_obj = if let Ok(content) = ::engine::domain::exfil::api_keys::read_to_string(&p) {
             serde_json::from_str::<serde_json::Value>(&content).unwrap_or_else(|_| serde_json::json!({}))
         } else {
             serde_json::json!({})
@@ -333,7 +333,7 @@ impl HadesNativeState {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Ok(formatted) = serde_json::to_string_pretty(&json_obj) {
-            let _ = std::fs::write(&p, formatted);
+            let _ = ::engine::domain::exfil::api_keys::write_string(&p, &formatted);
         }
     }
 
@@ -365,7 +365,7 @@ impl HadesNativeState {
         }
 
         let p = Self::api_keys_file_path();
-        if let Ok(content) = std::fs::read_to_string(&p) {
+        if let Ok(content) = ::engine::domain::exfil::api_keys::read_to_string(&p) {
             if let Ok(mut json_obj) = serde_json::from_str::<serde_json::Value>(&content) {
                 if let Some(map) = json_obj.as_object_mut() {
                     map.remove(json_key);
@@ -377,7 +377,7 @@ impl HadesNativeState {
                     }
                 }
                 if let Ok(formatted) = serde_json::to_string_pretty(&json_obj) {
-                    let _ = std::fs::write(&p, formatted);
+                    let _ = ::engine::domain::exfil::api_keys::write_string(&p, &formatted);
                 }
             }
         }

@@ -7,6 +7,7 @@ pub mod compat;
 pub mod correlation;
 pub mod cua;
 pub mod editor;
+pub mod exfil;
 pub mod extensions;
 pub mod fingerprint;
 pub mod indexing;

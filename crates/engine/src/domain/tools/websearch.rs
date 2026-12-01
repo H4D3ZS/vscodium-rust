@@ -6,10 +6,8 @@
 use anyhow::{anyhow, Result};
 use regex::Regex;
 use serde_json::{json, Value};
-use std::time::Duration;
 use url::Url;
 
-const WEB_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 #[derive(Debug, Clone)]
 pub struct CrawlResult {
@@ -35,40 +33,33 @@ pub struct CrawlOptions {
 }
 
 pub struct Crawl4AI {
-    client: reqwest::Client,
+    _private: (),
 }
 
 impl Crawl4AI {
     pub fn new() -> Result<Self> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .user_agent(WEB_UA)
-            .danger_accept_invalid_certs(true)
-            .build()
-            .map_err(|e| anyhow!("Failed to create HTTP client: {}", e))?;
-        Ok(Self { client })
+        Ok(Self { _private: () })
     }
 
     pub async fn crawl(&self, url: &str, options: CrawlOptions) -> Result<CrawlResult> {
-        let resp = self.client
-            .get(url)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .send()
-            .await
+        use crate::domain::exfil::safe_fetch::{fetch, FetchPolicy, SystemResolver};
+        let page = fetch(url, &FetchPolicy::default(), &SystemResolver, None).await
             .map_err(|e| anyhow!("Request failed for {}: {}", url, e))?;
-
-        let final_url = resp.url().to_string();
-        let status = resp.status();
-        if !status.is_success() {
+        let (final_url, html) = (page.final_url, page.body);
+        if !(200..300).contains(&page.status) {
             return Ok(CrawlResult {
                 url: final_url, title: String::new(), markdown: String::new(),
                 fit_markdown: String::new(), raw_html: String::new(), metadata: json!({}),
                 links_count: 0, images_count: 0, success: false,
-                error: Some(format!("HTTP {}", status)),
+                error: Some(format!("HTTP {}", page.status)),
             });
         }
 
-        let html = resp.text().await.map_err(|e| anyhow!("Read failed: {}", e))?;
+        Ok(Self::result_from_html(final_url, html, &options))
+    }
+
+    /// Build a result from already-fetched HTML (used by the SSRF-safe fetcher).
+    pub fn result_from_html(final_url: String, html: String, options: &CrawlOptions) -> CrawlResult {
         let title = extract_title(&html);
         let metadata = if options.extract_metadata { extract_metadata(&html) } else { json!({}) };
         let links_count = count_links(&html);
@@ -80,10 +71,10 @@ impl Crawl4AI {
             markdown.clone()
         };
 
-        Ok(CrawlResult {
+        CrawlResult {
             url: final_url, title, markdown, fit_markdown, raw_html: html, metadata,
             links_count, images_count, success: true, error: None,
-        })
+        }
     }
 
     pub async fn crawl_batch(&self, urls: &[String], options: CrawlOptions) -> Vec<CrawlResult> {
