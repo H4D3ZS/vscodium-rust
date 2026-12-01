@@ -268,3 +268,6 @@ tools/vphone-hostcap/target/
 
 # example extension build output
 examples/*/target/
+
+# .rs-vsix packages written next to example sources
+*.rs-vsix

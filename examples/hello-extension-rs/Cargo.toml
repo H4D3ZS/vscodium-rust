@@ -1,0 +1,15 @@
+[package]
+name = "hello-extension-rs"
+version = "0.1.0"
+description = "Example .rs-vsix extension: one command and one status bar item"
+edition = "2021"
+
+# Resolved to the IDE's bundled SDK when the IDE builds this package.
+[dependencies]
+extension-sdk = "0.1"
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+strip = true
