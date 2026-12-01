@@ -84,7 +84,7 @@ crates/engine/.hades/
 External-Mobile-Emulator/
 
 # Rust
-crates/engine/target/
+crates/*/target/
 crates/engine/zed/
 native/
 !tools/ios-simulator/native/

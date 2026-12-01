@@ -2,6 +2,8 @@
 //! Dependency-free so every other crate can use it.
 
 pub mod capped_io;
+pub mod env_flag;
+pub mod runtime_env;
 pub mod ring;
 pub mod text;
 

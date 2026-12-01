@@ -7,7 +7,7 @@ pub mod automation;
 pub mod build_bridge;
 /// The environment spawned processes get: login-shell PATH capture, one tool
 /// resolver, proxy passthrough. No tauri — both shells spawn tools.
-pub mod runtime_env;
+pub use core_kit::runtime_env;
 /// Release feed check + notes (never installs). No tauri.
 pub mod update_check;
 /// Provider templates + per-model capabilities (no tauri: both shells use it).
