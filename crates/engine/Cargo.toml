@@ -53,7 +53,7 @@ chrono = "0.4"
 dirs = "5"
 libaim = { path = "../../kortex/libaim" }
 aim-proxy = { path = "../../kortex/aim-proxy" }
-candle-core = "=0.7.1"
+candle-core = "=0.8.3"
 # Not used directly: enables half/rand_distr so candle-core builds.
 half = { version = "2.3", default-features = false, features = ["num-traits", "rand_distr"] }
 diffy = "0.3"
