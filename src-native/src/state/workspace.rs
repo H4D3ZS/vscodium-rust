@@ -200,10 +200,10 @@ impl HadesNativeState {
             self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
 
             // Reset terminals for the new workspace root
-            self.terminal_sessions.clear();
-            self.pty = None;
-            self.active_terminal_idx = 0;
-            self.terminal_lines.clear();
+            self.terminal.sessions.clear();
+            self.terminal.pty = None;
+            self.terminal.active_idx = 0;
+            self.terminal.lines.clear();
             self.clear_terminal_blocks();
             self.spawn_terminal(None);
 
@@ -256,10 +256,10 @@ impl HadesNativeState {
         self.ext_host = Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(&home)));
         self.vsx.language_services.active_ext_host = Some(self.ext_host.clone());
 
-        self.terminal_sessions.clear();
-        self.pty = None;
-        self.active_terminal_idx = 0;
-        self.terminal_lines.clear();
+        self.terminal.sessions.clear();
+        self.terminal.pty = None;
+        self.terminal.active_idx = 0;
+        self.terminal.lines.clear();
         self.clear_terminal_blocks();
         if home.is_dir() {
             self.spawn_terminal(None);

@@ -141,7 +141,7 @@ impl HadesAppView {
                         || crate::panels::vphone::ui().streaming
                         // A running Warp block streams output live; drop to the
                         // idle cadence and it would arrive in ~1s lurches.
-                        || app.state.terminal_blocks.iter().any(|b| b.is_running)
+                        || app.state.terminal.blocks.iter().any(|b| b.is_running)
                 }).unwrap_or(false);
 
                 let delay_ms = if is_streaming { 16 } else { 250 };
@@ -3219,7 +3219,7 @@ impl HadesAppView {
                 }
             }
             app_state::FocusedPanel::Terminal => {
-                if self.state.terminal_warp_mode {
+                if self.state.terminal.warp_mode {
                     match key {
                         "enter" => {
                             // A running block consumes Enter as stdin (answering
@@ -3227,7 +3227,7 @@ impl HadesAppView {
                             if self.state.active_running_block_id().is_some() {
                                 self.state.send_input_to_running_block();
                             } else {
-                                let cmd = self.state.terminal_input.clone();
+                                let cmd = self.state.terminal.input.clone();
                                 self.state.execute_terminal_command(&cmd);
                             }
                             cx.notify();
@@ -3317,7 +3317,7 @@ impl HadesAppView {
                         match key {
                             "enter" => {
                                 let _ = pty.write_raw(b"\r");
-                                self.state.terminal_input.clear();
+                                self.state.terminal.input.clear();
                             }
                             "backspace" => {
                                 let _ = pty.write_raw(b"\x08");
@@ -3357,7 +3357,7 @@ impl HadesAppView {
                             }
                             "c" if ctrl => {
                                 let _ = pty.send_interrupt();
-                                self.state.terminal_input.clear();
+                                self.state.terminal.input.clear();
                             }
                             "d" if ctrl => {
                                 let _ = pty.write_raw(b"\x04");

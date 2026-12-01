@@ -235,43 +235,45 @@ impl HadesNativeState {
             workspace_trusted: true,
             workspace_trust_dismissed: false,
             pending_tool_permission: None,
-            terminal_lines,
-            terminal_input: String::new(),
-            terminal_input_caret: 0,
-            terminal_active_prompt: String::new(),
-            terminal_spans: Vec::new(),
-            terminal_synced_revision: 0,
-            pty,
-            terminal_sessions,
-            active_terminal_idx: 0,
-            terminal_blocks: Vec::new(),
-            terminal_history: Vec::new(),
-            terminal_history_idx: None,
-            terminal_warp_mode: false,
-            terminal_preferred_shell: if cfg!(windows) {
-                if ::engine::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
-                    "bash".to_string()
+            terminal: TerminalState {
+                lines: terminal_lines,
+                input: String::new(),
+                input_caret: 0,
+                active_prompt: String::new(),
+                spans: Vec::new(),
+                synced_revision: 0,
+                pty: pty,
+                sessions: terminal_sessions,
+                active_idx: 0,
+                blocks: Vec::new(),
+                history: Vec::new(),
+                history_idx: None,
+                warp_mode: false,
+                preferred_shell: if cfg!(windows) {
+                    if ::engine::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
+                        "bash".to_string()
+                    } else {
+                        "powershell".to_string()
+                    }
                 } else {
-                    "powershell".to_string()
-                }
-            } else {
-                std::env::var("SHELL")
-                    .ok()
-                    .map(|s| {
-                        if s.contains("zsh") {
-                            "zsh".to_string()
-                        } else if s.contains("fish") {
-                            "fish".to_string()
-                        } else {
-                            "bash".to_string()
-                        }
-                    })
-                    .unwrap_or_else(|| "bash".to_string())
+                    std::env::var("SHELL")
+                        .ok()
+                        .map(|s| {
+                            if s.contains("zsh") {
+                                "zsh".to_string()
+                            } else if s.contains("fish") {
+                                "fish".to_string()
+                            } else {
+                                "bash".to_string()
+                            }
+                        })
+                        .unwrap_or_else(|| "bash".to_string())
+                },
+                cwd: std::path::PathBuf::new(),
+                filter_query: String::new(),
+                show_filter: false,
+                shell: crate::terminal_sh::HadesShell::new(),
             },
-            terminal_cwd: std::path::PathBuf::new(),
-            terminal_filter_query: String::new(),
-            terminal_show_filter: false,
-            hades_shell: crate::terminal_sh::HadesShell::new(),
             status_message: "Ready".to_string(),
 
             context_menu: ContextMenuState::default(),

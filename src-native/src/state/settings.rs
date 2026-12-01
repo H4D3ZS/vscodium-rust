@@ -279,7 +279,7 @@ impl HadesNativeState {
             TextFieldCapture::OutlineFilter => &mut self.outline.filter_query,
             TextFieldCapture::ProblemsFilter => &mut self.problems.search_query,
             TextFieldCapture::KeybindingsFilter => &mut self.keybindings.filter_query,
-            TextFieldCapture::TerminalFilter => &mut self.terminal_filter_query,
+            TextFieldCapture::TerminalFilter => &mut self.terminal.filter_query,
             TextFieldCapture::TrajectoryFilter => &mut self.trajectory_filter,
             TextFieldCapture::RemoteHost => &mut self.remote.host,
             TextFieldCapture::RemoteUser => &mut self.remote.user,

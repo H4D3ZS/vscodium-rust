@@ -9,7 +9,7 @@ pub fn render_terminal_panel(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let is_focused = state.focused_panel == FocusedPanel::Terminal;
-    let is_warp = state.terminal_warp_mode;
+    let is_warp = state.terminal.warp_mode;
 
     div()
         .flex()
@@ -38,7 +38,7 @@ fn render_terminal_toolbar(
 ) -> impl IntoElement {
     let is_filtering = state.text_capture == crate::app_state::TextFieldCapture::TerminalFilter;
     let match_count = state.filter_terminal_blocks().len();
-    let total_count = state.terminal_blocks.len();
+    let total_count = state.terminal.blocks.len();
 
     div()
         .flex()
@@ -82,11 +82,11 @@ fn render_terminal_toolbar(
                         .gap_1p5()
                         .children(
                             state
-                                .terminal_sessions
+                                .terminal.sessions
                                 .iter()
                                 .enumerate()
                                 .map(|(idx, sess)| {
-                                    let is_current = idx == state.active_terminal_idx;
+                                    let is_current = idx == state.terminal.active_idx;
                                     let title = sess.title.clone();
                                     div()
                                         .flex()
@@ -120,7 +120,7 @@ fn render_terminal_toolbar(
                                             MouseButton::Middle,
                                             cx.listener(move |this, _event, _window, cx| {
                                                 cx.stop_propagation();
-                                                if this.state.terminal_sessions.len() > 1 {
+                                                if this.state.terminal.sessions.len() > 1 {
                                                     this.state.kill_terminal_idx(idx);
                                                     cx.notify();
                                                 }
@@ -161,7 +161,7 @@ fn render_terminal_toolbar(
                                             ),
                                         )
                                         // Close tab button (✕) only when multiple sessions exist
-                                        .children((state.terminal_sessions.len() > 1).then(|| {
+                                        .children((state.terminal.sessions.len() > 1).then(|| {
                                             div()
                                                 .p_0p5()
                                                 .rounded(px(2.0))
@@ -225,7 +225,7 @@ fn render_terminal_toolbar(
                     }),
                 )
                 .child(ui_icon(IconName::Search, 11.0, theme.text_muted))
-                .child(if state.terminal_filter_query.is_empty() {
+                .child(if state.terminal.filter_query.is_empty() {
                     div()
                         .text_xs()
                         .text_color(theme.text_subtle)
@@ -241,7 +241,7 @@ fn render_terminal_toolbar(
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)
-                                .child(state.terminal_filter_query.clone()),
+                                .child(state.terminal.filter_query.clone()),
                         )
                         .children(is_filtering.then(|| {
                             div().w(px(5.0)).h(px(12.0)).bg(theme.accent)
@@ -262,7 +262,7 @@ fn render_terminal_toolbar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.terminal_filter_query.clear();
+                                        this.state.terminal.filter_query.clear();
                                         cx.notify();
                                     }),
                                 )
@@ -301,28 +301,28 @@ fn render_terminal_toolbar(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
                                 if cfg!(windows) {
-                                    if this.state.terminal_preferred_shell == "bash" {
-                                        this.state.terminal_preferred_shell = "wsl".to_string();
+                                    if this.state.terminal.preferred_shell == "bash" {
+                                        this.state.terminal.preferred_shell = "wsl".to_string();
                                         this.state.toast_manager.push_info("Active shell: WSL2 (Linux Subsystem)");
-                                    } else if this.state.terminal_preferred_shell == "wsl" {
-                                        this.state.terminal_preferred_shell = "powershell".to_string();
+                                    } else if this.state.terminal.preferred_shell == "wsl" {
+                                        this.state.terminal.preferred_shell = "powershell".to_string();
                                         this.state.toast_manager.push_info("Active shell: PowerShell");
-                                    } else if this.state.terminal_preferred_shell == "powershell" {
-                                        this.state.terminal_preferred_shell = "cmd".to_string();
+                                    } else if this.state.terminal.preferred_shell == "powershell" {
+                                        this.state.terminal.preferred_shell = "cmd".to_string();
                                         this.state.toast_manager.push_info("Active shell: Command Prompt (cmd)");
                                     } else {
-                                        this.state.terminal_preferred_shell = "bash".to_string();
+                                        this.state.terminal.preferred_shell = "bash".to_string();
                                         this.state.toast_manager.push_info("Active shell: Git Bash (POSIX Portable)");
                                     }
                                 } else {
-                                    if this.state.terminal_preferred_shell == "bash" {
-                                        this.state.terminal_preferred_shell = "zsh".to_string();
+                                    if this.state.terminal.preferred_shell == "bash" {
+                                        this.state.terminal.preferred_shell = "zsh".to_string();
                                         this.state.toast_manager.push_info("Active shell: Zsh");
-                                    } else if this.state.terminal_preferred_shell == "zsh" {
-                                        this.state.terminal_preferred_shell = "sh".to_string();
+                                    } else if this.state.terminal.preferred_shell == "zsh" {
+                                        this.state.terminal.preferred_shell = "sh".to_string();
                                         this.state.toast_manager.push_info("Active shell: POSIX sh");
                                     } else {
-                                        this.state.terminal_preferred_shell = "bash".to_string();
+                                        this.state.terminal.preferred_shell = "bash".to_string();
                                         this.state.toast_manager.push_info("Active shell: Bash");
                                     }
                                 }
@@ -330,7 +330,7 @@ fn render_terminal_toolbar(
                             }),
                         )
                         .child(ui_icon(IconName::Terminal, 10.0, theme.accent))
-                        .child(match state.terminal_preferred_shell.as_str() {
+                        .child(match state.terminal.preferred_shell.as_str() {
                             "bash" => "bash",
                             "wsl" => "wsl",
                             "zsh" => "zsh",
@@ -365,8 +365,8 @@ fn render_terminal_toolbar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.terminal_warp_mode = !this.state.terminal_warp_mode;
-                                this.state.toast_manager.push_info(if this.state.terminal_warp_mode {
+                                this.state.terminal.warp_mode = !this.state.terminal.warp_mode;
+                                this.state.toast_manager.push_info(if this.state.terminal.warp_mode {
                                     "Switched to Blocks Mode"
                                 } else {
                                     "Switched to Stream Mode"
@@ -399,7 +399,7 @@ fn render_terminal_toolbar(
                             cx.listener(|this, _event, _window, cx| {
                                 this.state.clear_terminal();
                                 this.state.clear_terminal_blocks();
-                                this.state.terminal_filter_query.clear();
+                                this.state.terminal.filter_query.clear();
                                 this.state.toast_manager.push_info("Cleared terminal output and blocks");
                                 cx.notify();
                             }),
@@ -420,7 +420,7 @@ fn render_terminal_body(
         .flex_col()
         .flex_1()
         .overflow_hidden()
-        .child(if state.terminal_warp_mode {
+        .child(if state.terminal.warp_mode {
             div()
                 .flex()
                 .flex_col()
@@ -477,7 +477,7 @@ fn render_warp_blocks_container(
         .overflow_y_scroll()
         .p_3()
         .gap_3()
-        .children(if state.terminal_blocks.is_empty() {
+        .children(if state.terminal.blocks.is_empty() {
             vec![render_warp_empty_hero(state, theme, cx).into_any_element()]
         } else if filtered_blocks.is_empty() {
             vec![render_warp_filter_empty(state, theme, cx).into_any_element()]
@@ -671,7 +671,7 @@ fn render_warp_filter_empty(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let query = state.terminal_filter_query.clone();
+    let query = state.terminal.filter_query.clone();
 
     div()
         .flex()
@@ -700,7 +700,7 @@ fn render_warp_filter_empty(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
-                        this.state.terminal_filter_query.clear();
+                        this.state.terminal.filter_query.clear();
                         cx.notify();
                     }),
                 )
@@ -1215,7 +1215,7 @@ fn render_classic_stream_container(
     is_focused: bool,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let active_prompt = &state.terminal_active_prompt;
+    let active_prompt = &state.terminal.active_prompt;
 
     div()
         .id("terminal_output_scroll")
@@ -1244,7 +1244,7 @@ fn render_classic_stream_container(
         // reaches here there is nothing left to parse. Runs of identical style
         // are already merged, so this is a handful of elements per row rather
         // than one per cell.
-        .children(state.terminal_spans.iter().filter(|row| {
+        .children(state.terminal.spans.iter().filter(|row| {
             // Blank rows below the prompt would pad the panel with emptiness.
             !row.is_empty()
         }).map(|row| {
@@ -1270,7 +1270,7 @@ fn render_classic_stream_container(
         }))
         // Anything not from the emulator — block output, injected notices —
         // still carries escape codes, so it keeps the text-parsing path.
-        .children(state.terminal_lines.iter().filter(|_| state.terminal_spans.is_empty()).map(|line| {
+        .children(state.terminal.lines.iter().filter(|_| state.terminal.spans.is_empty()).map(|line| {
             let segments = crate::terminal_ansi::parse_ansi_line(line);
             if segments.is_empty() {
                 div().h(px(15.0)).into_any_element()
@@ -1327,7 +1327,7 @@ fn render_classic_stream_container(
                             el.into_any_element()
                         })
                         .collect::<Vec<_>>()
-                } else if state.terminal_lines.is_empty() {
+                } else if state.terminal.lines.is_empty() {
                     vec![div().text_color(theme.text_muted).child("$ ").into_any_element()]
                 } else {
                     Vec::new()
@@ -1358,7 +1358,7 @@ fn render_warp_prompt_dock(
         state.scm.branch.clone()
     };
 
-    let shell_label = match state.terminal_preferred_shell.as_str() {
+    let shell_label = match state.terminal.preferred_shell.as_str() {
         "bash" => if cfg!(windows) { "⚡ Git Bash (Portable)" } else { "⚡ Bash" },
         "zsh" => "⚡ Zsh",
         "sh" => "⚡ POSIX sh",
@@ -1409,16 +1409,16 @@ fn render_warp_prompt_dock(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         if cfg!(windows) {
-                                            if this.state.terminal_preferred_shell == "bash" {
-                                                this.state.terminal_preferred_shell = "powershell".to_string();
+                                            if this.state.terminal.preferred_shell == "bash" {
+                                                this.state.terminal.preferred_shell = "powershell".to_string();
                                             } else {
-                                                this.state.terminal_preferred_shell = "bash".to_string();
+                                                this.state.terminal.preferred_shell = "bash".to_string();
                                             }
                                         } else {
-                                            if this.state.terminal_preferred_shell == "bash" {
-                                                this.state.terminal_preferred_shell = "zsh".to_string();
+                                            if this.state.terminal.preferred_shell == "bash" {
+                                                this.state.terminal.preferred_shell = "zsh".to_string();
                                             } else {
-                                                this.state.terminal_preferred_shell = "bash".to_string();
+                                                this.state.terminal.preferred_shell = "bash".to_string();
                                             }
                                         }
                                         cx.notify();
@@ -1495,13 +1495,13 @@ fn render_warp_prompt_dock(
                             // be drawn in place (not only at the end). The caret
                             // is kept on a char boundary, but snap defensively.
                             let mut caret =
-                                state.terminal_input_caret.min(state.terminal_input.len());
-                            while caret > 0 && !state.terminal_input.is_char_boundary(caret) {
+                                state.terminal.input_caret.min(state.terminal.input.len());
+                            while caret > 0 && !state.terminal.input.is_char_boundary(caret) {
                                 caret -= 1;
                             }
-                            let (pre, post) = state.terminal_input.split_at(caret);
+                            let (pre, post) = state.terminal.input.split_at(caret);
                             let (pre, post) = (pre.to_string(), post.to_string());
-                            let empty = state.terminal_input.is_empty();
+                            let empty = state.terminal.input.is_empty();
                             div()
                                 .flex()
                                 .flex_row()
@@ -1589,7 +1589,7 @@ fn render_warp_prompt_dock(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        let cmd = this.state.terminal_input.clone();
+                                        let cmd = this.state.terminal.input.clone();
                                         this.state.execute_terminal_command(&cmd);
                                         cx.notify();
                                     }),

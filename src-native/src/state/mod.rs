@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use terminal::TerminalState;
 mod ai_prompt;
 mod automations;
 mod chats;
@@ -293,38 +294,7 @@ pub struct HadesNativeState {
     pub workspace_trusted: bool,
     pub workspace_trust_dismissed: bool,
     pub pending_tool_permission: Option<ToolPermissionRequest>,
-
-    // Terminal & Warp Blocks
-    pub terminal_lines: Vec<String>,
-    pub terminal_input: String,
-    /// Caret position within `terminal_input`, as a byte index. Kept on a char
-    /// boundary at all times so the Warp prompt supports real line editing
-    /// (arrows, home/end, word ops) instead of append/backspace only.
-    pub terminal_input_caret: usize,
-    pub terminal_active_prompt: String,
-    /// The visible screen with its colours, straight from the emulator.
-    ///
-    /// The renderer used to re-parse escape codes out of the text, which only
-    /// worked because nothing interpreted them first. Now the emulator owns
-    /// that, so the styles have to come from its cells instead.
-    pub terminal_spans: Vec<Vec<crate::terminal_pty::TextRun>>,
-    /// PTY revision last copied into the three fields above; 0 forces a copy.
-    terminal_synced_revision: u64,
-    pub pty: Option<Arc<crate::terminal_pty::NativePtySession>>,
-    pub terminal_sessions: Vec<Arc<crate::terminal_pty::NativePtySession>>,
-    pub active_terminal_idx: usize,
-    pub terminal_blocks: Vec<crate::domain::terminal::TerminalBlock>,
-    pub terminal_history: Vec<String>,
-    pub terminal_history_idx: Option<usize>,
-    pub terminal_warp_mode: bool,
-    pub terminal_preferred_shell: String,
-    /// Working directory for Warp-mode commands. Separate from `workspace_root`
-    /// so a `cd` in the terminal moves only the terminal, not the whole IDE.
-    /// Empty means "follow the workspace root" (see `term_cwd`).
-    pub terminal_cwd: std::path::PathBuf,
-    pub terminal_filter_query: String,
-    pub terminal_show_filter: bool,
-    pub hades_shell: crate::terminal_sh::HadesShell,
+    pub terminal: TerminalState,
     pub status_message: String,
 
     // Context Menu, Toast Notifications & Inline Edit
