@@ -213,7 +213,7 @@ pub fn render_thought_process_hud(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.current_thought = None;
+                                        this.state.chat.current_thought = None;
                                         cx.notify();
                                     }),
                                 )

@@ -118,21 +118,21 @@ impl HadesNativeState {
     /// Starts a turn against the selected ACP agent.
     pub fn send_acp_prompt(&mut self, prompt: &str) -> bool {
         let text = prompt.trim().to_string();
-        let Some(spec) = self.acp.selected.clone().filter(|_| !text.is_empty() && !self.is_agent_thinking) else {
+        let Some(spec) = self.acp.selected.clone().filter(|_| !text.is_empty() && !self.chat.thinking) else {
             return false;
         };
-        self.chat_messages.push(ChatMessage::user(text.clone()));
+        self.chat.messages.push(ChatMessage::user(text.clone()));
         self.sync_active_thread();
-        self.composer_input.clear();
-        self.is_agent_thinking = true;
-        self.thinking_start_instant = Some(std::time::Instant::now());
-        if let Ok(mut t) = self.ai_turn.lock() {
+        self.chat.composer.clear();
+        self.chat.thinking = true;
+        self.chat.thinking_start = Some(std::time::Instant::now());
+        if let Ok(mut t) = self.chat.turn.lock() {
             t.reset();
         }
         if let Ok(mut live) = self.acp.live.lock() {
             *live = AcpLive::default();
         }
-        let (acp, turn, root) = (self.acp.clone(), self.ai_turn.clone(), self.workspace.root.clone());
+        let (acp, turn, root) = (self.acp.clone(), self.chat.turn.clone(), self.workspace.root.clone());
         self.acp.runtime().spawn(drive_turn(acp, spec, root, text, turn));
         true
     }

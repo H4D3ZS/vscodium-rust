@@ -34,7 +34,7 @@ pub fn render_trajectory_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let rows = rows_cached(&state.chat_messages);
+    let rows = rows_cached(&state.chat.messages);
     let visible = filter_rows(&rows, &state.trajectory_filter, state.trajectory_failures_only);
     let failures = rows.iter().filter(|r| r.status == RowStatus::Failed).count();
     let tools = rows.iter().filter(|r| r.kind == RowKind::Tool).count();

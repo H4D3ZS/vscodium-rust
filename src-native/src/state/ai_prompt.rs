@@ -138,7 +138,7 @@ impl HadesNativeState {
             return self.send_acp_prompt(prompt);
         }
         let trimmed = prompt.trim();
-        if trimmed.is_empty() || self.is_agent_thinking {
+        if trimmed.is_empty() || self.chat.thinking {
             return false;
         }
 
@@ -147,12 +147,12 @@ impl HadesNativeState {
         // 1. Add user message
         let mut user_msg = ChatMessage::user(trimmed.to_string());
         user_msg.timestamp = now.clone();
-        self.chat_messages.push(user_msg);
+        self.chat.messages.push(user_msg);
         self.sync_active_thread();
 
-        self.composer_input.clear();
-        self.is_agent_thinking = true;
-        self.thinking_start_instant = Some(std::time::Instant::now());
+        self.chat.composer.clear();
+        self.chat.thinking = true;
+        self.chat.thinking_start = Some(std::time::Instant::now());
 
         // 2. Scan for @file mentions and resolve content
         let mut context_preamble = String::new();
@@ -180,7 +180,7 @@ impl HadesNativeState {
             || trimmed.contains("@Search");
         if is_web_research {
             if let Some((badge_name, grounding)) = Self::sync_perplexity_research(trimmed) {
-                if let Some(last_msg) = self.chat_messages.last_mut() {
+                if let Some(last_msg) = self.chat.messages.last_mut() {
                     last_msg.context.push(crate::state::agent::AttachedContext {
                         kind: "web".to_string(),
                         id: "perplexity".to_string(),
@@ -232,20 +232,20 @@ impl HadesNativeState {
         // 3. Prepare conversation history for backend Sentient engine
         // Sliding-window context bounding for 24/7 continuous operation:
         // Keep at most the last 20 messages to ensure local models (8K-32K) stay within context limits.
-        let msg_slice: Vec<ChatMessage> = if self.chat_messages.len() > 20 {
-            let mut slice: Vec<ChatMessage> = self.chat_messages[self.chat_messages.len() - 20..].to_vec();
+        let msg_slice: Vec<ChatMessage> = if self.chat.messages.len() > 20 {
+            let mut slice: Vec<ChatMessage> = self.chat.messages[self.chat.messages.len() - 20..].to_vec();
             // Strict local tool templates (Qwen3.5/Qwen3.8) reject a message list
             // with no plain user turn. A tool-heavy run can leave the last-20
             // window as pure assistant/tool messages, so re-anchor the original
             // user query when the tail lost it — otherwise the whole turn 400s.
             if !slice.iter().any(|m| m.is_user) {
-                if let Some(first_user) = self.chat_messages.iter().find(|m| m.is_user) {
+                if let Some(first_user) = self.chat.messages.iter().find(|m| m.is_user) {
                     slice.insert(0, first_user.clone());
                 }
             }
             slice
         } else {
-            self.chat_messages[..].to_vec()
+            self.chat.messages[..].to_vec()
         };
 
         let mut engine_messages: Vec<::engine::domain::ai::engine::types::ChatMessage> =
@@ -322,7 +322,7 @@ impl HadesNativeState {
             }
         let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
         let mode = self.agent_mode.clone();
-        let reasoning_enabled = self.reasoning_active;
+        let reasoning_enabled = self.chat.reasoning_active;
         let is_chat = mode == "Chat" || mode == "Ask";
 
         let req = ::engine::domain::ai::engine::types::AiRequest {
@@ -345,7 +345,7 @@ impl HadesNativeState {
         };
 
         // 4. Initialize AI turn state
-        let turn = self.ai_turn.clone();
+        let turn = self.chat.turn.clone();
         {
             if let Ok(mut t) = turn.lock() {
                 t.reset();

@@ -134,8 +134,8 @@ impl HadesAppView {
             let mut idle_ticks: u32 = 0;
             loop {
                 let is_streaming = this.update_in(cx, |app, _window, _cx| {
-                    app.state.is_agent_thinking
-                        || app.state.reasoning_active
+                    app.state.chat.thinking
+                        || app.state.chat.reasoning_active
                         // A vphone guest screen is a live video surface; the
                         // 250ms idle cadence would show it at 4fps.
                         || crate::panels::vphone::ui().streaming
@@ -172,8 +172,8 @@ impl HadesAppView {
                     let active = engine_event
                         || app.state.local_ai.is_busy()
                         || automation_started
-                        || app.state.is_agent_thinking
-                        || app.state.reasoning_active
+                        || app.state.chat.thinking
+                        || app.state.chat.reasoning_active
                         || app.state.inference_health.probing;
                     idle_ticks = idle_ticks.wrapping_add(1);
                     if active || changed || diagnostics_changed || idle_ticks >= 4 {
@@ -1120,7 +1120,7 @@ impl HadesAppView {
     /// The baseline is what is really on disk rather than the proposal's own
     /// `old_content`, which can be stale if the file moved on since.
     pub fn open_proposal_diff(&mut self, idx: usize) {
-        let Some(p) = self.state.proposals.get(idx).cloned() else {
+        let Some(p) = self.state.chat.proposals.get(idx).cloned() else {
             return;
         };
         let path = self.state.resolve_workspace_path(&p.path);
@@ -3405,22 +3405,22 @@ impl HadesAppView {
                 }
             },
             app_state::FocusedPanel::Composer => {
-                if let Some(edit_idx) = self.state.editing_msg_idx {
+                if let Some(edit_idx) = self.state.chat.editing_msg_idx {
                     match key {
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.edit_msg_input.push_str(&text);
+                                    self.state.chat.edit_msg_input.push_str(&text);
                                     cx.notify();
                                 }
                             }
                         }
                         "u" if ctrl => {
-                            self.state.edit_msg_input.clear();
+                            self.state.chat.edit_msg_input.clear();
                             cx.notify();
                         }
                         "enter" if shift => {
-                            self.state.edit_msg_input.push('\n');
+                            self.state.chat.edit_msg_input.push('\n');
                             cx.notify();
                         }
                         "enter" => {
@@ -3428,23 +3428,23 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "space" => {
-                            self.state.edit_msg_input.push(' ');
+                            self.state.chat.edit_msg_input.push(' ');
                             cx.notify();
                         }
                         "tab" => {
-                            self.state.edit_msg_input.push_str("  ");
+                            self.state.chat.edit_msg_input.push_str("  ");
                             cx.notify();
                         }
                         "backspace" if ctrl => {
-                            if let Some(idx) = self.state.edit_msg_input.rfind(|c: char| c.is_whitespace()) {
-                                self.state.edit_msg_input.truncate(idx);
+                            if let Some(idx) = self.state.chat.edit_msg_input.rfind(|c: char| c.is_whitespace()) {
+                                self.state.chat.edit_msg_input.truncate(idx);
                             } else {
-                                self.state.edit_msg_input.clear();
+                                self.state.chat.edit_msg_input.clear();
                             }
                             cx.notify();
                         }
                         "backspace" => {
-                            self.state.edit_msg_input.pop();
+                            self.state.chat.edit_msg_input.pop();
                             cx.notify();
                         }
                         "escape" => {
@@ -3452,7 +3452,7 @@ impl HadesAppView {
                             cx.notify();
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.edit_msg_input.push_str(c);
+                            self.state.chat.edit_msg_input.push_str(c);
                             cx.notify();
                         }
                         _ => {}
@@ -3462,7 +3462,7 @@ impl HadesAppView {
                         "v" if ctrl => {
                             if let Some(item) = cx.read_from_clipboard() {
                                 if let Some(text) = item.text() {
-                                    self.state.composer_input.push_str(&text);
+                                    self.state.chat.composer.push_str(&text);
                                     cx.notify();
                                 }
                             }
@@ -3471,14 +3471,14 @@ impl HadesAppView {
                             // Quick clear or highlight
                             cx.notify();
                         }
-                        "up" | "down" if crate::panels::slash::query(&self.state.composer_input).is_some() => {
+                        "up" | "down" if crate::panels::slash::query(&self.state.chat.composer).is_some() => {
                             let hits = crate::panels::slash::matches(
-                                crate::panels::slash::query(&self.state.composer_input).unwrap_or(""),
+                                crate::panels::slash::query(&self.state.chat.composer).unwrap_or(""),
                             )
                             .len();
                             if hits > 0 {
-                                let cur = self.state.slash_selected.min(hits - 1);
-                                self.state.slash_selected = if key == "up" {
+                                let cur = self.state.chat.slash_selected.min(hits - 1);
+                                self.state.chat.slash_selected = if key == "up" {
                                     (cur + hits - 1) % hits
                                 } else {
                                     (cur + 1) % hits
@@ -3487,18 +3487,18 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "u" if ctrl => {
-                            self.state.composer_input.clear();
+                            self.state.chat.composer.clear();
                             cx.notify();
                         }
                         "enter" if shift => {
-                            self.state.composer_input.push('\n');
+                            self.state.chat.composer.push('\n');
                             cx.notify();
                         }
                         "enter" => {
                             // A slash command runs instead of being sent to the
                             // model; the highlighted entry wins when the
                             // palette is open, otherwise an exact name does.
-                            let typed = self.state.composer_input.clone();
+                            let typed = self.state.chat.composer.clone();
                             if let Some(action) = self.state.slash_selection(&typed) {
                                 self.state.run_slash_command(action);
                                 cx.notify();
@@ -3508,28 +3508,28 @@ impl HadesAppView {
                             }
                         }
                         "space" => {
-                            self.state.composer_input.push(' ');
+                            self.state.chat.composer.push(' ');
                             cx.notify();
                         }
                         "tab" => {
-                            self.state.composer_input.push_str("  ");
+                            self.state.chat.composer.push_str("  ");
                             cx.notify();
                         }
                         "backspace" if ctrl => {
                             // Pop last word
-                            if let Some(idx) = self.state.composer_input.rfind(|c: char| c.is_whitespace()) {
-                                self.state.composer_input.truncate(idx);
+                            if let Some(idx) = self.state.chat.composer.rfind(|c: char| c.is_whitespace()) {
+                                self.state.chat.composer.truncate(idx);
                             } else {
-                                self.state.composer_input.clear();
+                                self.state.chat.composer.clear();
                             }
                             cx.notify();
                         }
                         "backspace" => {
-                            self.state.composer_input.pop();
+                            self.state.chat.composer.pop();
                             cx.notify();
                         }
                         "escape" => {
-                            if self.state.is_agent_thinking {
+                            if self.state.chat.thinking {
                                 self.state.cancel_ai_turn();
                             } else {
                                 self.state.layout.focused = app_state::FocusedPanel::Editor;
@@ -3537,7 +3537,7 @@ impl HadesAppView {
                             cx.notify();
                         }
                         c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.composer_input.push_str(c);
+                            self.state.chat.composer.push_str(c);
                             cx.notify();
                         }
                         _ => {}

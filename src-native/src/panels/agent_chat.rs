@@ -36,10 +36,10 @@ pub fn render_agent_chat_body(
                 .p_2p5()
                 .gap_2p5()
                 .children(
-                    (state.chat_messages.is_empty())
+                    (state.chat.messages.is_empty())
                         .then(|| render_fresh_agent_view(state, cx).into_any_element()),
                 )
-                .children((!state.chat_messages.is_empty()).then(|| {
+                .children((!state.chat.messages.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_col()
@@ -49,7 +49,7 @@ pub fn render_agent_chat_body(
                         .into_any_element()
                 }))
                 // Live streaming response bubble while agent is actively generating
-                .children((state.is_agent_thinking).then(|| {
+                .children((state.chat.thinking).then(|| {
                     let (live_tokens, live_tps, live_elapsed, live_mtp) = state.current_live_metrics();
                     let tps_label = if live_tps > 0.0 {
                         format!("{:.1} tok/s", live_tps)
@@ -115,7 +115,7 @@ pub fn render_agent_chat_body(
                                 &streaming_thoughts,
                                 None,
                                 true,
-                                state.live_thought_expanded,
+                                state.chat.live_thought_expanded,
                                 None,
                                 theme,
                                 cx,
@@ -153,18 +153,18 @@ pub fn render_agent_chat_body(
                 .border_color(theme.border_subtle)
                 .gap_1p5()
                 // Floating Model Picker Dropdown
-                .children((state.model_picker_open).then(|| {
+                .children((state.chat.model_picker_open).then(|| {
                     render_model_picker(state, cx).into_any_element()
                 }))
                 // Floating Mode Switcher Dropdown
-                .children((state.mode_picker_open).then(|| {
+                .children((state.chat.mode_picker_open).then(|| {
                     render_mode_switcher(state, cx).into_any_element()
                 }))
                 // Slash-command palette: `/` as the first character of the
                 // prompt. Enter runs the highlighted row (see app.rs), ↑/↓ move.
-                .children(crate::panels::slash::query(&state.composer_input).map(|q| {
+                .children(crate::panels::slash::query(&state.chat.composer).map(|q| {
                     let hits = crate::panels::slash::matches(q);
-                    let selected = state.slash_selected.min(hits.len().saturating_sub(1));
+                    let selected = state.chat.slash_selected.min(hits.len().saturating_sub(1));
                     div()
                         .flex()
                         .flex_col()
@@ -221,14 +221,14 @@ pub fn render_agent_chat_body(
                 // @mention autocomplete popup
                 .children(
                     (state
-                        .composer_input
+                        .chat.composer
                         .split_whitespace()
                         .last()
                         .map(|w| w.starts_with('@'))
                         .unwrap_or(false))
                     .then(|| {
                         let query = state
-                            .composer_input
+                            .chat.composer
                             .split_whitespace()
                             .last()
                             .unwrap_or("@")
@@ -279,11 +279,11 @@ pub fn render_agent_chat_body(
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(move |this, _event, _window, cx| {
-                                            if let Some(pos) = this.state.composer_input.rfind('@')
+                                            if let Some(pos) = this.state.chat.composer.rfind('@')
                                             {
-                                                this.state.composer_input.truncate(pos);
+                                                this.state.chat.composer.truncate(pos);
                                                 this.state
-                                                    .composer_input
+                                                    .chat.composer
                                                     .push_str(&format!("@{} ", name_click));
                                             }
                                             cx.notify();
@@ -362,7 +362,7 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push_str("@Codebase ");
+                                                this.state.chat.composer.push_str("@Codebase ");
                                                 this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
@@ -393,7 +393,7 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push_str("@Docs ");
+                                                this.state.chat.composer.push_str("@Docs ");
                                                 this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
@@ -424,7 +424,7 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push_str("@Web ");
+                                                this.state.chat.composer.push_str("@Web ");
                                                 this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
@@ -455,7 +455,7 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                this.state.composer_input.push('@');
+                                                this.state.chat.composer.push('@');
                                                 this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
@@ -480,12 +480,12 @@ pub fn render_agent_chat_body(
                                     }),
                                 )
                                 .text_xs()
-                                .text_color(if state.composer_input.is_empty() {
+                                .text_color(if state.chat.composer.is_empty() {
                                     theme.text_subtle
                                 } else {
                                     theme.text_primary
                                 })
-                                .child(if state.composer_input.is_empty() {
+                                .child(if state.chat.composer.is_empty() {
                                     div()
                                         .flex()
                                         .items_center()
@@ -507,7 +507,7 @@ pub fn render_agent_chat_body(
                                         .flex()
                                         .flex_wrap()
                                         .items_center()
-                                        .child(div().child(state.composer_input.clone()))
+                                        .child(div().child(state.chat.composer.clone()))
                                         .children(is_focused.then(|| {
                                             div()
                                                 .w(px(2.0))
@@ -543,7 +543,7 @@ pub fn render_agent_chat_body(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, window, cx| {
-                                                        this.state.composer_input.push_str("@Files ");
+                                                        this.state.chat.composer.push_str("@Files ");
                                                         this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
@@ -563,7 +563,7 @@ pub fn render_agent_chat_body(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, window, cx| {
-                                                        this.state.composer_input.push_str("@Web ");
+                                                        this.state.chat.composer.push_str("@Web ");
                                                         this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
@@ -592,7 +592,7 @@ pub fn render_agent_chat_body(
                                                     cx.listener(|this, _event, window, cx| {
                                                         this.state.toggle_vision_chat();
                                                         if this.state.vision_chat_enabled {
-                                                            this.state.composer_input.push_str("@Vision ");
+                                                            this.state.chat.composer.push_str("@Vision ");
                                                             this.state.toast_manager.push_success("Vision enabled for chat: focused editor file will be attached");
                                                         } else {
                                                             this.state.toast_manager.push_info("Vision disabled for chat");
@@ -693,7 +693,7 @@ pub fn render_agent_chat_body(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, _window, cx| {
                                                         this.state.toggle_model_picker();
-                                                        if this.state.model_picker_open {
+                                                        if this.state.chat.model_picker_open {
                                                             this.refresh_byok_models(_window, cx);
                                                         } else {
                                                             cx.notify();
@@ -805,19 +805,19 @@ pub fn render_agent_chat_body(
                                                 .px_1p5()
                                                 .py_0p5()
                                                 .rounded(px(4.0))
-                                                .bg(if state.reasoning_active {
+                                                .bg(if state.chat.reasoning_active {
                                                     rgba(0xa855f725)
                                                 } else {
                                                     theme.bg_raised
                                                 })
                                                 .border_1()
-                                                .border_color(if state.reasoning_active {
+                                                .border_color(if state.chat.reasoning_active {
                                                     rgb(0xa855f7)
                                                 } else {
                                                     theme.border_subtle
                                                 })
                                                 .text_xs()
-                                                .text_color(if state.reasoning_active {
+                                                .text_color(if state.chat.reasoning_active {
                                                     rgb(0xc084fc)
                                                 } else {
                                                     theme.text_muted
@@ -826,10 +826,10 @@ pub fn render_agent_chat_body(
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, _window, cx| {
-                                                        this.state.reasoning_active =
-                                                            !this.state.reasoning_active;
+                                                        this.state.chat.reasoning_active =
+                                                            !this.state.chat.reasoning_active;
                                                         this.state.toast_manager.push_info(
-                                                            if this.state.reasoning_active {
+                                                            if this.state.chat.reasoning_active {
                                                                 "Thinking Process: ON"
                                                             } else {
                                                                 "Thinking Process: OFF"
@@ -841,7 +841,7 @@ pub fn render_agent_chat_body(
                                                 .child(ui_icon(
                                                     IconName::Brain,
                                                     10.0,
-                                                    if state.reasoning_active {
+                                                    if state.chat.reasoning_active {
                                                         rgb(0xc084fc)
                                                     } else {
                                                         theme.text_muted
@@ -860,14 +860,14 @@ pub fn render_agent_chat_body(
                                         .px_3()
                                         .py_1()
                                         .rounded(px(6.0))
-                                        .bg(if state.is_agent_thinking {
+                                        .bg(if state.chat.thinking {
                                             rgb(0xef4444)
-                                        } else if state.composer_input.trim().is_empty() {
+                                        } else if state.chat.composer.trim().is_empty() {
                                             theme.bg_raised
                                         } else {
                                             rgb(0x388bfd)
                                         })
-                                        .text_color(if state.is_agent_thinking || !state.composer_input.trim().is_empty() {
+                                        .text_color(if state.chat.thinking || !state.chat.composer.trim().is_empty() {
                                             rgb(0xffffff)
                                         } else {
                                             theme.text_subtle
@@ -879,10 +879,10 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
-                                                if this.state.is_agent_thinking {
+                                                if this.state.chat.thinking {
                                                     this.state.cancel_ai_turn();
-                                                } else if !this.state.composer_input.trim().is_empty() {
-                                                    let prompt = this.state.composer_input.clone();
+                                                } else if !this.state.chat.composer.trim().is_empty() {
+                                                    let prompt = this.state.chat.composer.clone();
                                                     this.state.send_ai_prompt(&prompt);
                                                     window.focus(&this.focus_handle, cx);
                                                 }
@@ -890,19 +890,19 @@ pub fn render_agent_chat_body(
                                             }),
                                         )
                                         .child(ui_icon(
-                                            if state.is_agent_thinking {
+                                            if state.chat.thinking {
                                                 IconName::Square
                                             } else {
                                                 IconName::Send
                                             },
                                             12.0,
-                                            if state.is_agent_thinking || !state.composer_input.trim().is_empty() {
+                                            if state.chat.thinking || !state.chat.composer.trim().is_empty() {
                                                 rgb(0xffffff)
                                             } else {
                                                 theme.text_subtle
                                             },
                                         ))
-                                        .child(if state.is_agent_thinking { "Stop" } else { "Send" }),
+                                        .child(if state.chat.thinking { "Stop" } else { "Send" }),
                                 ),
                         ),
                 )
@@ -931,16 +931,16 @@ pub fn render_agent_chat_body(
                                         .px_1p5()
                                         .py_0p5()
                                         .rounded(px(4.0))
-                                        .bg(if state.is_yolo_mode { rgba(0x22c55e14) } else { theme.bg_editor })
+                                        .bg(if state.chat.yolo { rgba(0x22c55e14) } else { theme.bg_editor })
                                         .border_1()
-                                        .border_color(if state.is_yolo_mode { rgba(0x22c55e33) } else { theme.border_subtle })
+                                        .border_color(if state.chat.yolo { rgba(0x22c55e33) } else { theme.border_subtle })
                                         .cursor_pointer()
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                this.state.is_yolo_mode = !this.state.is_yolo_mode;
-                                                this.state.toast_manager.push_info(if this.state.is_yolo_mode {
+                                                this.state.chat.yolo = !this.state.chat.yolo;
+                                                this.state.toast_manager.push_info(if this.state.chat.yolo {
                                                     "Auto-Approve Mode: ON"
                                                 } else {
                                                     "Review Edits Mode: Active"
@@ -948,13 +948,13 @@ pub fn render_agent_chat_body(
                                                 cx.notify();
                                             }),
                                         )
-                                        .child(ui_icon(if state.is_yolo_mode { IconName::Check } else { IconName::Eye }, 11.0, if state.is_yolo_mode { rgb(0x22c55e) } else { theme.text_muted }))
+                                        .child(ui_icon(if state.chat.yolo { IconName::Check } else { IconName::Eye }, 11.0, if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted }))
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
-                                                .text_color(if state.is_yolo_mode { rgb(0x22c55e) } else { theme.text_muted })
-                                                .child(if state.is_yolo_mode { "Auto-Approve" } else { "Review Edits" }),
+                                                .text_color(if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted })
+                                                .child(if state.chat.yolo { "Auto-Approve" } else { "Review Edits" }),
                                         ),
                                 )
                                 // Clear chat button
@@ -1691,7 +1691,7 @@ fn render_model_picker(
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.model_picker_open = false;
+                                    this.state.chat.model_picker_open = false;
                                     cx.notify();
                                 }))
                                 .child(ui_icon(IconName::X, 11.0, theme.text_subtle))
@@ -1863,7 +1863,7 @@ fn render_mode_switcher(
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.mode_picker_open = false;
+                            this.state.chat.mode_picker_open = false;
                             cx.notify();
                         }))
                         .child(ui_icon(IconName::X, 11.0, theme.text_subtle))
@@ -1947,7 +1947,7 @@ fn render_edit_message_box(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let edit_input = state.edit_msg_input.clone();
+    let edit_input = state.chat.edit_msg_input.clone();
     div()
         .flex()
         .flex_col()
@@ -2032,7 +2032,7 @@ fn render_message_window(
     cx: &mut Context<HadesAppView>,
 ) -> Vec<AnyElement> {
     let start = state.chat_window_start();
-    let mut elements = Vec::with_capacity(state.chat_messages.len() - start + 1);
+    let mut elements = Vec::with_capacity(state.chat.messages.len() - start + 1);
     if start > 0 {
         elements.push(
             div()
@@ -2057,7 +2057,7 @@ fn render_message_window(
                 .into_any_element(),
         );
     }
-    for (idx, msg) in state.chat_messages.iter().enumerate().skip(start) {
+    for (idx, msg) in state.chat.messages.iter().enumerate().skip(start) {
         elements.push(render_chat_message(msg, idx, state, theme, cx));
     }
     elements
@@ -2071,7 +2071,7 @@ fn render_chat_message(
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let model_name = &state.agent_model;
-    let is_copied = state.copied_msg_idx == Some(idx);
+    let is_copied = state.chat.copied_msg_idx == Some(idx);
     let is_modelscope = model_name.contains("ModelScope");
     let display_model = if is_modelscope {
         if model_name.contains("Coder") {
@@ -2262,7 +2262,7 @@ fn render_chat_message(
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(text_copy.clone()));
-                                            this.state.copied_msg_idx = Some(idx);
+                                            this.state.chat.copied_msg_idx = Some(idx);
                                             this.state.toast_manager.push_info("Copied prompt to clipboard");
                                             cx.notify();
                                         }))
@@ -2298,7 +2298,7 @@ fn render_chat_message(
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                                            this.state.copied_msg_idx = Some(idx);
+                                            this.state.chat.copied_msg_idx = Some(idx);
                                             this.state.toast_manager.push_info("Copied response to clipboard");
                                             cx.notify();
                                         }))
@@ -2452,7 +2452,7 @@ fn render_chat_message(
         }))
         // Collapsible Thoughts / Reasoning Block matching ComposerThinkingBlock.tsx
         .children(msg.thoughts.as_ref().map(|thoughts| {
-            let is_expanded = state.expanded_thoughts.contains(&idx);
+            let is_expanded = state.chat.expanded_thoughts.contains(&idx);
             render_composer_thinking_block(
                 thoughts,
                 msg.thought_duration_ms,
@@ -2551,7 +2551,7 @@ fn render_chat_message(
                     theme.text_primary
                 })
                 .child(if msg.is_user {
-                    if state.editing_msg_idx == Some(idx) {
+                    if state.chat.editing_msg_idx == Some(idx) {
                         render_edit_message_box(idx, state, theme, cx).into_any_element()
                     } else {
                         div().child(msg.text.clone()).into_any_element()

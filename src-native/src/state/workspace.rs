@@ -380,7 +380,7 @@ impl HadesNativeState {
     /// the review workflow" may paraphrase the steps itself instead of calling
     /// the tool, which skips the per-step record entirely.
     pub fn run_workflow(&mut self, name: &str) {
-        if self.is_agent_thinking {
+        if self.chat.thinking {
             self.toast_manager
                 .push_warning("A turn is already running — wait for it to finish");
             return;

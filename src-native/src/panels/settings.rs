@@ -907,7 +907,7 @@ fn render_ai_models_section(
                         this.state.layout.right_open = true;
                         this.state.layout.right_tab =
                             crate::domain::layout::RightSidebarTab::AgentChat;
-                        this.state.model_picker_open = true;
+                        this.state.chat.model_picker_open = true;
                         cx.notify();
                     }, cx),
                     theme,
@@ -1775,7 +1775,7 @@ fn render_agent_section(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _e, _w, cx| {
-                                this.state.composer_input = format!("/{name_for_click} ");
+                                this.state.chat.composer = format!("/{name_for_click} ");
                                 this.state.layout.right_open = true;
                                 this.state.layout.right_tab =
                                     crate::domain::layout::RightSidebarTab::AgentChat;

@@ -77,7 +77,7 @@ impl HadesNativeState {
         self.automation_checked_at = Some(std::time::Instant::now());
 
         // Never start one on top of a turn the user is waiting for.
-        if self.is_agent_thinking {
+        if self.chat.thinking {
             return None;
         }
 
@@ -108,7 +108,7 @@ impl HadesNativeState {
             .map(|a| (a.name.clone(), a.prompt.clone()))?;
 
         self.create_agent_thread();
-        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
+        if let Some(t) = self.chat.threads.get_mut(self.chat.active_thread) {
             t.title = format!("Automation: {name}");
         }
         if self.send_ai_prompt(&prompt) {

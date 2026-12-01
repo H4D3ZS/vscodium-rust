@@ -2916,7 +2916,7 @@ fn render_security_suite(
                                         this.state.set_agent_mode("Security");
                                         this.state.layout.right_open = true;
                                         this.state.layout.right_tab = crate::state::RightSidebarTab::AgentChat;
-                                        this.state.composer_input = prompt_msg.clone();
+                                        this.state.chat.composer = prompt_msg.clone();
                                         this.state.toast_manager.push_info(&format!("Routing finding '{}' to Security Agent", rule_title));
                                         cx.notify();
                                     }))

@@ -147,7 +147,7 @@ pub fn render_workspace(
         // AI Cognitive Thought Process HUD Overlay
         .children(
             state
-                .current_thought
+                .chat.current_thought
                 .as_ref()
                 .map(|thought| crate::ui::render_thought_process_hud(state, thought, cx)),
         )

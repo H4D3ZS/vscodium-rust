@@ -231,7 +231,7 @@ fn test_workspace_trust_and_permission_lifecycle() {
     assert!(state.workspace.trust_dismissed);
 
     // Tool permission request in non-YOLO mode
-    state.is_yolo_mode = false;
+    state.chat.yolo = false;
     state.request_tool_permission(
         "req_1".to_string(),
         "run_command".to_string(),
@@ -352,17 +352,17 @@ fn test_debug_console_state_and_bottom_tab_lifecycle() {
 #[test]
 fn test_thought_process_state_lifecycle() {
     let mut state = HadesNativeState::new();
-    assert!(state.current_thought.is_none());
+    assert!(state.chat.current_thought.is_none());
 
     state.set_thought("Testing AST tree", "Generate code", Some(0.92));
-    assert!(state.current_thought.is_some());
-    let thought = state.current_thought.as_ref().unwrap();
+    assert!(state.chat.current_thought.is_some());
+    let thought = state.chat.current_thought.as_ref().unwrap();
     assert_eq!(thought.logic, "Testing AST tree");
     assert_eq!(thought.action, "Generate code");
     assert_eq!(thought.confidence, Some(0.92));
 
     state.clear_thought();
-    assert!(state.current_thought.is_none());
+    assert!(state.chat.current_thought.is_none());
 }
 
 #[test]

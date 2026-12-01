@@ -279,13 +279,13 @@ fn test_purge_conversation_cache_removes_aim_and_clears_threads() {
     let mut state = HadesNativeState::new();
     state.workspace.root = temp_dir.clone();
     state.workspace.is_open = true;
-    state.chat_messages.push(ChatMessage::user("hello"));
+    state.chat.messages.push(ChatMessage::user("hello"));
 
     let removed = state.purge_conversation_cache();
     assert_eq!(removed, 1, "one .aim file should be purged");
     assert!(!aim_dir.join("session.aim").exists());
     assert!(aim_dir.join("keep.txt").exists(), "non-.aim files stay");
-    assert!(state.chat_messages.is_empty());
+    assert!(state.chat.messages.is_empty());
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }

@@ -30,7 +30,7 @@ impl HadesNativeState {
                     }
                     // Auto-approve answers immediately instead of letting the
                     // engine's 60s timeout decide.
-                    if self.is_yolo_mode {
+                    if self.chat.yolo {
                         self.resolve_engine_permission(&id, true);
                     } else {
                         self.request_tool_permission(id, tool, args, level);
@@ -107,16 +107,16 @@ impl HadesNativeState {
             if let Some(proposal) = crate::panels::proposals::EditProposal::from_json(&raw) {
                 // A second proposal for the same file supersedes the first;
                 // applying both in order would reapply stale content.
-                if let Some(existing) = self.proposals.iter_mut().find(|p| p.path == proposal.path) {
+                if let Some(existing) = self.chat.proposals.iter_mut().find(|p| p.path == proposal.path) {
                     *existing = proposal;
                 } else {
-                    self.proposals.push(proposal);
+                    self.chat.proposals.push(proposal);
                 }
                 changed = true;
             }
         }
         if changed {
-            let n = self.proposals.len();
+            let n = self.chat.proposals.len();
             self.toast_manager
                 .push_info(&format!("{n} edit(s) awaiting review — see Pending Edits"));
         }
@@ -125,10 +125,10 @@ impl HadesNativeState {
 
     /// Write a proposal to disk and reload any open tab for it.
     pub fn apply_proposal(&mut self, idx: usize) {
-        if idx >= self.proposals.len() {
+        if idx >= self.chat.proposals.len() {
             return;
         }
-        let proposal = self.proposals.remove(idx);
+        let proposal = self.chat.proposals.remove(idx);
         let path = self.resolve_workspace_path(&proposal.path);
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -141,19 +141,19 @@ impl HadesNativeState {
             }
             Err(e) => {
                 // Put it back: a failed write must not lose the proposal.
-                self.proposals.insert(idx.min(self.proposals.len()), proposal);
+                self.chat.proposals.insert(idx.min(self.chat.proposals.len()), proposal);
                 self.toast_manager.push_error(&format!("Write failed: {e}"));
             }
         }
     }
 
     pub fn apply_all_proposals(&mut self) {
-        while !self.proposals.is_empty() {
-            let before = self.proposals.len();
+        while !self.chat.proposals.is_empty() {
+            let before = self.chat.proposals.len();
             self.apply_proposal(0);
             // A proposal that failed to write is re-inserted; stop rather than
             // spinning on it forever.
-            if self.proposals.len() >= before {
+            if self.chat.proposals.len() >= before {
                 break;
             }
         }
@@ -185,7 +185,7 @@ impl HadesNativeState {
         args: String,
         level: String,
     ) {
-        if self.is_yolo_mode {
+        if self.chat.yolo {
             return;
         }
         self.pending_tool_permission = Some(ToolPermissionRequest {
@@ -210,30 +210,30 @@ impl HadesNativeState {
         // Both locks are released before touching `self`, so persisting the
         // finished turn cannot borrow `self` while a guard is still alive.
         let mut finished = None;
-        let mut running = self.is_agent_thinking;
-        if let Ok(t) = self.ai_turn.try_lock() {
+        let mut running = self.chat.thinking;
+        if let Ok(t) = self.chat.turn.try_lock() {
             running = t.is_running;
             if let Ok(mut fin) = t.finished_turn.try_lock() {
                 finished = fin.take();
             }
         }
-        self.is_agent_thinking = running;
+        self.chat.thinking = running;
         if let Some(mut msg) = finished {
-            if let Some(start) = self.thinking_start_instant.take() {
+            if let Some(start) = self.chat.thinking_start.take() {
                 msg.thought_duration_ms = Some(start.elapsed().as_millis() as u64);
             }
-            self.chat_messages.push(msg);
-            self.is_agent_thinking = false;
+            self.chat.messages.push(msg);
+            self.chat.thinking = false;
             self.sync_active_thread();
         }
     }
 
     pub fn cancel_ai_turn(&mut self) {
         self.acp.cancel();
-        if let Ok(mut t) = self.ai_turn.lock() {
+        if let Ok(mut t) = self.chat.turn.lock() {
             t.is_running = false;
         }
-        self.is_agent_thinking = false;
+        self.chat.thinking = false;
         self.status_message = "AI generation cancelled.".to_string();
     }
 }

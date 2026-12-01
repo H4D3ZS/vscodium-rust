@@ -1,5 +1,43 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct ChatState {
+    pub(crate) composer: String,
+    pub(crate) messages: Vec<ChatMessage>,
+    pub(crate) thinking: bool,
+    pub(crate) turn: Arc<Mutex<AiTurnState>>,
+    pub(crate) threads: Vec<AgentThread>,
+    pub(crate) active_thread: usize,
+    /// Conversation history has unsaved changes. A streaming answer mutates the
+    /// transcript on every token, so the write is debounced rather than
+    /// immediate (see `flush_chats_if_due`).
+    pub(crate) dirty: bool,
+    pub(crate) saved_at: Option<std::time::Instant>,
+    /// Search text for the conversation history. Empty means "list by recency",
+    /// which is what the panel showed before search existed.
+    pub(crate) history_query: String,
+    /// Show archived conversations in the thread list.
+    pub(crate) show_archived: bool,
+    /// Highlighted row in the slash-command palette.
+    pub(crate) slash_selected: usize,
+    pub(crate) yolo: bool,
+    pub(crate) continuous: bool,
+    pub(crate) model_picker_open: bool,
+    pub(crate) mode_picker_open: bool,
+    pub(crate) expanded_thoughts: std::collections::HashSet<usize>,
+    pub(crate) live_thought_expanded: bool,
+    pub(crate) copied_msg_idx: Option<usize>,
+    /// Extra history revealed in the chat panel: thread id and message count.
+    pub(crate) revealed: Option<(String, usize)>,
+    pub(crate) editing_msg_idx: Option<usize>,
+    pub(crate) edit_msg_input: String,
+    pub(crate) thinking_start: Option<std::time::Instant>,
+    pub(crate) current_thought: Option<crate::ui::AiThought>,
+    pub(crate) reasoning_active: bool,
+    /// Model edits awaiting review, newest last.
+    pub(crate) proposals: Vec<crate::panels::proposals::EditProposal>,
+}
+
 impl HadesNativeState {
     pub fn load_persisted_kortex_messages(workspace_root: &Path) -> Vec<ChatMessage> {
         let aim_path = workspace_root.join(".aim").join("memory.aim");
@@ -84,11 +122,11 @@ impl HadesNativeState {
                 }
             }
         }
-        self.chat_messages.clear();
-        for t in &mut self.agent_threads {
+        self.chat.messages.clear();
+        for t in &mut self.chat.threads {
             t.messages.clear();
         }
-        self.active_thread_idx = 0;
+        self.chat.active_thread = 0;
         // Empty threads are dropped on save, so this also empties chats.json.
         self.flush_chats_now();
         let note = if removed == 0 {
@@ -101,15 +139,15 @@ impl HadesNativeState {
     }
 
     pub fn clear_ai_chat(&mut self) {
-        self.chat_messages.clear();
+        self.chat.messages.clear();
     }
 
     pub fn set_thought(&mut self, logic: &str, action: &str, confidence: Option<f32>) {
-        self.current_thought = Some(crate::ui::AiThought::new(logic, action, confidence));
+        self.chat.current_thought = Some(crate::ui::AiThought::new(logic, action, confidence));
     }
 
     pub fn clear_thought(&mut self) {
-        self.current_thought = None;
+        self.chat.current_thought = None;
     }
 
     pub(crate) fn chats_path(&self) -> std::path::PathBuf {
@@ -123,24 +161,24 @@ impl HadesNativeState {
         if threads.is_empty() {
             return;
         }
-        self.agent_threads = threads;
+        self.chat.threads = threads;
         // Resume the most recent live conversation; archived ones stay put.
         let idx = self
-            .agent_threads
+            .chat.threads
             .iter()
             .position(|t| !t.archived)
             .unwrap_or(0);
-        self.active_thread_idx = idx;
-        self.chat_messages = self.agent_threads[idx].messages.clone();
+        self.chat.active_thread = idx;
+        self.chat.messages = self.chat.threads[idx].messages.clone();
     }
 
     /// Copy the live transcript into the active thread and stamp it. Call after
     /// any change to `chat_messages`.
     pub fn sync_active_thread(&mut self) {
-        let messages = self.chat_messages.clone();
+        let messages = self.chat.messages.clone();
         let workspace = (self.workspace.is_open && self.workspace.root.is_dir())
             .then(|| self.workspace.root.clone());
-        if let Some(t) = self.agent_threads.get_mut(self.active_thread_idx) {
+        if let Some(t) = self.chat.threads.get_mut(self.chat.active_thread) {
             t.messages = messages;
             t.updated_at = chat_store::now_secs();
             if t.workspace.is_none() {
@@ -148,18 +186,18 @@ impl HadesNativeState {
             }
             t.retitle_from_first_message();
         }
-        self.chats_dirty = true;
+        self.chat.dirty = true;
     }
 
     /// Write history if it changed and the last write was long enough ago.
     /// Driven by the render tick, so a streaming turn costs one write every
     /// couple of seconds instead of one per token.
     pub fn flush_chats_if_due(&mut self) {
-        if !self.chats_dirty {
+        if !self.chat.dirty {
             return;
         }
         let due = self
-            .chats_saved_at
+            .chat.saved_at
             .map(|t| t.elapsed() >= std::time::Duration::from_secs(2))
             .unwrap_or(true);
         if due {
@@ -168,9 +206,9 @@ impl HadesNativeState {
     }
 
     pub fn flush_chats_now(&mut self) {
-        chat_store::save(&self.chats_path(), &self.agent_threads);
-        self.chats_dirty = false;
-        self.chats_saved_at = Some(std::time::Instant::now());
+        chat_store::save(&self.chats_path(), &self.chat.threads);
+        self.chat.dirty = false;
+        self.chat.saved_at = Some(std::time::Instant::now());
     }
 
     /// Pull in every Claude Code session on this machine.
@@ -180,14 +218,14 @@ impl HadesNativeState {
     /// double the history.
     pub fn import_claude_sessions(&mut self) {
         let report = ::engine::domain::shell::claude_import::import_from_home(
-            &mut self.agent_threads,
+            &mut self.chat.threads,
         );
         if report.imported == 0 && report.replaced == 0 {
             self.toast_manager
                 .push_info("No Claude Code sessions found under ~/.claude/projects");
             return;
         }
-        chat_store::sort(&mut self.agent_threads);
+        chat_store::sort(&mut self.chat.threads);
         self.flush_chats_now();
         let mut msg = format!("Imported {} conversation(s)", report.imported);
         if report.replaced > 0 {
@@ -206,14 +244,14 @@ impl HadesNativeState {
         let root = (self.workspace.is_open && self.workspace.root.is_dir())
             .then(|| self.workspace.root.clone());
         let mut rows: Vec<(usize, &AgentThread)> = self
-            .agent_threads
+            .chat.threads
             .iter()
             .enumerate()
             .filter(|(idx, t)| {
-                if t.archived && !self.show_archived_chats {
+                if t.archived && !self.chat.show_archived {
                     // The active conversation stays visible even if archived,
                     // so the list can never disagree with the open transcript.
-                    return *idx == self.active_thread_idx;
+                    return *idx == self.chat.active_thread;
                 }
                 match (&root, &t.workspace) {
                     (Some(root), Some(ws)) => ws == root,
@@ -230,7 +268,7 @@ impl HadesNativeState {
     /// Write a conversation to `~/Downloads/<title>.md` (or the home dir) and
     /// report where it went.
     pub fn export_thread(&mut self, idx: usize) {
-        let Some(thread) = self.agent_threads.get(idx).cloned() else {
+        let Some(thread) = self.chat.threads.get(idx).cloned() else {
             return;
         };
         let md = chat_store::to_markdown(&thread);
@@ -252,17 +290,17 @@ impl HadesNativeState {
     }
 
     pub fn toggle_pin_thread(&mut self, idx: usize) {
-        if let Some(t) = self.agent_threads.get_mut(idx) {
+        if let Some(t) = self.chat.threads.get_mut(idx) {
             t.pinned = !t.pinned;
-            self.chats_dirty = true;
+            self.chat.dirty = true;
             self.flush_chats_now();
         }
     }
 
     pub fn toggle_archive_thread(&mut self, idx: usize) {
-        if let Some(t) = self.agent_threads.get_mut(idx) {
+        if let Some(t) = self.chat.threads.get_mut(idx) {
             t.archived = !t.archived;
-            self.chats_dirty = true;
+            self.chat.dirty = true;
             self.flush_chats_now();
         }
     }
@@ -271,7 +309,7 @@ impl HadesNativeState {
         // Save current messages to active thread before creating new one
         self.sync_active_thread();
 
-        let count = self.agent_threads.len() + 1;
+        let count = self.chat.threads.len() + 1;
         let thread = AgentThread {
             id: format!("thread-{}", chat_store::now_secs()),
             title: format!("New Conversation {count}"),
@@ -281,17 +319,17 @@ impl HadesNativeState {
                 .then(|| self.workspace.root.clone()),
             ..Default::default()
         };
-        self.agent_threads.push(thread);
-        self.active_thread_idx = self.agent_threads.len() - 1;
-        self.chat_messages.clear();
+        self.chat.threads.push(thread);
+        self.chat.active_thread = self.chat.threads.len() - 1;
+        self.chat.messages.clear();
         self.flush_chats_now();
     }
 
     pub fn select_agent_thread(&mut self, idx: usize) {
-        if idx < self.agent_threads.len() {
+        if idx < self.chat.threads.len() {
             self.sync_active_thread();
-            self.active_thread_idx = idx;
-            self.chat_messages = self.agent_threads[idx].messages.clone();
+            self.chat.active_thread = idx;
+            self.chat.messages = self.chat.threads[idx].messages.clone();
             self.flush_chats_now();
         }
     }
@@ -302,7 +340,7 @@ impl HadesNativeState {
     /// index in `agent_threads` — selecting by position would open whichever
     /// conversation happened to sit there.
     pub fn select_agent_thread_by_id(&mut self, id: &str) -> bool {
-        match self.agent_threads.iter().position(|t| t.id == id) {
+        match self.chat.threads.iter().position(|t| t.id == id) {
             Some(idx) => {
                 self.select_agent_thread(idx);
                 true
@@ -316,40 +354,40 @@ impl HadesNativeState {
     /// is re-synced when the active thread is the one being closed (so the
     /// removed thread's messages cannot bleed into another conversation).
     pub fn close_agent_thread(&mut self, idx: usize) {
-        if idx >= self.agent_threads.len() {
+        if idx >= self.chat.threads.len() {
             return;
         }
-        if self.agent_threads.len() == 1 {
+        if self.chat.threads.len() == 1 {
             // Last thread: reset it to a fresh conversation instead of deleting.
-            self.agent_threads[0].messages.clear();
-            self.chat_messages.clear();
-            self.active_thread_idx = 0;
+            self.chat.threads[0].messages.clear();
+            self.chat.messages.clear();
+            self.chat.active_thread = 0;
             self.status_message = "Chat history cleared.".to_string();
             self.flush_chats_now();
             return;
         }
-        let was_active = idx == self.active_thread_idx;
-        self.agent_threads.remove(idx);
+        let was_active = idx == self.chat.active_thread;
+        self.chat.threads.remove(idx);
         if was_active {
-            if self.active_thread_idx >= self.agent_threads.len() {
-                self.active_thread_idx = self.agent_threads.len() - 1;
+            if self.chat.active_thread >= self.chat.threads.len() {
+                self.chat.active_thread = self.chat.threads.len() - 1;
             }
-            self.chat_messages = self.agent_threads[self.active_thread_idx].messages.clone();
-        } else if idx < self.active_thread_idx {
-            self.active_thread_idx -= 1;
+            self.chat.messages = self.chat.threads[self.chat.active_thread].messages.clone();
+        } else if idx < self.chat.active_thread {
+            self.chat.active_thread -= 1;
         }
         self.flush_chats_now();
     }
 
     pub(crate) fn active_thread_id(&self) -> &str {
-        self.agent_threads
-            .get(self.active_thread_idx)
+        self.chat.threads
+            .get(self.chat.active_thread)
             .map(|t| t.id.as_str())
             .unwrap_or_default()
     }
 
     pub(crate) fn chat_revealed_count(&self) -> usize {
-        match &self.chat_revealed {
+        match &self.chat.revealed {
             Some((id, count)) if id.as_str() == self.active_thread_id() => *count,
             _ => 0,
         }
@@ -357,20 +395,20 @@ impl HadesNativeState {
 
     /// Index of the first chat message the panel draws.
     pub fn chat_window_start(&self) -> usize {
-        self.chat_messages
+        self.chat.messages
             .len()
             .saturating_sub(CHAT_WINDOW_MESSAGES + self.chat_revealed_count())
     }
 
     pub fn show_earlier_messages(&mut self) {
         let count = self.chat_revealed_count() + CHAT_WINDOW_MESSAGES;
-        self.chat_revealed = Some((self.active_thread_id().to_string(), count));
+        self.chat.revealed = Some((self.active_thread_id().to_string(), count));
     }
 
     /// The end of the streaming answer. Only this much is copied and parsed per
     /// frame; the full buffer becomes the finished message.
     pub fn current_streaming_text(&self) -> String {
-        if let Ok(t) = self.ai_turn.lock() {
+        if let Ok(t) = self.chat.turn.lock() {
             if let Ok(sc) = t.streamed_content.lock() {
                 return stream_tail(&sc, STREAM_VIEW_BYTES);
             }
@@ -379,7 +417,7 @@ impl HadesNativeState {
     }
 
     pub fn current_streaming_thoughts(&self) -> String {
-        if let Ok(t) = self.ai_turn.lock() {
+        if let Ok(t) = self.chat.turn.lock() {
             if let Ok(st) = t.streamed_thoughts.lock() {
                 return stream_tail(&st, STREAM_VIEW_BYTES);
             }
@@ -388,7 +426,7 @@ impl HadesNativeState {
     }
 
     pub fn current_live_metrics(&self) -> (usize, f64, f64, Option<f64>) {
-        if let Ok(t) = self.ai_turn.lock() {
+        if let Ok(t) = self.chat.turn.lock() {
             let tokens = t.live_tokens_count.lock().map(|c| *c).unwrap_or(0);
             let tps = t.live_tokens_per_sec.lock().map(|s| *s).unwrap_or(0.0);
             let elapsed = t.live_elapsed_secs.lock().map(|e| *e).unwrap_or(0.0);
@@ -399,43 +437,43 @@ impl HadesNativeState {
     }
 
     pub fn start_edit_message(&mut self, idx: usize) {
-        if idx < self.chat_messages.len() && self.chat_messages[idx].is_user {
-            self.editing_msg_idx = Some(idx);
-            self.edit_msg_input = self.chat_messages[idx].text.clone();
+        if idx < self.chat.messages.len() && self.chat.messages[idx].is_user {
+            self.chat.editing_msg_idx = Some(idx);
+            self.chat.edit_msg_input = self.chat.messages[idx].text.clone();
         }
     }
 
     pub fn cancel_edit_message(&mut self) {
-        self.editing_msg_idx = None;
-        self.edit_msg_input.clear();
+        self.chat.editing_msg_idx = None;
+        self.chat.edit_msg_input.clear();
     }
 
     pub fn save_and_resend_message(&mut self, idx: usize) {
-        let new_text = self.edit_msg_input.trim().to_string();
-        if new_text.is_empty() || self.is_agent_thinking {
+        let new_text = self.chat.edit_msg_input.trim().to_string();
+        if new_text.is_empty() || self.chat.thinking {
             return;
         }
         self.cancel_edit_message();
-        if idx < self.chat_messages.len() {
-            self.chat_messages.truncate(idx);
+        if idx < self.chat.messages.len() {
+            self.chat.messages.truncate(idx);
         }
         self.send_ai_prompt(&new_text);
     }
 
     pub fn toggle_message_thoughts(&mut self, idx: usize) {
-        if self.expanded_thoughts.contains(&idx) {
-            self.expanded_thoughts.remove(&idx);
+        if self.chat.expanded_thoughts.contains(&idx) {
+            self.chat.expanded_thoughts.remove(&idx);
         } else {
-            self.expanded_thoughts.insert(idx);
+            self.chat.expanded_thoughts.insert(idx);
         }
     }
 
     pub fn toggle_live_thought(&mut self) {
-        self.live_thought_expanded = !self.live_thought_expanded;
+        self.chat.live_thought_expanded = !self.chat.live_thought_expanded;
     }
 
     pub fn clear_chat(&mut self) {
-        self.chat_messages.clear();
+        self.chat.messages.clear();
         self.status_message = "Chat history cleared.".to_string();
     }
 }

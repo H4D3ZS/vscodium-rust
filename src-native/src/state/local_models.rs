@@ -353,16 +353,16 @@ impl HadesNativeState {
     }
 
     pub fn toggle_model_picker(&mut self) {
-        self.model_picker_open = !self.model_picker_open;
-        if self.model_picker_open {
-            self.mode_picker_open = false;
+        self.chat.model_picker_open = !self.chat.model_picker_open;
+        if self.chat.model_picker_open {
+            self.chat.mode_picker_open = false;
         }
     }
 
     pub fn toggle_mode_picker(&mut self) {
-        self.mode_picker_open = !self.mode_picker_open;
-        if self.mode_picker_open {
-            self.model_picker_open = false;
+        self.chat.mode_picker_open = !self.chat.mode_picker_open;
+        if self.chat.mode_picker_open {
+            self.chat.model_picker_open = false;
         }
     }
 
@@ -397,7 +397,7 @@ impl HadesNativeState {
             }
         }
         self.inference_health.select_model(model);
-        self.model_picker_open = false;
+        self.chat.model_picker_open = false;
         self.toast_manager.push_info(&format!("Model switched: {model}"));
     }
 
@@ -409,7 +409,7 @@ impl HadesNativeState {
         self.agent_model = model.to_string();
         self.agent_model_provider = Some(provider.to_string());
         self.inference_health.select_model(model);
-        self.model_picker_open = false;
+        self.chat.model_picker_open = false;
         self.toast_manager
             .push_success(&format!("Model switched: {model} via {provider}"));
     }
@@ -437,7 +437,7 @@ impl HadesNativeState {
 
     pub fn set_agent_mode(&mut self, mode: &str) {
         self.agent_mode = mode.to_string();
-        self.mode_picker_open = false;
+        self.chat.mode_picker_open = false;
         self.toast_manager.push_info(&format!("Mode switched: {mode}"));
     }
 

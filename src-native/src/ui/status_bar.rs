@@ -21,7 +21,7 @@ pub fn render_status_bar(
     };
     let (chat_tokens, ctx_tokens) = {
         let est: usize = state
-            .chat_messages
+            .chat.messages
             .iter()
             .map(|m| m.text.chars().count() / 4 + 1)
             .sum();
@@ -190,14 +190,14 @@ pub fn render_status_bar(
                                 .w(px(6.0))
                                 .h(px(6.0))
                                 .rounded_full()
-                                .bg(if state.is_agent_thinking { rgb(0x38bdf8) } else { rgb(0x22c55e) })
+                                .bg(if state.chat.thinking { rgb(0x38bdf8) } else { rgb(0x22c55e) })
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(if state.is_agent_thinking { theme.accent } else { rgb(0x22c55e) })
-                                .child(if state.is_agent_thinking { "✦ Agent Thinking..." } else { "✦ AI Agent: Ready" })
+                                .text_color(if state.chat.thinking { theme.accent } else { rgb(0x22c55e) })
+                                .child(if state.chat.thinking { "✦ Agent Thinking..." } else { "✦ AI Agent: Ready" })
                         )
                 )
                 // Problems / Diagnostics (Clickable: opens bottom panel PROBLEMS tab)
@@ -435,7 +435,7 @@ pub fn render_status_bar(
                 .items_center()
                 .gap_2()
                 // Token Budget progress bar (estimated from real chat + active model context)
-                .children((!state.chat_messages.is_empty() && ctx_tokens > 0).then(|| {
+                .children((!state.chat.messages.is_empty() && ctx_tokens > 0).then(|| {
                     let ratio = (chat_tokens as f32 / ctx_tokens as f32).clamp(0.0, 1.0);
                     let bar_w = (ratio * 36.0).max(1.0);
                     let bar_color = if ratio > 0.85 {

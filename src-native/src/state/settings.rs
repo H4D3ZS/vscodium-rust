@@ -16,7 +16,7 @@ impl HadesNativeState {
         }
         self.agent_temperature = p.temperature;
         self.agent_reasoning_effort = p.reasoning_effort.clone();
-        self.is_yolo_mode = p.auto_approve;
+        self.chat.yolo = p.auto_approve;
         self.active_profile = p.name.clone();
         let approval = if p.auto_approve { "auto-approve ON" } else { "tools will ask" };
         self.toast_manager
@@ -32,7 +32,7 @@ impl HadesNativeState {
             mode: self.agent_mode.clone(),
             temperature: self.agent_temperature,
             reasoning_effort: self.agent_reasoning_effort.clone(),
-            auto_approve: self.is_yolo_mode,
+            auto_approve: self.chat.yolo,
             instructions: String::new(),
             builtin: false,
         };
@@ -289,7 +289,7 @@ impl HadesNativeState {
             TextFieldCapture::BuildBridgeUrl => &mut self.build_studio.bridge_url,
             TextFieldCapture::BuildBridgeKey => &mut self.build_studio.api_key,
             TextFieldCapture::BuildPrompt => &mut self.build_studio.prompt,
-            TextFieldCapture::HistorySearch => &mut self.history_query,
+            TextFieldCapture::HistorySearch => &mut self.chat.history_query,
             TextFieldCapture::AutomationName => &mut self.automation_draft_name,
             TextFieldCapture::AutomationPrompt => &mut self.automation_draft_prompt,
             TextFieldCapture::AutomationSchedule => &mut self.automation_draft_schedule,

@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use chats::ChatState;
 pub use workspace::WorkspaceState;
 pub use tabs::EditorState;
 pub use layout::LayoutState;
@@ -145,20 +146,9 @@ pub struct HadesNativeState {
     /// BYOK listing. Routing trusts this over name-pattern guessing, so a pasted
     /// key always drives the cloud provider — no silent local fallback.
     pub agent_model_provider: Option<String>,
-    pub reasoning_active: bool,
-    pub composer_input: String,
-    pub chat_messages: Vec<ChatMessage>,
-    pub is_agent_thinking: bool,
-    pub ai_turn: Arc<Mutex<AiTurnState>>,
+    pub chat: ChatState,
     /// ACP agent picker/session (see `panels::acp_chat`).
     pub acp: crate::panels::acp_chat::AcpChatState,
-    pub agent_threads: Vec<AgentThread>,
-    pub active_thread_idx: usize,
-    /// Conversation history has unsaved changes. A streaming answer mutates the
-    /// transcript on every token, so the write is debounced rather than
-    /// immediate (see `flush_chats_if_due`).
-    pub chats_dirty: bool,
-    pub chats_saved_at: Option<std::time::Instant>,
     /// Local usage tally — turns, tokens, tool calls, time, per model. There is
     /// no quota to count against here; this is what the machine actually did.
     pub usage: usage_stats::UsageStats,
@@ -166,9 +156,6 @@ pub struct HadesNativeState {
     /// reading the display opens an input connection, which can raise an OS
     /// permission prompt — not something to do from a render tick.
     pub cua_probe: Option<String>,
-    /// Search text for the conversation history. Empty means "list by recency",
-    /// which is what the panel showed before search existed.
-    pub history_query: String,
     /// Scheduled agent runs. Loaded from disk at startup; the render tick asks
     /// which are due.
     pub automations: Vec<::engine::domain::services::automation::Automation>,
@@ -182,8 +169,6 @@ pub struct HadesNativeState {
     /// Throttles the due-check. Scanning the list every 16ms to compare unix
     /// seconds is pure waste.
     pub automation_checked_at: Option<std::time::Instant>,
-    /// Show archived conversations in the thread list.
-    pub show_archived_chats: bool,
     /// Newer release the last `/update` found, if any — drives the status-bar
     /// chip. `None` means "not checked" or "up to date"; the chip is absent
     /// either way, so nothing claims a check that never ran.
@@ -204,10 +189,6 @@ pub struct HadesNativeState {
     pub agent_profiles: Vec<agent_profiles::AgentProfile>,
     /// Name of the profile currently applied.
     pub active_profile: String,
-    /// Highlighted row in the slash-command palette.
-    pub slash_selected: usize,
-    /// Model edits awaiting review, newest last.
-    pub proposals: Vec<crate::panels::proposals::EditProposal>,
     /// Build Studio fields (bridge endpoint, key, prompt).
     pub build_studio: crate::panels::build_studio::BuildStudioFields,
     /// Remote-over-SSH connection fields (results live in the panel's slot).
@@ -217,18 +198,6 @@ pub struct HadesNativeState {
     pub trajectory_failures_only: bool,
     /// Row indices whose detail (tool args/output, reasoning) is expanded.
     pub trajectory_expanded: std::collections::HashSet<usize>,
-    pub is_yolo_mode: bool,
-    pub is_continuous_mode: bool,
-    pub model_picker_open: bool,
-    pub mode_picker_open: bool,
-    pub expanded_thoughts: std::collections::HashSet<usize>,
-    pub live_thought_expanded: bool,
-    pub copied_msg_idx: Option<usize>,
-    /// Extra history revealed in the chat panel: thread id and message count.
-    chat_revealed: Option<(String, usize)>,
-    pub editing_msg_idx: Option<usize>,
-    pub edit_msg_input: String,
-    pub thinking_start_instant: Option<std::time::Instant>,
     pub workspace: WorkspaceState,
 
     // SCM and Search
@@ -264,7 +233,6 @@ pub struct HadesNativeState {
     pub context_menu: ContextMenuState,
     pub toast_manager: ToastManager,
     pub inline_edit: InlineEditState,
-    pub current_thought: Option<crate::ui::AiThought>,
     pub inference_health: crate::ui::InferenceHealthState,
     /// Built-in local AI: first-run wizard and settings (see `panels::local_ai`).
     pub local_ai: crate::panels::local_ai::LocalAiState,

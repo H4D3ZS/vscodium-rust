@@ -104,8 +104,8 @@ pub fn render_right_sidebar_panel(
                         .flex_row()
                         .items_center()
                         .gap_1p5()
-                        .children(state.agent_threads.iter().enumerate().map(|(idx, thread)| {
-                            let is_current = idx == state.active_thread_idx;
+                        .children(state.chat.threads.iter().enumerate().map(|(idx, thread)| {
+                            let is_current = idx == state.chat.active_thread;
                             let title = thread.title.clone();
                             div()
                                 .flex()
@@ -140,7 +140,7 @@ pub fn render_right_sidebar_panel(
                                         .child(icon_12(IconName::X, theme.text_subtle))
                                 )
                         }))
-                        .children((state.agent_threads.is_empty()).then(|| {
+                        .children((state.chat.threads.is_empty()).then(|| {
                             div().text_xs().text_color(theme.text_subtle).px_2().child("New Chat")
                         }))
                         .child(
@@ -406,20 +406,20 @@ fn render_history_panel(
                                 .py_1()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
-                                .bg(if state.show_archived_chats { theme.bg_active } else { theme.bg_raised })
+                                .bg(if state.chat.show_archived { theme.bg_active } else { theme.bg_raised })
                                 .border_1()
                                 .border_color(theme.border_subtle)
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.show_archived_chats = !this.state.show_archived_chats;
+                                        this.state.chat.show_archived = !this.state.chat.show_archived;
                                         cx.notify();
                                     }),
                                 )
                                 .text_xs()
                                 .text_color(theme.text_primary)
-                                .child(if state.show_archived_chats { "Hide archived" } else { "Show archived" }),
+                                .child(if state.chat.show_archived { "Hide archived" } else { "Show archived" }),
                         )
                         // Months of real work can sit in ~/.claude; the
                         // alternative to reading it is losing it.
@@ -473,7 +473,7 @@ fn render_history_panel(
         // remember by a phrase from its middle, not by its auto-generated title.
         .child({
             let capturing = state.text_capture == TextFieldCapture::HistorySearch;
-            let query = state.history_query.clone();
+            let query = state.chat.history_query.clone();
             let has_query = !query.trim().is_empty();
             div()
                 .flex()
@@ -514,7 +514,7 @@ fn render_history_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
-                                this.state.history_query.clear();
+                                this.state.chat.history_query.clear();
                                 cx.notify();
                             }),
                         )
@@ -525,13 +525,13 @@ fn render_history_panel(
         // list rather than beside it: two lists of conversations in one panel
         // is a guessing game about which one you are looking at.
         .children({
-            let q = state.history_query.trim();
+            let q = state.chat.history_query.trim();
             (!q.is_empty()).then(|| {
                 let hits = ::engine::domain::shell::task_index::search(
-                    &state.agent_threads,
+                    &state.chat.threads,
                     &::engine::domain::shell::task_index::Query {
                         text: q.to_string(),
-                        include_archived: state.show_archived_chats,
+                        include_archived: state.chat.show_archived,
                         limit: 40,
                         ..Default::default()
                     },
@@ -616,7 +616,7 @@ fn render_history_panel(
                             .p_4()
                             .text_xs()
                             .text_color(theme.text_muted)
-                            .child(if state.show_archived_chats {
+                            .child(if state.chat.show_archived {
                                 "No conversation mentions that."
                             } else {
                                 "No conversation mentions that. Archived ones are excluded — \
@@ -626,7 +626,7 @@ fn render_history_panel(
             })
         })
         // Recency list, hidden while a search is active.
-        .children((state.history_query.trim().is_empty()).then(|| 
+        .children((state.chat.history_query.trim().is_empty()).then(|| 
             div()
                 .id("agent_studio_history_sessions_scroll")
                 .flex()
@@ -635,7 +635,7 @@ fn render_history_panel(
                 .gap_2()
                 .overflow_y_scroll()
                 .children(state.visible_threads().into_iter().map(|(idx, thread)| {
-                    let is_current = idx == state.active_thread_idx;
+                    let is_current = idx == state.chat.active_thread;
                     let pinned = thread.pinned;
                     let archived = thread.archived;
                     let age = crate::state::chat_store::relative_age(thread.updated_at);
@@ -878,7 +878,7 @@ fn render_studio_dashboard(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let total_messages: usize = state.agent_threads.iter().map(|t| t.messages.len()).sum();
+    let total_messages: usize = state.chat.threads.iter().map(|t| t.messages.len()).sum();
 
     div()
         .flex()
@@ -892,7 +892,7 @@ fn render_studio_dashboard(
                 .flex_wrap()
                 .child(studio_stat_card(theme, "Runtime", &state.agent_model))
                 .child(studio_stat_card(theme, "Mode", &state.agent_mode))
-                .child(studio_stat_card(theme, "Threads", &state.agent_threads.len().to_string()))
+                .child(studio_stat_card(theme, "Threads", &state.chat.threads.len().to_string()))
                 .child(studio_stat_card(theme, "Messages", &total_messages.to_string()))
         )
         .child(
@@ -908,11 +908,11 @@ fn render_studio_dashboard(
                         .px_2()
                         .py_1()
                         .rounded(px(4.0))
-                        .bg(if state.is_yolo_mode { rgba(0x22c55e18) } else { theme.bg_raised })
+                        .bg(if state.chat.yolo { rgba(0x22c55e18) } else { theme.bg_raised })
                         .border_1()
-                        .border_color(if state.is_yolo_mode { rgba(0x22c55e44) } else { theme.border_subtle })
+                        .border_color(if state.chat.yolo { rgba(0x22c55e44) } else { theme.border_subtle })
                         .text_xs()
-                        .text_color(if state.is_yolo_mode { rgb(0x4ade80) } else { theme.text_muted })
+                        .text_color(if state.chat.yolo { rgb(0x4ade80) } else { theme.text_muted })
                         .child("Auto-Approve Edits")
                 )
                 .child(
@@ -923,11 +923,11 @@ fn render_studio_dashboard(
                         .px_2()
                         .py_1()
                         .rounded(px(4.0))
-                        .bg(if state.is_continuous_mode { rgba(0x388bfd18) } else { theme.bg_raised })
+                        .bg(if state.chat.continuous { rgba(0x388bfd18) } else { theme.bg_raised })
                         .border_1()
-                        .border_color(if state.is_continuous_mode { rgba(0x388bfd44) } else { theme.border_subtle })
+                        .border_color(if state.chat.continuous { rgba(0x388bfd44) } else { theme.border_subtle })
                         .text_xs()
-                        .text_color(if state.is_continuous_mode { theme.accent } else { theme.text_muted })
+                        .text_color(if state.chat.continuous { theme.accent } else { theme.text_muted })
                         .child("Continuous Loop")
                 )
         )
@@ -1189,8 +1189,8 @@ fn render_studio_agents(
                         .child("Spawn"),
                 ),
         )
-        .children(state.agent_threads.iter().enumerate().map(|(idx, t)| {
-            let active = idx == state.active_thread_idx;
+        .children(state.chat.threads.iter().enumerate().map(|(idx, t)| {
+            let active = idx == state.chat.active_thread;
             div()
                 .flex()
                 .flex_row()

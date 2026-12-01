@@ -74,13 +74,13 @@ fn a_due_automation_fires_once_and_never_during_a_live_turn() {
     )];
 
     // Busy: no scheduled run may barge in.
-    state.is_agent_thinking = true;
+    state.chat.thinking = true;
     state.automation_checked_at = None;
     assert!(state.due_automation().is_none());
 
     // Idle: it fires, exactly once — the run is stamped before it starts so
     // a crashing automation cannot loop.
-    state.is_agent_thinking = false;
+    state.chat.thinking = false;
     state.automation_checked_at = None;
     let fired = state.due_automation();
     assert!(fired.is_some(), "should have fired");
@@ -95,17 +95,17 @@ fn a_due_automation_fires_once_and_never_during_a_live_turn() {
 #[test]
 fn a_conversation_is_reopened_by_id_not_by_position() {
     let mut state = HadesNativeState::new();
-    state.agent_threads.clear();
+    state.chat.threads.clear();
     for (i, title) in ["first", "second", "third"].iter().enumerate() {
         state.create_agent_thread();
-        if let Some(t) = state.agent_threads.last_mut() {
+        if let Some(t) = state.chat.threads.last_mut() {
             t.title = (*title).into();
             t.id = format!("id-{i}");
         }
     }
     let target = "id-1".to_string();
     assert!(state.select_agent_thread_by_id(&target));
-    assert_eq!(state.agent_threads[state.active_thread_idx].id, target);
+    assert_eq!(state.chat.threads[state.chat.active_thread].id, target);
     assert!(!state.select_agent_thread_by_id("id-does-not-exist"));
 }
 
@@ -253,7 +253,7 @@ fn test_close_agent_thread_bookkeeping() {
     let _ = std::fs::create_dir_all(&temp_dir);
     state.session_dir = Some(temp_dir.clone());
     state.editor.tabs.clear();
-    state.agent_threads.clear();
+    state.chat.threads.clear();
 
     let thread = |id: &str, texts: &[&str]| AgentThread {
         id: id.to_string(),
@@ -262,38 +262,38 @@ fn test_close_agent_thread_bookkeeping() {
         messages: texts.iter().map(|t| ChatMessage::user(*t)).collect(),
         ..Default::default()
     };
-    state.agent_threads.push(thread("a", &["a1", "a2"]));
-    state.agent_threads.push(thread("b", &["b1", "b2"]));
-    state.agent_threads.push(thread("c", &["c1", "c2"]));
-    state.agent_threads.push(thread("d", &["d1", "d2"]));
-    state.active_thread_idx = 1;
-    state.chat_messages = state.agent_threads[1].messages.clone();
+    state.chat.threads.push(thread("a", &["a1", "a2"]));
+    state.chat.threads.push(thread("b", &["b1", "b2"]));
+    state.chat.threads.push(thread("c", &["c1", "c2"]));
+    state.chat.threads.push(thread("d", &["d1", "d2"]));
+    state.chat.active_thread = 1;
+    state.chat.messages = state.chat.threads[1].messages.clone();
 
     // Close a thread AFTER the active one: nothing shifts.
     state.close_agent_thread(2);
-    assert_eq!(state.agent_threads.len(), 3);
-    assert_eq!(state.active_thread_idx, 1);
-    assert_eq!(state.agent_threads[1].id, "b");
+    assert_eq!(state.chat.threads.len(), 3);
+    assert_eq!(state.chat.active_thread, 1);
+    assert_eq!(state.chat.threads[1].id, "b");
 
     // Close a thread BEFORE the active one: active index shifts down.
     state.close_agent_thread(0);
-    assert_eq!(state.agent_threads.len(), 2);
-    assert_eq!(state.active_thread_idx, 0);
-    assert_eq!(state.agent_threads[0].id, "b");
+    assert_eq!(state.chat.threads.len(), 2);
+    assert_eq!(state.chat.active_thread, 0);
+    assert_eq!(state.chat.threads[0].id, "b");
 
     // Close the ACTIVE thread: live transcript resyncs to the remaining
     // thread instead of bleeding the removed one's messages.
     state.close_agent_thread(0);
-    assert_eq!(state.agent_threads.len(), 1);
-    assert_eq!(state.agent_threads[0].id, "d");
-    assert_eq!(state.chat_messages.len(), 2);
-    assert_eq!(state.chat_messages[0].text, "d1");
+    assert_eq!(state.chat.threads.len(), 1);
+    assert_eq!(state.chat.threads[0].id, "d");
+    assert_eq!(state.chat.messages.len(), 2);
+    assert_eq!(state.chat.messages[0].text, "d1");
 
     // Closing the last thread resets it to a fresh conversation.
     state.close_agent_thread(0);
-    assert_eq!(state.agent_threads.len(), 1);
-    assert!(state.agent_threads[0].messages.is_empty());
-    assert!(state.chat_messages.is_empty());
+    assert_eq!(state.chat.threads.len(), 1);
+    assert!(state.chat.threads[0].messages.is_empty());
+    assert!(state.chat.messages.is_empty());
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }

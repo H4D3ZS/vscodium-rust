@@ -197,7 +197,7 @@ pub fn render_vision_panel(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                                     this.state.vision_chat_enabled = true;
-                                    this.state.composer_input.push_str("@Vision ");
+                                    this.state.chat.composer.push_str("@Vision ");
                                     this.state.layout.right_tab = crate::state::RightSidebarTab::AgentChat;
                                     this.state.layout.right_open = true;
                                     this.state.toast_manager.push_info("Attached @Vision to Agent Chat");
