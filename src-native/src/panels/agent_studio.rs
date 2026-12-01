@@ -210,12 +210,10 @@ pub fn render_right_sidebar_panel(
                         .children([
                             (RightSidebarTab::AgentChat, "CHAT"),
                             (RightSidebarTab::AgentStudio, "STUDIO"),
-                            (RightSidebarTab::Mobile, "DEVICES"),
-                            (RightSidebarTab::Kortex, "KORTEX"),
+                            (RightSidebarTab::Mobile, "DEVICES"), (RightSidebarTab::Kortex, "KORTEX"),
                             (RightSidebarTab::VectorSearch, "VECTOR"),
                             (RightSidebarTab::Trajectory, "TRAJECTORY"),
-                            (RightSidebarTab::History, "HISTORY"),
-                            (RightSidebarTab::Craft, "CRAFT"),
+                            (RightSidebarTab::History, "HISTORY"), (RightSidebarTab::Craft, "CRAFT"),
                         ].into_iter().filter(|(t, _)| cfg!(feature = "craft") || *t != RightSidebarTab::Craft).map(|(tab, label)| {
                             let is_sel = active_tab == tab;
                             div()

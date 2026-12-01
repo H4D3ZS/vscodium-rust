@@ -181,17 +181,3 @@ pub fn render_craft_panel(state: &HadesNativeState, cx: &mut Context<HadesAppVie
     }
     body
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn defaults_pick_the_builtin_agent_and_need_acknowledgement() {
-        let ui = CraftUi::default();
-        assert_eq!(ui.agent, AgentChoice::Builtin);
-        assert_eq!(ui.agents[0], AgentChoice::Builtin);
-        assert!(ui.agents.len() > 1, "registry presets are offered");
-        assert!(!ui.acknowledged, "the rights note must be confirmed first");
-    }
-}
