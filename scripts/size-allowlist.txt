@@ -72,7 +72,6 @@ src-native/src/editor/view.rs 2384
 src-native/src/engine/tartarus/verification.rs 541
 src-native/src/panels/agent_chat.rs 2719
 src-native/src/panels/agent_studio.rs 1697
-src-native/src/panels/apex.rs 6977
 src-native/src/panels/browser.rs 560
 src-native/src/panels/build_studio.rs 555
 src-native/src/panels/canvases.rs 1174
@@ -86,7 +85,6 @@ src-native/src/panels/keybindings.rs 517
 src-native/src/panels/logcat.rs 632
 src-native/src/panels/markdown_preview.rs 918
 src-native/src/panels/mcp_store.rs 1428
-src-native/src/panels/mobile.rs 2979
 src-native/src/panels/problems.rs 580
 src-native/src/panels/run_configs.rs 974
 src-native/src/panels/scm.rs 1163
@@ -97,7 +95,7 @@ src-native/src/panels/vector_search.rs 577
 src-native/src/panels/vphone.rs 1176
 src-native/src/state/editor.rs 671
 src-native/src/state/mod.rs 8010
-src-native/src/terminal_pty.rs 845
+src-native/src/terminal_pty.rs 846
 src-native/src/terminal_sh.rs 770
 src-native/src/ui/context_menu.rs 695
 src-native/src/ui/inference_health.rs 1056
