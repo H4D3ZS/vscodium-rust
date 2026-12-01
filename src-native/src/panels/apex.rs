@@ -59,7 +59,7 @@ pub struct IntruderTabState {
     pub method: String,
     pub busy: bool,
     pub error: String,
-    pub result: Option<vscode_rust_app::intruder::IntruderResult>,
+    pub result: Option<::engine::intruder::IntruderResult>,
     pub only_anomalies: bool,
 }
 
@@ -78,7 +78,7 @@ impl Default for IntruderTabState {
 #[derive(Clone, Debug)]
 #[derive(Default)]
 pub struct OastTabState {
-    pub payloads: Vec<vscode_rust_app::oast::OastPayload>,
+    pub payloads: Vec<::engine::oast::OastPayload>,
     pub expanded: Option<u64>,
     pub copied: String,
     pub error: String,
@@ -158,9 +158,9 @@ pub struct ApexState {
     pub cairn_audit_running: bool,
     pub cairn_findings: Vec<CairnFinding>,
     // Real MobHunt SAST & Validation Engine State
-    pub last_scan_report: Option<vscode_rust_app::domain::mobhunt::models::ScanReport>,
+    pub last_scan_report: Option<::engine::domain::mobhunt::models::ScanReport>,
     pub selected_mobhunt_finding: Option<usize>,
-    pub active_generated_poc: Option<vscode_rust_app::domain::mobhunt::validation::poc_generator::ExploitPoc>,
+    pub active_generated_poc: Option<::engine::domain::mobhunt::validation::poc_generator::ExploitPoc>,
     pub active_h1_report: Option<String>,
     // Burp-style API interception proxy (Intercept tab)
     pub intercept_running: bool,
@@ -170,7 +170,7 @@ pub struct ApexState {
     pub secops_advisories: Vec<crate::engine::tartarus::SecOpsAdvisory>,
     pub selected_secops_advisory: Option<usize>,
     // Bundle Intel (JS/webpack/vite chunk secret scan)
-    pub last_bundle_scan: Option<vscode_rust_app::domain::security::chunk_secrets::ChunkScanSummary>,
+    pub last_bundle_scan: Option<::engine::domain::security::chunk_secrets::ChunkScanSummary>,
     pub bundle_scan_running: bool,
 }
 
@@ -272,7 +272,7 @@ pub fn trigger_device_refresh() {
             }
         };
 
-        let devs_res = rt.block_on(vscode_rust_app::domain::sentinel::jbops::list_devices());
+        let devs_res = rt.block_on(::engine::domain::sentinel::jbops::list_devices());
         let mut found_devices = Vec::new();
         let mut first_udid = None;
 
@@ -307,7 +307,7 @@ pub fn trigger_device_refresh() {
         }
 
         let target_udid = first_udid.clone();
-        let apps_res = rt.block_on(vscode_rust_app::domain::sentinel::jbops::list_apps(target_udid.as_deref()));
+        let apps_res = rt.block_on(::engine::domain::sentinel::jbops::list_apps(target_udid.as_deref()));
         let mut found_apps = Vec::new();
 
         if let Ok(app_rows) = apps_res {
@@ -342,9 +342,9 @@ pub fn trigger_device_refresh() {
             }
         }
 
-        let tunnel_reachable = rt.block_on(vscode_rust_app::domain::sentinel::jbops::is_port_reachable(2222));
-        let frida_path = vscode_rust_app::domain::sentinel::jbops::frida_bin();
-        let go_ios_path = vscode_rust_app::domain::sentinel::jbops::go_ios_path();
+        let tunnel_reachable = rt.block_on(::engine::domain::sentinel::jbops::is_port_reachable(2222));
+        let frida_path = ::engine::domain::sentinel::jbops::frida_bin();
+        let go_ios_path = ::engine::domain::sentinel::jbops::go_ios_path();
 
         if let Ok(mut a) = get_apex_state().lock() {
             a.is_scanning_devices = false;
@@ -450,7 +450,7 @@ pub fn start_tunnel_background(udid: String, local_port: u16) {
             Ok(r) => r,
             Err(_) => return,
         };
-        match rt.block_on(vscode_rust_app::domain::sentinel::jbops::ensure_tunnel(&udid, local_port, 22)) {
+        match rt.block_on(::engine::domain::sentinel::jbops::ensure_tunnel(&udid, local_port, 22)) {
             Ok(_) => {
                 if let Ok(mut a) = get_apex_state().lock() {
                     a.tunnel_active = true;
@@ -481,7 +481,7 @@ pub fn dump_ipa_background(udid: String, bundle_id: String, local_port: u16) {
             .join("work_dir")
             .join("uploads");
         let _ = std::fs::create_dir_all(&out_dir);
-        match rt.block_on(vscode_rust_app::domain::sentinel::jbops::dump_to_ipa(&udid, &bundle_id, local_port, &out_dir)) {
+        match rt.block_on(::engine::domain::sentinel::jbops::dump_to_ipa(&udid, &bundle_id, local_port, &out_dir)) {
             Ok(ipa_path) => {
                 if let Ok(mut a) = get_apex_state().lock() {
                     a.jb_console.push(format!("[dump] ✓ successfully created {}", ipa_path.display()));
@@ -506,8 +506,8 @@ pub fn run_frida_scan_background(target: String, kind_label: &'static str) {
             Ok(r) => r,
             Err(_) => return,
         };
-        if let Some(kind) = vscode_rust_app::domain::sentinel::jbops::LiveScriptKind::from_label(kind_label) {
-            match rt.block_on(vscode_rust_app::domain::sentinel::jbops::frida_run(&target, kind, ".*")) {
+        if let Some(kind) = ::engine::domain::sentinel::jbops::LiveScriptKind::from_label(kind_label) {
+            match rt.block_on(::engine::domain::sentinel::jbops::frida_run(&target, kind, ".*")) {
                 Ok(res) => {
                     if let Ok(mut a) = get_apex_state().lock() {
                         let ev_count = res.get("events").and_then(|e| e.as_array()).map(|a| a.len()).unwrap_or(0);
@@ -604,7 +604,7 @@ pub fn start_screen_mirror_background(udid: String) {
         }
 
         // 2. Start screen video pipeline
-        if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+        if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
             launch_mirror_processes(&go_ios, &udid, generation);
         }
         if !MIRROR_SESSION.is_current(generation) {
@@ -767,7 +767,7 @@ pub fn stop_screen_mirror_background() {
 /// in-process HEVC decoder here yet (`mirror_core::start` already spawns its
 /// own dedicated OS thread, so this call returns immediately).
 pub fn start_coredevice_mirror_background(udid: String) {
-    use vscode_rust_app::domain::mobile::coredevice::mirror_core;
+    use ::engine::domain::mobile::coredevice::mirror_core;
 
     let log: mirror_core::LogSink = std::sync::Arc::new(|stream, line| {
         if let Ok(mut a) = get_apex_state().lock() {
@@ -782,7 +782,7 @@ pub fn start_coredevice_mirror_background(udid: String) {
 }
 
 pub fn stop_coredevice_mirror_background() {
-    if let Err(e) = vscode_rust_app::domain::mobile::coredevice::mirror_core::stop() {
+    if let Err(e) = ::engine::domain::mobile::coredevice::mirror_core::stop() {
         if let Ok(mut a) = get_apex_state().lock() {
             a.jb_console.push(format!("[coredevice:err] {e}"));
         }
@@ -791,7 +791,7 @@ pub fn stop_coredevice_mirror_background() {
 
 pub fn pair_and_mount_device_background(udid: String) {
     std::thread::spawn(move || {
-        let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path();
+        let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
         let Some(go_ios) = go_ios else {
             if let Ok(mut a) = get_apex_state().lock() {
                 a.jb_console.push("[pair/mount] Error: go-ios ('ios') binary not found.".to_string());
@@ -869,7 +869,7 @@ pub fn pair_and_mount_device_background(udid: String) {
 
 pub fn restart_device_tunnel_background(udid: String) {
     std::thread::spawn(move || {
-        let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path();
+        let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
         let Some(go_ios) = go_ios else { return; };
 
         if let Ok(mut a) = get_apex_state().lock() {
@@ -908,7 +908,7 @@ pub fn restart_device_tunnel_background(udid: String) {
 
 pub fn repair_device_pairing_background(udid: String) {
     std::thread::spawn(move || {
-        let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path();
+        let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
         let Some(go_ios) = go_ios else { return; };
 
         if let Ok(mut a) = get_apex_state().lock() {
@@ -935,7 +935,7 @@ pub fn repair_device_pairing_background(udid: String) {
 
 pub fn tail_device_syslog_background(udid: String) {
     std::thread::spawn(move || {
-        let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path();
+        let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
         let Some(go_ios) = go_ios else { return; };
 
         if let Ok(mut a) = get_apex_state().lock() {
@@ -976,7 +976,7 @@ pub fn start_wda_forward_background(udid: String) {
             a.wda_forwarded = true;
             a.jb_console.push(format!("[wda] forwarding 127.0.0.1:8100 -> :8100 for AppiumWebDriverAgent ({udid})..."));
         }
-        if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+        if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
             let mut cmd = std::process::Command::new(go_ios);
             cmd.args(["forward", "8100", "8100", "--udid", &udid]);
             #[cfg(windows)]
@@ -1233,7 +1233,7 @@ pub fn install_wda_to_device_background(udid: String) {
         let wda_ipa = candidates.into_iter().find(|p| p.exists());
 
         if let Some(ipa_path) = wda_ipa {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = std::process::Command::new(go_ios);
                 cmd.args(["install", "--path", &ipa_path.to_string_lossy(), "--udid", &u]);
                 #[cfg(windows)]
@@ -1371,7 +1371,7 @@ pub fn send_device_tap_background(udid: String, x: f64, y: f64) {
             }
         }
         if !handled {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = std::process::Command::new(go_ios);
                 cmd.args([
                     "ui", "tap",
@@ -1448,7 +1448,7 @@ pub fn send_device_swipe_background(
             }
         }
         if !handled {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = std::process::Command::new(go_ios);
                 cmd.args([
                     "ui", "swipe",
@@ -1545,7 +1545,7 @@ pub fn send_device_hardware_button_background(udid: String, button: &'static str
         }
         // Third attempt: go-ios ui button
         if !handled {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = std::process::Command::new(go_ios);
                 cmd.args(["ui", "button", button, "--udid", &udid, "--tunnel-info-port=60105"]);
                 #[cfg(windows)]
@@ -1587,7 +1587,7 @@ pub fn send_device_text_background(udid: String, text: String) {
             }
         }
         if !handled {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 // First sync pasteboard so user can immediately paste if needed
                 let mut pb_cmd = std::process::Command::new(&go_ios);
                 pb_cmd.args([
@@ -1634,7 +1634,7 @@ pub fn paste_clipboard_to_device_background(udid: String, text: String) {
         if let Ok(mut a) = get_apex_state().lock() {
             a.jb_console.push(format!("[clipboard] synced {} bytes to iPhone pasteboard", text_clone.len()));
         }
-        if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+        if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
             let mut cmd = std::process::Command::new(go_ios);
             cmd.args([
                 "pasteboard", "set",
@@ -1684,7 +1684,7 @@ pub fn send_device_key_background(udid: String, key: String) {
             }
         }
         if !handled {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = std::process::Command::new(go_ios);
                 cmd.args([
                     "ui", "type",
@@ -1727,7 +1727,7 @@ pub fn launch_app_on_device_background(udid: String, bundle_id: String) {
             }
         }
         if !launched {
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+            if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = std::process::Command::new(go_ios);
                 cmd.args(["launch", &bid_clone, "--udid", &udid, "--tunnel-info-port=60105"]);
                 #[cfg(windows)]
@@ -1763,7 +1763,7 @@ pub fn audit_target_app_background(bundle_id: String) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
         let live_app_meta: Option<serde_json::Value> = if let Ok(rt) = &rt {
             // Check go-ios is available
-            if vscode_rust_app::domain::sentinel::jbops::go_ios_path().is_none() {
+            if ::engine::domain::sentinel::jbops::go_ios_path().is_none() {
                 if let Ok(mut a) = get_apex_state().lock() {
                     a.jb_console.push("[audit] ⚠ go-ios not found — set GO_IOS_PATH or place ios.exe in repo root".to_string());
                     a.jb_console.push("[audit] Falling back to static bundle analysis from known device_apps cache".to_string());
@@ -1771,7 +1771,7 @@ pub fn audit_target_app_background(bundle_id: String) {
                 None
             } else {
                 // Fetch the live list of apps from connected device
-                match rt.block_on(vscode_rust_app::domain::sentinel::jbops::list_apps(None)) {
+                match rt.block_on(::engine::domain::sentinel::jbops::list_apps(None)) {
                     Ok(apps) => {
                         if let Ok(mut a) = get_apex_state().lock() {
                             a.jb_console.push(format!("[audit] ✓ go-ios returned {} apps from device", apps.len()));
@@ -1827,7 +1827,7 @@ pub fn audit_target_app_background(bundle_id: String) {
 
         if let Some(ref app_val) = app_json {
             // Run the real static analyzer from jbops
-            let raw_findings = vscode_rust_app::domain::sentinel::jbops::audit_app_security(app_val);
+            let raw_findings = ::engine::domain::sentinel::jbops::audit_app_security(app_val);
             if let Ok(mut a) = get_apex_state().lock() {
                 a.jb_console.push(format!("[audit] jbops::audit_app_security → {} raw findings", raw_findings.len()));
             }
@@ -1844,13 +1844,13 @@ pub fn audit_target_app_background(bundle_id: String) {
                 let impact = f.get("impact").and_then(|i| i.as_str()).unwrap_or("").to_string();
 
                 // Build a native MobHunt finding to run through the 7-Question Gate
-                let mob_finding = vscode_rust_app::domain::mobhunt::models::Finding {
+                let mob_finding = ::engine::domain::mobhunt::models::Finding {
                     id: format!("MOB-{}-{}", line, gate_passed + gate_filtered),
                     rule_id: rule.clone(),
                     title: rule.clone(),
                     vuln_class: rule.to_ascii_lowercase().replace(' ', "_"),
-                    severity: vscode_rust_app::domain::mobhunt::models::Severity::from_str(&severity),
-                    platform: vscode_rust_app::domain::mobhunt::models::Platform::Ios,
+                    severity: ::engine::domain::mobhunt::models::Severity::from_str(&severity),
+                    platform: ::engine::domain::mobhunt::models::Platform::Ios,
                     file_path: file.clone(),
                     line,
                     snippet: snippet.clone(),
@@ -1864,9 +1864,9 @@ pub fn audit_target_app_background(bundle_id: String) {
                         .and_then(|r| r.as_str())
                         .unwrap_or("")
                         .to_string(),
-                    cvss: vscode_rust_app::domain::mobhunt::models::CvssData::default(),
-                    gate: vscode_rust_app::domain::mobhunt::models::GateResult {
-                        status: vscode_rust_app::domain::mobhunt::models::GateStatus::Passed,
+                    cvss: ::engine::domain::mobhunt::models::CvssData::default(),
+                    gate: ::engine::domain::mobhunt::models::GateResult {
+                        status: ::engine::domain::mobhunt::models::GateStatus::Passed,
                         notes: vec![],
                         chain_eligible: true,
                     },
@@ -1883,9 +1883,9 @@ pub fn audit_target_app_background(bundle_id: String) {
                     metadata: std::collections::HashMap::new(),
                 };
 
-                let gate_eval = vscode_rust_app::domain::mobhunt::validation::evaluate_gates(&mob_finding);
+                let gate_eval = ::engine::domain::mobhunt::validation::evaluate_gates(&mob_finding);
                 match gate_eval.status {
-                    vscode_rust_app::domain::mobhunt::models::GateStatus::Passed => {
+                    ::engine::domain::mobhunt::models::GateStatus::Passed => {
                         gate_passed += 1;
                         if let Ok(mut a) = get_apex_state().lock() {
                             let sev_label = severity.as_str();
@@ -1965,7 +1965,7 @@ pub fn execute_exploit_module_background(module_name: String, target_app: String
         }
 
         // Check if frida is available — surface status and run dual-mode
-        let frida_available = vscode_rust_app::domain::sentinel::jbops::frida_bin().is_some();
+        let frida_available = ::engine::domain::sentinel::jbops::frida_bin().is_some();
         if !frida_available {
             if let Ok(mut a) = get_apex_state().lock() {
                 a.jb_console.push("[frida] Notice: frida CLI binary not found on PATH.".to_string());
@@ -2002,10 +2002,10 @@ pub fn execute_exploit_module_background(module_name: String, target_app: String
             }
 
             // Generate standalone PoC script into workspace pocs/ directory
-            if let Some(kind) = vscode_rust_app::domain::sentinel::jbops::LiveScriptKind::from_label(kind_label) {
+            if let Some(kind) = ::engine::domain::sentinel::jbops::LiveScriptKind::from_label(kind_label) {
                 let poc_dir = std::path::PathBuf::from("pocs");
                 let _ = std::fs::create_dir_all(&poc_dir);
-                let script_content = vscode_rust_app::domain::sentinel::jbops::live_script(kind, ".*");
+                let script_content = ::engine::domain::sentinel::jbops::live_script(kind, ".*");
                 let script_path = poc_dir.join(format!("{kind_label}.js"));
                 if std::fs::write(&script_path, &script_content).is_ok() {
                     if let Ok(mut a) = get_apex_state().lock() {
@@ -2054,7 +2054,7 @@ pub fn execute_exploit_module_background(module_name: String, target_app: String
                     // Try SSH exec to check pasteboard via cycript/lldb
                     if let Ok(ref rt) = rt {
                         let tunnel_port = get_apex_state().lock().ok().map(|a| a.tunnel_port).unwrap_or(2222);
-                        match rt.block_on(vscode_rust_app::domain::sentinel::jbops::ssh_exec(
+                        match rt.block_on(::engine::domain::sentinel::jbops::ssh_exec(
                             tunnel_port,
                             &format!("cycript -p {tgt_clone} -e '[UIPasteboard generalPasteboard].string' 2>&1 | head -5"),
                             10,
@@ -2091,7 +2091,7 @@ pub fn execute_exploit_module_background(module_name: String, target_app: String
                     if let Ok(ref rt) = rt {
                         let tunnel_port = get_apex_state().lock().ok().map(|a| a.tunnel_port).unwrap_or(2222);
                         let cmd = format!("defaults read {tgt_clone} 2>&1 | grep -Ei 'debug|dev|internal|test|flag' | head -20");
-                        match rt.block_on(vscode_rust_app::domain::sentinel::jbops::ssh_exec(tunnel_port, &cmd, 10)) {
+                        match rt.block_on(::engine::domain::sentinel::jbops::ssh_exec(tunnel_port, &cmd, 10)) {
                             Ok(out) => {
                                 let trimmed = out.trim().to_string();
                                 if let Ok(mut a) = get_apex_state().lock() {
@@ -2188,11 +2188,11 @@ pub fn full_hunt_background(bundle_id: String) {
 
         // Stage 2: Frida live scans (best-effort; frida may be absent on jailed devices).
         for kind in ["ssl_unpin", "keychain_snoop"] {
-            let Some(kind_enum) = vscode_rust_app::domain::sentinel::jbops::LiveScriptKind::from_label(kind)
+            let Some(kind_enum) = ::engine::domain::sentinel::jbops::LiveScriptKind::from_label(kind)
             else {
                 continue;
             };
-            match rt.block_on(vscode_rust_app::domain::sentinel::jbops::frida_run(&bid, kind_enum, ".*")) {
+            match rt.block_on(::engine::domain::sentinel::jbops::frida_run(&bid, kind_enum, ".*")) {
                 Ok(res) => {
                     let ev = res.get("events").and_then(|e| e.as_array()).map(|x| x.len()).unwrap_or(0);
                     if let Ok(mut a) = get_apex_state().lock() {
@@ -2221,7 +2221,7 @@ pub fn full_hunt_background(bundle_id: String) {
                 .join("work_dir")
                 .join("uploads");
             let _ = std::fs::create_dir_all(&out_dir);
-            match rt.block_on(vscode_rust_app::domain::sentinel::jbops::dump_to_ipa(&udid, &bid, local_port, &out_dir)) {
+            match rt.block_on(::engine::domain::sentinel::jbops::dump_to_ipa(&udid, &bid, local_port, &out_dir)) {
                 Ok(p) => {
                     if let Ok(mut a) = get_apex_state().lock() {
                         a.jb_console.push(format!("[full-hunt]   ✓ ipa at {}", p.display()));
@@ -2258,7 +2258,7 @@ pub fn full_hunt_background(bundle_id: String) {
         let work_dir = std::env::current_dir()
             .unwrap_or_else(|_| std::path::PathBuf::from("."))
             .join("work_dir");
-        let mut input = vscode_rust_app::domain::sentinel::report::ReportInput::new(
+        let mut input = ::engine::domain::sentinel::report::ReportInput::new(
             &format!("Full Hunt — {}", bid),
             &bid,
             severity,
@@ -2274,9 +2274,9 @@ pub fn full_hunt_background(bundle_id: String) {
             means: pin certificates with a strong anchor, move secrets out of the Keychain/sandbox into a \
             secure enclave, and validate deep-link handling."
             .to_string();
-        match vscode_rust_app::domain::sentinel::report::write_report(
+        match ::engine::domain::sentinel::report::write_report(
             &work_dir,
-            vscode_rust_app::domain::sentinel::report::ReportPlatform::HackerOne,
+            ::engine::domain::sentinel::report::ReportPlatform::HackerOne,
             &input,
         ) {
             Ok(p) => {
@@ -2315,7 +2315,7 @@ fn proxy_push(msg: String) {
 }
 
 pub fn proxy_start(port: u16) {
-    use vscode_rust_app::domain::security::intercept_proxy;
+    use ::engine::domain::security::intercept_proxy;
     if intercept_proxy::status().running {
         proxy_push("[proxy] already running".to_string());
         return;
@@ -2350,7 +2350,7 @@ pub fn proxy_start(port: u16) {
 }
 
 pub fn proxy_stop() {
-    use vscode_rust_app::domain::security::intercept_proxy;
+    use ::engine::domain::security::intercept_proxy;
     if !intercept_proxy::status().running {
         proxy_push("[proxy] not running".to_string());
         return;
@@ -2363,14 +2363,14 @@ pub fn proxy_stop() {
 }
 
 pub fn proxy_clear() {
-    use vscode_rust_app::domain::security::intercept_proxy;
+    use ::engine::domain::security::intercept_proxy;
     let n = intercept_proxy::status().flow_count;
     intercept_proxy::clear_flows();
     proxy_push(format!("[proxy] cleared {n} captured flows"));
 }
 
 pub fn proxy_replay(id: u64) {
-    use vscode_rust_app::domain::security::intercept_proxy;
+    use ::engine::domain::security::intercept_proxy;
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
             Ok(r) => r,
@@ -2482,7 +2482,7 @@ fn frame_from_stream_server() -> Option<Arc<RenderImage>> {
 }
 
 fn frame_from_go_ios(udid: &str, cancelled: &dyn Fn() -> bool) -> Option<Arc<RenderImage>> {
-    let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path()?;
+    let go_ios = ::engine::domain::sentinel::jbops::go_ios_path()?;
     // Per process: the device window runs alongside the IDE and captures too.
     let tmp_path = std::env::temp_dir().join(format!("xr_tmp_cap_{}.png", std::process::id()));
     let _ = std::fs::remove_file(&tmp_path);
@@ -2510,7 +2510,7 @@ impl ApexState {
         self.is_scanning = true;
         self.jb_console.push(format!("[mobhunt] Initiating parallel static security audit across: {}", root.display()));
 
-        match vscode_rust_app::domain::mobhunt::MobHuntEngine::scan_bundle_dir(root) {
+        match ::engine::domain::mobhunt::MobHuntEngine::scan_bundle_dir(root) {
             Ok(report) => {
                 let mut results = Vec::new();
                 for f in &report.findings {
@@ -2534,7 +2534,7 @@ impl ApexState {
                     report.duration_ms
                 ));
                 for f in &report.findings {
-                    if matches!(f.severity, vscode_rust_app::domain::mobhunt::models::Severity::Critical | vscode_rust_app::domain::mobhunt::models::Severity::High) {
+                    if matches!(f.severity, ::engine::domain::mobhunt::models::Severity::Critical | ::engine::domain::mobhunt::models::Severity::High) {
                         let proof_type = crate::engine::tartarus::PageBreakProofType::DeterministicWebInvariant {
                             canary_token: "canary_audit_token".to_string(),
                             reflection_context: f.snippet.clone(),
@@ -2577,7 +2577,7 @@ pub fn trigger_workspace_scan(root: std::path::PathBuf) {
     std::thread::Builder::new()
         .name("mobhunt-scan".to_string())
         .spawn(move || {
-            let res = vscode_rust_app::domain::mobhunt::MobHuntEngine::scan_bundle_dir(&root);
+            let res = ::engine::domain::mobhunt::MobHuntEngine::scan_bundle_dir(&root);
             if let Ok(mut a) = get_apex_state().lock() {
                 a.is_scanning = false;
                 match res {
@@ -2604,7 +2604,7 @@ pub fn trigger_workspace_scan(root: std::path::PathBuf) {
                             report.duration_ms
                         ));
                         for f in &report.findings {
-                            if matches!(f.severity, vscode_rust_app::domain::mobhunt::models::Severity::Critical | vscode_rust_app::domain::mobhunt::models::Severity::High) {
+                            if matches!(f.severity, ::engine::domain::mobhunt::models::Severity::Critical | ::engine::domain::mobhunt::models::Severity::High) {
                                 let proof_type = crate::engine::tartarus::PageBreakProofType::DeterministicWebInvariant {
                                     canary_token: "canary_audit_token".to_string(),
                                     reflection_context: f.snippet.clone(),
@@ -3084,9 +3084,9 @@ fn apex_tab_button(
 // command layer's own lazy-init pattern directly against the domain types.
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn fingerprint_store() -> Result<&'static vscode_rust_app::domain::fingerprint::FingerprintStore, String> {
+fn fingerprint_store() -> Result<&'static ::engine::domain::fingerprint::FingerprintStore, String> {
     use std::sync::OnceLock;
-    use vscode_rust_app::domain::fingerprint::FingerprintStore;
+    use ::engine::domain::fingerprint::FingerprintStore;
     static STORE: OnceLock<Result<FingerprintStore, String>> = OnceLock::new();
     STORE
         .get_or_init(|| {
@@ -3100,9 +3100,9 @@ fn fingerprint_store() -> Result<&'static vscode_rust_app::domain::fingerprint::
         .map_err(|e| e.clone())
 }
 
-fn correlation_engine() -> &'static std::sync::Mutex<vscode_rust_app::domain::correlation::CorrelationEngine> {
+fn correlation_engine() -> &'static std::sync::Mutex<::engine::domain::correlation::CorrelationEngine> {
     use std::sync::{Mutex, OnceLock};
-    use vscode_rust_app::domain::correlation::CorrelationEngine;
+    use ::engine::domain::correlation::CorrelationEngine;
     static E: OnceLock<Mutex<CorrelationEngine>> = OnceLock::new();
     E.get_or_init(|| Mutex::new(CorrelationEngine::new()))
 }
@@ -3113,7 +3113,7 @@ fn correlation_engine() -> &'static std::sync::Mutex<vscode_rust_app::domain::co
 /// after a scan + some proxy traffic is what turns "MobHunt flagged a secret"
 /// into "and it was confirmed live on the wire" — the engine's whole point.
 fn sync_correlation_from_sources() -> usize {
-    use vscode_rust_app::domain::correlation::{NetworkEvent, StaticFinding, StaticKind};
+    use ::engine::domain::correlation::{NetworkEvent, StaticFinding, StaticKind};
 
     let mut engine = correlation_engine().lock().unwrap_or_else(|e| e.into_inner());
     let before = engine.findings().len();
@@ -3138,7 +3138,7 @@ fn sync_correlation_from_sources() -> usize {
         }
     }
 
-    for flow in vscode_rust_app::domain::security::intercept_proxy::list_flows(500) {
+    for flow in ::engine::domain::security::intercept_proxy::list_flows(500) {
         engine.ingest_network(NetworkEvent {
             id: flow.id.to_string(),
             method: flow.method.clone(),
@@ -3306,11 +3306,11 @@ fn render_correlation_tab(theme: &crate::theme::Theme, cx: &mut Context<HadesApp
                 .into_iter()
                 .map(|f| {
                     let sev_color = match f.severity {
-                        vscode_rust_app::domain::correlation::Severity::Critical => rgb(0xb91c1cu32),
-                        vscode_rust_app::domain::correlation::Severity::High => rgb(0xef4444u32),
-                        vscode_rust_app::domain::correlation::Severity::Medium => rgb(0xf97316u32),
-                        vscode_rust_app::domain::correlation::Severity::Low => rgb(0xeab308u32),
-                        vscode_rust_app::domain::correlation::Severity::Info => rgb(0x64748bu32),
+                        ::engine::domain::correlation::Severity::Critical => rgb(0xb91c1cu32),
+                        ::engine::domain::correlation::Severity::High => rgb(0xef4444u32),
+                        ::engine::domain::correlation::Severity::Medium => rgb(0xf97316u32),
+                        ::engine::domain::correlation::Severity::Low => rgb(0xeab308u32),
+                        ::engine::domain::correlation::Severity::Info => rgb(0x64748bu32),
                     };
                     div()
                         .flex()
@@ -3349,7 +3349,7 @@ fn scan_bundle_intel_background(root: std::path::PathBuf) {
         a.bundle_scan_running = true;
     }
     std::thread::spawn(move || {
-        use vscode_rust_app::domain::security::chunk_secrets;
+        use ::engine::domain::security::chunk_secrets;
         let result = chunk_secrets::scan_directory(&root, 2_000);
         if let Ok(mut a) = get_apex_state().lock() {
             a.bundle_scan_running = false;
@@ -3718,7 +3718,7 @@ fn render_arsenal_tab(theme: &crate::theme::Theme) -> impl IntoElement {
     let (adb_status, adb_ok) = check_cli_tool("adb");
     let (openssl_status, openssl_ok) = check_cli_tool("openssl");
     let (go_ios_status, go_ios_ok) = {
-        if let Some(ref path) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
+        if let Some(ref path) = ::engine::domain::sentinel::jbops::go_ios_path() {
             if path.exists() {
                 ("Ready", true)
             } else {
@@ -3862,7 +3862,7 @@ fn render_intercept_tab(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    use vscode_rust_app::domain::security::intercept_proxy;
+    use ::engine::domain::security::intercept_proxy;
 
     let st = intercept_proxy::status();
     let flows = intercept_proxy::list_flows(40);
@@ -4263,7 +4263,7 @@ fn render_repeater_tab(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    use vscode_rust_app::domain::security::intercept_proxy;
+    use ::engine::domain::security::intercept_proxy;
 
     let st = intercept_proxy::status();
     let flows = intercept_proxy::list_flows(40);
@@ -4533,7 +4533,7 @@ fn render_intruder_tab(
         .as_ref()
         .map(|r| r.anomalies.iter().copied().collect())
         .unwrap_or_default();
-    let rows: Vec<&vscode_rust_app::intruder::IntruderHit> = match intruder.result.as_ref() {
+    let rows: Vec<&::engine::intruder::IntruderHit> = match intruder.result.as_ref() {
         Some(r) if intruder.only_anomalies => r
             .hits
             .iter()
@@ -4710,7 +4710,7 @@ fn render_intruder_tab(
                                                     .build();
                                                 if let Ok(rt) = rt {
                                                     let req =
-                                                        vscode_rust_app::intruder::IntruderRequest {
+                                                        ::engine::intruder::IntruderRequest {
                                                             method: method.clone(),
                                                             url: INTRUDER_URL.to_string(),
                                                             headers: vec![(
@@ -4731,7 +4731,7 @@ fn render_intruder_tab(
                                                             concurrency: Some(10),
                                                         };
                                                     let result = rt.block_on(async {
-                                                        vscode_rust_app::intruder::run(req).await
+                                                        ::engine::intruder::run(req).await
                                                     });
                                                     if let Ok(mut a) = apex.lock() {
                                                         a.intruder.busy = false;
@@ -4930,8 +4930,8 @@ fn render_oast_tab(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let status = vscode_rust_app::oast::status();
-    let interactions = vscode_rust_app::oast::poll(None);
+    let status = ::engine::oast::status();
+    let interactions = ::engine::oast::poll(None);
     let _ = state;
 
     div()
@@ -5004,7 +5004,7 @@ fn render_oast_tab(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|_this, _event, _window, cx| {
-                                        vscode_rust_app::oast::stop();
+                                        ::engine::oast::stop();
                                         cx.notify();
                                     }),
                                 )
@@ -5032,7 +5032,7 @@ fn render_oast_tab(
                                                     .build();
                                                 if let Ok(rt) = rt {
                                                     let _ = rt.block_on(async {
-                                                        vscode_rust_app::oast::start(8889, None).await
+                                                        ::engine::oast::start(8889, None).await
                                                     });
                                                 }
                                             })
@@ -5097,7 +5097,7 @@ fn render_oast_tab(
                                     MouseButton::Left,
                                     cx.listener(|_this, _event, _window, cx| {
                                         if let Ok(mut a) = get_apex_state().lock() {
-                                            let payload = vscode_rust_app::oast::register();
+                                            let payload = ::engine::oast::register();
                                             a.oast.payloads.insert(0, payload);
                                             a.oast.payloads.truncate(20);
                                         }
@@ -5134,7 +5134,7 @@ fn render_oast_tab(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|_this, _event, _window, cx| {
-                                        vscode_rust_app::oast::clear();
+                                        ::engine::oast::clear();
                                         cx.notify();
                                     }),
                                 )
@@ -5525,15 +5525,15 @@ fn render_sentinel_tab(
                             .children(report.findings.iter().enumerate().take(25).map(|(idx, f)| {
                                 let is_sel = selected_idx == Some(idx);
                                 let (gate_text, gate_color) = match f.gate.status {
-                                    vscode_rust_app::domain::mobhunt::models::GateStatus::Passed => ("✓ PASSED", theme.status_green),
-                                    vscode_rust_app::domain::mobhunt::models::GateStatus::NeedsManualPoc => ("⚠️ NEEDS POC", theme.status_yellow),
-                                    vscode_rust_app::domain::mobhunt::models::GateStatus::KilledNeverSubmit(_) => ("✕ NEVER SUBMIT", theme.status_red),
+                                    ::engine::domain::mobhunt::models::GateStatus::Passed => ("✓ PASSED", theme.status_green),
+                                    ::engine::domain::mobhunt::models::GateStatus::NeedsManualPoc => ("⚠️ NEEDS POC", theme.status_yellow),
+                                    ::engine::domain::mobhunt::models::GateStatus::KilledNeverSubmit(_) => ("✕ NEVER SUBMIT", theme.status_red),
                                     _ => ("FLAGGED", theme.text_muted),
                                 };
                                 let sev_color = match f.severity {
-                                    vscode_rust_app::domain::mobhunt::models::Severity::Critical => theme.status_red,
-                                    vscode_rust_app::domain::mobhunt::models::Severity::High => theme.status_yellow,
-                                    vscode_rust_app::domain::mobhunt::models::Severity::Medium => theme.accent,
+                                    ::engine::domain::mobhunt::models::Severity::Critical => theme.status_red,
+                                    ::engine::domain::mobhunt::models::Severity::High => theme.status_yellow,
+                                    ::engine::domain::mobhunt::models::Severity::Medium => theme.accent,
                                     _ => theme.text_muted,
                                 };
 
@@ -5674,7 +5674,7 @@ fn render_sentinel_tab(
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(rgb(0xffffff))
                                                 .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _event, _window, cx| {
-                                                    let poc = vscode_rust_app::domain::mobhunt::MobHuntEngine::generate_poc(&finding_clone, Some(&target_pkg_str));
+                                                    let poc = ::engine::domain::mobhunt::MobHuntEngine::generate_poc(&finding_clone, Some(&target_pkg_str));
                                                     if let Ok(mut a) = get_apex_state().lock() {
                                                         if let Some(ref p) = poc {
                                                             a.jb_console.push(format!("[poc] ✓ Synthesized {}: {}", p.title, p.payload_or_command));
@@ -5699,7 +5699,7 @@ fn render_sentinel_tab(
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(theme.text_primary)
                                                 .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                                    let h1 = vscode_rust_app::domain::mobhunt::MobHuntEngine::generate_h1_report(&finding_clone_for_h1, Some(&target_app_clone));
+                                                    let h1 = ::engine::domain::mobhunt::MobHuntEngine::generate_h1_report(&finding_clone_for_h1, Some(&target_app_clone));
                                                     let slug: String = finding_clone_for_h1
                                                         .rule_id
                                                         .chars()
@@ -5859,22 +5859,22 @@ fn render_sentinel_tab(
                             (
                                 "Flutter BoringSSL Pinning Bypass",
                                 "Hooks session_verify_cert_chain across libflutter.so and Flutter.framework",
-                                vscode_rust_app::domain::sentinel::frida_presets::FridaPresetKind::FlutterBoringSsl,
+                                ::engine::domain::sentinel::frida_presets::FridaPresetKind::FlutterBoringSsl,
                             ),
                             (
                                 "Android OkHttp & Conscrypt SSL Bypass",
                                 "Hooks CertificatePinner.check() & TrustManager.checkServerTrusted",
-                                vscode_rust_app::domain::sentinel::frida_presets::FridaPresetKind::AndroidOkHttpTrustManager,
+                                ::engine::domain::sentinel::frida_presets::FridaPresetKind::AndroidOkHttpTrustManager,
                             ),
                             (
                                 "iOS SecTrust Pinning Bypass",
                                 "Hooks SecTrustEvaluate and SecTrustEvaluateWithError for Darwin TLS",
-                                vscode_rust_app::domain::sentinel::frida_presets::FridaPresetKind::IosSecTrustPinning,
+                                ::engine::domain::sentinel::frida_presets::FridaPresetKind::IosSecTrustPinning,
                             ),
                             (
                                 "Universal Root & Jailbreak Bypass",
                                 "Hooks filesystem detection paths, Cydia/Substrate binaries, and test keys",
-                                vscode_rust_app::domain::sentinel::frida_presets::FridaPresetKind::UniversalJailbreakRoot,
+                                ::engine::domain::sentinel::frida_presets::FridaPresetKind::UniversalJailbreakRoot,
                             ),
                         ].into_iter().map(|(name, desc, preset)| {
                             let target_pkg_clone = target_pkg.clone();

@@ -658,8 +658,8 @@ impl HadesShell {
             }
 
             // Check Git Bash availability
-            if let Some(bash) = vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe() {
-                let norm = vscode_rust_app::domain::tools::shell::ShellTranslator::normalize_windows_paths_for_bash(command);
+            if let Some(bash) = ::engine::domain::workspace::ide_shell::resolve_git_bash_exe() {
+                let norm = ::engine::domain::tools::shell::ShellTranslator::normalize_windows_paths_for_bash(command);
                 return (
                     bash.to_string_lossy().to_string(),
                     vec!["-c".to_string(), norm],
@@ -667,7 +667,7 @@ impl HadesShell {
             }
 
             // Windows PowerShell translation fallback
-            let (sh, args) = vscode_rust_app::domain::tools::shell::ShellTranslator::translate_command(
+            let (sh, args) = ::engine::domain::tools::shell::ShellTranslator::translate_command(
                 command,
                 preferred_shell,
             );

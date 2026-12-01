@@ -1,7 +1,7 @@
 //! Computer Use — arm, disarm and watch what the agent does to this machine.
 //!
 //! The capability and its gate live in the engine
-//! (`vscode_rust_app::domain::cua`); this panel is the visible control for it.
+//! (`::engine::domain::cua`); this panel is the visible control for it.
 //! That visibility is the point: a capability that can click "Confirm" on
 //! anything must have an obvious switch and an obvious kill, not just an env
 //! var. The stop control is deliberately the largest thing here.
@@ -15,7 +15,7 @@ use crate::app_state::HadesNativeState;
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use vscode_rust_app::domain::cua;
+use ::engine::domain::cua;
 
 /// Per-platform note on what the OS still has to allow. Capture and input are
 /// gated separately, and on macOS both prompts are easy to miss.

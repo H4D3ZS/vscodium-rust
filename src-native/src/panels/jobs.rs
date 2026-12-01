@@ -5,7 +5,7 @@ use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
 // Job bookkeeping lives in the engine crate; this panel only draws it.
-pub use vscode_rust_app::domain::shell::jobs::*;
+pub use ::engine::domain::shell::jobs::*;
 pub struct JobsPanel;
 
 impl Default for JobsPanel {

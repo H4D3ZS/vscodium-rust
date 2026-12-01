@@ -1,5 +1,5 @@
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
-use vscode_rust_app::domain::terminal::vt::Color;
+use ::engine::domain::terminal::vt::Color;
 use crate::domain::capped::CappedLines;
 use crate::domain::terminal::{
     WarpEvent, MAX_BLOCK_BYTES, MAX_BLOCK_LINES, MAX_BLOCK_LINE_BYTES, WARP_EVENT_QUEUE,
@@ -74,7 +74,7 @@ pub struct NativePtySession {
     /// characters split across reads, and could not interpret an escape
     /// sequence — so `cargo`'s progress bars and anything coloured arrived as
     /// visible `[2K[1G` garbage.
-    pub session: Arc<Mutex<vscode_rust_app::domain::terminal::session::Session>>,
+    pub session: Arc<Mutex<::engine::domain::terminal::session::Session>>,
     /// The line being typed, kept for the callers that read it directly.
     pub active_prompt: Arc<Mutex<String>>,
     /// Changes whenever the screen does, so the UI can skip copying it.
@@ -96,7 +96,7 @@ impl Drop for NativePtySession {
 fn spawn_pty_reader(
     title: &str,
     mut reader: Box<dyn Read + Send>,
-    session: Arc<Mutex<vscode_rust_app::domain::terminal::session::Session>>,
+    session: Arc<Mutex<::engine::domain::terminal::session::Session>>,
     active_prompt: Arc<Mutex<String>>,
     revision: Arc<AtomicU64>,
 ) -> Result<(), String> {
@@ -132,7 +132,7 @@ fn spawn_pty_reader(
 impl NativePtySession {
     pub fn spawn(cwd: &Path) -> Result<Self, String> {
         let (shell, title) = if cfg!(windows) {
-            if let Some(bash) = vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe() {
+            if let Some(bash) = ::engine::domain::workspace::ide_shell::resolve_git_bash_exe() {
                 (bash.to_string_lossy().to_string(), "1: bash".to_string())
             } else {
                 ("powershell.exe".to_string(), "1: pwsh".to_string())
@@ -177,7 +177,7 @@ impl NativePtySession {
         cmd.env("COLORTERM", "truecolor");
         cmd.env("LANG", "en_US.UTF-8");
 
-        if let Some(path) = vscode_rust_app::domain::workspace::ide_shell::augmented_path_for_git_bash() {
+        if let Some(path) = ::engine::domain::workspace::ide_shell::augmented_path_for_git_bash() {
             cmd.env("PATH", path);
         }
 
@@ -200,7 +200,7 @@ impl NativePtySession {
         // its own line editor would otherwise compete with the program for
         // keystrokes.
         let session = Arc::new(Mutex::new(
-            vscode_rust_app::domain::terminal::session::Session::new(
+            ::engine::domain::terminal::session::Session::new(
                 cwd.to_path_buf(),
                 24,
                 80,
@@ -614,7 +614,7 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("LANG", "en_US.UTF-8");
-    if let Some(path) = vscode_rust_app::domain::workspace::ide_shell::augmented_path_for_git_bash() {
+    if let Some(path) = ::engine::domain::workspace::ide_shell::augmented_path_for_git_bash() {
         cmd.env("PATH", path);
     }
 

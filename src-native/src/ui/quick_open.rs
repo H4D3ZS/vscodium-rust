@@ -233,7 +233,7 @@ fn read_disk_symbols(state: &HadesNativeState) -> Vec<WorkspaceSymbolMatch> {
     let mut symbols = Vec::new();
     for f in code_files.into_iter().take(20) {
         let full = state.workspace_root.join(&f);
-        let Some(content) = vscode_rust_app::domain::safe_io::read_searchable_text(&full) else {
+        let Some(content) = ::engine::domain::safe_io::read_searchable_text(&full) else {
             continue;
         };
         let lines: Vec<String> = content.lines().map(str::to_string).collect();

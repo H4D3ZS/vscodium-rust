@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use vscode_rust_app::ai_engine::Sentient;
-use vscode_rust_app::domain::security::opencyber::{docker, engagement, evidence};
+use ::engine::ai_engine::Sentient;
+use ::engine::domain::security::opencyber::{docker, engagement, evidence};
 
 const EVIDENCE_ROWS: usize = 20;
 

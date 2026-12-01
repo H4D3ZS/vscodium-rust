@@ -7,7 +7,7 @@ use crate::theme::Theme;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use vscode_rust_app::domain::security::opencyber::{docker, engagement};
+use ::engine::domain::security::opencyber::{docker, engagement};
 
 #[derive(Default)]
 struct PanelState {

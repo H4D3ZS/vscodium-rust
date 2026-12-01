@@ -1,0 +1,136 @@
+[package]
+name = "engine"
+version = "0.1.0"
+description = "Engine crate for the native vscodium-rust IDE"
+edition = "2021"
+
+[lib]
+name = "engine"
+
+[dependencies]
+boa_engine = "0.20"
+memmap2 = "0.9.10"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.150"
+semver = "1.0"
+ropey = "1.6"
+tree-sitter = "0.26.9"
+tree-sitter-rust = "0.24.2"
+tree-sitter-typescript = "=0.23.0" # 0.23.2 parser.c fails MSVC 14.50 (C2099)
+tree-sitter-javascript = "0.23"
+tree-sitter-python = "0.23"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "io-util", "net", "time", "fs", "process", "signal"] }
+walkdir = "2"
+portable-pty = "0.9.0"
+tokio-util = { version = "0.7.10", features = ["codec"] }
+lsp-types = "0.97"
+axum = "0.7"
+anyhow = "1"
+reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
+ripgrep = "15.1.0"
+ripgrep-api = "0.2.0"
+sysinfo = "0.30"
+lz4_flex = "0.11"
+zip = "0.6"
+flate2 = "1"
+rand = { version = "=0.8.6", features = ["small_rng"] }
+base64 = "0.21"
+# Pure-Rust iOS CoreDevice protocol stack (usbmux -> RSD tunnel -> DisplayService
+# XPC -> RTP/HEVC) for the native screen mirror. Pinned to a known-good commit;
+# `display_stream` is recent and not yet on a published crates.io release.
+idevice = { git = "https://github.com/jkcoxson/idevice", rev = "d32c8189c51c2789496b0768039419c3705498c3", default-features = false, features = ["aws-lc", "usbmuxd", "rsd", "core_device_proxy", "tunnel_tcp_stack", "display_stream"] }
+glob = "0.3"
+regex = "1.12.3"
+ignore = "0.4"
+uuid = { version = "1.23.3", features = ["v4", "serde"] }
+futures = "0.3.32"
+async-trait = "0.1.89"
+url = "2.5"
+toml = "0.8"
+urlencoding = "2.1"
+tracing = "0.1.40"
+tracing-subscriber = { version = "0.3.18", features = ["env-filter"] }
+tracing-chrome = "0.7.2"
+rusqlite = { version = "0.39.0", features = ["bundled"] }
+chrono = "0.4"
+dirs = "5"
+libaim = { path = "../../kortex/libaim" }
+aim-proxy = { path = "../../kortex/aim-proxy" }
+candle-core = "=0.7.1"
+# Not used directly: enables half/rand_distr so candle-core builds.
+half = { version = "2.3", default-features = false, features = ["num-traits", "rand_distr"] }
+diffy = "0.3"
+notify = "6.1"
+streaming-iterator = "0.1"
+rayon = "1.10"
+sha2 = "0.10"
+# ES256 JWT for the App Store Connect API (pure-Rust iOS cloud toolchain).
+jsonwebtoken = "9"
+# OS-native secure credential storage (ASC key, GitHub token, signing identities).
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+tempfile = "3"
+hades-harness = { path = "../../kortex/harness" }
+turbovec = { path = "../../turbovec/turbovec" }
+tgrep-core = { path = "../../tgrep/tgrep-core" }
+tokio-tungstenite = "0.20"
+futures-util = "0.3"
+bytes = "1"
+lazy_static = "1.5.0"
+enigo = "0.6.1"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+rmp-serde = "1.3"
+
+[[bench]]
+name = "ipc_bench"
+harness = false
+
+# Standalone CLI shim around the kortex_gac llama-server launcher.
+[[bin]]
+name = "kortex-gac-cli"
+path = "src/bin/kortex_gac_cli.rs"
+
+# Standalone CLI shim around the kortex_kvcache proxy, so the launch script can
+# spawn the disk-persistent KV cache without the IDE.
+[[bin]]
+name = "kortex-kvcache-cli"
+path = "src/bin/kortex_kvcache_cli.rs"
+
+
+[profile.bench]
+debug = true
+
+[profile.release]
+panic = "abort"
+# lto=false / codegen-units=16 were Windows-linker workarounds
+# (STATUS_ACCESS_VIOLATION with codegen-units=1). thin-LTO builds green on
+# macOS (verified Milestone D) — revisit per-target profiles if Windows
+# release builds regress.
+lto = "thin"
+opt-level = 2
+codegen-units = 16
+strip = true # smaller installer
+
+[patch.crates-io]
+rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+# rand's git tag pulls rand_core/rand_chacha from the same repo. Patch them
+# explicitly too, so crates that depend on rand_core directly (e.g. rand_distr,
+# used by turbovec) link the SAME rand_core instance — otherwise the git and
+# crates.io copies of rand_core@0.6.4 are distinct crates and trait impls
+# (SeedableRng/Distribution) don't line up. See turbovec integration.
+rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+half = { git = "https://github.com/starkat99/half-rs", tag = "v2.3.1" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+    "Win32_System",
+    "Win32_System_Console",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }

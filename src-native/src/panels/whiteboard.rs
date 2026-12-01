@@ -15,7 +15,7 @@ use crate::app_state::HadesNativeState;
 use crate::ui::icons::{icon_12, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use vscode_rust_app::domain::workspace::whiteboard as wb;
+use ::engine::domain::workspace::whiteboard as wb;
 
 /// Palette offered in the toolbar.
 const COLORS: [u32; 6] = [0xe6e7e9, 0x388bfd, 0x22c55e, 0xf59e0b, 0xef4444, 0xa371f7];

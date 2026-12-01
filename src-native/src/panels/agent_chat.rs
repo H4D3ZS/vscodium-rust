@@ -1352,7 +1352,7 @@ fn local_model_display_name(stem: &str) -> String {
 /// (`domain::services::provider_catalog`), so the numbers match what the
 /// provider actually accepts instead of being guessed from the model name.
 fn model_capability_chips(model_id: &str) -> Vec<String> {
-    use vscode_rust_app::domain::services::provider_catalog as pc;
+    use ::engine::domain::services::provider_catalog as pc;
     let caps = pc::capabilities_for(model_id);
     let mut chips = Vec::new();
     if let Some(ctx) = caps.context_window {

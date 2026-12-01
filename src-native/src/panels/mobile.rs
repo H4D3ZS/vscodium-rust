@@ -921,7 +921,7 @@ fn render_physical_iphone_xr_chassis(
                 // broken on a Mac with Xcode installed and simulators running.
                 // The simulator list lives in the engine's `sim_devices`,
                 // which is deliberately Tauri-free so this build can see it.
-                let sims = vscode_rust_app::domain::mobile::sim_devices::list();
+                let sims = ::engine::domain::mobile::sim_devices::list();
                 div()
                     .flex()
                     .flex_col()
@@ -2026,7 +2026,7 @@ fn render_mobile_toolchain(
                 .children({
                     let android_ok = std::env::var("ANDROID_HOME").is_ok() || std::env::var("ANDROID_SDK_ROOT").is_ok();
                     let java_ok = cached_tool_on_path("java");
-                    let go_ios_ok = vscode_rust_app::domain::sentinel::jbops::go_ios_path().is_some();
+                    let go_ios_ok = ::engine::domain::sentinel::jbops::go_ios_path().is_some();
                     let zsign_ok = cached_tool_on_path("zsign") || cached_tool_on_path("ldid");
                     let cairn_ok = std::path::Path::new("Cairn").exists()
                         || std::path::Path::new("cairn").exists();

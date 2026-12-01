@@ -527,9 +527,9 @@ fn render_history_panel(
         .children({
             let q = state.history_query.trim();
             (!q.is_empty()).then(|| {
-                let hits = vscode_rust_app::domain::shell::task_index::search(
+                let hits = ::engine::domain::shell::task_index::search(
                     &state.agent_threads,
-                    &vscode_rust_app::domain::shell::task_index::Query {
+                    &::engine::domain::shell::task_index::Query {
                         text: q.to_string(),
                         include_archived: state.show_archived_chats,
                         limit: 40,

@@ -2873,12 +2873,12 @@ fn render_advanced_section(
                 ("explainer", "Explainer", "Code explanation & documentation"),
                 ("multi_system", "Multi-System", "Cross-system coordination"),
             ];
-            let tier_label = match vscode_rust_app::gpu_offload::tier() {
-                vscode_rust_app::gpu_offload::ModelTier::Lite => "Lite (single resident model)",
-                vscode_rust_app::gpu_offload::ModelTier::Mid => "Mid",
-                vscode_rust_app::gpu_offload::ModelTier::Full => "Full (per-specialist split)",
+            let tier_label = match ::engine::gpu_offload::tier() {
+                ::engine::gpu_offload::ModelTier::Lite => "Lite (single resident model)",
+                ::engine::gpu_offload::ModelTier::Mid => "Mid",
+                ::engine::gpu_offload::ModelTier::Full => "Full (per-specialist split)",
             };
-            let vram = vscode_rust_app::gpu_offload::detect_vram_gb()
+            let vram = ::engine::gpu_offload::detect_vram_gb()
                 .map(|v| format!(" · {v:.1} GB VRAM detected"))
                 .unwrap_or_default();
             div()
@@ -2999,7 +2999,7 @@ fn render_advanced_section(
                                 .get(key)
                                 .cloned()
                                 .unwrap_or_else(|| {
-                                    vscode_rust_app::gpu_offload::apex_model(key).to_string()
+                                    ::engine::gpu_offload::apex_model(key).to_string()
                                 });
                             render_apex_engine_row(key, label, desc, &current, theme, cx)
                         })),

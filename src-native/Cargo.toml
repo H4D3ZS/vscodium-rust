@@ -8,7 +8,7 @@ name = "vscodium-rust"
 path = "src/main.rs"
 
 [dependencies]
-vscode-rust-app = { package = "vscode-rust-app", path = "../src-tauri", default-features = false }
+engine = { path = "../crates/engine", default-features = false }
 gpui-kit = "0.6.1"
 gpui-kit-assets = "0.6.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
@@ -51,7 +51,7 @@ recommends = "git, python3, gdb"
 assets = [
     ["target/release/vscodium-rust", "usr/bin/vscodium-rust", "755"],
     ["../debian/vscodium-ip-panel", "usr/bin/vscodium-ip-panel", "755"],
-    ["../src-tauri/icons/icon.png", "usr/share/icons/hicolor/512x512/apps/vscodium-rust.png", "644"],
+    ["../crates/engine/icons/icon.png", "usr/share/icons/hicolor/512x512/apps/vscodium-rust.png", "644"],
     ["../debian/vscodium-rust.desktop", "usr/share/applications/vscodium-rust.desktop", "644"],
     ["../debian/vscodium-rust.metainfo.xml", "usr/share/metainfo/vscodium-rust.metainfo.xml", "644"],
 ]
@@ -60,6 +60,9 @@ assets = [
 rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+# candle-core 0.7.1 (via aim-proxy) needs half <=2.4 (rand_distr 0.4) but naga needs
+# half >=2.5: use vendored half v2.4.1, re-versioned to satisfy both.
+half = { path = "vendor/half" }
 gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 # Debug builds were unoptimized (~2-5x slower rendering, typing, and panel

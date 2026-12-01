@@ -35,7 +35,7 @@ pub fn render_extensions_panel(
     // Two different things that were conflated: workspace workflow markdown,
     // and the actual skill catalog that gets injected into the system prompt.
     let workflows = state.workspace_workflows();
-    let skills = vscode_rust_app::domain::extensions::hermes_skills::catalog();
+    let skills = ::engine::domain::extensions::hermes_skills::catalog();
 
     let marketplace_count = state.vsx.marketplace_results.len();
     let installed_count = state.vsx.installed.len();
@@ -1092,7 +1092,7 @@ fn render_mcp_category(
 /// puts in front of the model, so seeing it here is how a user finds out a skill
 /// is or is not reachable.
 fn render_skills_category(
-    skills: &[vscode_rust_app::domain::extensions::hermes_skills::IntegratedSkill],
+    skills: &[::engine::domain::extensions::hermes_skills::IntegratedSkill],
     theme: &Theme,
 ) -> impl IntoElement {
     use std::collections::BTreeMap;
@@ -1172,7 +1172,7 @@ fn render_skills_category(
 /// Category 3: workspace workflow markdown (not skills — see above).
 fn render_hermes_category(
     hermes_skills: &[(String, String, usize)],
-    recent_runs: Vec<vscode_rust_app::domain::services::workflow::Run>,
+    recent_runs: Vec<::engine::domain::services::workflow::Run>,
     theme: &Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {

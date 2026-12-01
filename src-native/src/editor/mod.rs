@@ -1,6 +1,6 @@
 // The editor engine itself lives in the engine crate so its tests can run;
 // it is re-exported here so `crate::editor::engine::…` still resolves.
-pub use vscode_rust_app::domain::shell::editor_engine as engine;
+pub use ::engine::domain::shell::editor_engine as engine;
 
 pub mod view;
 pub mod vsx;
