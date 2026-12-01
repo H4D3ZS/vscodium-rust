@@ -181,8 +181,27 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
         });
     }
 
+    // Native Rust web servers: default for HTML / CSS / SCSS / Less (no Node).
+    for (language, bin) in NATIVE_WEB {
+        let win = format!("{bin}.exe");
+        let command = match resolve_bundled_lsp(bin, &[win.as_str(), bin]) {
+            Some(path) => path.to_string_lossy().to_string(),
+            None if is_command_available(bin) => bin.to_string(),
+            None => continue,
+        };
+        servers.push(DetectedLsp { language: language.to_string(), command, args: Vec::new() });
+    }
+
     servers
 }
+
+/// (language id, server binary) for the in-tree HTML and CSS language servers.
+const NATIVE_WEB: [(&str, &str); 4] = [
+    ("html", "vscodium-html-ls"),
+    ("css", "vscodium-css-ls"),
+    ("scss", "vscodium-css-ls"),
+    ("less", "vscodium-css-ls"),
+];
 
 fn is_command_available(cmd: &str) -> bool {
     let path_var = match std::env::var_os("PATH") {

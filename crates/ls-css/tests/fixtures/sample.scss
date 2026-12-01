@@ -1,0 +1,14 @@
+@use "colors";
+@import "partial";
+$primary: #ff0000;
+$gap: 4px;
+
+@mixin pad($x) { padding: $x; }
+
+.nav {
+  color: $primary;
+  margin: $gap;
+  // line comment
+  &:hover { color: darken($primary, 10%); }
+  .item { @include pad($gap); }
+}

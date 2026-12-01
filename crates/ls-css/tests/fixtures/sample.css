@@ -1,0 +1,22 @@
+@charset "utf-8";
+:root { --brand: #336699; --gap: 8px; }
+
+.card, #hero > .title {
+  colr: red;
+  color: red;
+  color: red;
+  -webkit-border-radius: 4px;
+  background: rgba(255, 0, 0, 0.5) url(img/a.png);
+  margin: 10px var(--gap);
+  display: flex;
+}
+
+.empty { }
+
+@media (min-width: 600px) {
+  .card:hover { opacity: .5; border: 1px solid hsl(120, 100%, 50%) }
+}
+
+/* multi
+   line */
+@font-face { font-family: X; src: url(x.woff2); }

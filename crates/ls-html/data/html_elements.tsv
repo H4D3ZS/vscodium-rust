@@ -1,0 +1,138 @@
+a	s	c1 e12 f1 s1	attributionsourceid attributionsrc charset coords download href hreflang hreftranslate interestfor name ping referrerpolicy rel rev shape target type
+abbr	s	c2 e12 f1 s4	
+acronym	ds	c1 e12 f1 s1	
+address	s	c1 e12 f1 s1	
+area	s	c1 e12 f1 s1	alt attributionsrc coords download href hreflang interestfor nohref ping referrerpolicy rel shape target type
+article	s	c5 e12 f4 s5	
+aside	s	c5 e12 f4 s5	
+audio	s	c3 e12 f3.5 s3.1	autoplay controls controlslist crossorigin disableremoteplayback loading loop muted preload src
+b	s	c1 e12 f1 s1	
+base	s	c1 e12 f1 s3	href target
+bdi	s	c16 e79 f10 s6	
+bdo	s	c15 e12 f10 s4	
+big	ds	c1 e12 f1 s4	
+blockquote	s	c1 e12 f1 s4	cite
+body	s	c1 e12 f1 s1	alink background bgcolor bottommargin leftmargin link rightmargin text topmargin vlink
+br	s	c1 e12 f1 s1	clear
+button	s	c1 e12 f1 s1	command commandfor disabled form formaction formenctype formmethod formnovalidate formtarget interestfor name popovertarget popovertargetaction type value
+camera	xs	c153 e153 f- s-	
+canvas	s	c1 e12 f1.5 s2	content height moz-opaque width
+caption	s	c1 e12 f1 s4	align
+center	ds	c1 e12 f1 s4	
+cite	s	c1 e12 f1 s4	
+code	s	c1 e12 f1 s4	
+col	s	c1 e12 f1 s4	align char charoff span valign width
+colgroup	s	c1 e12 f1 s4	align char charoff span valign width
+data	s	c62 e14 f22 s10	value
+datalist	s	c20 e12 f4 s12.1	
+dd	s	c1 e12 f1 s4	
+del	s	c1 e12 f1 s4	cite datetime
+details	s	c12 e79 f49 s6	name open
+dfn	s	c15 e12 f1 s6	
+dialog	s	c37 e79 f98 s15.4	closedby open
+dir	ds	c1 e12 f1 s4	compact
+div	s	c1 e12 f1 s1	align
+dl	s	c1 e12 f1 s4	
+dt	s	c1 e12 f1 s4	
+em	s	c1 e12 f1 s4	
+embed	s	c1 e12 f1 s4	align height name src type width
+fencedframe	ds	c156 e156 f- s-	allow height width
+fieldset	s	c1 e12 f1 s4	disabled form name
+figcaption	s	c8 e12 f4 s5.1	
+figure	s	c8 e12 f4 s5.1	
+font	ds	c1 e12 f1 s4	color face size
+footer	s	c5 e12 f4 s5	
+form	s	c1 e12 f1 s3	accept-charset action autocomplete enctype method name novalidate rel target
+frame	ds	c1 e12 f1 s3	frameborder marginheight marginwidth name noresize scrolling src
+frameset	ds	c1 e12 f1 s3	cols rows
+geolocation	xs	c144 e144 f- s-	autolocate watch
+h1	s	c1 e12 f1 s1	
+h2	s	c1 e12 f1 s1	
+h3	s	c1 e12 f1 s1	
+h4	s	c1 e12 f1 s1	
+h5	s	c1 e12 f1 s1	
+h6	s	c1 e12 f1 s1	
+head	s	c1 e12 f1 s1	
+header	s	c5 e12 f4 s5	
+hgroup	s	c5 e12 f4 s5	
+hr	s	c1 e12 f1 s3	align color noshade size width
+html	s	c1 e12 f1 s1	version xmlns
+i	s	c1 e12 f1 s1	
+iframe	s	c1 e12 f1 s4	align allow allowfullscreen allowpaymentrequest browsingtopics credentialless cross-origin-top-navigation-by-user-activation csp frameborder height loading longdesc marginheight marginwidth name referrerpolicy sandbox scrolling src srcdoc width
+img	s	c1 e12 f1 s1	align alt attributionsrc border controls crossorigin decoding fetchpriority height hspace ismap loading longdesc name referrerpolicy sizes src srcset usemap vspace width
+input	s	c1 e12 f1 s1	accept align alpha alt autocomplete capture checked colorspace dirname disabled form formaction formenctype formmethod formnovalidate formtarget max maxlength min minlength multiple name pattern placeholder popovertarget popovertargetaction readonly required size src step switch usemap webkitdirectory
+ins	s	c1 e12 f1 s4	cite datetime
+install	xs	c158 e158 f- s-	manifest
+kbd	s	c1 e12 f1 s4	
+label	s	c1 e12 f1 s4	for
+legend	s	c1 e12 f1 s3	align
+li	s	c1 e12 f1 s3	type value
+link	s	c1 e12 f1 s4	as blocking charset crossorigin disabled fetchpriority href hreflang imagesizes imagesrcset integrity media referrerpolicy rel rev sizes target type
+main	s	c26 e12 f21 s7	
+map	s	c1 e12 f1 s1	name
+mark	s	c7 e12 f4 s5.1	
+marquee	ds	c1 e12 f65 s1.2	behavior bgcolor direction height hspace loop scrollamount scrolldelay truespeed vspace width
+menu	s	c1 e12 f1 s3	
+meta	s	c1 e12 f1 s1	charset content http-equiv name scheme
+meter	s	c6 e13 f16 s6	high low max min optimum value
+microphone	xs	c153 e153 f- s-	
+model	xs	c- e- f- s27	autoplay height loop src stagemode width
+nav	s	c5 e12 f4 s5	
+nobr	ds	c1 e12 f1 s4	
+noembed	ds	c1 e12 f1 s4	
+noframes	ds	c1 e12 f1 s3	
+noscript	s	c1 e12 f1 s3	
+object	s	c1 e12 f1 s3	archive border classid codebase codetype data declare form height name standby type usemap width
+ol	s	c1 e12 f1 s4	compact reversed start type
+optgroup	s	c1 e12 f1 s4	disabled label
+option	s	c1 e12 f1 s4	disabled label selected value
+output	s	c10 e18 f4 s7	for form name
+p	s	c1 e12 f1 s1	
+param	ds	c1 e12 f1 s4	name type value valuetype
+picture	s	c38 e13 f38 s9.1	
+plaintext	ds	c1 e12 f4 s4	
+pre	s	c1 e12 f1 s4	width
+progress	s	c6 e12 f6 s6	max value
+q	s	c1 e12 f1 s3	cite
+rb	ds	c5 e79 f38 s5	
+rp	s	c5 e12 f38 s5	
+rt	s	c5 e12 f38 s5	
+rtc	ds	c47 e79 f33 s8	
+ruby	s	c5 e12 f38 s5	
+s	s	c1 e12 f1 s4	
+samp	s	c1 e12 f1 s4	
+script	s	c1 e12 f1 s3	async attributionsrc blocking crossorigin defer fetchpriority integrity nomodule referrerpolicy src type
+search	s	c118 e118 f118 s17	
+section	s	c5 e12 f4 s5	
+select	s	c1 e12 f1 s1	autocomplete disabled form multiple name required size
+selectedcontent	s	c135 e135 f- s27	
+slot	s	c53 e79 f63 s10	name
+small	s	c1 e12 f1 s4	
+source	s	c3 e12 f3.5 s3.1	height media sizes src srcset type width
+span	s	c1 e12 f1 s1	
+strike	ds	c1 e12 f1 s4	
+strong	s	c1 e12 f1 s4	
+style	s	c1 e12 f1 s1	blocking media type
+sub	s	c1 e12 f1 s4	
+summary	s	c12 e79 f49 s6	
+sup	s	c1 e12 f1 s4	
+table	s	c1 e12 f1 s1	align bgcolor border cellpadding cellspacing frame rules summary width
+tbody	s	c1 e12 f1 s1	align bgcolor char charoff valign
+td	s	c1 e12 f1 s1	abbr align axis bgcolor char charoff colspan headers rowspan scope valign width
+template	s	c26 e13 f22 s8	for shadowrootclonable shadowrootcustomelementregistry shadowrootdelegatesfocus shadowrootmode shadowrootreferencetarget shadowrootserializable shadowrootslotassignment
+textarea	s	c1 e12 f1 s4	autocomplete cols dirname disabled form maxlength minlength name placeholder readonly required rows wrap
+tfoot	s	c1 e12 f1 s1	align bgcolor char charoff valign
+th	s	c1 e12 f1 s1	abbr align axis bgcolor char charoff colspan headers rowspan scope valign width
+thead	s	c1 e12 f1 s1	align bgcolor char charoff valign
+time	s	c62 e14 f22 s7	datetime
+title	s	c1 e12 f1 s1	
+tr	s	c1 e12 f1 s1	align bgcolor char charoff valign
+track	s	c23 e12 f31 s6	default kind label src srclang
+tt	ds	c1 e12 f1 s4	
+u	s	c1 e12 f1 s1	
+ul	s	c1 e12 f1 s4	compact type
+usermedia	xs	c151 e151 f- s-	
+var	s	c1 e12 f1 s4	
+video	s	c3 e12 f3.5 s3.1	autoplay controls controlslist crossorigin disablepictureinpicture disableremoteplayback height loading loop muted playsinline poster preload src width
+wbr	s	c1 e12 f1 s4	
+xmp	ds	c1 e12 f1 s4	
