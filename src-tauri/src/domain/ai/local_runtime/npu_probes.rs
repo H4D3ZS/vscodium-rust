@@ -20,7 +20,7 @@ pub fn default_probes(cpu_brand: &str) -> Vec<Box<dyn NpuProbe>> {
     v
 }
 
-/// XDNA generation from the CPU brand string; `None` for non-Ryzen-AI parts.
+/// XDNA generation from the CPU brand string: Ryzen AI parts are XDNA2.
 pub fn family_from_cpu(brand: &str) -> &'static str {
     if brand.to_lowercase().contains("ryzen ai") {
         "XDNA2"

@@ -171,8 +171,10 @@ pub async fn test_chat(ai: &LocalAi, prompt: &str) -> Result<String, String> {
     let body = serde_json::json!({
         "model": ai.model_id,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 64,
-        "temperature": 0.2
+        "max_tokens": 160,
+        "temperature": 0.2,
+        // Reasoning models (Qwen3) otherwise spend the whole budget thinking.
+        "chat_template_kwargs": {"enable_thinking": false}
     });
     let resp: serde_json::Value = reqwest::Client::new()
         .post(format!("{}/chat/completions", ai.chat.base_url()))
@@ -185,10 +187,12 @@ pub async fn test_chat(ai: &LocalAi, prompt: &str) -> Result<String, String> {
         .json()
         .await
         .map_err(|e| e.to_string())?;
-    resp.pointer("/choices/0/message/content")
-        .and_then(|c| c.as_str())
-        .map(|s| s.trim().to_string())
-        .ok_or_else(|| format!("unexpected response: {resp}"))
+    let msg = resp.pointer("/choices/0/message").ok_or_else(|| format!("unexpected response: {resp}"))?;
+    let text = |k: &str| msg.get(k).and_then(|c| c.as_str()).map(str::trim).filter(|s| !s.is_empty());
+    text("content")
+        .or_else(|| text("reasoning_content"))
+        .map(str::to_string)
+        .ok_or_else(|| format!("empty reply: {resp}"))
 }
 
 #[cfg(test)]

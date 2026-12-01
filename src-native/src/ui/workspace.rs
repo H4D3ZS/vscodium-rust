@@ -128,6 +128,8 @@ pub fn render_workspace(
         )
         // Bottom: Status Bar
         .child(render_status_bar(state, cx))
+        // Local AI setup wizard
+        .children(crate::panels::local_ai_view::render_overlay(state, cx))
         // Quick Open Floating Overlay
         .children(render_quick_open_overlay(state, quick_open, cx))
         // Interactive Input Box Overlay

@@ -6,7 +6,7 @@ pub mod release;
 pub mod server;
 
 use super::backend::{Endpoint, Job, LocalAi, RuntimeBackend, RuntimeDownload, StageFn};
-use super::catalog::{Catalog, ModelEntry};
+use super::catalog::ModelEntry;
 use super::download::{download, ModelSource, Progress};
 use super::hardware::HardwareProfile;
 use super::{paths, process};
@@ -121,9 +121,4 @@ impl RuntimeBackend for LlamaCppBackend {
     fn stop(&self) {
         process::stop_all();
     }
-}
-
-/// Convenience for the manager: is `catalog` able to serve anything here?
-pub fn has_models(catalog: &Catalog) -> bool {
-    catalog.models.iter().any(|m| m.gguf().is_some())
 }
