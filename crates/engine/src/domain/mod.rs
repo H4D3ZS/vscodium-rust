@@ -15,10 +15,10 @@ pub mod indexing;
 pub mod knowledge;
 pub mod memory;
 pub mod mobile;
-pub mod mobhunt;
+pub use ::mobhunt; // crates/mobhunt
 pub mod safe_io;
 pub mod security;
-pub mod sentinel;
+pub use ::sentinel; // crates/sentinel
 pub use ::terminal; // crates/terminal
 pub mod services;
 pub mod shell;
