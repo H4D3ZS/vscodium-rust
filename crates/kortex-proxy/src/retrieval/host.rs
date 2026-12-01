@@ -3,7 +3,7 @@
 //!
 //! On start it:
 //!   1. resolves the workspace root and the local embedding backend,
-//!   2. builds (or reuses) a **libaim catalog** at `<root>/.aim/kortex/`
+//!   2. builds (or reuses) a **kortex_aim catalog** at `<root>/.aim/kortex/`
 //!      using the dense HTTP embedder the IDE already runs
 //!      (`Qwen3-Embedding-0.6B-GGUF` on Lemonade),
 //!   3. points `aim-proxy` at that catalog + workspace + upstream via the
@@ -22,7 +22,6 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
-use crate::EventSink;
 
 /// Global proxy state — one at a time, guarded by a plain Mutex (cheap, infrequent).
 static PROXY: Mutex<Option<ProxyState>> = Mutex::new(None);
@@ -49,21 +48,30 @@ pub struct RetrievalStatus {
     pub catalog_dir: Option<String>,
 }
 
+/// Receives `(event, payload)` pairs: `aim-index-progress` while a catalog is
+/// built and `kortex:retrieval-status` once the proxy is up.
+pub type EventFn = Arc<dyn Fn(&str, serde_json::Value) + Send + Sync>;
+
 /// Everything `start` needs, resolved by the caller.
 pub struct StartOptions {
     /// Workspace root the `.aim` catalog is built from.
     pub root: PathBuf,
-    /// Local OpenAI-compatible backend (Lemonade) — also the embedder endpoint.
+    /// Local OpenAI-compatible backend (Lemonade); the embedder endpoint.
     pub backend: String,
+    /// Where augmented requests are forwarded. Resolved by the caller so it can
+    /// route through another proxy (KV cache, Akashic) instead of `backend`.
+    pub upstream: String,
+    /// Dense embedding model used to build the catalog.
+    pub embed_model: String,
     /// Rebuild the catalog even if one exists.
     pub rebuild: bool,
-    /// Receives `aim-index-progress` events while a catalog is built.
-    pub sink: Option<Arc<dyn EventSink>>,
+    /// Optional event receiver.
+    pub events: Option<EventFn>,
 }
 
-fn emit(sink: &Option<Arc<dyn EventSink>>, event: &str, payload: serde_json::Value) {
-    if let Some(s) = sink {
-        s.emit(event, payload);
+fn emit(sink: &Option<EventFn>, event: &str, payload: serde_json::Value) {
+    if let Some(f) = sink {
+        f(event, payload);
     }
 }
 
@@ -73,19 +81,19 @@ struct CatalogInfo {
     chunks: usize,
 }
 
-/// Build the libaim catalog at `<root>/.aim/kortex/` if it's missing (or
+/// Build the kortex_aim catalog at `<root>/.aim/kortex/` if it's missing (or
 /// `rebuild`), else reuse it. The (blocking, CPU-heavy) index runs on the
 /// blocking pool and streams `aim-index-progress` events to `sink`. A build failure is
 /// non-fatal — the proxy still starts as a pass-through.
 async fn ensure_catalog(
-    sink: &Option<Arc<dyn EventSink>>,
+    sink: &Option<EventFn>,
     root: &PathBuf,
     embed_base: &str,
     embed_model: &str,
     rebuild: bool,
 ) -> CatalogInfo {
     let dir = root.join(".aim").join("kortex");
-    let needs_build = rebuild || !dir.join(libaim::CONTAINER_FILE).exists();
+    let needs_build = rebuild || !dir.join(kortex_aim::CONTAINER_FILE).exists();
 
     if needs_build {
         emit(sink, "aim-index-progress", serde_json::json!({ "status": "started" }));
@@ -97,16 +105,16 @@ async fn ensure_catalog(
             sink.clone(),
         );
         let built = tokio::task::spawn_blocking(
-            move || -> Result<libaim::IndexStats, String> {
+            move || -> Result<kortex_aim::IndexStats, String> {
                 std::fs::create_dir_all(&cat)
                     .map_err(|e| format!("create {}: {e}", cat.display()))?;
-                let embedder = libaim::embed_http::HttpEmbedder::autodetect(&base, &model)
+                let embedder = kortex_aim::embed_http::HttpEmbedder::autodetect(&base, &model)
                     .map_err(|e| format!("no embedding endpoint at {base} for `{model}`: {e}"))?;
-                let opts = libaim::IndexOptions {
+                let opts = kortex_aim::IndexOptions {
                     out_dir: Some(cat.clone()),
                     ..Default::default()
                 };
-                libaim::index_workspace(&r, &embedder, &opts, |files_done, chunks| {
+                kortex_aim::index_workspace(&r, &embedder, &opts, |files_done, chunks| {
                     emit(
                         &sink2,
                         "aim-index-progress",
@@ -139,7 +147,7 @@ async fn ensure_catalog(
         }
     }
 
-    match libaim::Catalog::open(&dir) {
+    match kortex_aim::Catalog::open(&dir) {
         Ok(c) => CatalogInfo { chunks: c.len(), active: c.len() > 0, dir },
         Err(_) => CatalogInfo { chunks: 0, active: false, dir },
     }
@@ -157,21 +165,8 @@ pub async fn start(opts: StartOptions) -> Result<u16, String> {
     }
 
     let port: u16 = 1536;
-    let StartOptions { root: root_path, backend, rebuild, sink } = opts;
-    let backend = backend.trim_end_matches('/').to_string();
-    // Compose the two kortex layers: if the KV-slot cache proxy is up, forward
-    // *through* it so a request gets both the smaller retrieved prompt AND
-    // prefix-reuse. Otherwise talk to the backend directly. The catalog is
-    // always built against the real backend's embedder, not the proxy.
-    let upstream = crate::kortex_kvcache::running_proxy_urls()
-        .map(|(proxy_url, _)| proxy_url)
-        .unwrap_or_else(|| backend.clone());
-    // Offline knowledge layer: route through Akashic when it's installed.
-    let upstream = crate::akashic::ensure_running(&upstream)
-        .await
-        .unwrap_or(upstream);
-    let embed_base = backend;
-    let embed_model = crate::domain::indexing::embeddings::default_embed_model().to_string();
+    let StartOptions { root: root_path, backend, upstream, embed_model, rebuild, events: sink } = opts;
+    let embed_base = backend.trim_end_matches('/').to_string();
 
     let cat = ensure_catalog(&sink, &root_path, &embed_base, &embed_model, rebuild).await;
 
@@ -180,8 +175,8 @@ pub async fn start(opts: StartOptions) -> Result<u16, String> {
     std::env::set_var("KORTEX_WORKSPACE", &root_path);
     std::env::set_var("KORTEX_UPSTREAM_OPENAI", &upstream);
 
-    let router_state = aim_proxy::server::AppState::from_env();
-    let router = aim_proxy::server::build_router(router_state);
+    let router_state = super::server::AppState::from_env();
+    let router = super::server::build_router(router_state);
 
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     let listener = tokio::net::TcpListener::bind(addr)
@@ -235,7 +230,6 @@ pub async fn stop() -> Result<(), String> {
         .take()
         .ok_or("Retrieval proxy is not running")?;
     let _ = state.shutdown_tx.send(());
-    crate::akashic::stop();
     println!("[kortex-retrieval] stopped");
     Ok(())
 }
@@ -259,26 +253,4 @@ pub fn status() -> RetrievalStatus {
             catalog_dir: None,
         },
     }
-}
-
-/// Convenience for the IDE: resolve the root (explicit `root`, else the editor's
-/// active root, else cwd) and the backend from `EditorState`, then `start`.
-pub async fn start_for_state(
-    state: &Arc<crate::EditorState>,
-    root: Option<String>,
-    rebuild: bool,
-) -> Result<u16, String> {
-    let root = match root.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-        Some(r) => PathBuf::from(r),
-        None => state
-            .editor
-            .active_root
-            .lock()
-            .await
-            .clone()
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
-    };
-    let backend = state.ai.engine.lemonade_base().await;
-    let sink = state.event_sink.read().ok().and_then(|g| g.clone());
-    start(StartOptions { root, backend, rebuild, sink }).await
 }

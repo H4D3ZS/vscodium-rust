@@ -9,7 +9,7 @@
 //!
 //! How it ships into the project:
 //!   1. Caller starts llama-server with `--slot-save-path <slot_dir>`.
-//!   2. `kortex_kvcache_start` boots an axum proxy on `proxy_port` that
+//!   2. `start_with` boots an axum proxy on `proxy_port` that
 //!      forwards to the llama-server `upstream_url`.
 //!   3. IDE clients point at the proxy URL instead of the raw upstream.
 
@@ -18,7 +18,12 @@ pub mod anthropic;
 pub mod capability;
 pub mod llamacpp;
 pub mod proxy;
+mod forward;
+mod intercept;
+mod save;
+mod tier2;
 pub mod response_cache;
+pub mod rewrite;
 pub mod store;
 pub mod telemetry;
 pub mod trace;
@@ -26,6 +31,7 @@ pub mod types;
 
 use std::sync::{Arc, Mutex};
 
+pub use rewrite::{RequestRewriter, RewriterFactory};
 pub use llamacpp::{LlamaCppClient, ServerProps};
 pub use store::{align_save_count, plan_save_count, sha256_tokens_hex, slotbin_path, CacheStore};
 pub use types::{
@@ -60,7 +66,10 @@ fn set_proxy(state: Option<Arc<proxy::ProxyState>>) {
     }
 }
 
-pub async fn kortex_kvcache_start(mut opts: KvCacheOptions) -> Result<u16, String> {
+pub async fn start_with(
+    mut opts: KvCacheOptions,
+    rewriter: rewrite::RewriterFactory<'_>,
+) -> Result<u16, String> {
     if current_proxy().is_some() {
         return Err("kvcache proxy already running; stop it first".into());
     }
@@ -129,7 +138,7 @@ pub async fn kortex_kvcache_start(mut opts: KvCacheOptions) -> Result<u16, Strin
         false
     };
 
-    let state = Arc::new(proxy::ProxyState::new(opts, store, resolved_tier, grammar_ok));
+    let state = Arc::new(proxy::ProxyState::new(opts, store, resolved_tier, rewriter(grammar_ok)));
 
     // Smoke-check the upstream once before binding the listener; we want
     // launch errors to surface here, not as a 502 on first request.
@@ -161,7 +170,7 @@ pub async fn kortex_kvcache_start(mut opts: KvCacheOptions) -> Result<u16, Strin
     Ok(port)
 }
 
-pub async fn kortex_kvcache_stop() -> Result<(), String> {
+pub async fn stop() -> Result<(), String> {
     if let Some(state) = current_proxy() {
         // Flush a shutdown checkpoint of the live in-memory session before
         // we tear down the proxy. ds4 calls this `KV_REASON_SHUTDOWN`; it's

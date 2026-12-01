@@ -25,6 +25,99 @@ use serde_json::{json, Map, Value};
 
 // ─────────────────────────── request: Anthropic → OpenAI ────────────────────
 
+/// Append the OpenAI form of one Anthropic message to `messages`. One Anthropic
+/// message can become several (one `tool` message per `tool_result` block).
+fn convert_message(m: &Value, messages: &mut Vec<Value>) {
+    let role = m.get("role").and_then(Value::as_str).unwrap_or("user");
+    let content = m.get("content");
+
+    // Simple string content.
+    if let Some(s) = content.and_then(Value::as_str) {
+        messages.push(json!({ "role": role, "content": s }));
+        return;
+    }
+
+    let blocks = match content.and_then(Value::as_array) {
+        Some(b) => b,
+        None => {
+            messages.push(json!({ "role": role, "content": "" }));
+            return;
+        }
+    };
+
+    // A user message carrying tool_result block(s) becomes one OpenAI
+    // `tool` message per result (OpenAI has no multi-result role).
+    let mut text_parts: Vec<String> = Vec::new();
+    let mut tool_calls: Vec<Value> = Vec::new();
+    let mut emitted_tool_msg = false;
+
+    for b in blocks {
+        match b.get("type").and_then(Value::as_str).unwrap_or("") {
+            "text" => {
+                if let Some(t) = b.get("text").and_then(Value::as_str) {
+                    text_parts.push(t.to_string());
+                }
+            }
+            "thinking" | "redacted_thinking" => {
+                // Keep the reasoning visible as plain text rather than drop it.
+                if let Some(t) = b.get("thinking").and_then(Value::as_str) {
+                    text_parts.push(t.to_string());
+                }
+            }
+            "tool_use" => {
+                let id = b.get("id").and_then(Value::as_str).unwrap_or("");
+                let name = b.get("name").and_then(Value::as_str).unwrap_or("");
+                let input = b.get("input").cloned().unwrap_or_else(|| json!({}));
+                tool_calls.push(json!({
+                    "id": id,
+                    "type": "function",
+                    "function": {
+                        "name": name,
+                        "arguments": serde_json::to_string(&input).unwrap_or_else(|_| "{}".into()),
+                    }
+                }));
+            }
+            "tool_result" => {
+                let tid = b.get("tool_use_id").and_then(Value::as_str).unwrap_or("");
+                let body = flatten_text(b.get("content").unwrap_or(&Value::Null))
+                    .unwrap_or_default();
+                let body = if b.get("is_error").and_then(Value::as_bool).unwrap_or(false) {
+                    format!("[tool error] {body}")
+                } else {
+                    body
+                };
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": tid,
+                    "content": body,
+                }));
+                emitted_tool_msg = true;
+            }
+            "image" => {
+                text_parts.push("[image omitted — not supported over the kortex bridge]".into());
+            }
+            other => {
+                tracing::debug!("[anthropic] ignoring unknown content block '{other}'");
+            }
+        }
+    }
+
+    let joined = text_parts.join("\n");
+    if !tool_calls.is_empty() {
+        let mut msg = Map::new();
+        msg.insert("role".into(), json!("assistant"));
+        msg.insert(
+            "content".into(),
+            if joined.is_empty() { Value::Null } else { json!(joined) },
+        );
+        msg.insert("tool_calls".into(), Value::Array(tool_calls));
+        messages.push(Value::Object(msg));
+    } else if !joined.is_empty() || !emitted_tool_msg {
+        // Plain text turn (or an empty turn we still need to represent).
+        messages.push(json!({ "role": role, "content": joined }));
+    }
+}
+
 /// Translate an Anthropic `/v1/messages` request body into an OpenAI
 /// `/v1/chat/completions` body. Errors only on structurally invalid input
 /// (e.g. `messages` not an array).
@@ -43,94 +136,7 @@ pub fn anthropic_to_openai(a: &Value) -> Result<Value> {
     }
 
     for m in obj.get("messages").and_then(Value::as_array).into_iter().flatten() {
-        let role = m.get("role").and_then(Value::as_str).unwrap_or("user");
-        let content = m.get("content");
-
-        // Simple string content.
-        if let Some(s) = content.and_then(Value::as_str) {
-            messages.push(json!({ "role": role, "content": s }));
-            continue;
-        }
-
-        let blocks = match content.and_then(Value::as_array) {
-            Some(b) => b,
-            None => {
-                messages.push(json!({ "role": role, "content": "" }));
-                continue;
-            }
-        };
-
-        // A user message carrying tool_result block(s) becomes one OpenAI
-        // `tool` message per result (OpenAI has no multi-result role).
-        let mut text_parts: Vec<String> = Vec::new();
-        let mut tool_calls: Vec<Value> = Vec::new();
-        let mut emitted_tool_msg = false;
-
-        for b in blocks {
-            match b.get("type").and_then(Value::as_str).unwrap_or("") {
-                "text" => {
-                    if let Some(t) = b.get("text").and_then(Value::as_str) {
-                        text_parts.push(t.to_string());
-                    }
-                }
-                "thinking" | "redacted_thinking" => {
-                    // Keep the reasoning visible as plain text rather than drop it.
-                    if let Some(t) = b.get("thinking").and_then(Value::as_str) {
-                        text_parts.push(t.to_string());
-                    }
-                }
-                "tool_use" => {
-                    let id = b.get("id").and_then(Value::as_str).unwrap_or("");
-                    let name = b.get("name").and_then(Value::as_str).unwrap_or("");
-                    let input = b.get("input").cloned().unwrap_or_else(|| json!({}));
-                    tool_calls.push(json!({
-                        "id": id,
-                        "type": "function",
-                        "function": {
-                            "name": name,
-                            "arguments": serde_json::to_string(&input).unwrap_or_else(|_| "{}".into()),
-                        }
-                    }));
-                }
-                "tool_result" => {
-                    let tid = b.get("tool_use_id").and_then(Value::as_str).unwrap_or("");
-                    let body = flatten_text(b.get("content").unwrap_or(&Value::Null))
-                        .unwrap_or_default();
-                    let body = if b.get("is_error").and_then(Value::as_bool).unwrap_or(false) {
-                        format!("[tool error] {body}")
-                    } else {
-                        body
-                    };
-                    messages.push(json!({
-                        "role": "tool",
-                        "tool_call_id": tid,
-                        "content": body,
-                    }));
-                    emitted_tool_msg = true;
-                }
-                "image" => {
-                    text_parts.push("[image omitted — not supported over the kortex bridge]".into());
-                }
-                other => {
-                    tracing::debug!("[anthropic] ignoring unknown content block '{other}'");
-                }
-            }
-        }
-
-        let joined = text_parts.join("\n");
-        if !tool_calls.is_empty() {
-            let mut msg = Map::new();
-            msg.insert("role".into(), json!("assistant"));
-            msg.insert(
-                "content".into(),
-                if joined.is_empty() { Value::Null } else { json!(joined) },
-            );
-            msg.insert("tool_calls".into(), Value::Array(tool_calls));
-            messages.push(Value::Object(msg));
-        } else if !joined.is_empty() || !emitted_tool_msg {
-            // Plain text turn (or an empty turn we still need to represent).
-            messages.push(json!({ "role": role, "content": joined }));
-        }
+        convert_message(m, &mut messages);
     }
 
     let mut out = Map::new();
@@ -394,200 +400,4 @@ pub fn anthropic_message_to_sse(msg: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Synthetic — shaped from the public Anthropic Messages API docs, not a
-    // live Claude Code capture. Replace with a real capture when one exists
-    // (plan §2.3 "Done when").
-    fn cc_request() -> Value {
-        json!({
-            "model": "claude-sonnet-4-5",
-            "max_tokens": 1024,
-            "temperature": 0,
-            "system": [
-                { "type": "text", "text": "You are a coding agent." },
-                { "type": "text", "text": "Be terse.", "cache_control": { "type": "ephemeral" } }
-            ],
-            "tools": [
-                { "name": "read_file",
-                  "description": "Read a file",
-                  "input_schema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } }
-            ],
-            "tool_choice": { "type": "auto" },
-            "stop_sequences": ["\n\nHuman:"],
-            "stream": true,
-            "messages": [
-                { "role": "user", "content": "read config.toml" },
-                { "role": "assistant", "content": [
-                    { "type": "text", "text": "on it" },
-                    { "type": "tool_use", "id": "toolu_01", "name": "read_file", "input": { "path": "config.toml" } }
-                ]},
-                { "role": "user", "content": [
-                    { "type": "tool_result", "tool_use_id": "toolu_01", "content": "port = 8080" }
-                ]}
-            ]
-        })
-    }
-
-    #[test]
-    fn request_system_blocks_become_a_system_message() {
-        let o = anthropic_to_openai(&cc_request()).unwrap();
-        let msgs = o["messages"].as_array().unwrap();
-        assert_eq!(msgs[0]["role"], "system");
-        assert_eq!(msgs[0]["content"], "You are a coding agent.\nBe terse.");
-    }
-
-    #[test]
-    fn request_tool_use_and_result_round_trip_to_openai_shape() {
-        let o = anthropic_to_openai(&cc_request()).unwrap();
-        let msgs = o["messages"].as_array().unwrap();
-        // system, user, assistant(tool_calls), tool
-        assert_eq!(msgs.len(), 4);
-        assert_eq!(msgs[1]["role"], "user");
-        assert_eq!(msgs[1]["content"], "read config.toml");
-
-        let asst = &msgs[2];
-        assert_eq!(asst["role"], "assistant");
-        assert_eq!(asst["content"], "on it");
-        let call = &asst["tool_calls"][0];
-        assert_eq!(call["id"], "toolu_01");
-        assert_eq!(call["type"], "function");
-        assert_eq!(call["function"]["name"], "read_file");
-        assert_eq!(call["function"]["arguments"], "{\"path\":\"config.toml\"}");
-
-        let tool = &msgs[3];
-        assert_eq!(tool["role"], "tool");
-        assert_eq!(tool["tool_call_id"], "toolu_01");
-        assert_eq!(tool["content"], "port = 8080");
-    }
-
-    #[test]
-    fn request_tools_and_params_translate() {
-        let o = anthropic_to_openai(&cc_request()).unwrap();
-        assert_eq!(o["model"], "claude-sonnet-4-5");
-        assert_eq!(o["max_tokens"], 1024);
-        assert_eq!(o["temperature"], 0);
-        assert_eq!(o["stream"], true);
-        assert_eq!(o["stop"][0], "\n\nHuman:");
-        assert_eq!(o["tool_choice"], "auto");
-        let t = &o["tools"][0];
-        assert_eq!(t["type"], "function");
-        assert_eq!(t["function"]["name"], "read_file");
-        assert_eq!(t["function"]["parameters"]["required"][0], "path");
-    }
-
-    #[test]
-    fn tool_choice_any_becomes_required() {
-        let mut r = cc_request();
-        r["tool_choice"] = json!({ "type": "any" });
-        let o = anthropic_to_openai(&r).unwrap();
-        assert_eq!(o["tool_choice"], "required");
-
-        r["tool_choice"] = json!({ "type": "tool", "name": "read_file" });
-        let o = anthropic_to_openai(&r).unwrap();
-        assert_eq!(o["tool_choice"]["function"]["name"], "read_file");
-    }
-
-    #[test]
-    fn response_text_and_tool_calls_become_content_blocks() {
-        let openai = json!({
-            "id": "chatcmpl-9",
-            "model": "escha",
-            "choices": [{
-                "index": 0,
-                "finish_reason": "tool_calls",
-                "message": {
-                    "role": "assistant",
-                    "content": "let me check",
-                    "tool_calls": [{
-                        "id": "call_1", "type": "function",
-                        "function": { "name": "read_file", "arguments": "{\"path\":\"a.txt\"}" }
-                    }]
-                }
-            }],
-            "usage": { "prompt_tokens": 12, "completion_tokens": 7 }
-        });
-        let a = openai_response_to_anthropic(&openai);
-        assert_eq!(a["type"], "message");
-        assert_eq!(a["role"], "assistant");
-        assert_eq!(a["stop_reason"], "tool_use");
-        assert_eq!(a["content"][0]["type"], "text");
-        assert_eq!(a["content"][0]["text"], "let me check");
-        assert_eq!(a["content"][1]["type"], "tool_use");
-        assert_eq!(a["content"][1]["name"], "read_file");
-        assert_eq!(a["content"][1]["input"]["path"], "a.txt");
-        assert_eq!(a["usage"]["input_tokens"], 12);
-        assert_eq!(a["usage"]["output_tokens"], 7);
-    }
-
-    #[test]
-    fn finish_reason_maps() {
-        let mk = |fr: &str| {
-            json!({ "choices": [{ "finish_reason": fr, "message": { "content": "x" } }] })
-        };
-        assert_eq!(openai_response_to_anthropic(&mk("stop"))["stop_reason"], "end_turn");
-        assert_eq!(openai_response_to_anthropic(&mk("length"))["stop_reason"], "max_tokens");
-        assert_eq!(openai_response_to_anthropic(&mk("tool_calls"))["stop_reason"], "tool_use");
-    }
-
-    #[test]
-    fn sse_render_is_well_formed_and_ordered() {
-        let msg = openai_response_to_anthropic(&json!({
-            "id": "chatcmpl-x", "model": "escha",
-            "choices": [{ "finish_reason": "stop", "message": { "content": "hello world" } }],
-            "usage": { "prompt_tokens": 3, "completion_tokens": 2 }
-        }));
-        let sse = anthropic_message_to_sse(&msg);
-        let events: Vec<&str> = sse
-            .lines()
-            .filter_map(|l| l.strip_prefix("event: "))
-            .collect();
-        assert_eq!(
-            events,
-            vec![
-                "message_start",
-                "content_block_start",
-                "content_block_delta",
-                "content_block_stop",
-                "message_delta",
-                "message_stop",
-            ]
-        );
-        // every data line parses as JSON
-        for d in sse.lines().filter_map(|l| l.strip_prefix("data: ")) {
-            serde_json::from_str::<Value>(d).unwrap();
-        }
-        assert!(sse.contains("\"text_delta\""));
-        assert!(sse.contains("hello world"));
-    }
-
-    #[test]
-    fn sse_tool_use_block_uses_input_json_delta() {
-        let msg = openai_response_to_anthropic(&json!({
-            "choices": [{
-                "finish_reason": "tool_calls",
-                "message": { "content": null, "tool_calls": [{
-                    "id": "call_9", "type": "function",
-                    "function": { "name": "grep", "arguments": "{\"q\":\"fn main\"}" }
-                }]}
-            }]
-        }));
-        let sse = anthropic_message_to_sse(&msg);
-        assert!(sse.contains("\"input_json_delta\""));
-        assert!(sse.contains("partial_json"));
-        assert!(sse.contains("fn main"));
-    }
-
-    #[test]
-    fn plain_string_messages_still_work() {
-        let r = json!({
-            "model": "m", "max_tokens": 10,
-            "messages": [{ "role": "user", "content": "hi" }]
-        });
-        let o = anthropic_to_openai(&r).unwrap();
-        assert_eq!(o["messages"][0]["role"], "user");
-        assert_eq!(o["messages"][0]["content"], "hi");
-        assert!(o.get("tools").is_none());
-    }
-}
+mod tests;

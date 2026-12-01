@@ -54,8 +54,7 @@ tracing = "0.1.40"
 rusqlite = { version = "0.43", features = ["bundled"] }
 chrono = "0.4"
 dirs = "5"
-libaim = { path = "../../kortex/libaim" }
-aim-proxy = { path = "../../kortex/aim-proxy" }
+kortex-proxy = { path = "../kortex-proxy" }
 candle-core = "=0.7.1"
 # Not used directly: enables half/rand_distr so candle-core builds.
 half = { version = "2.3", default-features = false, features = ["num-traits", "rand_distr"] }

@@ -181,25 +181,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aim-proxy"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "candle-core",
- "candle-nn",
- "candle-transformers",
- "image 0.24.9",
- "libaim",
- "rand 0.8.6",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tower-http 0.5.2",
-]
-
-[[package]]
 name = "aligned"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -775,15 +756,6 @@ dependencies = [
 
 [[package]]
 name = "bit-set"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0700ddab506f33b20a03b13996eccd309a48e5ff77d0d95926aa0210fb4e95f1"
-dependencies = [
- "bit-vec 0.6.3",
-]
-
-[[package]]
-name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08807e080ed7f9d5433fa9b275196cfc35414f66a0c79d864dc51a0d825231a3"
@@ -799,12 +771,6 @@ checksum = "34ddef2995421ab6a5c779542c81ee77c115206f4ad9d5a8e05f4ff49716a3dd"
 dependencies = [
  "bit-vec 0.9.1",
 ]
-
-[[package]]
-name = "bit-vec"
-version = "0.6.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "349f9b6a179ed607305526ca489b34ad0a41aed5f7980fa90eb03160b69598fb"
 
 [[package]]
 name = "bit-vec"
@@ -1191,40 +1157,6 @@ dependencies = [
  "thiserror 1.0.69",
  "yoke 0.7.5",
  "zip",
-]
-
-[[package]]
-name = "candle-nn"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80a0c5302dd952d02987435bf27c8564d9f681095e69bbb851102a9d6898f70b"
-dependencies = [
- "candle-core",
- "half",
- "num-traits",
- "rayon",
- "safetensors",
- "serde",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "candle-transformers"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4faabe4a2993ecb312ab99b4b6b3f18304d4930d35f84585b8bb61b564e3bfb6"
-dependencies = [
- "byteorder",
- "candle-core",
- "candle-nn",
- "fancy-regex 0.13.0",
- "num-traits",
- "rand 0.8.6",
- "rayon",
- "serde",
- "serde_json",
- "serde_plain",
- "tracing",
 ]
 
 [[package]]
@@ -2136,7 +2068,6 @@ name = "engine"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "aim-proxy",
  "anyhow",
  "async-trait",
  "axum",
@@ -2160,8 +2091,8 @@ dependencies = [
  "keyring",
  "kortex-gac",
  "kortex-harness",
+ "kortex-proxy",
  "kortex-verify",
- "libaim",
  "lz4_flex",
  "notify 6.1.1",
  "portable-pty",
@@ -2398,17 +2329,6 @@ name = "fallible-streaming-iterator"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
-
-[[package]]
-name = "fancy-regex"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "531e46835a22af56d1e3b66f04844bed63158bc094a628bec1d321d9b4c44bf2"
-dependencies = [
- "bit-set 0.5.3",
- "regex-automata",
- "regex-syntax",
-]
 
 [[package]]
 name = "fancy-regex"
@@ -3247,7 +3167,7 @@ dependencies = [
  "gpui-pre-util-macros",
  "gpui-pre-ztracing",
  "heapless",
- "image 0.25.10",
+ "image",
  "inventory",
  "itertools 0.14.0",
  "log",
@@ -3302,7 +3222,7 @@ dependencies = [
  "foreign-types 0.5.0",
  "gpui-pre",
  "gpui-pre-collections",
- "image 0.25.10",
+ "image",
  "log",
  "metal",
  "objc",
@@ -3425,7 +3345,7 @@ dependencies = [
  "gpui-pre-collections",
  "gpui-pre-media",
  "gpui-pre-util",
- "image 0.25.10",
+ "image",
  "itertools 0.14.0",
  "libc",
  "log",
@@ -3686,7 +3606,7 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-collections",
  "gpui-pre-util",
- "image 0.25.10",
+ "image",
  "itertools 0.14.0",
  "log",
  "parking_lot",
@@ -4358,24 +4278,6 @@ dependencies = [
 
 [[package]]
 name = "image"
-version = "0.24.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5690139d2f55868e080017335e4b94cb7414274c74f1669c84fb5feba2c9f69d"
-dependencies = [
- "bytemuck",
- "byteorder",
- "color_quant",
- "exr",
- "gif 0.13.3",
- "jpeg-decoder",
- "num-traits",
- "png 0.17.16",
- "qoi",
- "tiff 0.9.1",
-]
-
-[[package]]
-name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
@@ -4392,7 +4294,7 @@ dependencies = [
  "qoi",
  "ravif",
  "rayon",
- "tiff 0.11.3",
+ "tiff",
  "zune-core 0.5.3",
  "zune-jpeg 0.5.15",
 ]
@@ -4758,15 +4660,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jpeg-decoder"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
-dependencies = [
- "rayon",
-]
-
-[[package]]
 name = "js-sys"
 version = "0.3.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4838,6 +4731,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "kortex-aim"
+version = "0.2.0"
+dependencies = [
+ "blake3",
+ "core-kit",
+ "libc",
+ "memmap2",
+ "notify 6.1.1",
+ "rayon",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "turbovec 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "zstd",
+]
+
+[[package]]
 name = "kortex-gac"
 version = "0.1.0"
 dependencies = [
@@ -4862,6 +4773,26 @@ dependencies = [
  "core-kit",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kortex-proxy"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bytes",
+ "core-kit",
+ "futures",
+ "kortex-aim",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tower-http 0.5.2",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -4944,23 +4875,6 @@ name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
-
-[[package]]
-name = "libaim"
-version = "0.2.0"
-dependencies = [
- "blake3",
- "libc",
- "memmap2",
- "notify 6.1.1",
- "rayon",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "turbovec 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "zstd",
-]
 
 [[package]]
 name = "libbz2-rs-sys"
@@ -7960,15 +7874,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_plain"
-version = "1.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ce1fc6db65a611022b23a0dec6975d63fb80a302cb3388835ff02c097258d50"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "serde_repr"
 version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8777,7 +8682,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "encoding_rs",
- "fancy-regex 0.14.0",
+ "fancy-regex",
  "globset",
  "ignore",
  "memchr",
@@ -8842,17 +8747,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
-]
-
-[[package]]
-name = "tiff"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba1310fcea54c6a9a4fd1aad794ecc02c31682f6bfbecdf460bf19533eed1e3e"
-dependencies = [
- "flate2",
- "jpeg-decoder",
- "weezl",
 ]
 
 [[package]]
@@ -8981,7 +8875,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio 1.2.3",
- "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
@@ -9723,7 +9616,7 @@ dependencies = [
  "gpui-kit",
  "gpui-kit-assets",
  "gpui-pre-windows",
- "image 0.25.10",
+ "image",
  "libc",
  "portable-pty",
  "regex",

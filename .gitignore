@@ -85,6 +85,9 @@ External-Mobile-Emulator/
 
 # Rust
 crates/*/target/
+crates/engine/target/
+crates/kortex-aim/target/
+crates/kortex-proxy/target/
 crates/engine/zed/
 native/
 !tools/ios-simulator/native/

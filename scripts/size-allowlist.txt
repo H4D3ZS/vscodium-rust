@@ -55,11 +55,6 @@ crates/engine/src/domain/workspace/ide_shell.rs 591
 crates/engine/src/domain/workspace/specs_db.rs 567
 crates/engine/src/infrastructure/browser.rs 507
 crates/engine/src/infrastructure/mcp_resolver.rs 515
-crates/engine/src/kortex_kvcache/anthropic.rs 593
-crates/engine/src/kortex_kvcache/proxy.rs 970
-crates/engine/src/kortex_kvcache/response_cache.rs 584
-crates/engine/src/kortex_kvcache/store.rs 1129
-crates/engine/src/kortex_kvcache/types.rs 509
 crates/engine/src/vega/engine.rs 570
 crates/engine/src/vega/injection_host.rs 579
 src-native/src/app.rs 3788

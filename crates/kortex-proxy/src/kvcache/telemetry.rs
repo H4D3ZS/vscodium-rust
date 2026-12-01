@@ -9,6 +9,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+/// A telemetry file larger than this is treated as corrupt rather than read into memory.
+const MAX_TELEMETRY_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
 fn find_json_end(bytes: &[u8]) -> Option<usize> {
     let mut brace_count = 0;
     let mut in_string = false;
@@ -187,7 +190,7 @@ fn write_telemetry_aim(path: &Path, state: &TelemetryState) -> std::io::Result<(
 }
 
 fn read_telemetry_aim(path: &Path) -> Result<(TelemetryAimHeader, Vec<TelemetrySample>), String> {
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = core_kit::read_bytes_capped(path, MAX_TELEMETRY_FILE_BYTES).map_err(|e| e.to_string())?;
     let header_end = find_json_end(&bytes)
         .ok_or_else(|| "Invalid .aim format: No JSON header found".to_string())?;
     let header: TelemetryAimHeader = serde_json::from_slice(&bytes[..header_end])
@@ -270,7 +273,7 @@ pub async fn aim_append_telemetry(sample: TelemetrySample) -> Result<Value, Stri
 }
 
 /// Update the cached "this is the model the KDKVC proxy is currently bound
-/// to" stamp. Called by `kortex_kvcache_start` so even when the proxy is
+/// to" stamp. Called by `start_with` so even when the proxy is
 /// down, the IDE can read the .aim VFS and know what was last loaded.
 pub async fn aim_set_bound_model(
     model_id: String,
@@ -303,7 +306,7 @@ pub async fn aim_telemetry_snapshot() -> Result<Value, String> {
     Ok(serde_json::to_value(&*guard).unwrap_or_else(|_| json!({})))
 }
 
-/// Force a flush. Wired into `kortex_kvcache_stop` and the IDE shutdown hook
+/// Force a flush. Wired into `stop` and the IDE shutdown hook
 /// so we never lose unflushed samples on a clean exit.
 pub async fn aim_flush_telemetry() -> Result<(), String> {
     let guard = telemetry_state().lock().map_err(|e| e.to_string())?;
