@@ -1,0 +1,56 @@
+{
+  "_comment": "Community-editable. Key = lowercase Open VSX extension id. Resolution order: bundled (path inside the extracted extension/, .exe added on Windows) -> path (names looked up on PATH) -> node_script (only when the user has Node; run as `node <script> <node_args>`). Extension JS is never executed. `release` is informational (where the server's own releases live).",
+  "rust-lang.rust-analyzer": {
+    "bundled": ["server/rust-analyzer"],
+    "path": ["rust-analyzer"]
+  },
+  "llvm-vs-code-extensions.vscode-clangd": {
+    "path": ["clangd"],
+    "release": "github.com/clangd/clangd (the extension downloads from there; we use PATH, install clangd or Xcode CLT)"
+  },
+  "tamasfe.even-better-toml": {
+    "path": ["taplo"],
+    "args": ["lsp", "stdio"],
+    "note": "extension ships taplo as WASM inside a JS host; we run the native taplo binary instead"
+  },
+  "sumneko.lua": {
+    "bundled": ["server/bin/lua-language-server"],
+    "path": ["lua-language-server"]
+  },
+  "ziglang.vscode-zig": {
+    "path": ["zls"],
+    "release": "github.com/zigtools/zls"
+  },
+  "artempyanykh.marksman": {
+    "bundled": ["bin/marksman"],
+    "path": ["marksman"],
+    "args": ["server"]
+  },
+  "golang.go": {
+    "path": ["gopls"]
+  },
+  "redhat.vscode-yaml": {
+    "path": ["yaml-language-server"],
+    "args": ["--stdio"],
+    "node_script": "node_modules/yaml-language-server/out/server/src/server.js",
+    "node_args": ["--stdio"]
+  },
+  "vscode.json-language-features": {
+    "path": ["vscode-json-language-server"],
+    "args": ["--stdio"],
+    "node_script": "server/dist/node/jsonServerMain.js",
+    "node_args": ["--stdio"]
+  },
+  "vscode.css-language-features": {
+    "path": ["vscode-css-language-server"],
+    "args": ["--stdio"],
+    "node_script": "server/dist/node/cssServerMain.js",
+    "node_args": ["--stdio"]
+  },
+  "vscode.html-language-features": {
+    "path": ["vscode-html-language-server"],
+    "args": ["--stdio"],
+    "node_script": "server/dist/node/htmlServerMain.js",
+    "node_args": ["--stdio"]
+  }
+}
