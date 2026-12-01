@@ -6,6 +6,7 @@ mod stream;
 mod prompt_parts;
 pub(crate) mod slash;
 mod parse;
+mod phases;
 mod call;
 mod payload;
 mod route;

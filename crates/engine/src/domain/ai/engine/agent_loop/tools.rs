@@ -8,6 +8,10 @@ use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+/// Bounds concurrent fire-and-forget auto-learn tasks: an agent writing a
+/// burst of files must not spawn one unbounded task per write.
+static AUTO_LEARN_PERMITS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
 impl Sentient {
 
     pub(crate) async fn track_edits(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
