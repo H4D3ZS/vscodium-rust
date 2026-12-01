@@ -4,6 +4,7 @@ mod control;
 mod tools;
 mod stream;
 pub(crate) mod slash;
+mod parse;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};
@@ -51,3 +52,18 @@ macro_rules! sub {
     };
 }
 pub(crate) use sub;
+
+/// `step!` for loops inside a phase that itself returns `Result<Flow>`.
+macro_rules! lstep {
+    ($e:expr) => {
+        match $e {
+            $crate::domain::ai::engine::agent_loop::Flow::Next => {}
+            $crate::domain::ai::engine::agent_loop::Flow::Continue => continue,
+            $crate::domain::ai::engine::agent_loop::Flow::Break => break,
+            $crate::domain::ai::engine::agent_loop::Flow::Done(s) => {
+                return Ok($crate::domain::ai::engine::agent_loop::Flow::Done(s))
+            }
+        }
+    };
+}
+pub(crate) use lstep;
