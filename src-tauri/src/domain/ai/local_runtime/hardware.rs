@@ -41,6 +41,20 @@ pub struct GpuInfo {
     pub unified: bool,
 }
 
+/// An AMD Ryzen AI NPU (XDNA).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NpuInfo {
+    pub name: String,
+    /// `XDNA` (Ryzen 7040/8040) or `XDNA2` (Ryzen AI 300 / Max). Lemonade's
+    /// `ryzenai-llm` recipe needs XDNA2.
+    pub family: String,
+}
+
+/// An NPU discovery method; like [`GpuProbe`] it never fails loudly.
+pub trait NpuProbe: Send + Sync {
+    fn probe(&self) -> Option<NpuInfo>;
+}
+
 /// What the machine can run, as the catalog and runtime manager see it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HardwareProfile {
@@ -50,6 +64,8 @@ pub struct HardwareProfile {
     pub total_ram_mb: u64,
     pub free_ram_mb: u64,
     pub gpus: Vec<GpuInfo>,
+    #[serde(default)]
+    pub npu: Option<NpuInfo>,
 }
 
 impl HardwareProfile {
@@ -119,7 +135,13 @@ pub fn collect_gpus(probes: &[Box<dyn GpuProbe>]) -> Vec<GpuInfo> {
     gpus
 }
 
-pub fn profile_from(total_ram_mb: u64, free_ram_mb: u64, cpu_cores: usize, gpus: Vec<GpuInfo>) -> HardwareProfile {
+pub fn profile_from(
+    total_ram_mb: u64,
+    free_ram_mb: u64,
+    cpu_cores: usize,
+    gpus: Vec<GpuInfo>,
+    npu: Option<NpuInfo>,
+) -> HardwareProfile {
     HardwareProfile {
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
@@ -127,7 +149,14 @@ pub fn profile_from(total_ram_mb: u64, free_ram_mb: u64, cpu_cores: usize, gpus:
         total_ram_mb,
         free_ram_mb,
         gpus,
+        npu,
     }
+}
+
+fn sys_cpu_brand() -> String {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_cpu();
+    sys.cpus().first().map(|c| c.brand().to_string()).unwrap_or_default()
 }
 
 /// Probe this machine with the platform's default probes.
@@ -138,7 +167,9 @@ pub fn detect() -> HardwareProfile {
     let total = mb(sys.total_memory());
     let gpus = collect_gpus(&super::gpu_probes::default_probes(total));
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-    profile_from(total, mb(sys.available_memory()), cores, gpus)
+    let cpu = sys_cpu_brand();
+    let npu = super::npu_probes::default_probes(&cpu).iter().find_map(|p| p.probe());
+    profile_from(total, mb(sys.available_memory()), cores, gpus, npu)
 }
 
 #[cfg(test)]
@@ -157,6 +188,7 @@ mod tests {
             total_ram_mb: ram,
             free_ram_mb: ram / 2,
             gpus,
+            npu: None,
         }
     }
 

@@ -5,8 +5,8 @@
 //! `ubuntu-vulkan-x64`, `win-cuda-12.4-x64`, ...). Selection is pure so it is
 //! tested against real asset names.
 
-use super::download::ModelSource;
-use super::hardware::{GpuVendor, HardwareProfile};
+use super::super::download::ModelSource;
+use super::super::hardware::{GpuVendor, HardwareProfile};
 use serde::Deserialize;
 
 const RELEASES_API: &str = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8";
@@ -168,6 +168,7 @@ mod tests {
                 .iter()
                 .map(|v| GpuInfo { vendor: *v, name: "g".into(), vram_mb: 8192, unified: false })
                 .collect(),
+            npu: None,
         }
     }
 

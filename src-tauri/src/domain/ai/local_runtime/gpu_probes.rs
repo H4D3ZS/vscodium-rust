@@ -78,6 +78,11 @@ pub fn parse_nvidia_smi(out: &str) -> Vec<GpuInfo> {
 
 // ---- AMD (Linux) ---------------------------------------------------------
 
+/// A ROCm tool (`rocm-smi` / `amd-smi`) answers with at least one GPU.
+pub fn rocm_visible() -> bool {
+    cfg!(target_os = "linux") && (!RocmSmiProbe.probe().is_empty() || !AmdSmiProbe.probe().is_empty())
+}
+
 pub struct RocmSmiProbe;
 
 impl GpuProbe for RocmSmiProbe {

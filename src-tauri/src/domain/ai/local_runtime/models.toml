@@ -1,57 +1,85 @@
-# Curated GGUF models for the built-in local AI.
+# Curated models for the built-in local AI.
 #
 # Community-editable: a copy at <data dir>/vscodium-rust/models-catalog.toml
-# replaces this table. Sizes and sha256 come from the Hugging Face tree API
-# (https://huggingface.co/api/models/<repo>/tree/main, `lfs.oid` is the sha256).
+# replaces this table.
 #
-# layers / kv_heads / head_dim size the KV cache (2 * layers * kv_heads *
-# head_dim * 2 bytes per token at f16) so the context window can be chosen
-# from real headroom. quality ranks chat models; the best one that fits wins.
-# auto_pick = false keeps a model out of the automatic choice (e.g. a
-# non-commercial licence) while leaving it in the Advanced list.
+# - `lemonade` is the model's name in Lemonade's registry
+#   (src/cpp/resources/server_models.json upstream); empty means Lemonade
+#   cannot serve it by name. `recipe` is Lemonade's recipe: `llamacpp` (any
+#   GPU/CPU/Metal) or `ryzenai-llm` (Ryzen AI NPU, Windows).
+# - The optional `gguf_*` fields (Hugging Face repo/file, sha256 from the HF
+#   tree API `lfs.oid`, size) make a model usable by the plain llama.cpp
+#   fallback backend, which downloads and verifies the file itself.
+# - layers / kv_heads / head_dim size the KV cache (2 * layers * kv_heads *
+#   head_dim * 2 bytes per token at f16) so the context window is chosen from
+#   real headroom. `quality` is the recommendation score: the best-scoring model
+#   that fits wins (NPU entries carry a small bonus for power and a free GPU).
+# - auto_pick = false keeps a model out of the automatic choice (e.g. a
+#   non-commercial licence) while leaving it in the Advanced list.
+
+[[model]]
+id = "qwen3-0.6b"
+name = "Qwen3 0.6B (Q4)"
+kind = "chat"
+recipe = "llamacpp"
+lemonade = "Qwen3-0.6B-GGUF"
+size_mb = 390
+layers = 28
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 10
+coder = false
+auto_pick = true
+license = "apache-2.0"
 
 [[model]]
 id = "qwen2.5-coder-0.5b"
 name = "Qwen2.5-Coder 0.5B Instruct (Q4_K_M)"
 kind = "chat"
-repo = "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF"
-file = "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf"
-size_bytes = 491400064
-sha256 = "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32"
+recipe = "llamacpp"
+lemonade = ""
+size_mb = 469
 layers = 24
 kv_heads = 2
 head_dim = 64
 ctx_max = 32768
-quality = 10
+quality = 12
 coder = true
 auto_pick = true
 license = "apache-2.0"
+gguf_repo = "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF"
+gguf_file = "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf"
+gguf_sha256 = "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32"
+gguf_size = 491400064
 
 [[model]]
 id = "qwen2.5-coder-1.5b"
 name = "Qwen2.5-Coder 1.5B Instruct (Q4_K_M)"
 kind = "chat"
-repo = "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF"
-file = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
-size_bytes = 1117320768
-sha256 = "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046"
+recipe = "llamacpp"
+lemonade = ""
+size_mb = 1066
 layers = 28
 kv_heads = 2
 head_dim = 128
 ctx_max = 32768
-quality = 20
+quality = 22
 coder = true
 auto_pick = true
 license = "apache-2.0"
+gguf_repo = "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF"
+gguf_file = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+gguf_sha256 = "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046"
+gguf_size = 1117320768
 
 [[model]]
 id = "qwen2.5-coder-3b"
 name = "Qwen2.5-Coder 3B Instruct (Q4_K_M)"
 kind = "chat"
-repo = "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"
-file = "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
-size_bytes = 2104932800
-sha256 = "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7"
+recipe = "llamacpp"
+lemonade = ""
+size_mb = 2008
 layers = 36
 kv_heads = 2
 head_dim = 128
@@ -60,15 +88,82 @@ quality = 30
 coder = true
 auto_pick = false
 license = "qwen-research (non-commercial)"
+gguf_repo = "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"
+gguf_file = "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
+gguf_sha256 = "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7"
+gguf_size = 2104932800
+
+[[model]]
+id = "qwen3-4b-instruct-2507"
+name = "Qwen3 4B Instruct 2507 (Q4_K_M)"
+kind = "chat"
+recipe = "llamacpp"
+lemonade = "Qwen3-4B-Instruct-2507-GGUF"
+size_mb = 2560
+layers = 36
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 45
+coder = false
+auto_pick = true
+license = "apache-2.0"
+
+[[model]]
+id = "qwen3-4b-instruct-2507-npu"
+name = "Qwen3 4B Instruct 2507 (Ryzen AI NPU)"
+kind = "chat"
+recipe = "ryzenai-llm"
+lemonade = "Qwen3-4B-Instruct-2507-NPU"
+size_mb = 5590
+layers = 36
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 53
+coder = false
+auto_pick = true
+license = "apache-2.0"
+
+[[model]]
+id = "qwen3-8b"
+name = "Qwen3 8B (Q4)"
+kind = "chat"
+recipe = "llamacpp"
+lemonade = "Qwen3-8B-GGUF"
+size_mb = 5376
+layers = 36
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 55
+coder = false
+auto_pick = true
+license = "apache-2.0"
+
+[[model]]
+id = "qwen3-8b-npu"
+name = "Qwen3 8B (Ryzen AI NPU)"
+kind = "chat"
+recipe = "ryzenai-llm"
+lemonade = "Qwen3-8B-NPU"
+size_mb = 9820
+layers = 36
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 63
+coder = false
+auto_pick = true
+license = "apache-2.0"
 
 [[model]]
 id = "qwen2.5-coder-7b"
 name = "Qwen2.5-Coder 7B Instruct (Q4_K_M)"
 kind = "chat"
-repo = "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF"
-file = "qwen2.5-coder-7b-instruct-q4_k_m.gguf"
-size_bytes = 4683073536
-sha256 = "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c"
+recipe = "llamacpp"
+lemonade = ""
+size_mb = 4466
 layers = 28
 kv_heads = 4
 head_dim = 128
@@ -77,15 +172,66 @@ quality = 50
 coder = true
 auto_pick = true
 license = "apache-2.0"
+gguf_repo = "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF"
+gguf_file = "qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+gguf_sha256 = "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c"
+gguf_size = 4683073536
+
+[[model]]
+id = "qwen2.5-coder-7b-npu"
+name = "Qwen2.5-Coder 7B Instruct (Ryzen AI NPU)"
+kind = "chat"
+recipe = "ryzenai-llm"
+lemonade = "Qwen2.5-Coder-7B-Instruct-NPU"
+size_mb = 9114
+layers = 28
+kv_heads = 4
+head_dim = 128
+ctx_max = 32768
+quality = 58
+coder = true
+auto_pick = true
+license = "apache-2.0"
+
+[[model]]
+id = "qwen2.5-coder-1.5b-npu"
+name = "Qwen2.5-Coder 1.5B Instruct (Ryzen AI NPU)"
+kind = "chat"
+recipe = "ryzenai-llm"
+lemonade = "Qwen2.5-Coder-1.5B-Instruct-NPU"
+size_mb = 2509
+layers = 28
+kv_heads = 2
+head_dim = 128
+ctx_max = 32768
+quality = 30
+coder = true
+auto_pick = true
+license = "apache-2.0"
+
+[[model]]
+id = "qwen3-14b"
+name = "Qwen3 14B (Q4)"
+kind = "chat"
+recipe = "llamacpp"
+lemonade = "Qwen3-14B-GGUF"
+size_mb = 8745
+layers = 40
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 65
+coder = false
+auto_pick = true
+license = "apache-2.0"
 
 [[model]]
 id = "qwen2.5-coder-14b"
 name = "Qwen2.5-Coder 14B Instruct (Q4_K_M)"
 kind = "chat"
-repo = "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF"
-file = "qwen2.5-coder-14b-instruct-q4_k_m.gguf"
-size_bytes = 8988110272
-sha256 = "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940"
+recipe = "llamacpp"
+lemonade = ""
+size_mb = 8572
 layers = 48
 kv_heads = 8
 head_dim = 128
@@ -94,15 +240,18 @@ quality = 70
 coder = true
 auto_pick = true
 license = "apache-2.0"
+gguf_repo = "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF"
+gguf_file = "qwen2.5-coder-14b-instruct-q4_k_m.gguf"
+gguf_sha256 = "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940"
+gguf_size = 8988110272
 
 [[model]]
 id = "qwen3-coder-30b-a3b"
 name = "Qwen3-Coder 30B-A3B Instruct (Q4_K_M)"
 kind = "chat"
-repo = "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF"
-file = "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"
-size_bytes = 18556689568
-sha256 = "fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad"
+recipe = "llamacpp"
+lemonade = "Qwen3-Coder-30B-A3B-Instruct-GGUF"
+size_mb = 17697
 layers = 48
 kv_heads = 4
 head_dim = 128
@@ -111,15 +260,34 @@ quality = 85
 coder = true
 auto_pick = true
 license = "apache-2.0"
+gguf_repo = "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF"
+gguf_file = "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"
+gguf_sha256 = "fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad"
+gguf_size = 18556689568
+
+[[model]]
+id = "qwen3-embedding-0.6b"
+name = "Qwen3 Embedding 0.6B (Q8_0)"
+kind = "embedding"
+recipe = "llamacpp"
+lemonade = "Qwen3-Embedding-0.6B-GGUF"
+size_mb = 655
+layers = 28
+kv_heads = 8
+head_dim = 128
+ctx_max = 32768
+quality = 2
+coder = false
+auto_pick = true
+license = "apache-2.0"
 
 [[model]]
 id = "nomic-embed-text-v1.5"
 name = "Nomic Embed Text v1.5 (Q4_K_M)"
 kind = "embedding"
-repo = "nomic-ai/nomic-embed-text-v1.5-GGUF"
-file = "nomic-embed-text-v1.5.Q4_K_M.gguf"
-size_bytes = 84106624
-sha256 = "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac"
+recipe = "llamacpp"
+lemonade = ""
+size_mb = 81
 layers = 12
 kv_heads = 12
 head_dim = 64
@@ -128,3 +296,7 @@ quality = 1
 coder = false
 auto_pick = true
 license = "apache-2.0"
+gguf_repo = "nomic-ai/nomic-embed-text-v1.5-GGUF"
+gguf_file = "nomic-embed-text-v1.5.Q4_K_M.gguf"
+gguf_sha256 = "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac"
+gguf_size = 84106624

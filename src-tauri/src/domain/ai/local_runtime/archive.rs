@@ -1,47 +1,6 @@
-//! Finding or installing `llama-server`.
-//!
-//! Lookup order: `LLAMA_SERVER_PATH`, a build we installed earlier, then
-//! `PATH`. Installing downloads the official llama.cpp release archive for
-//! this hardware (checksum taken from the GitHub asset digest), extracts it
-//! under `<data dir>/vscodium-rust/runtime/<tag>-<flavor>/` and records it.
+//! Extracting release archives (`.zip`, `.tar.gz`) safely.
 
-use super::download::{download, ProgressFn};
-use super::hardware::HardwareProfile;
-use super::{paths, release};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-
-pub const SERVER_BIN: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
-
-fn current_marker() -> PathBuf {
-    paths::runtime_dir().join("current.txt")
-}
-
-/// First `llama-server` under `root` (release archives nest it one level down).
-pub fn find_server(root: &Path) -> Option<PathBuf> {
-    walkdir::WalkDir::new(root)
-        .max_depth(4)
-        .into_iter()
-        .filter_map(Result::ok)
-        .find(|e| e.file_type().is_file() && e.file_name() == SERVER_BIN)
-        .map(|e| e.into_path())
-}
-
-/// A usable `llama-server`, if one is present.
-pub fn installed_server() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("LLAMA_SERVER_PATH").map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(p);
-    }
-    let ours = std::fs::read_to_string(current_marker())
-        .ok()
-        .and_then(|d| find_server(Path::new(d.trim())));
-    ours.or_else(on_path)
-}
-
-fn on_path() -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(SERVER_BIN)).find(|p| p.is_file())
-}
+use std::path::Path;
 
 pub fn extract(archive: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
@@ -81,24 +40,14 @@ fn extract_zip(file: std::fs::File, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Download and extract the right build; returns the `llama-server` path.
-pub async fn install(
-    hw: &HardwareProfile,
-    on_progress: ProgressFn<'_>,
-    cancel: &AtomicBool,
-) -> Result<PathBuf, String> {
-    let (tag, flavor, assets) = release::latest_for(hw).await?;
-    let dest = paths::runtime_dir().join(format!("{tag}-{flavor:?}").to_lowercase());
-    let archives = paths::runtime_dir().join("downloads");
-    for asset in &assets {
-        let file = download(asset, &archives, on_progress, cancel).await.map_err(|e| e.to_string())?;
-        let (src, to) = (file.clone(), dest.clone());
-        tokio::task::spawn_blocking(move || extract(&src, &to)).await.map_err(|e| e.to_string())??;
-        let _ = std::fs::remove_file(file);
-    }
-    let server = find_server(&dest).ok_or_else(|| format!("{SERVER_BIN} not found in the release archive"))?;
-    std::fs::write(current_marker(), dest.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-    Ok(server)
+/// First regular file named `name` under `root` (archives nest it a level down).
+pub fn find_file(root: &Path, name: &str) -> Option<std::path::PathBuf> {
+    walkdir::WalkDir::new(root)
+        .max_depth(4)
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|e| e.file_type().is_file() && e.file_name() == name)
+        .map(|e| e.into_path())
 }
 
 #[cfg(test)]
@@ -107,9 +56,9 @@ mod tests {
     use std::io::Write;
 
     #[test]
-    fn tar_gz_round_trip_finds_nested_server() {
+    fn tar_gz_round_trip_keeps_exec_bit() {
         let dir = tempfile::tempdir().unwrap();
-        let arc = dir.path().join("llama-b1-bin-x.tar.gz");
+        let arc = dir.path().join("x.tar.gz");
         let gz = flate2::write::GzEncoder::new(std::fs::File::create(&arc).unwrap(), flate2::Compression::fast());
         let mut b = tar::Builder::new(gz);
         let body = b"#!/bin/sh\n";
@@ -117,13 +66,13 @@ mod tests {
         h.set_size(body.len() as u64);
         h.set_mode(0o755);
         h.set_cksum();
-        b.append_data(&mut h, format!("llama-b1/{SERVER_BIN}"), &body[..]).unwrap();
+        b.append_data(&mut h, "top/tool", &body[..]).unwrap();
         b.into_inner().unwrap().finish().unwrap();
 
         let out = dir.path().join("out");
         extract(&arc, &out).unwrap();
-        let found = find_server(&out).unwrap();
-        assert!(found.ends_with(format!("llama-b1/{SERVER_BIN}")));
+        let found = find_file(&out, "tool").unwrap();
+        assert!(found.ends_with("top/tool"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -134,10 +83,10 @@ mod tests {
     #[test]
     fn zip_extracts_and_rejects_path_traversal() {
         let dir = tempfile::tempdir().unwrap();
-        let arc = dir.path().join("llama-b1-bin-win.zip");
+        let arc = dir.path().join("x.zip");
         let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
         let opts = zip::write::FileOptions::default().unix_permissions(0o755);
-        w.start_file(SERVER_BIN, opts).unwrap();
+        w.start_file("tool", opts).unwrap();
         w.write_all(b"x").unwrap();
         w.start_file("../evil.txt", opts).unwrap();
         w.write_all(b"x").unwrap();
@@ -145,7 +94,7 @@ mod tests {
 
         let out = dir.path().join("out");
         extract(&arc, &out).unwrap();
-        assert!(find_server(&out).is_some());
+        assert!(find_file(&out, "tool").is_some());
         assert!(!dir.path().join("evil.txt").exists());
     }
 
