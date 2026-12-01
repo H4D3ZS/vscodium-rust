@@ -73,7 +73,10 @@ fn title_of(tree: &Tree, id: NodeId) -> String {
 fn make_node(tree: &Tree, id: NodeId, parent: Option<usize>) -> GraphNode {
     let mut rows = Vec::new();
     for c in tree.children(id).take(MAX_ROWS) {
-        let key = tree.key(c).map(str::to_string).or_else(|| tree.index(c).map(|i| format!("[{i}]")));
+        let key = tree
+            .key(c)
+            .map(str::to_string)
+            .or_else(|| tree.index(c).map(|i| format!("[{i}]")));
         rows.push(Row {
             key: clip(&key.unwrap_or_default(), 24),
             value: tree.summary(c, 32),
@@ -131,7 +134,11 @@ pub fn build_graph(tree: &Tree, expanded: &HashSet<NodeId>) -> Graph {
                 let child = make_node(tree, target, Some(ni));
                 g.nodes.push(child);
                 let to = g.nodes.len() - 1;
-                g.edges.push(GraphEdge { from: ni, row: ri, to });
+                g.edges.push(GraphEdge {
+                    from: ni,
+                    row: ri,
+                    to,
+                });
                 queue.push_back(to);
             }
         }

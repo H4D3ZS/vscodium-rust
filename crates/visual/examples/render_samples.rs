@@ -20,14 +20,23 @@ fn graph_svg() -> String {
     );
     for e in &g.edges {
         let (a, b) = (&g.nodes[e.from], &g.nodes[e.to]);
-        let (x1, y1) = (a.x + a.w, a.y + visual::json::HEADER_H + (e.row as f32 + 0.5) * visual::json::ROW_H);
+        let (x1, y1) = (
+            a.x + a.w,
+            a.y + visual::json::HEADER_H + (e.row as f32 + 0.5) * visual::json::ROW_H,
+        );
         let (x2, y2) = (b.x, b.y + visual::json::HEADER_H / 2.0);
         let mx = (x1 + x2) / 2.0;
         let _ = write!(s, "<path d=\"M{x1} {y1} C{mx} {y1} {mx} {y2} {x2} {y2}\" fill=\"none\" stroke=\"#6366f1\"/>");
     }
     for n in &g.nodes {
         let _ = write!(s, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"6\" fill=\"#1a1d27\" stroke=\"#a78bfa\"/>", n.x, n.y, n.w, n.h);
-        let _ = write!(s, "<text x=\"{}\" y=\"{}\" fill=\"#a78bfa\" font-weight=\"bold\">{}</text>", n.x + 10.0, n.y + 17.0, esc(&n.title));
+        let _ = write!(
+            s,
+            "<text x=\"{}\" y=\"{}\" fill=\"#a78bfa\" font-weight=\"bold\">{}</text>",
+            n.x + 10.0,
+            n.y + 17.0,
+            esc(&n.title)
+        );
         for (i, r) in n.rows.iter().enumerate() {
             let y = n.y + visual::json::HEADER_H + (i as f32 + 0.75) * visual::json::ROW_H;
             let _ = write!(s, "<text x=\"{}\" y=\"{y}\" fill=\"#e5e9f0\">{}: <tspan fill=\"#4ade80\">{}</tspan></text>", n.x + 10.0, esc(&r.key), esc(&r.value));
@@ -38,13 +47,20 @@ fn graph_svg() -> String {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn main() {
     let out = std::path::PathBuf::from(std::env::args().nth(1).expect("out dir"));
     std::fs::create_dir_all(&out).unwrap();
-    let jobs = [("flowchart", render(FLOW, true).unwrap()), ("sequence", render(SEQ, true).unwrap()), ("class", render(CLASS, true).unwrap()), ("json_graph", graph_svg())];
+    let jobs = [
+        ("flowchart", render(FLOW, true).unwrap()),
+        ("sequence", render(SEQ, true).unwrap()),
+        ("class", render(CLASS, true).unwrap()),
+        ("json_graph", graph_svg()),
+    ];
     for (name, svg) in jobs {
         std::fs::write(out.join(format!("{name}.svg")), &svg).unwrap();
         let r = rasterize(&svg, 2.0, Some([15, 17, 23, 255])).unwrap();

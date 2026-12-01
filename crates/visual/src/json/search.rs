@@ -23,7 +23,10 @@ pub fn search(tree: &Tree, query: &str) -> (Vec<Hit>, bool) {
             if hits.len() >= MAX_HITS {
                 return (hits, true);
             }
-            hits.push(Hit { id, in_key: key_hit });
+            hits.push(Hit {
+                id,
+                in_key: key_hit,
+            });
         }
     }
     (hits, false)

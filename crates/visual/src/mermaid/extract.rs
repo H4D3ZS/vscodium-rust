@@ -15,7 +15,9 @@ fn heading_text(line: &str) -> Option<&str> {
     if !(1..=6).contains(&hashes) {
         return None;
     }
-    let rest = t[hashes..].strip_prefix(' ').or_else(|| t[hashes..].strip_prefix('\t'))?;
+    let rest = t[hashes..]
+        .strip_prefix(' ')
+        .or_else(|| t[hashes..].strip_prefix('\t'))?;
     Some(rest.trim())
 }
 
@@ -85,12 +87,18 @@ pub fn parse_diagram_content(content: &str) -> Vec<Diagram> {
                 .filter_map(|v| {
                     let code = v.get("code")?.as_str()?.to_string();
                     let title = v.get("title").and_then(Value::as_str).unwrap_or("Diagram");
-                    Some(Diagram { title: title.to_string(), code })
+                    Some(Diagram {
+                        title: title.to_string(),
+                        code,
+                    })
                 })
                 .collect();
         }
     }
-    vec![Diagram { title: "Diagram".into(), code: raw.to_string() }]
+    vec![Diagram {
+        title: "Diagram".into(),
+        code: raw.to_string(),
+    }]
 }
 
 #[cfg(test)]

@@ -20,7 +20,9 @@ pub fn repair(code: &str) -> String {
         return String::new();
     }
     // Stray markdown fences left inside the block.
-    let mut c = rx!(r"(?mi)^\s*```(?:mermaid)?\s*$").replace_all(code, "").into_owned();
+    let mut c = rx!(r"(?mi)^\s*```(?:mermaid)?\s*$")
+        .replace_all(code, "")
+        .into_owned();
     // Model-injected %%{init}%% directives (the viewer owns the theme).
     c = rx!(r"(?s)%%\{.*?\}%%").replace_all(&c, "").into_owned();
     // `classDef name [shape]` / `style name [..]` are invalid bracket forms.
@@ -48,13 +50,18 @@ pub fn repair(code: &str) -> String {
     c = rx!(r#"(?mi)^(\s*subgraph)\s+("[^"]+")\s*$"#)
         .replace_all(&snapshot, |caps: &Captures| {
             let off = caps.get(0).map_or(0, |m| m.start());
-            let n = snapshot[..off].to_ascii_lowercase().matches("subgraph").count();
+            let n = snapshot[..off]
+                .to_ascii_lowercase()
+                .matches("subgraph")
+                .count();
             format!("{} sg_{}[{}]", &caps[1], n, &caps[2])
         })
         .into_owned();
     // Stray HTML tags inside labels, keeping <br>. Link syntax `<--` survives
     // because a tag must start with a letter or `/`.
-    c = rx!(r"</?\p{L}[^>]*>").replace_all(&c, strip_tag).into_owned();
+    c = rx!(r"</?\p{L}[^>]*>")
+        .replace_all(&c, strip_tag)
+        .into_owned();
     c.trim().to_string()
 }
 
@@ -76,12 +83,22 @@ fn strip_tag(caps: &Captures) -> String {
 /// Last resort: drop styling and exotic shapes, keep structure and labels.
 pub fn aggressive_repair(code: &str) -> String {
     let mut c = repair(code);
-    c = rx!(r"(?mi)^\s*(classDef|class|style|linkStyle)\b.*$").replace_all(&c, "").into_owned();
+    c = rx!(r"(?mi)^\s*(classDef|class|style|linkStyle)\b.*$")
+        .replace_all(&c, "")
+        .into_owned();
     c = rx!(r":::[A-Za-z0-9_]+").replace_all(&c, "").into_owned();
-    c = rx!(r"\(\[([^\]]*?)\]\)").replace_all(&c, "[$1]").into_owned();
-    c = rx!(r"\[\(([^)]*?)\)\]").replace_all(&c, "[$1]").into_owned();
-    c = rx!(r"\(\(([^)]*?)\)\)").replace_all(&c, "[$1]").into_owned();
-    c = rx!(r"\{\{([^}]*?)\}\}").replace_all(&c, "[$1]").into_owned();
+    c = rx!(r"\(\[([^\]]*?)\]\)")
+        .replace_all(&c, "[$1]")
+        .into_owned();
+    c = rx!(r"\[\(([^)]*?)\)\]")
+        .replace_all(&c, "[$1]")
+        .into_owned();
+    c = rx!(r"\(\(([^)]*?)\)\)")
+        .replace_all(&c, "[$1]")
+        .into_owned();
+    c = rx!(r"\{\{([^}]*?)\}\}")
+        .replace_all(&c, "[$1]")
+        .into_owned();
     c = rx!(r"\{([^}]*?)\}").replace_all(&c, "[$1]").into_owned();
     c.trim().to_string()
 }
@@ -92,7 +109,8 @@ mod tests {
 
     #[test]
     fn strips_fences_directives_and_tags() {
-        let src = "```mermaid\n%%{init: {'theme':'dark'}}%%\nflowchart LR\nA[<b>x</b><br/>y] <--> B\n```";
+        let src =
+            "```mermaid\n%%{init: {'theme':'dark'}}%%\nflowchart LR\nA[<b>x</b><br/>y] <--> B\n```";
         let out = repair(src);
         assert!(!out.contains("```") && !out.contains("%%{"));
         assert!(out.contains("A[x<br/>y] <--> B"), "{out}");
@@ -100,7 +118,8 @@ mod tests {
 
     #[test]
     fn fixes_subgraph_and_cylinder() {
-        let out = repair("flowchart TD\nsubgraph S1 [\"Title\"]\nDB[((d))]\nend\nsubgraph \"Bare\"\nend");
+        let out =
+            repair("flowchart TD\nsubgraph S1 [\"Title\"]\nDB[((d))]\nend\nsubgraph \"Bare\"\nend");
         assert!(out.contains("subgraph S1[\"Title\"]"), "{out}");
         assert!(out.contains("DB[(d)]"), "{out}");
         assert!(out.contains("subgraph sg_"), "{out}");
@@ -115,7 +134,9 @@ mod tests {
 
     #[test]
     fn aggressive_collapses_shapes() {
-        let out = aggressive_repair("flowchart TD\nA{ok}:::hot --> B((c))\nclassDef hot fill:#f00\nstyle A fill:#fff");
+        let out = aggressive_repair(
+            "flowchart TD\nA{ok}:::hot --> B((c))\nclassDef hot fill:#f00\nstyle A fill:#fff",
+        );
         assert_eq!(out, "flowchart TD\nA[ok] --> B[c]");
     }
 }

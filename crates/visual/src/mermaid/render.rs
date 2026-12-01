@@ -27,7 +27,11 @@ fn to_diag(err: &ParseError) -> Diag {
         | ParseError::InvalidDirective { line, col, .. } => (Some(*line), Some(*col)),
         _ => (None, None),
     };
-    Diag { line, col, message: err.to_string() }
+    Diag {
+        line,
+        col,
+        message: err.to_string(),
+    }
 }
 
 fn guarded<T>(f: impl FnOnce() -> Result<T, ParseError>) -> Result<T, Vec<Diag>> {
@@ -60,9 +64,11 @@ pub fn render(src: &str, dark: bool) -> Result<String, Vec<Diag>> {
 mod tests {
     use super::*;
 
-    pub const FLOW: &str = "flowchart LR\n  A[Start] --> B{Ok?}\n  B -- yes --> C[Done]\n  B -- no --> A";
+    pub const FLOW: &str =
+        "flowchart LR\n  A[Start] --> B{Ok?}\n  B -- yes --> C[Done]\n  B -- no --> A";
     pub const SEQ: &str = "sequenceDiagram\n  Alice->>Bob: Hi\n  Bob-->>Alice: Hello";
-    pub const CLASS: &str = "classDiagram\n  class Animal {\n    +String name\n    +eat()\n  }\n  Animal <|-- Dog";
+    pub const CLASS: &str =
+        "classDiagram\n  class Animal {\n    +String name\n    +eat()\n  }\n  Animal <|-- Dog";
 
     #[test]
     fn valid_samples_validate_and_render() {

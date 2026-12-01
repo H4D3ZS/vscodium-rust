@@ -9,8 +9,6 @@ use std::fmt;
 pub const MAX_JSON_BYTES: usize = 50 * 1024 * 1024;
 /// Bounds arena memory (~40 B/node) independently of the byte cap.
 pub const MAX_NODES: usize = 2_000_000;
-/// Cap on rows produced for the virtualised tree.
-pub const MAX_VISIBLE_ROWS: usize = 100_000;
 
 pub type NodeId = u32;
 const NONE: u32 = u32::MAX;
@@ -33,15 +31,26 @@ impl Kind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
-    TooLarge { bytes: usize },
-    Syntax { line: usize, col: usize, message: String },
+    TooLarge {
+        bytes: usize,
+    },
+    Syntax {
+        line: usize,
+        col: usize,
+        message: String,
+    },
 }
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ParseError::TooLarge { bytes } => {
-                write!(f, "JSON is {} MB; the limit is {} MB", bytes >> 20, MAX_JSON_BYTES >> 20)
+                write!(
+                    f,
+                    "JSON is {} MB; the limit is {} MB",
+                    bytes >> 20,
+                    MAX_JSON_BYTES >> 20
+                )
             }
             ParseError::Syntax { line, col, message } => write!(f, "{line}:{col}: {message}"),
         }
@@ -97,11 +106,23 @@ impl Builder {
             Key::Name(s) => self.text(s)?,
             Key::Index(i) => (i, NONE),
         };
-        let (val_off, val_len) = if val.is_empty() { (0, 0) } else { self.text(val)? };
+        let (val_off, val_len) = if val.is_empty() {
+            (0, 0)
+        } else {
+            self.text(val)?
+        };
         let id = self.nodes.len() as u32;
         self.nodes.push(Node {
-            kind, parent, next: NONE, first: NONE, last: NONE, count: 0,
-            key_off, key_len, val_off, val_len,
+            kind,
+            parent,
+            next: NONE,
+            first: NONE,
+            last: NONE,
+            count: 0,
+            key_off,
+            key_len,
+            val_off,
+            val_len,
         });
         if parent != NONE {
             let p = parent as usize;
@@ -137,36 +158,71 @@ impl<'de> Visitor<'de> for Seed<'_> {
         f.write_str("any JSON value")
     }
     fn visit_unit<E: serde::de::Error>(self) -> Result<(), E> {
-        self.b.push(Kind::Null, self.parent, self.key, "").map(drop).map_err(E::custom)
+        self.b
+            .push(Kind::Null, self.parent, self.key, "")
+            .map(drop)
+            .map_err(E::custom)
     }
     fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<(), E> {
-        self.b.push(Kind::Bool(v), self.parent, self.key, "").map(drop).map_err(E::custom)
+        self.b
+            .push(Kind::Bool(v), self.parent, self.key, "")
+            .map(drop)
+            .map_err(E::custom)
     }
     fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<(), E> {
-        self.b.push(Kind::Number, self.parent, self.key, &v.to_string()).map(drop).map_err(E::custom)
+        self.b
+            .push(Kind::Number, self.parent, self.key, &v.to_string())
+            .map(drop)
+            .map_err(E::custom)
     }
     fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<(), E> {
-        self.b.push(Kind::Number, self.parent, self.key, &v.to_string()).map(drop).map_err(E::custom)
+        self.b
+            .push(Kind::Number, self.parent, self.key, &v.to_string())
+            .map(drop)
+            .map_err(E::custom)
     }
     fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<(), E> {
-        self.b.push(Kind::Number, self.parent, self.key, &v.to_string()).map(drop).map_err(E::custom)
+        self.b
+            .push(Kind::Number, self.parent, self.key, &v.to_string())
+            .map(drop)
+            .map_err(E::custom)
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<(), E> {
         // Empty strings are stored as zero-length spans, still `Kind::String`.
-        self.b.push(Kind::String, self.parent, self.key, v).map(drop).map_err(E::custom)
+        self.b
+            .push(Kind::String, self.parent, self.key, v)
+            .map(drop)
+            .map_err(E::custom)
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
-        let id = self.b.push(Kind::Array, self.parent, self.key, "").map_err(A::Error::custom)?;
+        let id = self
+            .b
+            .push(Kind::Array, self.parent, self.key, "")
+            .map_err(A::Error::custom)?;
         let mut i = 0u32;
-        while seq.next_element_seed(Seed { b: &mut *self.b, parent: id, key: Key::Index(i) })?.is_some() {
+        while seq
+            .next_element_seed(Seed {
+                b: &mut *self.b,
+                parent: id,
+                key: Key::Index(i),
+            })?
+            .is_some()
+        {
             i += 1;
         }
         Ok(())
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-        let id = self.b.push(Kind::Object, self.parent, self.key, "").map_err(A::Error::custom)?;
+        let id = self
+            .b
+            .push(Kind::Object, self.parent, self.key, "")
+            .map_err(A::Error::custom)?;
         while let Some(k) = map.next_key::<String>()? {
-            map.next_value_seed(Seed { b: &mut *self.b, parent: id, key: Key::Name(&k) })?;
+            map.next_value_seed(Seed {
+                b: &mut *self.b,
+                parent: id,
+                key: Key::Name(&k),
+            })?;
         }
         Ok(())
     }
@@ -178,13 +234,29 @@ impl Tree {
         if src.len() > MAX_JSON_BYTES {
             return Err(ParseError::TooLarge { bytes: src.len() });
         }
-        let mut b = Builder { nodes: Vec::new(), pool: String::new() };
+        let mut b = Builder {
+            nodes: Vec::new(),
+            pool: String::new(),
+        };
         let mut de = serde_json::Deserializer::from_str(src);
-        let res = Seed { b: &mut b, parent: NONE, key: Key::Root }.deserialize(&mut de).and_then(|()| de.end());
-        res.map_err(|e| ParseError::Syntax { line: e.line(), col: e.column(), message: e.to_string() })?;
+        let res = Seed {
+            b: &mut b,
+            parent: NONE,
+            key: Key::Root,
+        }
+        .deserialize(&mut de)
+        .and_then(|()| de.end());
+        res.map_err(|e| ParseError::Syntax {
+            line: e.line(),
+            col: e.column(),
+            message: e.to_string(),
+        })?;
         b.nodes.shrink_to_fit();
         b.pool.shrink_to_fit();
-        Ok(Tree { nodes: b.nodes, pool: b.pool })
+        Ok(Tree {
+            nodes: b.nodes,
+            pool: b.pool,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -292,7 +364,9 @@ impl Tree {
             return;
         }
         match self.kind(id) {
-            Kind::String => out.push_str(&serde_json::to_string(self.value_text(id)).unwrap_or_default()),
+            Kind::String => {
+                out.push_str(&serde_json::to_string(self.value_text(id)).unwrap_or_default())
+            }
             Kind::Array | Kind::Object => {
                 let obj = self.kind(id) == Kind::Object;
                 out.push(if obj { '{' } else { '[' });
@@ -338,7 +412,8 @@ impl Tree {
 
 fn is_ident(s: &str) -> bool {
     let mut ch = s.chars();
-    ch.next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+    ch.next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
         && ch.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }
 
@@ -355,33 +430,6 @@ fn truncate(s: &str, max: usize) -> String {
     } else {
         s.chars().take(max).chain(std::iter::once('…')).collect()
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VisibleRow {
-    pub id: NodeId,
-    pub depth: u16,
-}
-
-/// Rows of the expanded tree in document order (iterative; capped at
-/// [`MAX_VISIBLE_ROWS`], the bool is `true` when rows were dropped).
-pub fn flatten_visible(tree: &Tree, expanded: &HashSet<NodeId>) -> (Vec<VisibleRow>, bool) {
-    let mut rows = Vec::new();
-    if tree.is_empty() {
-        return (rows, false);
-    }
-    let mut stack = vec![(0u32, 0u16)];
-    while let Some((id, depth)) = stack.pop() {
-        if rows.len() >= MAX_VISIBLE_ROWS {
-            return (rows, true);
-        }
-        rows.push(VisibleRow { id, depth });
-        if tree.kind(id).is_container() && expanded.contains(&id) {
-            let kids: Vec<_> = tree.children(id).collect();
-            stack.extend(kids.into_iter().rev().map(|c| (c, depth.saturating_add(1))));
-        }
-    }
-    (rows, false)
 }
 
 #[cfg(test)]
@@ -409,10 +457,16 @@ mod tests {
 
     #[test]
     fn rejects_invalid_and_oversized() {
-        assert!(matches!(Tree::parse("{\"a\":"), Err(ParseError::Syntax { .. })));
+        assert!(matches!(
+            Tree::parse("{\"a\":"),
+            Err(ParseError::Syntax { .. })
+        ));
         assert!(Tree::parse("[1,2] x").is_err());
         let big = " ".repeat(MAX_JSON_BYTES + 1);
-        assert!(matches!(Tree::parse(&big), Err(ParseError::TooLarge { .. })));
+        assert!(matches!(
+            Tree::parse(&big),
+            Err(ParseError::TooLarge { .. })
+        ));
     }
 
     #[test]
@@ -421,27 +475,4 @@ mod tests {
         assert!(Tree::parse(&s).is_err());
     }
 
-    #[test]
-    fn huge_array_parses_and_flatten_caps() {
-        let n = 300_000;
-        let src = format!("[{}]", vec!["1"; n].join(","));
-        let t = Tree::parse(&src).unwrap();
-        assert_eq!(t.len(), n + 1);
-        let (rows, truncated) = flatten_visible(&t, &HashSet::from([0]));
-        assert_eq!(rows.len(), MAX_VISIBLE_ROWS);
-        assert!(truncated);
-    }
-
-    #[test]
-    fn flatten_follows_expansion_and_to_json_round_trips() {
-        let t = Tree::parse(DOC).unwrap();
-        assert_eq!(flatten_visible(&t, &HashSet::new()).0.len(), 1);
-        let ex = t.default_expanded(10, 100);
-        let (rows, trunc) = flatten_visible(&t, &ex);
-        assert_eq!((rows.len(), trunc), (t.len(), false));
-        assert_eq!(rows[1].depth, 1);
-        let v: serde_json::Value = serde_json::from_str(&t.to_json(0, 1 << 20)).unwrap();
-        assert_eq!(v, serde_json::from_str::<serde_json::Value>(DOC).unwrap());
-        assert!(t.to_json(0, 10).ends_with('…'));
-    }
 }

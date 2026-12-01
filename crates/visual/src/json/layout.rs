@@ -71,7 +71,17 @@ mod tests {
     #[test]
     fn no_overlaps_and_layered_left_to_right() {
         let doc = (0..40)
-            .map(|i| format!("{{\"id\":{i},\"items\":[{}],\"meta\":{{\"a\":{{\"b\":[1,2,3]}}}}}}", (0..i % 7).map(|j| format!("{{\"n\":{j},\"long_field_name_here\":\"some long string value {j}\"}}")).collect::<Vec<_>>().join(",")))
+            .map(|i| {
+                format!(
+                    "{{\"id\":{i},\"items\":[{}],\"meta\":{{\"a\":{{\"b\":[1,2,3]}}}}}}",
+                    (0..i % 7)
+                        .map(|j| format!(
+                            "{{\"n\":{j},\"long_field_name_here\":\"some long string value {j}\"}}"
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+            })
             .collect::<Vec<_>>()
             .join(",");
         let t = Tree::parse(&format!("[{doc}]")).unwrap();
@@ -79,7 +89,12 @@ mod tests {
         layout_graph(&mut g);
         assert!(g.nodes.len() > 100);
         for (i, a) in g.nodes.iter().enumerate() {
-            assert!(a.x >= 0.0 && a.y >= -0.01 && a.x + a.w <= g.width + 0.01 && a.y + a.h <= g.height + 0.01);
+            assert!(
+                a.x >= 0.0
+                    && a.y >= -0.01
+                    && a.x + a.w <= g.width + 0.01
+                    && a.y + a.h <= g.height + 0.01
+            );
             for b in &g.nodes[i + 1..] {
                 assert!(!overlaps(a, b), "{} overlaps {}", a.title, b.title);
             }

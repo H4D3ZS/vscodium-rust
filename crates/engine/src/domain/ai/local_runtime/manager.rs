@@ -168,10 +168,15 @@ pub fn autostart() -> Option<LocalAi> {
 
 /// One non-streaming chat completion, for the wizard's "test chat" button.
 pub async fn test_chat(ai: &LocalAi, prompt: &str) -> Result<String, String> {
+    chat(ai, prompt, 160).await
+}
+
+/// One non-streaming chat completion against the active local model.
+pub async fn chat(ai: &LocalAi, prompt: &str, max_tokens: u32) -> Result<String, String> {
     let body = serde_json::json!({
         "model": ai.model_id,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 160,
+        "max_tokens": max_tokens,
         "temperature": 0.2,
         // Reasoning models (Qwen3) otherwise spend the whole budget thinking.
         "chat_template_kwargs": {"enable_thinking": false}

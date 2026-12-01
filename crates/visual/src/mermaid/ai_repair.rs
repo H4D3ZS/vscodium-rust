@@ -15,7 +15,15 @@ fn prompt(src: &str, errors: &[Diag]) -> String {
 
 /// Pull the code out of a model reply (fenced block if present, else raw).
 fn extract_reply(reply: &str) -> String {
-    let found = super::extract_diagrams(reply).into_iter().next().map(|d| d.code);
+    // Reasoning models may prepend a <think> block.
+    let reply = match reply.rfind("</think>") {
+        Some(i) => &reply[i + "</think>".len()..],
+        None => reply,
+    };
+    let found = super::extract_diagrams(reply)
+        .into_iter()
+        .next()
+        .map(|d| d.code);
     found.unwrap_or_else(|| reply.trim().to_string())
 }
 
@@ -53,11 +61,20 @@ mod tests {
         let errs = validate(BAD).unwrap_err();
         let mut calls = 0;
         let mut seen = Vec::new();
-        let out = repair_with_model(BAD, &errs, |p| {
-            calls += 1;
-            seen.push(p.to_string());
-            if calls == 1 { "```mermaid\nflowchart LR\nsubgraph Y\nC-->D\n```".into() } else { format!("```mermaid\n{GOOD}\n```") }
-        }, 2);
+        let out = repair_with_model(
+            BAD,
+            &errs,
+            |p| {
+                calls += 1;
+                seen.push(p.to_string());
+                if calls == 1 {
+                    "```mermaid\nflowchart LR\nsubgraph Y\nC-->D\n```".into()
+                } else {
+                    format!("```mermaid\n{GOOD}\n```")
+                }
+            },
+            2,
+        );
         assert_eq!(out.unwrap(), GOOD);
         assert_eq!(calls, 2);
         assert!(seen[0].contains("Parser errors") && seen[0].contains(&errs[0].message));
@@ -67,7 +84,15 @@ mod tests {
     fn retries_are_capped() {
         let errs = validate(BAD).unwrap_err();
         let mut calls = 0;
-        let out = repair_with_model(BAD, &errs, |_| { calls += 1; BAD.into() }, 10);
+        let out = repair_with_model(
+            BAD,
+            &errs,
+            |_| {
+                calls += 1;
+                BAD.into()
+            },
+            10,
+        );
         assert!(out.is_err());
         assert_eq!(calls, MAX_MODEL_RETRIES);
     }
