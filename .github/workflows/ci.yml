@@ -39,6 +39,10 @@ jobs:
         run: cargo xtask setup --only hermes-skills
       - name: test
         run: cargo test --manifest-path ${{ matrix.crate }}/Cargo.toml ${{ matrix.crate == 'crates/engine' && '--lib' || '' }}
+      - name: memory soak (release, hard gate)
+        if: matrix.crate == 'src-native'
+        working-directory: src-native
+        run: sh ../scripts/soak.sh short
 
   size:
     runs-on: ubuntu-24.04

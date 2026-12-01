@@ -484,6 +484,7 @@ fn scenario_e(budget: Duration, root: &Path) -> Report {
 // ---------------------------------------------------------------- main
 
 #[test]
+#[cfg_attr(debug_assertions, ignore = "memory soak is only meaningful optimised: run scripts/soak.sh (release)")]
 fn memory_soak() {
     #[cfg(not(unix))]
     {
