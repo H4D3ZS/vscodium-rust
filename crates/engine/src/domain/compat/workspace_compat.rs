@@ -3,9 +3,9 @@
 //! Binary installs (`cursor/`, `Kiro/`, `Antigravity_IDE/`) are reference-only;
 //! this module implements their on-disk project layouts in the Tauri backend.
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -108,15 +108,6 @@ pub enum KiroHookThen {
     Alert { message: String },
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct HookDispatchResult {
-    pub hook_id: String,
-    pub hook_name: String,
-    pub action: String,
-    pub prompt: Option<String>,
-    pub message: Option<String>,
-}
-
 fn hook_dirs(root: &Path) -> Vec<PathBuf> {
     vec![root.join(".hooks"), root.join(".kiro").join("hooks")]
 }
@@ -148,100 +139,6 @@ pub fn load_kiro_hooks(root: &Path) -> Result<Vec<KiroHook>> {
     Ok(hooks)
 }
 
-pub fn save_kiro_hook(root: &Path, filename: &str, hook: &KiroHook) -> Result<PathBuf> {
-    let dir = root.join(".hooks");
-    fs::create_dir_all(&dir)?;
-    let safe: String = filename
-        .chars()
-        .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
-    let name = if safe.ends_with(".json") { safe } else { format!("{safe}.json") };
-    let path = dir.join(name);
-    let to_write = serde_json::to_string_pretty(hook)?;
-    fs::write(&path, to_write)?;
-    Ok(path)
-}
-
-pub fn delete_kiro_hook(root: &Path, file_path: &str) -> Result<()> {
-    let p = PathBuf::from(file_path);
-    if !p.starts_with(root) {
-        return Err(anyhow!("Hook path outside workspace"));
-    }
-    if p.is_file() {
-        fs::remove_file(p)?;
-    }
-    Ok(())
-}
-
-/// Prefer `.kiro/specs/` when a Kiro workspace exists; otherwise `specs/`.
-pub fn resolve_specs_dir(root: &Path) -> PathBuf {
-    let kiro = root.join(".kiro");
-    let kiro_specs = kiro.join("specs");
-    if kiro.is_dir() {
-        return kiro_specs;
-    }
-    root.join("specs")
-}
-
-fn pattern_matches(pattern: &str, file_path: &str) -> bool {
-    glob::Pattern::new(pattern)
-        .map(|p| p.matches(file_path))
-        .unwrap_or(false)
-}
-
-pub fn dispatch_hooks(root: &Path, event: &str, file_path: &str) -> Result<Vec<HookDispatchResult>> {
-    let hooks = load_kiro_hooks(root)?;
-    let rel = Path::new(file_path)
-        .strip_prefix(root)
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|_| file_path.replace('\\', "/"));
-
-    let mut out = Vec::new();
-    for hook in hooks {
-        if !hook.enabled {
-            continue;
-        }
-        let matched = match (&hook.when, event) {
-            (KiroHookWhen::FileEdited { pattern, .. }, "fileEdited" | "on_save") => {
-                pattern_matches(pattern, &rel) || pattern_matches(pattern, file_path)
-            }
-            (KiroHookWhen::FileCreated { pattern }, "fileCreated" | "on_file_create") => {
-                pattern_matches(pattern, &rel)
-            }
-            (KiroHookWhen::FileDeleted { pattern }, "fileDeleted") => {
-                pattern_matches(pattern, &rel)
-            }
-            (KiroHookWhen::UserTriggered, "userTriggered" | "manual") => true,
-            _ => false,
-        };
-        if !matched {
-            continue;
-        }
-        let id = hook.id.clone().unwrap_or_else(|| "hook".into());
-        let name = hook.name.clone().unwrap_or(id.clone());
-        match &hook.then {
-            KiroHookThen::AskAgent { prompt, .. } => {
-                out.push(HookDispatchResult {
-                    hook_id: id,
-                    hook_name: name,
-                    action: "askAgent".into(),
-                    prompt: Some(prompt.clone()),
-                    message: None,
-                });
-            }
-            KiroHookThen::Alert { message } => {
-                out.push(HookDispatchResult {
-                    hook_id: id,
-                    hook_name: name,
-                    action: "alert".into(),
-                    prompt: None,
-                    message: Some(message.clone()),
-                });
-            }
-        }
-    }
-    Ok(out)
-}
 
 // ── MCP merge sources ─────────────────────────────────────────────────────────
 
@@ -355,93 +252,4 @@ pub fn scan_workspace(root: &Path) -> Result<WorkspaceScan> {
     })
 }
 
-pub fn ensure_unified_scaffold(root: &Path) -> Result<Value> {
-    let cursor = ensure_cursor_scaffold(root)?;
-    let kiro = root.join(".kiro");
-    fs::create_dir_all(kiro.join("steering"))?;
-    fs::create_dir_all(kiro.join("specs"))?;
-    fs::create_dir_all(kiro.join("settings"))?;
-    fs::create_dir_all(kiro.join("hooks"))?;
-    fs::create_dir_all(root.join(".hooks"))?;
-    fs::create_dir_all(root.join(".agent").join("workflows"))?;
-    fs::create_dir_all(root.join(".agent").join("rules"))?;
-    fs::create_dir_all(root.join(".agent").join("steering"))?;
-    fs::create_dir_all(root.join(".agent").join("runs"))?;
-    fs::create_dir_all(root.join("specs"))?;
-    let _ = crate::antigravity_compat::ensure_antigravity_scaffold(root);
-
-    let steering_readme = kiro.join("steering").join("README.md");
-    if !steering_readme.is_file() {
-        fs::write(
-            &steering_readme,
-            "# Steering\n\nKiro-style steering files — always injected into agent context.\n",
-        )?;
-    }
-
-    Ok(json!({
-        "cursor": cursor,
-        "created": [
-            ".kiro/steering", ".kiro/specs", ".kiro/settings", ".kiro/hooks",
-            ".hooks", ".agent/workflows", ".agent/rules", ".agent/steering", ".agent/runs", "specs"
-        ]
-    }))
-}
-
 // ── Agent run persistence (Antigravity-style `.agent/runs/`) ─────────────────
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AgentRunRecord {
-    pub id: String,
-    pub objective: String,
-    pub status: String,
-    pub started_at: i64,
-    #[serde(default)]
-    pub finished_at: Option<i64>,
-    #[serde(default)]
-    pub tool_count: usize,
-    #[serde(default)]
-    pub summary: Option<String>,
-}
-
-pub fn save_agent_run(root: &Path, run: &AgentRunRecord) -> Result<PathBuf> {
-    let dir = root.join(".agent").join("runs");
-    fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("{}.json", run.id));
-    fs::write(&path, serde_json::to_string_pretty(run)?)?;
-    Ok(path)
-}
-
-pub fn list_agent_runs(root: &Path) -> Vec<AgentRunRecord> {
-    let dir = root.join(".agent").join("runs");
-    if !dir.is_dir() {
-        return Vec::new();
-    }
-    let mut runs = Vec::new();
-    if let Ok(entries) = fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            if let Ok(raw) = fs::read_to_string(&p) {
-                if let Ok(r) = serde_json::from_str::<AgentRunRecord>(&raw) {
-                    runs.push(r);
-                }
-            }
-        }
-    }
-    runs.sort_by_key(|a| std::cmp::Reverse(a.started_at));
-    runs
-}
-
-/// Collect spec task directories from Antigravity `specs/` and Kiro `.kiro/specs/`.
-pub fn spec_roots(root: &Path) -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    for rel in ["specs", ".kiro/specs"] {
-        let p = root.join(rel);
-        if p.is_dir() {
-            roots.push(p);
-        }
-    }
-    roots
-}

@@ -25,7 +25,6 @@ pub mod lemonade;
 pub mod local_runtime;
 pub mod mcp_names;
 pub mod memory_budget;
-pub mod model_manager;
 pub mod optimized_inference;
 pub mod provenance;
 pub mod reliability;

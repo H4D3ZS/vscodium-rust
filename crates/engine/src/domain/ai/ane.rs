@@ -60,10 +60,7 @@ const MIL_HDR: &str = r#"program(1.3)
 
 // Stories110M Configuration
 pub const DIM: usize = 768;
-pub const HEADS: usize = 12;
-pub const HD: usize = 64;
 pub const SEQ: usize = 256;
-pub const NLAYERS: usize = 12;
 
 #[cfg(ane_bridge)]
 pub struct AneEngine {

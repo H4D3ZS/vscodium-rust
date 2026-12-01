@@ -656,33 +656,6 @@ Reply with EXACTLY ONE word: ACTION or CHAT. No punctuation, no explanation.";
             short && soft_hits >= 2
         }
     }
-
-    /// Pick an installed local model. Retained as a utility; no longer used for
-    /// auto-fallback (we never switch the user's chosen model).
-    #[allow(dead_code)]
-    pub(crate) async fn pick_local_fallback_model(&self) -> Option<String> {
-        let models = self.list_models("lemonade").await.ok()?;
-        if models.is_empty() {
-            return None;
-        }
-        const PREFERRED: &[&str] = &[
-            "neuraldevil", "cyberifrit", "sec-eng", "bugtrace", "dolphin",
-            "uncensor", "abliterat", "hermes", "wizard-vicuna",
-        ];
-        for key in PREFERRED {
-            if let Some(m) = models.iter().find(|m| m.to_ascii_lowercase().contains(key)) {
-                return Some(m.clone());
-            }
-        }
-        if let Some(m) = models.iter().find(|m| {
-            let l = m.to_ascii_lowercase();
-            l.contains("coder") || l.contains("qwen") || l.contains("deepseek")
-        }) {
-            return Some(m.clone());
-        }
-        models.into_iter().next()
-    }
-
 }
 
 impl Sentient {

@@ -31,14 +31,6 @@ pub const FRIDA: Tool = Tool {
     env: "FRIDA_PATH",
     names: &["frida"],
 };
-pub const ZSIGN: Tool = Tool {
-    env: "ZSIGN_PATH",
-    names: &["zsign"],
-};
-pub const LDID: Tool = Tool {
-    env: "LDID_PATH",
-    names: &["ldid"],
-};
 
 /// Directories that may hold `tools/bin`, nearest first, de-duplicated.
 fn bin_dirs() -> Vec<PathBuf> {
