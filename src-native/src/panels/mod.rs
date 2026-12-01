@@ -1,5 +1,7 @@
 #![allow(unused_imports)]
 
+pub mod acp_chat;
+pub mod acp_chat_view;
 pub mod agent_chat;
 pub mod agent_studio;
 pub mod apex;

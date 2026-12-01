@@ -24,6 +24,7 @@ pub fn render_agent_chat_body(
         .flex_col()
         .size_full()
         .bg(theme.bg_sidebar)
+        .child(crate::panels::acp_chat_view::render_acp_strip(state, cx))
         // Main Content Area
         .child(
             div()
