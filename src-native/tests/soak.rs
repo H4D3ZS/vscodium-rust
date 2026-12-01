@@ -313,13 +313,13 @@ fn scenario_c(budget: Duration) -> Report {
     let mut rng = Rng(0x1234567890abcdef);
     let mut n = 0usize;
     drive("c chat stream", budget, 30, |_| {
-        state.chat_messages.clear();
+        state.chat.messages.clear();
         for m in 0..200 {
             n += 1;
-            state.chat_messages.push(ChatMessage::user(format!("question {n}")));
+            state.chat.messages.push(ChatMessage::user(format!("question {n}")));
             let full = chat_text(&mut rng, n);
             // Stream it in ~40 byte chunks, rendering the live tail like the UI does.
-            let sc = state.ai_turn.lock().unwrap().streamed_content.clone();
+            let sc = state.chat.turn.lock().unwrap().streamed_content.clone();
             sc.lock().unwrap().clear();
             let bytes = full.as_bytes();
             let mut at = 0;
@@ -337,13 +337,13 @@ fn scenario_c(budget: Duration) -> Report {
                     let _ = parse(&tail);
                 }
             }
-            state.chat_messages.push(ChatMessage::assistant(full));
+            state.chat.messages.push(ChatMessage::assistant(full));
             if m % 20 == 19 {
                 state.sync_active_thread();
             }
             // Finished messages render through the cache.
             let start = state.chat_window_start();
-            for msg in &state.chat_messages[start..] {
+            for msg in &state.chat.messages[start..] {
                 let _ = parse_cached(&msg.text);
             }
         }
@@ -453,7 +453,7 @@ fn scenario_e(budget: Duration, root: &Path) -> Report {
     let mut state = HadesNativeState::with_initial_path(Some(root.to_path_buf()));
     let mut tree = Vec::new();
     FileNode::populate_tree(root, &mut tree, 8);
-    state.file_tree = tree;
+    state.workspace.tree = tree;
     let commands = CommandRegistry::new();
     let mut qo = QuickOpenState::default();
     let queries = ["needle_3_4", "fn_12", "TODO", "lorem", "pub fn fn_29_9"];

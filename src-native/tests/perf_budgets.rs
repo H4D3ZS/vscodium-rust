@@ -142,7 +142,7 @@ fn perf_editor_edit_and_diagnostics_grouping() {
                 source: "ra".into(),
             })
             .collect();
-        state.tabs.push(tab);
+        state.editor.tabs.push(tab);
     }
     best_of_3("diagnostics collect+filter (15k)", 100, || {
         let all = collect_all_diagnostics(&state);
