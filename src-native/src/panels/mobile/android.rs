@@ -387,7 +387,5 @@ pub(super) fn render_android_emulator(
         )
 }
 
-
-
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. MOBILE TOOLCHAIN (MobileToolchainPanel.tsx Parity)

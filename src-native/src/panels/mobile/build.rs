@@ -86,7 +86,10 @@ pub(super) fn render_mobile_build(
                 })
                 .child(match &detected {
                     Some(f) => format!("Detected: {f}"),
-                    None => "No Flutter / React Native / KMP / Xamarin / Cordova project in this folder".to_string(),
+                    None => {
+                        "No Flutter / React Native / KMP / Xamarin / Cordova project in this folder"
+                            .to_string()
+                    }
                 }),
         )
         // Platform + profile toggles
@@ -143,8 +146,18 @@ pub(super) fn render_mobile_build(
                         .h(px(28.0))
                         .rounded(px(5.0))
                         .cursor_pointer()
-                        .bg(if is_building { theme.bg_raised } else { theme.accent })
-                        .hover(|s| s.bg(if is_building { theme.bg_raised } else { theme.accent_hover }))
+                        .bg(if is_building {
+                            theme.bg_raised
+                        } else {
+                            theme.accent
+                        })
+                        .hover(|s| {
+                            s.bg(if is_building {
+                                theme.bg_raised
+                            } else {
+                                theme.accent_hover
+                            })
+                        })
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _e, window, cx| {
@@ -180,12 +193,7 @@ pub(super) fn render_mobile_build(
                             }),
                         )
                         .child(icon_12(IconName::Play, theme.status_green))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .child("Run"),
-                        ),
+                        .child(div().text_xs().text_color(theme.text_primary).child("Run")),
                 )
                 .child(
                     div()
@@ -208,7 +216,11 @@ pub(super) fn render_mobile_build(
                         )
                         .child(icon_12(
                             IconName::Zap,
-                            if dev_running { theme.status_green } else { theme.text_subtle },
+                            if dev_running {
+                                theme.status_green
+                            } else {
+                                theme.text_subtle
+                            },
                         ))
                         .child(
                             div()
@@ -272,7 +284,11 @@ pub(super) fn render_mobile_build(
                 .children(mb.output.iter().map(|(line, is_err)| {
                     div()
                         .text_xs()
-                        .text_color(if *is_err { theme.status_red } else { theme.text_muted })
+                        .text_color(if *is_err {
+                            theme.status_red
+                        } else {
+                            theme.text_muted
+                        })
                         .child(line.clone())
                 })),
         )

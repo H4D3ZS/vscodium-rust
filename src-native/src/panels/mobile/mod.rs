@@ -10,8 +10,8 @@ use build::*;
 mod chassis;
 use chassis::*;
 pub use mirror::*;
-mod mirror;
 mod android;
+mod mirror;
 use android::*;
 mod toolchain;
 use toolchain::*;
@@ -21,6 +21,7 @@ mod security;
 use security::*;
 pub use tool_cache::*;
 mod tool_cache;
+mod touch;
 
 pub struct MobilePanel;
 
@@ -77,7 +78,11 @@ pub fn render_mobile_panel(
                 .children(
                     [
                         (EmulatorSubTab::Device, "iPhone (USB)", IconName::Smartphone),
-                        (EmulatorSubTab::Vphone, "iPhone Emulator", IconName::Smartphone), // sub-tab stays short; panel titles it in full
+                        (
+                            EmulatorSubTab::Vphone,
+                            "iPhone Emulator",
+                            IconName::Smartphone,
+                        ), // sub-tab stays short; panel titles it in full
                         (EmulatorSubTab::Build, "Build", IconName::Play),
                         (EmulatorSubTab::Security, "Security", IconName::Shield),
                         (EmulatorSubTab::Toolchain, "Toolchain", IconName::Terminal),
@@ -101,11 +106,7 @@ pub fn render_mobile_panel(
                             } else {
                                 rgba(0x00000000)
                             })
-                            .text_color(if is_sel {
-                                rgb(0xffffff)
-                            } else {
-                                rgb(0x94a3b8)
-                            })
+                            .text_color(if is_sel { rgb(0xffffff) } else { rgb(0x94a3b8) })
                             .text_xs()
                             .font_weight(if is_sel {
                                 FontWeight::BOLD
@@ -113,12 +114,8 @@ pub fn render_mobile_panel(
                                 FontWeight::MEDIUM
                             })
                             .hover(|s| {
-                                s.bg(if is_sel {
-                                    rgb(0x0066aa)
-                                } else {
-                                    rgb(0x1e2436)
-                                })
-                                .text_color(rgb(0xffffff))
+                                s.bg(if is_sel { rgb(0x0066aa) } else { rgb(0x1e2436) })
+                                    .text_color(rgb(0xffffff))
                             })
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -127,7 +124,10 @@ pub fn render_mobile_panel(
                                     cx.notify();
                                 }),
                             )
-                            .child(icon_12(ic, if is_sel { rgb(0xffffff) } else { rgb(0x64748b) }))
+                            .child(icon_12(
+                                ic,
+                                if is_sel { rgb(0xffffff) } else { rgb(0x64748b) },
+                            ))
                             .child(label)
                     }),
                 ),
@@ -142,14 +142,22 @@ pub fn render_mobile_panel(
                 .min_h(px(0.0))
                 .overflow_y_scroll()
                 .child(match active_subtab {
-                    EmulatorSubTab::Vphone => crate::panels::vphone::render_vphone(state, cx).into_any_element(),
-                    EmulatorSubTab::Android => render_android_emulator(state, cx).into_any_element(),
-                    EmulatorSubTab::IPhone | EmulatorSubTab::Device => render_physical_device_mirror(state, cx).into_any_element(),
+                    EmulatorSubTab::Vphone => {
+                        crate::panels::vphone::render_vphone(state, cx).into_any_element()
+                    }
+                    EmulatorSubTab::Android => {
+                        render_android_emulator(state, cx).into_any_element()
+                    }
+                    EmulatorSubTab::IPhone | EmulatorSubTab::Device => {
+                        render_physical_device_mirror(state, cx).into_any_element()
+                    }
                     EmulatorSubTab::Security => render_security_suite(state, cx).into_any_element(),
-                    EmulatorSubTab::Toolchain => render_mobile_toolchain(state, cx).into_any_element(),
+                    EmulatorSubTab::Toolchain => {
+                        render_mobile_toolchain(state, cx).into_any_element()
+                    }
                     EmulatorSubTab::Gradle => render_gradle_tools(state, cx).into_any_element(),
                     EmulatorSubTab::Build => render_mobile_build(state, cx).into_any_element(),
-                })
+                }),
         )
 }
 

@@ -6,21 +6,36 @@ pub(super) fn render_security_suite(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     use crate::panels::apex::{
-        get_apex_state, audit_target_app_background, execute_exploit_module_background,
-        clear_jb_console, trigger_device_refresh,
+        audit_target_app_background, clear_jb_console, execute_exploit_module_background,
+        get_apex_state, trigger_device_refresh,
     };
 
     let theme = &state.theme;
     let apex = get_apex_state().lock().unwrap_or_else(|e| e.into_inner());
 
     let connected = !apex.connected_devices.is_empty();
-    let device_name = apex.connected_devices.first().map(|d| d.name.as_str()).unwrap_or("No device").to_string();
-    let device_ios = apex.connected_devices.first().map(|d| d.ios_version.as_str()).unwrap_or("").to_string();
+    let device_name = apex
+        .connected_devices
+        .first()
+        .map(|d| d.name.as_str())
+        .unwrap_or("No device")
+        .to_string();
+    let device_ios = apex
+        .connected_devices
+        .first()
+        .map(|d| d.ios_version.as_str())
+        .unwrap_or("")
+        .to_string();
     let udid = apex.selected_udid.clone().unwrap_or_default();
-    let target_app = apex.target_app.clone().unwrap_or_else(|| "None".to_string());
+    let target_app = apex
+        .target_app
+        .clone()
+        .unwrap_or_else(|| "None".to_string());
     let audit_running = apex.bounty_audit_running;
     let status_line = apex.bounty_status_line.clone();
-    let console: Vec<String> = apex.jb_console.tail(crate::panels::apex::JB_CONSOLE_VISIBLE);
+    let console: Vec<String> = apex
+        .jb_console
+        .tail(crate::panels::apex::JB_CONSOLE_VISIBLE);
     let findings: Vec<crate::panels::apex::SecretFinding> = apex.findings.clone();
     let frida_ok = apex.frida_available;
     let go_ios_ok = apex.go_ios_available;
@@ -39,9 +54,9 @@ pub(super) fn render_security_suite(
     // colour-coded severity badge helper
     let sev_color = |sev: &str| match sev {
         "Critical" => rgb(0xef4444u32),
-        "High"     => rgb(0xf97316u32),
-        "Medium"   => rgb(0xeab308u32),
-        _          => rgb(0x22c55eu32),
+        "High" => rgb(0xf97316u32),
+        "Medium" => rgb(0xeab308u32),
+        _ => rgb(0x22c55eu32),
     };
 
     div()

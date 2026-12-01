@@ -1,6 +1,5 @@
 use super::*;
 
-
 pub fn render_physical_device_mirror(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
@@ -31,7 +30,8 @@ pub fn render_physical_device_mirror(
         ),
     };
 
-    let is_device_mirror_focused = state.layout.focused == crate::domain::layout::FocusedPanel::DeviceMirror;
+    let is_device_mirror_focused =
+        state.layout.focused == crate::domain::layout::FocusedPanel::DeviceMirror;
     let udid_home = dev_udid.clone();
     let udid_switcher = dev_udid.clone();
     let udid_lock = dev_udid.clone();
@@ -243,14 +243,13 @@ pub fn render_physical_device_mirror(
         // ── 2. Center Responsive iPhone Display Chassis (Eats the Panel) ──
         .child(render_physical_iphone_xr_chassis(
             state,
-            &dev_udid,
-            &dev_name,
-            &dev_model,
-            &dev_ios,
-            has_device,
-            mirror_active,
-            last_touch,
-            fg_app.clone(),
+            &Chassis {
+                udid: &dev_udid,
+                name: &dev_name,
+                ios: &dev_ios,
+                has_device,
+                mirror_active,
+            },
             cx,
         ))
         // ── 3. Bottom Unified Action & Input Bar ──
