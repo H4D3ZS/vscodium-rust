@@ -56,7 +56,7 @@ Out of scope:
   (that's the tool working — report those to the target's owner),
 - issues requiring a malicious OS account already able to run arbitrary code,
 - the `kortex/` submodule (separate repo, report there),
-- hosted Cyber-Ifrit services (see `COMMERCIAL-LICENSE.md`).
+- hosted Cyber-Ifrit services (not part of this repository).
 
 ## Safe-harbor
 

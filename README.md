@@ -19,16 +19,21 @@ llama.cpp directly, no Ollama wrapper in the path.
 > **`crates/engine/`** (package `engine`: `domain/`, `infrastructure/`, the
 > Kortex services). There is no Tauri, WebView, or Node/Vite toolchain.
 
-## What's open, what's not
+## Open source
 
-- **This repository — MIT.** The editor, the agent loop, indexing, the local
-  inference client, the mobile toolchain: everything you can build and run
-  yourself. See [LICENSE](LICENSE).
-- **`kortex/` (submodule)** — a separate repo, **AGPL-3.0**. Pulled in at
-  `git submodule update --init`, not covered by this repo's MIT license.
-- **Cloud AI routing, hosted Neural VFS compression, subscription
-  management** — hosted services on Cyber-Ifrit infrastructure, not source in
-  this repo. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+Everything is open source:
+
+- **This repository — MIT.** The IDE, the agent loop, indexing, local
+  inference, ACP/MCP integrations, and the security and mobile tooling.
+  See [LICENSE](LICENSE).
+- **`mobile/` — GPLv3.** The Flutter mobile IDE (it bundles GPL runtimes).
+  See [mobile/LICENSE](mobile/LICENSE).
+- **`kortex/`** — AGPL-3.0 (separate upstream repo).
+
+The IDE runs fully on your own hardware with local models — no account or
+subscription required. Cyber-Ifrit also offers an optional hosted AI
+subscription for people who'd rather not run models locally; using it is
+entirely your choice.
 
 ## What you get
 
@@ -144,9 +149,7 @@ rules, and the clippy-clean standard. Participation is governed by
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The `kortex` submodule is AGPL-3.0 (separate repo).
-Hosted cloud services are proprietary — see
-[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+MIT — see [LICENSE](LICENSE). `mobile/` is GPLv3 and `kortex/` is AGPL-3.0.
 
 Built on [gpui](https://www.gpui.rs/), [VSCodium](https://vscodium.com/),
 [Lemonade](https://github.com/lemonade-sdk/lemonade),
