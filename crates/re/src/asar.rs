@@ -29,7 +29,8 @@ fn header_bounds(d: &[u8]) -> Option<(usize, usize, usize)> {
     let pickle = crate::util::u32le(d, 0)?;
     let hsize = crate::util::u32le(d, 4)? as usize;
     let jlen = crate::util::u32le(d, 12)? as usize;
-    (pickle == 4 && (8..=MAX_HEADER).contains(&hsize) && jlen <= hsize && 16 + jlen <= d.len()).then_some((16, jlen, 8 + hsize))
+    (pickle == 4 && (8..=MAX_HEADER).contains(&hsize) && jlen <= hsize && 16 + jlen <= d.len())
+        .then_some((16, jlen, 8 + hsize))
 }
 
 pub fn looks_like_asar(d: &[u8]) -> bool {
@@ -43,8 +44,13 @@ fn safe_name(n: &str) -> bool {
 impl<'a> Asar<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, String> {
         let (start, len, base) = header_bounds(data).ok_or("not an asar header")?;
-        let json: Value = serde_json::from_slice(&data[start..start + len]).map_err(|e| format!("asar header JSON: {e}"))?;
-        let mut a = Asar { data, entries: Vec::new(), truncated: false };
+        let json: Value = serde_json::from_slice(&data[start..start + len])
+            .map_err(|e| format!("asar header JSON: {e}"))?;
+        let mut a = Asar {
+            data,
+            entries: Vec::new(),
+            truncated: false,
+        };
         let files = json.get("files").ok_or("asar header has no files")?;
         a.walk(files, "", base as u64, 0);
         Ok(a)
@@ -64,15 +70,31 @@ impl<'a> Asar<'a> {
             if !safe_name(name) {
                 continue; // a traversal-style member name is dropped, never joined
             }
-            let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            let path = if prefix.is_empty() {
+                name.clone()
+            } else {
+                format!("{prefix}/{name}")
+            };
             if let Some(sub) = node.get("files") {
                 self.walk(sub, &path, base, depth + 1);
                 continue;
             }
             let size = node.get("size").and_then(Value::as_u64).unwrap_or(0);
-            let off: u64 = node.get("offset").and_then(Value::as_str).and_then(|s| s.parse().ok()).unwrap_or(0);
-            let unpacked = node.get("unpacked").and_then(Value::as_bool).unwrap_or(false);
-            self.entries.push(AsarEntry { path, size, offset: base.saturating_add(off), unpacked });
+            let off: u64 = node
+                .get("offset")
+                .and_then(Value::as_str)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let unpacked = node
+                .get("unpacked")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            self.entries.push(AsarEntry {
+                path,
+                size,
+                offset: base.saturating_add(off),
+                unpacked,
+            });
         }
     }
 
@@ -99,8 +121,13 @@ pub fn build(files: &[(&str, &str)]) -> Vec<u8> {
         let mut cur = &mut tree;
         let parts: Vec<&str> = path.split('/').collect();
         for dir in &parts[..parts.len() - 1] {
-            let node = cur.entry(dir.to_string()).or_insert_with(|| serde_json::json!({ "files": {} }));
-            cur = node.get_mut("files").and_then(Value::as_object_mut).expect("dir node");
+            let node = cur
+                .entry(dir.to_string())
+                .or_insert_with(|| serde_json::json!({ "files": {} }));
+            cur = node
+                .get_mut("files")
+                .and_then(Value::as_object_mut)
+                .expect("dir node");
         }
         let node = serde_json::json!({ "size": content.len(), "offset": body.len().to_string() });
         cur.insert(parts[parts.len() - 1].to_string(), node);

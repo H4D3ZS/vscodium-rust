@@ -48,15 +48,29 @@ pub fn pe(section: &[u8], dirs: &[(usize, u32, u32)]) -> Vec<u8> {
 /// PE importing process-injection APIs from kernel32 and carrying two strings.
 pub fn pe_injector() -> Vec<u8> {
     let mut s = vec![0u8; 0x400];
-    put(&mut s, 0, &[0x00, 0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x12, 0, 0, 0x40, 0x11, 0, 0]);
-    let names: [(&str, u32); 3] = [("VirtualAllocEx", 0x1220), ("WriteProcessMemory", 0x1240), ("CreateRemoteThread", 0x1260)];
+    put(
+        &mut s,
+        0,
+        &[
+            0x00, 0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x12, 0, 0, 0x40, 0x11, 0, 0,
+        ],
+    );
+    let names: [(&str, u32); 3] = [
+        ("VirtualAllocEx", 0x1220),
+        ("WriteProcessMemory", 0x1240),
+        ("CreateRemoteThread", 0x1260),
+    ];
     for (i, (n, rva)) in names.iter().enumerate() {
         put(&mut s, 0x100 + i * 8, &u64::from(*rva).to_le_bytes());
         put(&mut s, 0x140 + i * 8, &u64::from(*rva).to_le_bytes());
         put(&mut s, (*rva as usize) - 0x1000 + 2, n.as_bytes());
     }
     put(&mut s, 0x200, b"kernel32.dll\0");
-    put(&mut s, 0x300, b"http://evil.example/payload\0Software\\Microsoft\\Windows\\CurrentVersion\\Run\0");
+    put(
+        &mut s,
+        0x300,
+        b"http://evil.example/payload\0Software\\Microsoft\\Windows\\CurrentVersion\\Run\0",
+    );
     pe(&s, &[(1, 0x1000, 40)])
 }
 
@@ -76,7 +90,7 @@ pub fn elf() -> Vec<u8> {
     put(&mut f, 58, &64u16.to_le_bytes());
     put(&mut f, 60, &5u16.to_le_bytes()); // shnum
     put(&mut f, 62, &4u16.to_le_bytes()); // shstrndx
-    // PT_LOAD (R+X) and PT_GNU_STACK (RWX)
+                                          // PT_LOAD (R+X) and PT_GNU_STACK (RWX)
     put(&mut f, 0x40, &1u32.to_le_bytes());
     put(&mut f, 0x44, &5u32.to_le_bytes());
     put(&mut f, 0x50, &0x400000u64.to_le_bytes()); // p_vaddr
@@ -84,7 +98,11 @@ pub fn elf() -> Vec<u8> {
     put(&mut f, 0x68, &0x2c0u64.to_le_bytes()); // p_memsz
     put(&mut f, 0x78, &0x6474e551u32.to_le_bytes()); // PT_GNU_STACK
     put(&mut f, 0x7c, &7u32.to_le_bytes()); // RWX stack
-    put(&mut f, 0xb0, b"\x55\x48\x89\xe5\xc3 http://c2.example/beacon /bin/sh -c id\0");
+    put(
+        &mut f,
+        0xb0,
+        b"\x55\x48\x89\xe5\xc3 http://c2.example/beacon /bin/sh -c id\0",
+    );
     // .symtab at 0x100: null + main (FUNC, GLOBAL, shndx 1)
     put(&mut f, 0x118, &1u32.to_le_bytes());
     put(&mut f, 0x11c, &[0x12, 0]);
@@ -94,7 +112,15 @@ pub fn elf() -> Vec<u8> {
     put(&mut f, 0x130, b"\0main\0");
     let shstr = b"\0.text\0.symtab\0.strtab\0.shstrtab\0";
     put(&mut f, 0x140, shstr);
-    let sh = |f: &mut Vec<u8>, i: usize, name: u32, ty: u32, flags: u64, off: u64, size: u64, link: u32, entsize: u64| {
+    let sh = |f: &mut Vec<u8>,
+              i: usize,
+              name: u32,
+              ty: u32,
+              flags: u64,
+              off: u64,
+              size: u64,
+              link: u32,
+              entsize: u64| {
         let b = 0x180 + i * 64;
         put(f, b, &name.to_le_bytes());
         put(f, b + 4, &ty.to_le_bytes());
@@ -135,11 +161,29 @@ fn heap(strings: &[&str]) -> (Vec<u8>, Vec<u16>) {
 /// A .NET assembly: type `Evil.Ns.Dropper` with method `Run`, a P/Invoke of
 /// `kernel32!VirtualAllocEx`, a `Load` MemberRef and an `mscorlib` reference.
 pub fn dotnet() -> Vec<u8> {
-    let (strs, i) = heap(&["<Module>", "Evil.Ns", "Dropper", "Run", "mscorlib", "kernel32", "VirtualAllocEx", "Load", "Fixture"]);
-    let (m, ns, dropper, run, corlib, k32, vae, load, asm) = (i[0], i[1], i[2], i[3], i[4], i[5], i[6], i[7], i[8]);
+    let (strs, i) = heap(&[
+        "<Module>",
+        "Evil.Ns",
+        "Dropper",
+        "Run",
+        "mscorlib",
+        "kernel32",
+        "VirtualAllocEx",
+        "Load",
+        "Fixture",
+    ]);
+    let (m, ns, dropper, run, corlib, k32, vae, load, asm) =
+        (i[0], i[1], i[2], i[3], i[4], i[5], i[6], i[7], i[8]);
     let mut t = vec![0u8; 24];
     t[4] = 2; // major
-    let valid: u64 = (1 << 0) | (1 << 2) | (1 << 6) | (1 << 0xA) | (1 << 0x1A) | (1 << 0x1C) | (1 << 0x20) | (1 << 0x23);
+    let valid: u64 = (1 << 0)
+        | (1 << 2)
+        | (1 << 6)
+        | (1 << 0xA)
+        | (1 << 0x1A)
+        | (1 << 0x1C)
+        | (1 << 0x20)
+        | (1 << 0x23);
     put(&mut t, 8, &valid.to_le_bytes());
     for rows in [1u32, 2, 2, 1, 1, 1, 1, 1] {
         t.extend_from_slice(&rows.to_le_bytes());
@@ -194,7 +238,14 @@ pub fn dotnet() -> Vec<u8> {
     md.extend_from_slice(&[0, 0, 2, 0]);
     let hdr_len = md.len() + 8 + 4 + 8 + 12;
     let strs_padded = (strs.len() + 3) & !3;
-    for (off, size, name) in [(hdr_len, t.len(), &b"#~\0\0"[..]), (hdr_len + ((t.len() + 3) & !3), strs.len(), &b"#Strings\0\0\0\0"[..])] {
+    for (off, size, name) in [
+        (hdr_len, t.len(), &b"#~\0\0"[..]),
+        (
+            hdr_len + ((t.len() + 3) & !3),
+            strs.len(),
+            &b"#Strings\0\0\0\0"[..],
+        ),
+    ] {
         md.extend_from_slice(&(off as u32).to_le_bytes());
         md.extend_from_slice(&(size as u32).to_le_bytes());
         md.extend_from_slice(name);
@@ -217,19 +268,43 @@ pub fn dotnet() -> Vec<u8> {
 /// service), a two-class dex and a native library.
 pub fn apk() -> Vec<u8> {
     let manifest = crate::axml::tests::build(&[
-        (0, "manifest", &[("package", "com.example.evil"), ("versionName", "1.0")]),
-        (1, "uses-sdk", &[("minSdkVersion", "21"), ("targetSdkVersion", "33")]),
-        (1, "uses-permission", &[("name", "android.permission.SEND_SMS")]),
-        (1, "uses-permission", &[("name", "android.permission.CAMERA")]),
+        (
+            0,
+            "manifest",
+            &[("package", "com.example.evil"), ("versionName", "1.0")],
+        ),
+        (
+            1,
+            "uses-sdk",
+            &[("minSdkVersion", "21"), ("targetSdkVersion", "33")],
+        ),
+        (
+            1,
+            "uses-permission",
+            &[("name", "android.permission.SEND_SMS")],
+        ),
+        (
+            1,
+            "uses-permission",
+            &[("name", "android.permission.CAMERA")],
+        ),
         (1, "application", &[("debuggable", "true")]),
-        (2, "service", &[("name", "com.example.evil.Spy"), ("exported", "true")]),
+        (
+            2,
+            "service",
+            &[("name", "com.example.evil.Spy"), ("exported", "true")],
+        ),
         (2, "activity", &[("name", "com.example.evil.Main")]),
         (3, "intent-filter", &[]),
     ]);
     let dex = crate::dex::tests::build(&["Lcom/example/evil/Spy;", "Lcom/example/evil/Main;"]);
     let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let o = zip::write::SimpleFileOptions::default();
-    for (n, b) in [("AndroidManifest.xml", &manifest[..]), ("classes.dex", &dex[..]), ("lib/arm64-v8a/libx.so", b"\x7fELF")] {
+    for (n, b) in [
+        ("AndroidManifest.xml", &manifest[..]),
+        ("classes.dex", &dex[..]),
+        ("lib/arm64-v8a/libx.so", b"\x7fELF"),
+    ] {
         w.start_file(n, o).unwrap();
         w.write_all(b).unwrap();
     }

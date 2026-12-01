@@ -23,7 +23,12 @@ static APPROVED: Mutex<Option<HashMap<PathBuf, Stamp>>> = Mutex::new(None);
 
 fn stamp(path: &Path) -> Option<Stamp> {
     let m = std::fs::metadata(path).ok()?;
-    let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() as u64;
+    let mtime = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos() as u64;
     Some((m.len(), mtime))
 }
 
@@ -34,7 +39,11 @@ pub fn resolve(raw: &str, base: &Path) -> Result<PathBuf, String> {
         return Err("a file path is required".into());
     }
     let p = Path::new(raw);
-    let joined = if p.is_absolute() { p.to_path_buf() } else { base.join(p) };
+    let joined = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        base.join(p)
+    };
     let canon = std::fs::canonicalize(&joined).map_err(|e| format!("cannot open {raw}: {e}"))?;
     if !canon.is_file() {
         return Err(format!("{} is not a regular file", canon.display()));
@@ -46,13 +55,19 @@ pub fn resolve(raw: &str, base: &Path) -> Result<PathBuf, String> {
 pub fn approve_file(raw: &str, base: &Path) -> Result<PathBuf, String> {
     let canon = resolve(raw, base)?;
     let st = stamp(&canon).ok_or("cannot stat file")?;
-    APPROVED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(canon.clone(), st);
+    APPROVED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(canon.clone(), st);
     Ok(canon)
 }
 
 pub fn is_file_approved(canon: &Path) -> bool {
     let g = APPROVED.lock().unwrap_or_else(|e| e.into_inner());
-    g.as_ref().and_then(|m| m.get(canon)).is_some_and(|s| Some(*s) == stamp(canon))
+    g.as_ref()
+        .and_then(|m| m.get(canon))
+        .is_some_and(|s| Some(*s) == stamp(canon))
 }
 
 /// The engagement-side rules: read-only tools on files inside the workspace.
@@ -67,30 +82,49 @@ impl HarnessPolicy for ReFilePolicy {
     fn label(&self) -> &'static str {
         "static RE"
     }
-    fn review(&self, _loaded: &LoadedEngagement, tool: &str, args: Value) -> Result<Reviewed, String> {
+    fn review(
+        &self,
+        _loaded: &LoadedEngagement,
+        tool: &str,
+        args: Value,
+    ) -> Result<Reviewed, String> {
         let tier = match tool {
             "re_annotate" => Tier::Active, // writes the analysis database
             t if t.starts_with("re_") => Tier::Passive,
             _ => return Err(format!("'{tool}' is not an RE tool")),
         };
-        let path = args.get("path").and_then(Value::as_str).ok_or("missing path")?;
+        let path = args
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or("missing path")?;
         let canon = resolve(path, &self.workspace)?;
         let root = std::fs::canonicalize(&self.workspace).map_err(|e| e.to_string())?;
         if !canon.starts_with(&root) {
             return Err("file is outside the engagement workspace".into());
         }
-        Ok(Reviewed { args: json!({ "path": canon }), tier, targets: Vec::new() })
+        Ok(Reviewed {
+            args: json!({ "path": canon }),
+            tier,
+            targets: Vec::new(),
+        })
     }
 }
 
 /// Decide whether `tool` may analyze `raw`. `Ok` carries the canonical path.
-pub fn authorize(guard: &Guard, workspace: &Path, tool: &str, raw: &str) -> Result<PathBuf, String> {
+pub fn authorize(
+    guard: &Guard,
+    workspace: &Path,
+    tool: &str,
+    raw: &str,
+) -> Result<PathBuf, String> {
     let canon = resolve(raw, workspace)?;
     if is_file_approved(&canon) {
         return Ok(canon);
     }
     let loaded = super::engagement::load(workspace);
-    let policy = ReFilePolicy { workspace: workspace.to_path_buf() };
+    let policy = ReFilePolicy {
+        workspace: workspace.to_path_buf(),
+    };
     match guard.authorize(&policy, &loaded, workspace, tool, json!({ "path": canon })) {
         Ok(_) => Ok(canon),
         Err(why) => Err(format!(
@@ -136,13 +170,23 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         let f = outside.path().join("x");
         std::fs::write(&f, b"x").unwrap();
-        let loaded = super::super::engagement::parse("program = \"p\"\nauthorized = true\nin_scope = [\"example.com\"]\n").unwrap();
-        let pol = ReFilePolicy { workspace: ws.path().to_path_buf() };
-        assert!(pol.review(&loaded, "re_inspect", json!({ "path": f })).unwrap_err().contains("outside"));
+        let loaded = super::super::engagement::parse(
+            "program = \"p\"\nauthorized = true\nin_scope = [\"example.com\"]\n",
+        )
+        .unwrap();
+        let pol = ReFilePolicy {
+            workspace: ws.path().to_path_buf(),
+        };
+        assert!(pol
+            .review(&loaded, "re_inspect", json!({ "path": f }))
+            .unwrap_err()
+            .contains("outside"));
         assert!(pol.review(&loaded, "run_command", json!({})).is_err());
         let inside = ws.path().join("y");
         std::fs::write(&inside, b"y").unwrap();
-        let ok = pol.review(&loaded, "re_annotate", json!({ "path": inside })).unwrap();
+        let ok = pol
+            .review(&loaded, "re_annotate", json!({ "path": inside }))
+            .unwrap();
         assert_eq!(ok.tier, Tier::Active);
     }
 }

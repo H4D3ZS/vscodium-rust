@@ -5,7 +5,16 @@ use super::registry::ToolDefinition;
 use serde_json::{json, Value};
 
 /// Names of every RE tool, for dispatch and permission classification.
-pub const RE_TOOLS: &[&str] = &["re_inspect", "re_strings", "re_imports", "re_findings", "re_list", "re_decompile", "re_xrefs", "re_annotate"];
+pub const RE_TOOLS: &[&str] = &[
+    "re_inspect",
+    "re_strings",
+    "re_imports",
+    "re_findings",
+    "re_list",
+    "re_decompile",
+    "re_xrefs",
+    "re_annotate",
+];
 
 fn def(name: &str, desc: &str, required: &[&str], props: Value) -> ToolDefinition {
     ToolDefinition {
@@ -42,8 +51,14 @@ mod tests {
     fn at_most_eight_compact_tools_matching_the_dispatch_list() {
         let d = defs();
         assert!(d.len() <= 8);
-        assert_eq!(d.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), RE_TOOLS);
-        let bytes: usize = d.iter().map(|t| serde_json::to_string(t).unwrap().len()).sum();
+        assert_eq!(
+            d.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            RE_TOOLS
+        );
+        let bytes: usize = d
+            .iter()
+            .map(|t| serde_json::to_string(t).unwrap().len())
+            .sum();
         assert!(bytes < 3_000, "RE tool schemas are {bytes} bytes");
         assert!(d.iter().all(|t| t.description.len() < 110));
     }

@@ -39,14 +39,19 @@ pub fn locate_ghidra(hint: Option<PathBuf>) -> Option<PathBuf> {
         return Some(h);
     }
     let dir = PathBuf::from(std::env::var_os("GHIDRA_INSTALL_DIR")?);
-    let name = if cfg!(windows) { "analyzeHeadless.bat" } else { "analyzeHeadless" };
+    let name = if cfg!(windows) {
+        "analyzeHeadless.bat"
+    } else {
+        "analyzeHeadless"
+    };
     Some(dir.join("support").join(name)).filter(|p| p.is_file())
 }
 
 /// IDA's install directory: `$IDADIR`, else the parent of a resolved `ida` binary.
 pub fn locate_ida(hint: Option<PathBuf>) -> Option<PathBuf> {
     let env = std::env::var_os("IDADIR").map(PathBuf::from);
-    env.or_else(|| hint.and_then(|h| h.parent().map(Path::to_path_buf))).filter(|p| p.is_dir())
+    env.or_else(|| hint.and_then(|h| h.parent().map(Path::to_path_buf)))
+        .filter(|p| p.is_dir())
 }
 
 pub fn ida_compiled_in() -> bool {
@@ -70,7 +75,10 @@ pub const NONE_INSTALLED: &str = "no decompiler installed: install Ghidra (set G
 
 /// First backend wins; none is a clear, actionable error.
 pub fn pick(backends: Vec<Box<dyn Decompiler>>) -> Result<Box<dyn Decompiler>, String> {
-    backends.into_iter().next().ok_or_else(|| NONE_INSTALLED.to_string())
+    backends
+        .into_iter()
+        .next()
+        .ok_or_else(|| NONE_INSTALLED.to_string())
 }
 
 pub fn select(loc: &Locations) -> Result<Box<dyn Decompiler>, String> {
@@ -118,7 +126,15 @@ pub(crate) mod fake {
         }
         fn functions(&self, _t: &Path, filter: &str, _m: usize) -> Result<Vec<Function>, String> {
             let all = [("main", 0x1000u64), ("helper", 0x2000)];
-            Ok(all.iter().filter(|(n, _)| n.contains(filter)).map(|(n, a)| Function { name: (*n).into(), address: *a, size: 16 }).collect())
+            Ok(all
+                .iter()
+                .filter(|(n, _)| n.contains(filter))
+                .map(|(n, a)| Function {
+                    name: (*n).into(),
+                    address: *a,
+                    size: 16,
+                })
+                .collect())
         }
         fn decompile(&self, _t: &Path, f: &str) -> Result<String, String> {
             Ok(format!("// {}\nint {f}(void) {{ return 0; }}", self.0))
@@ -127,7 +143,11 @@ pub(crate) mod fake {
             Ok(format!("{f}: ret"))
         }
         fn xrefs(&self, _t: &Path, addr: u64) -> Result<Vec<XRef>, String> {
-            Ok(vec![XRef { from: addr + 4, to: addr, kind: "call".into() }])
+            Ok(vec![XRef {
+                from: addr + 4,
+                to: addr,
+                kind: "call".into(),
+            }])
         }
         fn rename(&self, _t: &Path, _a: u64, _n: &str) -> Result<(), String> {
             Ok(())
@@ -148,7 +168,11 @@ mod tests {
         let b = pick(vec![Box::new(Fake("ida")), Box::new(Fake("ghidra"))]).unwrap();
         assert_eq!(b.name(), "ida");
         let err = pick(Vec::new()).err().unwrap();
-        assert!(err.contains("no decompiler installed") && err.contains("IDA") && err.contains("Ghidra"));
+        assert!(
+            err.contains("no decompiler installed")
+                && err.contains("IDA")
+                && err.contains("Ghidra")
+        );
     }
 
     #[test]

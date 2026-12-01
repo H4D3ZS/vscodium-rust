@@ -38,7 +38,13 @@ pub fn analyze(path: &str, data: &[u8], pe: &PE) -> Report {
         r.set("dep_nx", dc & 0x100 != 0);
         r.set("cfg", dc & 0x4000 != 0);
         if let Some(cert) = opt.data_directories.get_certificate_table() {
-            r.set("authenticode", format!("present ({} bytes at file offset {:#x}), not verified", cert.size, cert.virtual_address));
+            r.set(
+                "authenticode",
+                format!(
+                    "present ({} bytes at file offset {:#x}), not verified",
+                    cert.size, cert.virtual_address
+                ),
+            );
         }
     }
     pe_sections(&mut r, data, pe);
@@ -49,10 +55,24 @@ pub fn analyze(path: &str, data: &[u8], pe: &PE) -> Report {
 fn pe_sections(r: &mut Report, data: &[u8], pe: &PE) {
     let mut raw_end = 0u64;
     for s in pe.sections.iter().take(caps::MAX_SECTIONS) {
-        let name = s.real_name.clone().unwrap_or_else(|| String::from_utf8_lossy(&s.name).trim_end_matches('\0').to_string());
-        let (off, size) = (u64::from(s.pointer_to_raw_data), u64::from(s.size_of_raw_data));
+        let name = s.real_name.clone().unwrap_or_else(|| {
+            String::from_utf8_lossy(&s.name)
+                .trim_end_matches('\0')
+                .to_string()
+        });
+        let (off, size) = (
+            u64::from(s.pointer_to_raw_data),
+            u64::from(s.size_of_raw_data),
+        );
         raw_end = raw_end.max(off + size);
-        r.sections.push(section(&name, off, size, u64::from(s.virtual_address), section_flags(s.characteristics), data));
+        r.sections.push(section(
+            &name,
+            off,
+            size,
+            u64::from(s.virtual_address),
+            section_flags(s.characteristics),
+            data,
+        ));
     }
     let signed = r.overview.contains_key("authenticode");
     let overlay = (data.len() as u64).saturating_sub(raw_end);
@@ -64,12 +84,22 @@ fn pe_sections(r: &mut Report, data: &[u8], pe: &PE) {
 
 fn pe_tables(r: &mut Report, pe: &PE) {
     for i in &pe.imports {
-        let imp = Import { library: i.dll.to_string(), name: i.name.to_string() };
+        let imp = Import {
+            library: i.dll.to_string(),
+            name: i.name.to_string(),
+        };
         cap_push(&mut r.imports, imp, caps::MAX_IMPORTS, &mut r.truncated);
     }
     for e in &pe.exports {
-        let name = e.name.map(str::to_string).unwrap_or_else(|| format!("ord_{}", e.rva));
-        let f = Function { name, address: e.rva as u64, size: e.size as u64 };
+        let name = e
+            .name
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("ord_{}", e.rva));
+        let f = Function {
+            name,
+            address: e.rva as u64,
+            size: e.size as u64,
+        };
         cap_push(&mut r.exports, f, caps::MAX_EXPORTS, &mut r.truncated);
     }
     r.functions = r.exports.clone();

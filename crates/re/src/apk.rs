@@ -41,7 +41,8 @@ impl Analyzer for Apk {
     }
     fn detect(&self, data: &[u8]) -> bool {
         data.starts_with(b"PK\x03\x04")
-            && ZipArchive::new(Cursor::new(data)).is_ok_and(|mut z| z.by_name("AndroidManifest.xml").is_ok())
+            && ZipArchive::new(Cursor::new(data))
+                .is_ok_and(|mut z| z.by_name("AndroidManifest.xml").is_ok())
     }
     fn analyze(&self, path: &str, data: &[u8]) -> Result<Report, String> {
         let mut zip = ZipArchive::new(Cursor::new(data)).map_err(|e| e.to_string())?;
@@ -65,18 +66,27 @@ fn name_of(f: &zip::read::ZipFile<'_, impl Read>) -> String {
 }
 
 /// Read one member with all guards; `budget` is the remaining total bytes.
-fn read_member<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>, name: &str, budget: &mut u64) -> Result<Vec<u8>, String> {
+fn read_member<R: Read + std::io::Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+    budget: &mut u64,
+) -> Result<Vec<u8>, String> {
     let f = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
     guard(&f, budget)?;
     let mut buf = Vec::new();
-    f.take(MAX_MEMBER).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    f.take(MAX_MEMBER)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
     *budget = budget.saturating_sub(buf.len() as u64);
     Ok(buf)
 }
 
 fn guard(f: &zip::read::ZipFile<'_, impl Read>, budget: &u64) -> Result<(), String> {
     if f.enclosed_name().is_none() {
-        return Err(format!("unsafe member path {:?}", core_kit::clip(&name_of(f), 80)));
+        return Err(format!(
+            "unsafe member path {:?}",
+            core_kit::clip(&name_of(f), 80)
+        ));
     }
     if f.is_symlink() {
         return Err("symlink member refused".into());
@@ -84,7 +94,8 @@ fn guard(f: &zip::read::ZipFile<'_, impl Read>, budget: &u64) -> Result<(), Stri
     if f.size() > MAX_MEMBER || f.size() > *budget {
         return Err(format!("member too large ({} bytes)", f.size()));
     }
-    if f.compressed_size() > 0 && f.size() / f.compressed_size() > MAX_RATIO && f.size() > (1 << 20) {
+    if f.compressed_size() > 0 && f.size() / f.compressed_size() > MAX_RATIO && f.size() > (1 << 20)
+    {
         return Err("suspicious compression ratio (possible zip bomb)".into());
     }
     Ok(())
@@ -97,7 +108,10 @@ fn list_members<R: Read + std::io::Seek>(r: &mut Report, zip: &mut ZipArchive<R>
         let Ok(f) = zip.by_index_raw(i) else { continue };
         if f.enclosed_name().is_none() {
             unsafe_names.push(core_kit::clip(&name_of(&f), 80).to_string());
-        } else if name_of(&f).starts_with("lib/") || name_of(&f).ends_with(".dex") || name_of(&f).starts_with("META-INF/") {
+        } else if name_of(&f).starts_with("lib/")
+            || name_of(&f).ends_with(".dex")
+            || name_of(&f).starts_with("META-INF/")
+        {
             r.push_entry(format!("{} ({} bytes)", name_of(&f), f.size()));
         }
     }
@@ -121,13 +135,24 @@ fn manifest_report(r: &mut Report, els: &[Element]) {
         r.set("min_sdk", s.attr("minSdkVersion").unwrap_or("?"));
         r.set("target_sdk", s.attr("targetSdkVersion").unwrap_or("?"));
     }
-    let perms: Vec<&str> = els.iter().filter(|e| e.name == "uses-permission").filter_map(|e| e.attr("name")).collect();
+    let perms: Vec<&str> = els
+        .iter()
+        .filter(|e| e.name == "uses-permission")
+        .filter_map(|e| e.attr("name"))
+        .collect();
     r.set("permissions", perms.join(", "));
     for (short, sev) in DANGEROUS {
         if let Some(p) = perms.iter().find(|p| p.ends_with(short)) {
-            r.add(Finding::new("permission", format!("Declares {short}"), *sev, Confidence::High)
+            r.add(
+                Finding::new(
+                    "permission",
+                    format!("Declares {short}"),
+                    *sev,
+                    Confidence::High,
+                )
                 .with_evidence(Evidence::text("AndroidManifest.xml", p))
-                .limited("a declared permission is not proof it is granted or used"));
+                .limited("a declared permission is not proof it is granted or used"),
+            );
         }
     }
     app_flags(r, els);
@@ -135,25 +160,60 @@ fn manifest_report(r: &mut Report, els: &[Element]) {
 }
 
 fn app_flags(r: &mut Report, els: &[Element]) {
-    let Some(app) = els.iter().find(|e| e.name == "application") else { return };
-    for (attr, bad, sev) in [("debuggable", "true", Severity::High), ("usesCleartextTraffic", "true", Severity::Medium), ("allowBackup", "true", Severity::Low)] {
+    let Some(app) = els.iter().find(|e| e.name == "application") else {
+        return;
+    };
+    for (attr, bad, sev) in [
+        ("debuggable", "true", Severity::High),
+        ("usesCleartextTraffic", "true", Severity::Medium),
+        ("allowBackup", "true", Severity::Low),
+    ] {
         if app.attr(attr) == Some(bad) {
-            r.add(Finding::new("manifest", format!("android:{attr}=true"), sev, Confidence::High)
-                .with_evidence(Evidence::text("AndroidManifest.xml <application>", &format!("{attr}={bad}"))));
+            r.add(
+                Finding::new(
+                    "manifest",
+                    format!("android:{attr}=true"),
+                    sev,
+                    Confidence::High,
+                )
+                .with_evidence(Evidence::text(
+                    "AndroidManifest.xml <application>",
+                    &format!("{attr}={bad}"),
+                )),
+            );
         }
     }
 }
 
 fn components(r: &mut Report, els: &[Element]) {
     for (i, e) in els.iter().enumerate() {
-        if !["activity", "activity-alias", "service", "receiver", "provider"].contains(&e.name.as_str()) {
+        if ![
+            "activity",
+            "activity-alias",
+            "service",
+            "receiver",
+            "provider",
+        ]
+        .contains(&e.name.as_str())
+        {
             continue;
         }
         let name = e.attr("name").unwrap_or("?");
-        let has_filter = els[i + 1..].iter().take_while(|n| n.depth > e.depth).any(|n| n.name == "intent-filter");
+        let has_filter = els[i + 1..]
+            .iter()
+            .take_while(|n| n.depth > e.depth)
+            .any(|n| n.name == "intent-filter");
         let exported = e.attr("exported").map_or(has_filter, |v| v == "true");
-        r.push_entry(format!("{} {name}{}", e.name, if exported { " [exported]" } else { "" }));
-        if exported && e.attr("permission").is_none() && e.name != "activity" && e.name != "activity-alias" {
+        r.push_entry(format!(
+            "{} {name}{}",
+            e.name,
+            if exported { " [exported]" } else { "" }
+        ));
+        if exported
+            && e.attr("permission").is_none()
+            && e.name != "activity"
+            && e.name != "activity-alias"
+        {
             r.add(Finding::new("component", format!("Exported {} without permission", e.name), Severity::Medium, Confidence::Medium)
                 .with_evidence(Evidence::text("AndroidManifest.xml", name))
                 .limited("exported by manifest rules; whether the code validates callers is not assessed"));
@@ -162,18 +222,29 @@ fn components(r: &mut Report, els: &[Element]) {
 }
 
 fn dex_report<R: Read + std::io::Seek>(r: &mut Report, zip: &mut ZipArchive<R>, budget: &mut u64) {
-    let names: Vec<String> = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|f| name_of(&f))).filter(|n| n.starts_with("classes") && n.ends_with(".dex") && !n.contains('/')).collect();
+    let names: Vec<String> = (0..zip.len())
+        .filter_map(|i| zip.by_index_raw(i).ok().map(|f| name_of(&f)))
+        .filter(|n| n.starts_with("classes") && n.ends_with(".dex") && !n.contains('/'))
+        .collect();
     let mut total = 0u32;
     for name in names {
-        let Ok(bytes) = read_member(zip, &name, budget) else { continue };
-        let Ok(dx) = dex::parse(&bytes, caps::MAX_ENTRIES, caps::MAX_STRINGS) else { continue };
+        let Ok(bytes) = read_member(zip, &name, budget) else {
+            continue;
+        };
+        let Ok(dx) = dex::parse(&bytes, caps::MAX_ENTRIES, caps::MAX_STRINGS) else {
+            continue;
+        };
         total += dx.class_count;
         for c in &dx.classes {
             r.push_entry(format!("class {c}"));
         }
         for (off, s) in dx.strings {
             if r.strings.len() < caps::MAX_STRINGS {
-                r.strings.push(StringHit { offset: off, text: format!("[{name}] {s}"), encoding: "dex".into() });
+                r.strings.push(StringHit {
+                    offset: off,
+                    text: format!("[{name}] {s}"),
+                    encoding: "dex".into(),
+                });
             }
         }
         r.set(&format!("{name}_methods"), dx.methods);

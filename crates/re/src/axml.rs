@@ -17,16 +17,32 @@ pub struct Element {
 
 impl Element {
     pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 }
 
 fn pool_string(d: &[u8], start: usize, off: usize, utf8: bool) -> Option<String> {
     let p = start.checked_add(off)?;
     if utf8 {
-        let skip = |q: usize| if d.get(q)? & 0x80 != 0 { Some(2) } else { Some(1) };
+        let skip = |q: usize| {
+            if d.get(q)? & 0x80 != 0 {
+                Some(2)
+            } else {
+                Some(1)
+            }
+        };
         let mut q = p + skip(p)?;
-        let (n, w) = if d.get(q)? & 0x80 != 0 { ((usize::from(d[q] & 0x7f) << 8) | usize::from(*d.get(q + 1)?), 2) } else { (usize::from(d[q]), 1) };
+        let (n, w) = if d.get(q)? & 0x80 != 0 {
+            (
+                (usize::from(d[q] & 0x7f) << 8) | usize::from(*d.get(q + 1)?),
+                2,
+            )
+        } else {
+            (usize::from(d[q]), 1)
+        };
         q += w;
         return Some(String::from_utf8_lossy(d.get(q..q.checked_add(n)?)?).into_owned());
     }
@@ -36,7 +52,9 @@ fn pool_string(d: &[u8], start: usize, off: usize, utf8: bool) -> Option<String>
         n = ((n & 0x7fff) << 16) | usize::from(u16le(d, q)?);
         q += 2;
     }
-    let units: Vec<u16> = (0..n.min(4096)).map_while(|i| u16le(d, q + i * 2)).collect();
+    let units: Vec<u16> = (0..n.min(4096))
+        .map_while(|i| u16le(d, q + i * 2))
+        .collect();
     Some(String::from_utf16_lossy(&units))
 }
 
@@ -45,7 +63,16 @@ fn parse_pool(d: &[u8], at: usize) -> Option<Vec<String>> {
     let flags = u32le(d, at + 16)?;
     let strings_start = at + u32le(d, at + 20)? as usize;
     let offs = at + u16le(d, at + 2)? as usize;
-    (0..count).map(|i| pool_string(d, strings_start, u32le(d, offs + i * 4)? as usize, flags & 0x100 != 0)).collect()
+    (0..count)
+        .map(|i| {
+            pool_string(
+                d,
+                strings_start,
+                u32le(d, offs + i * 4)? as usize,
+                flags & 0x100 != 0,
+            )
+        })
+        .collect()
 }
 
 fn value(pool: &[String], raw: u32, ty: u8, data: u32) -> String {
@@ -100,7 +127,10 @@ fn start_element(d: &[u8], p: usize, pool: &[String], depth: usize) -> Option<El
     let mut attrs = Vec::new();
     for i in 0..count {
         let a = base + i * asize.max(20);
-        let key = pool.get(u32le(d, a + 4)? as usize).cloned().unwrap_or_default();
+        let key = pool
+            .get(u32le(d, a + 4)? as usize)
+            .cloned()
+            .unwrap_or_default();
         let raw = u32le(d, a + 8)?;
         let ty = *d.get(a + 15)?;
         attrs.push((key, value(pool, raw, ty, u32le(d, a + 16)?)));
@@ -194,7 +224,14 @@ pub(crate) mod tests {
 
     #[test]
     fn decodes_nested_elements() {
-        let doc = build(&[(0, "manifest", &[("package", "com.x.app")]), (1, "uses-permission", &[("name", "android.permission.CAMERA")])]);
+        let doc = build(&[
+            (0, "manifest", &[("package", "com.x.app")]),
+            (
+                1,
+                "uses-permission",
+                &[("name", "android.permission.CAMERA")],
+            ),
+        ]);
         let els = parse(&doc).unwrap();
         assert_eq!(els[0].attr("package"), Some("com.x.app"));
         assert_eq!(els[1].attr("name"), Some("android.permission.CAMERA"));

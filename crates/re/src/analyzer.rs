@@ -32,11 +32,13 @@ pub fn detect(data: &[u8]) -> Option<&'static dyn Analyzer> {
 
 /// Analyze one regular file (read capped at `MAX_FILE_BYTES`).
 pub fn analyze_file(path: &Path) -> Result<Report, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
     if !meta.is_file() {
         return Err(format!("{} is not a regular file", path.display()));
     }
-    let data = core_kit::read_bytes_capped(path, caps::MAX_FILE_BYTES).map_err(|e| e.to_string())?;
+    let data =
+        core_kit::read_bytes_capped(path, caps::MAX_FILE_BYTES).map_err(|e| e.to_string())?;
     let shown = path.to_string_lossy().into_owned();
     let analyzer = detect(&data).ok_or("no analyzer recognised this file")?;
     let mut report = analyzer.analyze(&shown, &data)?;
@@ -44,9 +46,14 @@ pub fn analyze_file(path: &Path) -> Result<Report, String> {
     report.sha256 = sha256_hex(&data);
     if meta.len() > caps::MAX_FILE_BYTES {
         report.truncated = true;
-        report.limitations.push(format!("only the first {} MiB were read", caps::MAX_FILE_BYTES >> 20));
+        report.limitations.push(format!(
+            "only the first {} MiB were read",
+            caps::MAX_FILE_BYTES >> 20
+        ));
     }
-    report.limitations.push("static analysis only: the target was never executed".into());
+    report
+        .limitations
+        .push("static analysis only: the target was never executed".into());
     Ok(report)
 }
 
@@ -57,7 +64,12 @@ const CACHE_SLOTS: usize = 4;
 fn key_of(path: &Path) -> Option<Key> {
     let canon = std::fs::canonicalize(path).ok()?;
     let meta = std::fs::metadata(&canon).ok()?;
-    let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() as u64;
+    let mtime = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos() as u64;
     Some((canon, meta.len(), mtime))
 }
 

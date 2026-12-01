@@ -61,10 +61,18 @@ pub struct Evidence {
 
 impl Evidence {
     pub fn at(source: &str, offset: u64, bytes: &[u8]) -> Self {
-        Self { source: source.into(), offset: Some(offset), snippet: snippet_of(bytes) }
+        Self {
+            source: source.into(),
+            offset: Some(offset),
+            snippet: snippet_of(bytes),
+        }
     }
     pub fn text(source: &str, text: &str) -> Self {
-        Self { source: source.into(), offset: None, snippet: core_kit::clip(text, caps::MAX_SNIPPET).to_string() }
+        Self {
+            source: source.into(),
+            offset: None,
+            snippet: core_kit::clip(text, caps::MAX_SNIPPET).to_string(),
+        }
     }
 }
 
@@ -91,9 +99,24 @@ pub struct Finding {
 }
 
 impl Finding {
-    pub fn new(category: &str, title: impl Into<String>, severity: Severity, confidence: Confidence) -> Self {
+    pub fn new(
+        category: &str,
+        title: impl Into<String>,
+        severity: Severity,
+        confidence: Confidence,
+    ) -> Self {
         let title = title.into();
-        let slug: String = title.chars().take(48).map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+        let slug: String = title
+            .chars()
+            .take(48)
+            .map(|c| {
+                if c.is_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
         Self {
             id: format!("{category}:{slug}"),
             category: category.into(),

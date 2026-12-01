@@ -17,10 +17,14 @@ pub fn entropy(data: &[u8]) -> f32 {
         counts[*b as usize] += 1;
     }
     let n = data.len() as f64;
-    let e: f64 = counts.iter().filter(|c| **c > 0).map(|c| {
-        let p = *c as f64 / n;
-        -p * p.log2()
-    }).sum();
+    let e: f64 = counts
+        .iter()
+        .filter(|c| **c > 0)
+        .map(|c| {
+            let p = *c as f64 / n;
+            -p * p.log2()
+        })
+        .sum();
     e as f32
 }
 
@@ -35,11 +39,13 @@ pub fn u16le(d: &[u8], o: usize) -> Option<u16> {
 }
 
 pub fn u32le(d: &[u8], o: usize) -> Option<u32> {
-    d.get(o..o.checked_add(4)?).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    d.get(o..o.checked_add(4)?)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 pub fn u32be(d: &[u8], o: usize) -> Option<u32> {
-    d.get(o..o.checked_add(4)?).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    d.get(o..o.checked_add(4)?)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 fn printable(b: u8) -> bool {
@@ -75,7 +81,11 @@ pub fn carve_strings(data: &[u8], base: u64, out: &mut Vec<StringHit>) -> bool {
 fn carve_utf16(data: &[u8], start: usize, base: u64, out: &mut Vec<StringHit>) -> usize {
     let mut chars = Vec::new();
     let mut i = start;
-    while i + 1 < data.len() && printable(data[i]) && data[i + 1] == 0 && chars.len() < caps::MAX_STRING_LEN {
+    while i + 1 < data.len()
+        && printable(data[i])
+        && data[i + 1] == 0
+        && chars.len() < caps::MAX_STRING_LEN
+    {
         chars.push(data[i]);
         i += 2;
     }
@@ -87,7 +97,11 @@ fn carve_utf16(data: &[u8], start: usize, base: u64, out: &mut Vec<StringHit>) -
 
 fn push(out: &mut Vec<StringHit>, offset: u64, bytes: &[u8], enc: &str) {
     let b = &bytes[..bytes.len().min(caps::MAX_STRING_LEN)];
-    out.push(StringHit { offset, text: String::from_utf8_lossy(b).into_owned(), encoding: enc.into() });
+    out.push(StringHit {
+        offset,
+        text: String::from_utf8_lossy(b).into_owned(),
+        encoding: enc.into(),
+    });
 }
 
 /// Case-insensitive substring search for needles (ASCII), first hit offset.
@@ -95,7 +109,8 @@ pub fn find_ci(hay: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || hay.len() < needle.len() {
         return None;
     }
-    hay.windows(needle.len()).position(|w| w.eq_ignore_ascii_case(needle))
+    hay.windows(needle.len())
+        .position(|w| w.eq_ignore_ascii_case(needle))
 }
 
 #[cfg(test)]
@@ -120,6 +135,8 @@ mod tests {
         carve_strings(&d, 100, &mut out);
         assert_eq!(out[0].text, "hello world");
         assert_eq!(out[0].offset, 102);
-        assert!(out.iter().any(|s| s.encoding == "utf16" && s.text == "wide str"));
+        assert!(out
+            .iter()
+            .any(|s| s.encoding == "utf16" && s.text == "wide str"));
     }
 }

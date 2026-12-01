@@ -54,8 +54,22 @@ pub fn parse_native(path: &str, data: &[u8]) -> Result<Report, String> {
 }
 
 /// Section entropy over the raw bytes it occupies in the file.
-pub fn section(name: &str, offset: u64, size: u64, vaddr: u64, flags: String, data: &[u8]) -> Section {
-    Section { name: name.into(), offset, size, vaddr, entropy: entropy(slice(data, offset, size)), flags }
+pub fn section(
+    name: &str,
+    offset: u64,
+    size: u64,
+    vaddr: u64,
+    flags: String,
+    data: &[u8],
+) -> Section {
+    Section {
+        name: name.into(),
+        offset,
+        size,
+        vaddr,
+        entropy: entropy(slice(data, offset, size)),
+        flags,
+    }
 }
 
 pub fn cap_push<T>(v: &mut Vec<T>, item: T, cap: usize, truncated: &mut bool) {
@@ -105,7 +119,14 @@ fn analyze_elf(path: &str, data: &[u8], elf: &goblin::elf::Elf) -> Report {
     for sh in elf.section_headers.iter().take(caps::MAX_SECTIONS) {
         let name = elf.shdr_strtab.get_at(sh.sh_name).unwrap_or("?");
         let size = if sh.sh_type == 8 { 0 } else { sh.sh_size }; // NOBITS has no file bytes
-        r.sections.push(section(name, sh.sh_offset, size, sh.sh_addr, elf_flags(sh.sh_flags), data));
+        r.sections.push(section(
+            name,
+            sh.sh_offset,
+            size,
+            sh.sh_addr,
+            elf_flags(sh.sh_flags),
+            data,
+        ));
     }
     elf_symbols(&mut r, elf);
     r.set("stripped", elf.syms.is_empty());
@@ -114,27 +135,63 @@ fn analyze_elf(path: &str, data: &[u8], elf: &goblin::elf::Elf) -> Report {
 
 fn elf_hardening(r: &mut Report, elf: &goblin::elf::Elf) {
     use goblin::elf::program_header::{PT_GNU_RELRO, PT_GNU_STACK};
-    let stack = elf.program_headers.iter().find(|p| p.p_type == PT_GNU_STACK);
+    let stack = elf
+        .program_headers
+        .iter()
+        .find(|p| p.p_type == PT_GNU_STACK);
     r.set("nx_stack", stack.is_some_and(|p| p.p_flags & 1 == 0));
-    r.set("relro", elf.program_headers.iter().any(|p| p.p_type == PT_GNU_RELRO));
-    let now = elf.dynamic.as_ref().is_some_and(|d| d.info.flags & 0x8 != 0 || d.info.flags_1 & 0x1 != 0);
+    r.set(
+        "relro",
+        elf.program_headers.iter().any(|p| p.p_type == PT_GNU_RELRO),
+    );
+    let now = elf
+        .dynamic
+        .as_ref()
+        .is_some_and(|d| d.info.flags & 0x8 != 0 || d.info.flags_1 & 0x1 != 0);
     r.set("bind_now", now);
-    r.set("pie", elf.header.e_type == goblin::elf::header::ET_DYN && elf.interpreter.is_some());
+    r.set(
+        "pie",
+        elf.header.e_type == goblin::elf::header::ET_DYN && elf.interpreter.is_some(),
+    );
 }
 
 fn elf_symbols(r: &mut Report, elf: &goblin::elf::Elf) {
     for sym in elf.dynsyms.iter() {
-        let Some(name) = elf.dynstrtab.get_at(sym.st_name).filter(|n| !n.is_empty()) else { continue };
+        let Some(name) = elf.dynstrtab.get_at(sym.st_name).filter(|n| !n.is_empty()) else {
+            continue;
+        };
         if sym.st_shndx == 0 {
-            cap_push(&mut r.imports, Import { library: String::new(), name: name.into() }, caps::MAX_IMPORTS, &mut r.truncated);
+            cap_push(
+                &mut r.imports,
+                Import {
+                    library: String::new(),
+                    name: name.into(),
+                },
+                caps::MAX_IMPORTS,
+                &mut r.truncated,
+            );
         } else if sym.is_function() {
-            let f = Function { name: name.into(), address: sym.st_value, size: sym.st_size };
+            let f = Function {
+                name: name.into(),
+                address: sym.st_value,
+                size: sym.st_size,
+            };
             cap_push(&mut r.exports, f, caps::MAX_EXPORTS, &mut r.truncated);
         }
     }
-    for sym in elf.syms.iter().filter(|s| s.is_function() && s.st_shndx != 0) {
-        let Some(name) = elf.strtab.get_at(sym.st_name).filter(|n| !n.is_empty()) else { continue };
-        let f = Function { name: name.into(), address: sym.st_value, size: sym.st_size };
+    for sym in elf
+        .syms
+        .iter()
+        .filter(|s| s.is_function() && s.st_shndx != 0)
+    {
+        let Some(name) = elf.strtab.get_at(sym.st_name).filter(|n| !n.is_empty()) else {
+            continue;
+        };
+        let f = Function {
+            name: name.into(),
+            address: sym.st_value,
+            size: sym.st_size,
+        };
         cap_push(&mut r.functions, f, caps::MAX_FUNCTIONS, &mut r.truncated);
     }
     if r.functions.is_empty() {

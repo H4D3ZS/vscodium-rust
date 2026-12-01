@@ -87,25 +87,44 @@ impl GhidraHeadless {
         let work = tempfile::tempdir().map_err(|e| e.to_string())?;
         let scripts = work.path().join("scripts");
         let proj = work.path().join("proj");
-        std::fs::create_dir_all(&scripts).and_then(|_| std::fs::create_dir_all(&proj)).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&scripts)
+            .and_then(|_| std::fs::create_dir_all(&proj))
+            .map_err(|e| e.to_string())?;
         std::fs::write(scripts.join(SCRIPT_NAME), SCRIPT).map_err(|e| e.to_string())?;
         let out = work.path().join("out.txt");
         let log = work.path().join("ghidra.log");
         let logf = std::fs::File::create(&log).map_err(|e| e.to_string())?;
         let mut cmd = Command::new(&self.headless);
-        cmd.arg(&proj).arg("rea").arg("-import").arg(target).args(["-readOnly", "-deleteProject", "-analysisTimeoutPerFile", "300"]);
-        cmd.arg("-scriptPath").arg(&scripts).args(["-postScript", SCRIPT_NAME]).arg(&out).arg(op);
+        cmd.arg(&proj).arg("rea").arg("-import").arg(target).args([
+            "-readOnly",
+            "-deleteProject",
+            "-analysisTimeoutPerFile",
+            "300",
+        ]);
+        cmd.arg("-scriptPath")
+            .arg(&scripts)
+            .args(["-postScript", SCRIPT_NAME])
+            .arg(&out)
+            .arg(op);
         if !arg.is_empty() {
             cmd.arg(arg);
         }
-        cmd.stdin(Stdio::null()).stdout(logf.try_clone().map_err(|e| e.to_string())?).stderr(logf);
-        wait(cmd.spawn().map_err(|e| format!("cannot start analyzeHeadless: {e}"))?)?;
+        cmd.stdin(Stdio::null())
+            .stdout(logf.try_clone().map_err(|e| e.to_string())?)
+            .stderr(logf);
+        wait(
+            cmd.spawn()
+                .map_err(|e| format!("cannot start analyzeHeadless: {e}"))?,
+        )?;
         match std::fs::read_to_string(&out) {
             Ok(s) => Ok(core_kit::clip(&s, MAX_OUT).to_string()),
             Err(_) => {
                 let tail = std::fs::read_to_string(&log).unwrap_or_default();
                 let tail: Vec<&str> = tail.lines().rev().take(8).collect();
-                Err(format!("Ghidra produced no result: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" | ")))
+                Err(format!(
+                    "Ghidra produced no result: {}",
+                    tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
+                ))
             }
         }
     }
@@ -138,11 +157,19 @@ impl Decompiler for GhidraHeadless {
     fn functions(&self, target: &Path, filter: &str, max: usize) -> Result<Vec<Function>, String> {
         let raw = self.run(target, "functions", "")?;
         let f = filter.to_lowercase();
-        Ok(raw.lines().filter_map(|l| {
-            let mut p = l.split('\t');
-            let (name, addr, size) = (p.next()?, p.next()?, p.next()?);
-            name.to_lowercase().contains(&f).then(|| Function { name: name.into(), address: parse_hex(addr), size: size.parse().unwrap_or(0) })
-        }).take(max).collect())
+        Ok(raw
+            .lines()
+            .filter_map(|l| {
+                let mut p = l.split('\t');
+                let (name, addr, size) = (p.next()?, p.next()?, p.next()?);
+                name.to_lowercase().contains(&f).then(|| Function {
+                    name: name.into(),
+                    address: parse_hex(addr),
+                    size: size.parse().unwrap_or(0),
+                })
+            })
+            .take(max)
+            .collect())
     }
     fn decompile(&self, target: &Path, function: &str) -> Result<String, String> {
         self.run(target, "decompile", function)
@@ -152,10 +179,18 @@ impl Decompiler for GhidraHeadless {
     }
     fn xrefs(&self, target: &Path, addr: u64) -> Result<Vec<XRef>, String> {
         let raw = self.run(target, "xrefs", &format!("{addr:#x}"))?;
-        Ok(raw.lines().take(200).filter_map(|l| {
-            let mut p = l.split('\t');
-            Some(XRef { from: parse_hex(p.next()?), to: parse_hex(p.next()?), kind: p.next()?.into() })
-        }).collect())
+        Ok(raw
+            .lines()
+            .take(200)
+            .filter_map(|l| {
+                let mut p = l.split('\t');
+                Some(XRef {
+                    from: parse_hex(p.next()?),
+                    to: parse_hex(p.next()?),
+                    kind: p.next()?.into(),
+                })
+            })
+            .collect())
     }
     fn rename(&self, _t: &Path, _a: u64, _n: &str) -> Result<(), String> {
         Err("ghidra backend uses ephemeral read-only projects: renames cannot be saved (use IDA, or rename in the Ghidra GUI)".into())
@@ -175,12 +210,18 @@ mod tests {
         assert!(g.decompile(Path::new("/nonexistent/file"), "main").is_err());
         let me = std::env::current_exe().unwrap();
         assert!(g.decompile(&me, "--evil").unwrap_err().contains("invalid"));
-        assert!(g.decompile(&me, "main").unwrap_err().contains("cannot start"));
+        assert!(g
+            .decompile(&me, "main")
+            .unwrap_err()
+            .contains("cannot start"));
     }
 
     #[test]
     fn annotations_are_refused_honestly() {
         let g = GhidraHeadless::new(PathBuf::new());
-        assert!(g.rename(Path::new("x"), 0, "n").unwrap_err().contains("ephemeral"));
+        assert!(g
+            .rename(Path::new("x"), 0, "n")
+            .unwrap_err()
+            .contains("ephemeral"));
     }
 }

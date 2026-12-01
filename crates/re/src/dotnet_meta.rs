@@ -19,67 +19,73 @@ use Col::*;
 
 /// Coded-index sets: (tag bits, member tables; 0xFF = unused tag).
 const CODED: [(u32, &[u8]); 13] = [
-    (2, &[0x02, 0x01, 0x1B]),                                    // 0 TypeDefOrRef
-    (2, &[0x04, 0x08, 0x17]),                                    // 1 HasConstant
-    (5, &[0x06, 0x04, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x00, 0x0E, 0x17, 0x14, 0x11, 0x1A, 0x1B, 0x20, 0x23, 0x26, 0x27, 0x28, 0x2A, 0x2C, 0x2B]), // 2 HasCustomAttribute
-    (1, &[0x04, 0x08]),                                          // 3 HasFieldMarshal
-    (2, &[0x02, 0x06, 0x20]),                                    // 4 HasDeclSecurity
-    (3, &[0x02, 0x01, 0x1A, 0x06, 0x1B]),                        // 5 MemberRefParent
-    (1, &[0x14, 0x17]),                                          // 6 HasSemantics
-    (1, &[0x06, 0x0A]),                                          // 7 MethodDefOrRef
-    (1, &[0x04, 0x06]),                                          // 8 MemberForwarded
-    (2, &[0x26, 0x23, 0x27]),                                    // 9 Implementation
-    (3, &[0xFF, 0xFF, 0x06, 0x0A, 0xFF]),                        // 10 CustomAttributeType
-    (2, &[0x00, 0x1A, 0x23, 0x01]),                              // 11 ResolutionScope
-    (1, &[0x02, 0x06]),                                          // 12 TypeOrMethodDef
+    (2, &[0x02, 0x01, 0x1B]), // 0 TypeDefOrRef
+    (2, &[0x04, 0x08, 0x17]), // 1 HasConstant
+    (
+        5,
+        &[
+            0x06, 0x04, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x00, 0x0E, 0x17, 0x14, 0x11, 0x1A, 0x1B,
+            0x20, 0x23, 0x26, 0x27, 0x28, 0x2A, 0x2C, 0x2B,
+        ],
+    ), // 2 HasCustomAttribute
+    (1, &[0x04, 0x08]),       // 3 HasFieldMarshal
+    (2, &[0x02, 0x06, 0x20]), // 4 HasDeclSecurity
+    (3, &[0x02, 0x01, 0x1A, 0x06, 0x1B]), // 5 MemberRefParent
+    (1, &[0x14, 0x17]),       // 6 HasSemantics
+    (1, &[0x06, 0x0A]),       // 7 MethodDefOrRef
+    (1, &[0x04, 0x06]),       // 8 MemberForwarded
+    (2, &[0x26, 0x23, 0x27]), // 9 Implementation
+    (3, &[0xFF, 0xFF, 0x06, 0x0A, 0xFF]), // 10 CustomAttributeType
+    (2, &[0x00, 0x1A, 0x23, 0x01]), // 11 ResolutionScope
+    (1, &[0x02, 0x06]),       // 12 TypeOrMethodDef
 ];
 
 const SCHEMA: [&[Col]; 45] = [
-    &[U16, Str, Guid, Guid, Guid],                          // 00 Module
-    &[Coded(11), Str, Str],                                 // 01 TypeRef
-    &[U32, Str, Str, Coded(0), Tab(4), Tab(6)],             // 02 TypeDef
-    &[Tab(4)],                                              // 03 FieldPtr
-    &[U16, Str, Blob],                                      // 04 Field
-    &[Tab(6)],                                              // 05 MethodPtr
-    &[U32, U16, U16, Str, Blob, Tab(8)],                    // 06 MethodDef
-    &[Tab(8)],                                              // 07 ParamPtr
-    &[U16, U16, Str],                                       // 08 Param
-    &[Tab(2), Coded(0)],                                    // 09 InterfaceImpl
-    &[Coded(5), Str, Blob],                                 // 0A MemberRef
-    &[U8, U8, Coded(1), Blob],                              // 0B Constant
-    &[Coded(2), Coded(10), Blob],                           // 0C CustomAttribute
-    &[Coded(3), Blob],                                      // 0D FieldMarshal
-    &[U16, Coded(4), Blob],                                 // 0E DeclSecurity
-    &[U16, U32, Tab(2)],                                    // 0F ClassLayout
-    &[U32, Tab(4)],                                         // 10 FieldLayout
-    &[Blob],                                                // 11 StandAloneSig
-    &[Tab(2), Tab(0x14)],                                   // 12 EventMap
-    &[Tab(0x14)],                                           // 13 EventPtr
-    &[U16, Str, Coded(0)],                                  // 14 Event
-    &[Tab(2), Tab(0x17)],                                   // 15 PropertyMap
-    &[Tab(0x17)],                                           // 16 PropertyPtr
-    &[U16, Str, Blob],                                      // 17 Property
-    &[U16, Tab(6), Coded(6)],                               // 18 MethodSemantics
-    &[Tab(2), Coded(7), Coded(7)],                          // 19 MethodImpl
-    &[Str],                                                 // 1A ModuleRef
-    &[Blob],                                                // 1B TypeSpec
-    &[U16, Coded(8), Str, Tab(0x1A)],                       // 1C ImplMap
-    &[U32, Tab(4)],                                         // 1D FieldRVA
-    &[U32, U32],                                            // 1E EncLog
-    &[U32],                                                 // 1F EncMap
-    &[U32, U16, U16, U16, U16, U32, Blob, Str, Str],        // 20 Assembly
-    &[U32],                                                 // 21 AssemblyProcessor
-    &[U32, U32, U32],                                       // 22 AssemblyOS
-    &[U16, U16, U16, U16, U32, Blob, Str, Str, Blob],       // 23 AssemblyRef
-    &[U32, Tab(0x23)],                                      // 24 AssemblyRefProcessor
-    &[U32, U32, U32, Tab(0x23)],                            // 25 AssemblyRefOS
-    &[U32, Str, Blob],                                      // 26 File
-    &[U32, U32, Str, Str, Coded(9)],                        // 27 ExportedType
-    &[U32, U32, Str, Coded(9)],                             // 28 ManifestResource
-    &[Tab(2), Tab(2)],                                      // 29 NestedClass
-    &[U16, U16, Coded(12), Str],                            // 2A GenericParam
-    &[Coded(7), Blob],                                      // 2B MethodSpec
-    &[Tab(0x2A), Coded(0)],                                 // 2C GenericParamConstraint
+    &[U16, Str, Guid, Guid, Guid],                    // 00 Module
+    &[Coded(11), Str, Str],                           // 01 TypeRef
+    &[U32, Str, Str, Coded(0), Tab(4), Tab(6)],       // 02 TypeDef
+    &[Tab(4)],                                        // 03 FieldPtr
+    &[U16, Str, Blob],                                // 04 Field
+    &[Tab(6)],                                        // 05 MethodPtr
+    &[U32, U16, U16, Str, Blob, Tab(8)],              // 06 MethodDef
+    &[Tab(8)],                                        // 07 ParamPtr
+    &[U16, U16, Str],                                 // 08 Param
+    &[Tab(2), Coded(0)],                              // 09 InterfaceImpl
+    &[Coded(5), Str, Blob],                           // 0A MemberRef
+    &[U8, U8, Coded(1), Blob],                        // 0B Constant
+    &[Coded(2), Coded(10), Blob],                     // 0C CustomAttribute
+    &[Coded(3), Blob],                                // 0D FieldMarshal
+    &[U16, Coded(4), Blob],                           // 0E DeclSecurity
+    &[U16, U32, Tab(2)],                              // 0F ClassLayout
+    &[U32, Tab(4)],                                   // 10 FieldLayout
+    &[Blob],                                          // 11 StandAloneSig
+    &[Tab(2), Tab(0x14)],                             // 12 EventMap
+    &[Tab(0x14)],                                     // 13 EventPtr
+    &[U16, Str, Coded(0)],                            // 14 Event
+    &[Tab(2), Tab(0x17)],                             // 15 PropertyMap
+    &[Tab(0x17)],                                     // 16 PropertyPtr
+    &[U16, Str, Blob],                                // 17 Property
+    &[U16, Tab(6), Coded(6)],                         // 18 MethodSemantics
+    &[Tab(2), Coded(7), Coded(7)],                    // 19 MethodImpl
+    &[Str],                                           // 1A ModuleRef
+    &[Blob],                                          // 1B TypeSpec
+    &[U16, Coded(8), Str, Tab(0x1A)],                 // 1C ImplMap
+    &[U32, Tab(4)],                                   // 1D FieldRVA
+    &[U32, U32],                                      // 1E EncLog
+    &[U32],                                           // 1F EncMap
+    &[U32, U16, U16, U16, U16, U32, Blob, Str, Str],  // 20 Assembly
+    &[U32],                                           // 21 AssemblyProcessor
+    &[U32, U32, U32],                                 // 22 AssemblyOS
+    &[U16, U16, U16, U16, U32, Blob, Str, Str, Blob], // 23 AssemblyRef
+    &[U32, Tab(0x23)],                                // 24 AssemblyRefProcessor
+    &[U32, U32, U32, Tab(0x23)],                      // 25 AssemblyRefOS
+    &[U32, Str, Blob],                                // 26 File
+    &[U32, U32, Str, Str, Coded(9)],                  // 27 ExportedType
+    &[U32, U32, Str, Coded(9)],                       // 28 ManifestResource
+    &[Tab(2), Tab(2)],                                // 29 NestedClass
+    &[U16, U16, Coded(12), Str],                      // 2A GenericParam
+    &[Coded(7), Blob],                                // 2B MethodSpec
+    &[Tab(0x2A), Coded(0)],                           // 2C GenericParamConstraint
 ];
 
 pub struct Metadata<'a> {
@@ -107,7 +113,9 @@ impl<'a> Metadata<'a> {
             return Err("bad metadata signature".into());
         }
         let vlen = u32le(md, 12).ok_or("truncated")? as usize;
-        let version = String::from_utf8_lossy(md.get(16..16 + vlen.min(256)).ok_or("truncated")?).trim_end_matches('\0').to_string();
+        let version = String::from_utf8_lossy(md.get(16..16 + vlen.min(256)).ok_or("truncated")?)
+            .trim_end_matches('\0')
+            .to_string();
         let mut p = 16 + vlen + 2;
         let nstreams = u16le(md, p).ok_or("truncated")? as usize;
         p += 2;
@@ -127,7 +135,14 @@ impl<'a> Metadata<'a> {
         if tables.len() < 24 {
             return Err("no #~ table stream".into());
         }
-        let mut m = Metadata { version, strings, tables, rows: [0; 45], base: [0; 45], wide: [false; 3] };
+        let mut m = Metadata {
+            version,
+            strings,
+            tables,
+            rows: [0; 45],
+            base: [0; 45],
+            wide: [false; 3],
+        };
         m.layout()?;
         Ok(m)
     }
@@ -136,7 +151,8 @@ impl<'a> Metadata<'a> {
         let t = self.tables;
         let heaps = t[6];
         self.wide = [heaps & 1 != 0, heaps & 2 != 0, heaps & 4 != 0];
-        let valid = u64::from(u32le(t, 8).unwrap_or(0)) | (u64::from(u32le(t, 12).unwrap_or(0)) << 32);
+        let valid =
+            u64::from(u32le(t, 8).unwrap_or(0)) | (u64::from(u32le(t, 12).unwrap_or(0)) << 32);
         let mut p = 24;
         #[allow(clippy::needless_range_loop)] // `i` is also the bit position in `valid`
         for i in 0..64 {
@@ -170,7 +186,12 @@ impl<'a> Metadata<'a> {
             Tab(n) => w(self.rows[n as usize] >= 0x1_0000),
             Coded(s) => {
                 let (bits, set) = CODED[s as usize];
-                let max = set.iter().filter(|t| **t != 0xFF).map(|t| self.rows[*t as usize]).max().unwrap_or(0);
+                let max = set
+                    .iter()
+                    .filter(|t| **t != 0xFF)
+                    .map(|t| self.rows[*t as usize])
+                    .max()
+                    .unwrap_or(0);
                 w(max >= (1 << (16 - bits)))
             }
         }

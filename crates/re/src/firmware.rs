@@ -31,11 +31,36 @@ const SIGS: &[(&str, &[u8], usize, Severity)] = &[
     ("Android boot image", b"ANDROID!", 0, Severity::Info),
     ("Device tree blob", b"\xd0\x0d\xfe\xed", 0, Severity::Info),
     ("ELF executable", b"\x7fELF", 0, Severity::Info),
-    ("Microsoft cabinet", b"MSCF\x00\x00\x00\x00", 0, Severity::Info),
-    ("RSA private key (PEM)", b"-----BEGIN RSA PRIVATE KEY-----", 0, Severity::High),
-    ("OpenSSH private key (PEM)", b"-----BEGIN OPENSSH PRIVATE KEY-----", 0, Severity::High),
-    ("EC private key (PEM)", b"-----BEGIN EC PRIVATE KEY-----", 0, Severity::High),
-    ("X.509 certificate (PEM)", b"-----BEGIN CERTIFICATE-----", 0, Severity::Info),
+    (
+        "Microsoft cabinet",
+        b"MSCF\x00\x00\x00\x00",
+        0,
+        Severity::Info,
+    ),
+    (
+        "RSA private key (PEM)",
+        b"-----BEGIN RSA PRIVATE KEY-----",
+        0,
+        Severity::High,
+    ),
+    (
+        "OpenSSH private key (PEM)",
+        b"-----BEGIN OPENSSH PRIVATE KEY-----",
+        0,
+        Severity::High,
+    ),
+    (
+        "EC private key (PEM)",
+        b"-----BEGIN EC PRIVATE KEY-----",
+        0,
+        Severity::High,
+    ),
+    (
+        "X.509 certificate (PEM)",
+        b"-----BEGIN CERTIFICATE-----",
+        0,
+        Severity::Info,
+    ),
 ];
 
 const MAX_HITS: usize = 400;
@@ -61,7 +86,11 @@ impl Analyzer for Firmware {
         for h in &hits {
             r.push_entry(format!("{:#010x}: {}", h.0, h.1));
             let first = h.0 == 0;
-            let conf = if first { Confidence::High } else { Confidence::Medium };
+            let conf = if first {
+                Confidence::High
+            } else {
+                Confidence::Medium
+            };
             let f = Finding::new("signature", format!("{} at {:#x}", h.1, h.0), h.2, conf)
                 .with_evidence(Evidence::at("file", h.0, slice(data, h.0, 24)))
                 .limited("a magic-number match; the structure is not validated beyond that and may be a false positive");
@@ -69,7 +98,8 @@ impl Analyzer for Firmware {
         }
         entropy_regions(&mut r, data);
         r.truncated |= carve_strings(data, 0, &mut r.strings);
-        r.limitations.push("signature scan only: nothing was decompressed, mounted or unpacked".into());
+        r.limitations
+            .push("signature scan only: nothing was decompressed, mounted or unpacked".into());
         if hits.is_empty() {
             r.limitations.push("no known signatures found; the blob may be encrypted, compressed with an unknown scheme, or a raw flash dump".into());
         }
@@ -80,8 +110,13 @@ impl Analyzer for Firmware {
 /// Reject common false positives for short magics.
 fn plausible(name: &str, at: &[u8]) -> bool {
     match name {
-        "gzip stream" => at.get(3).is_some_and(|f| f & 0xe0 == 0) && at.get(8).is_some_and(|x| matches!(x, 0 | 2 | 4)),
-        "bzip2 stream" => at.get(3).is_some_and(|c| (b'1'..=b'9').contains(c)) && at.get(4..10) == Some(b"1AY&SY"),
+        "gzip stream" => {
+            at.get(3).is_some_and(|f| f & 0xe0 == 0)
+                && at.get(8).is_some_and(|x| matches!(x, 0 | 2 | 4))
+        }
+        "bzip2 stream" => {
+            at.get(3).is_some_and(|c| (b'1'..=b'9').contains(c)) && at.get(4..10) == Some(b"1AY&SY")
+        }
         "zip archive" => at.get(4).is_some_and(|v| *v <= 63),
         _ => true,
     }
@@ -134,14 +169,37 @@ fn entropy_regions(r: &mut Report, data: &[u8]) {
         };
     }
     regions.extend(run);
-    for (s, e) in regions.into_iter().filter(|(s, e)| e - s >= 3).take(caps::MAX_SECTIONS) {
+    for (s, e) in regions
+        .into_iter()
+        .filter(|(s, e)| e - s >= 3)
+        .take(caps::MAX_SECTIONS)
+    {
         let (off, size) = ((s * BLOCK) as u64, ((e - s + 1) * BLOCK) as u64);
-        r.sections.push(Section { name: "high-entropy".into(), offset: off, size, vaddr: 0, entropy: entropy(slice(data, off, size)), flags: String::new() });
+        r.sections.push(Section {
+            name: "high-entropy".into(),
+            offset: off,
+            size,
+            vaddr: 0,
+            entropy: entropy(slice(data, off, size)),
+            flags: String::new(),
+        });
     }
     if !r.sections.is_empty() {
-        let f = Finding::new("entropy", "High-entropy regions", Severity::Low, Confidence::Medium)
-            .with_evidence(Evidence::text("entropy blocks", &format!("{} region(s) above 7.5 bits/byte, first at {:#x}", r.sections.len(), r.sections[0].offset)))
-            .limited("compressed and encrypted data are indistinguishable by entropy alone");
+        let f = Finding::new(
+            "entropy",
+            "High-entropy regions",
+            Severity::Low,
+            Confidence::Medium,
+        )
+        .with_evidence(Evidence::text(
+            "entropy blocks",
+            &format!(
+                "{} region(s) above 7.5 bits/byte, first at {:#x}",
+                r.sections.len(),
+                r.sections[0].offset
+            ),
+        ))
+        .limited("compressed and encrypted data are indistinguishable by entropy alone");
         r.add(f);
     }
 }

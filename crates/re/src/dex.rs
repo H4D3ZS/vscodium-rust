@@ -28,7 +28,10 @@ fn string_at(d: &[u8], ids: usize, idx: usize) -> Option<(u64, String)> {
     let (_, start) = uleb(d, off)?;
     let rest = d.get(start..)?;
     let end = rest.iter().position(|b| *b == 0)?.min(512);
-    Some((start as u64, String::from_utf8_lossy(&rest[..end]).into_owned()))
+    Some((
+        start as u64,
+        String::from_utf8_lossy(&rest[..end]).into_owned(),
+    ))
 }
 
 pub fn is_dex(d: &[u8]) -> bool {
@@ -48,17 +51,33 @@ pub fn parse(d: &[u8], max_classes: usize, max_strings: usize) -> Result<Dex, St
     let class_defs = u32le(d, 0x64).ok_or("truncated")? as usize;
     let mut classes = Vec::new();
     for i in 0..(n_class as usize).min(max_classes) {
-        let Some(t) = u32le(d, class_defs + i * 32) else { break };
+        let Some(t) = u32le(d, class_defs + i * 32) else {
+            break;
+        };
         if t as usize >= n_types {
             continue;
         }
-        let Some(desc_idx) = u32le(d, type_ids + t as usize * 4) else { continue };
+        let Some(desc_idx) = u32le(d, type_ids + t as usize * 4) else {
+            continue;
+        };
         if let Some((_, s)) = string_at(d, str_ids, desc_idx as usize) {
-            classes.push(s.trim_start_matches('L').trim_end_matches(';').replace('/', "."));
+            classes.push(
+                s.trim_start_matches('L')
+                    .trim_end_matches(';')
+                    .replace('/', "."),
+            );
         }
     }
-    let strings = (0..n_str.min(max_strings)).filter_map(|i| string_at(d, str_ids, i)).filter(|(_, s)| s.len() >= 5 && s.chars().all(|c| !c.is_control())).collect();
-    Ok(Dex { classes, strings, methods, class_count: n_class })
+    let strings = (0..n_str.min(max_strings))
+        .filter_map(|i| string_at(d, str_ids, i))
+        .filter(|(_, s)| s.len() >= 5 && s.chars().all(|c| !c.is_control()))
+        .collect();
+    Ok(Dex {
+        classes,
+        strings,
+        methods,
+        class_count: n_class,
+    })
 }
 
 #[cfg(test)]
@@ -75,7 +94,14 @@ pub(crate) mod tests {
         let class_defs = type_ids + n * 4;
         let data = class_defs + n * 32;
         let put = |d: &mut Vec<u8>, o: usize, v: u32| d[o..o + 4].copy_from_slice(&v.to_le_bytes());
-        for (o, v) in [(0x38, n), (0x3c, str_ids), (0x40, n), (0x44, type_ids), (0x60, n), (0x64, class_defs)] {
+        for (o, v) in [
+            (0x38, n),
+            (0x3c, str_ids),
+            (0x40, n),
+            (0x44, type_ids),
+            (0x60, n),
+            (0x64, class_defs),
+        ] {
             put(&mut d, o, v as u32);
         }
         d.resize(data, 0);

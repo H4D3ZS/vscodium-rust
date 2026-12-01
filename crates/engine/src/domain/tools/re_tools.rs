@@ -33,7 +33,10 @@ impl AiTools {
             Err(message) => return Ok(json!({ "status": "denied", "message": message })),
         };
         let tool = name.to_string();
-        let out = tokio::task::spawn_blocking(move || run_re(&tool, &path, &args, &|| decompiler::select(&locations()))).await;
+        let out = tokio::task::spawn_blocking(move || {
+            run_re(&tool, &path, &args, &|| decompiler::select(&locations()))
+        })
+        .await;
         Ok(match out {
             Ok(Ok(text)) => json!({ "status": "success", "result": text }),
             Ok(Err(e)) => json!({ "status": "error", "error": e }),
@@ -47,24 +50,47 @@ fn arg<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 fn limit(args: &Value, default: usize) -> usize {
-    args.get("limit").and_then(Value::as_u64).map_or(default, |n| (n as usize).clamp(1, 300))
+    args.get("limit")
+        .and_then(Value::as_u64)
+        .map_or(default, |n| (n as usize).clamp(1, 300))
 }
 
 type Backend<'a> = &'a dyn Fn() -> Result<Box<dyn Decompiler>, String>;
 
 /// Run one tool on an already-authorized canonical `path`.
-pub(crate) fn run_re(name: &str, path: &Path, args: &Value, backend: Backend) -> Result<String, String> {
+pub(crate) fn run_re(
+    name: &str,
+    path: &Path,
+    args: &Value,
+    backend: Backend,
+) -> Result<String, String> {
     let filter = arg(args, "filter");
     match name {
         "re_inspect" => {
             let r = re::analyze_cached(path)?;
-            let top = re::render::findings(&r, "").lines().take(5).collect::<Vec<_>>().join("\n");
+            let top = re::render::findings(&r, "")
+                .lines()
+                .take(5)
+                .collect::<Vec<_>>()
+                .join("\n");
             let status = backend().map_or_else(|e| e, |b| format!("decompiler: {}", b.name()));
-            Ok(format!("{}\ntop findings:\n{top}\n{status}", re::render::overview(&r)))
+            Ok(format!(
+                "{}\ntop findings:\n{top}\n{status}",
+                re::render::overview(&r)
+            ))
         }
-        "re_strings" => { let r = re::analyze_cached(path)?; Ok(re::render::strings(&r, filter, limit(args, 80))) },
-        "re_imports" => { let r = re::analyze_cached(path)?; Ok(re::render::imports(&r, filter)) },
-        "re_findings" => { let r = re::analyze_cached(path)?; Ok(re::render::findings(&r, filter)) },
+        "re_strings" => {
+            let r = re::analyze_cached(path)?;
+            Ok(re::render::strings(&r, filter, limit(args, 80)))
+        }
+        "re_imports" => {
+            let r = re::analyze_cached(path)?;
+            Ok(re::render::imports(&r, filter))
+        }
+        "re_findings" => {
+            let r = re::analyze_cached(path)?;
+            Ok(re::render::findings(&r, filter))
+        }
         "re_list" => list(path, arg(args, "what"), filter, backend),
         "re_decompile" => {
             let f = arg(args, "function");
@@ -79,7 +105,10 @@ pub(crate) fn run_re(name: &str, path: &Path, args: &Value, backend: Backend) ->
         "re_xrefs" => {
             let a = parse_addr(arg(args, "address")).ok_or("address must be like 0x401000")?;
             let xs = backend()?.xrefs(path, a)?;
-            Ok(xs.iter().map(|x| format!("{:#x} -> {:#x} {}\n", x.from, x.to, x.kind)).collect::<String>())
+            Ok(xs
+                .iter()
+                .map(|x| format!("{:#x} -> {:#x} {}\n", x.from, x.to, x.kind))
+                .collect::<String>())
         }
         "re_annotate" => annotate(path, args, backend),
         other => Err(format!("unknown RE tool {other}")),
@@ -91,11 +120,23 @@ fn list(path: &Path, what: &str, filter: &str, backend: Backend) -> Result<Strin
     match what {
         "functions" if r.functions.is_empty() => {
             let fs = backend()?.functions(path, filter, 200)?;
-            Ok(fs.iter().map(|f| format!("{} @{:#x} size={}\n", f.name, f.address, f.size)).collect())
+            Ok(fs
+                .iter()
+                .map(|f| format!("{} @{:#x} size={}\n", f.name, f.address, f.size))
+                .collect())
         }
         "functions" => Ok(re::render::functions(&r, filter, 200)),
         "entries" => Ok(re::render::entries(&r, filter, 200)),
-        "sections" => Ok(r.sections.iter().map(|s| format!("{} off={:#x} size={} entropy={:.2} {}\n", s.name, s.offset, s.size, s.entropy, s.flags)).collect()),
+        "sections" => Ok(r
+            .sections
+            .iter()
+            .map(|s| {
+                format!(
+                    "{} off={:#x} size={} entropy={:.2} {}\n",
+                    s.name, s.offset, s.size, s.entropy, s.flags
+                )
+            })
+            .collect()),
         _ => Err("what must be functions, entries or sections".into()),
     }
 }
@@ -119,14 +160,18 @@ fn annotate(path: &Path, args: &Value, backend: Backend) -> Result<String, Strin
         b.comment(path, a, comment)?;
         done.push("commented");
     }
-    Ok(format!("{} {a:#x} in the {} database", done.join(" and "), b.name()))
+    Ok(format!(
+        "{} {a:#x} in the {} database",
+        done.join(" and "),
+        b.name()
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use re::model::Function;
     use re::decompiler::XRef;
+    use re::model::Function;
 
     struct Fake;
     impl Decompiler for Fake {
@@ -134,7 +179,11 @@ mod tests {
             "fake"
         }
         fn functions(&self, _: &Path, _: &str, _: usize) -> Result<Vec<Function>, String> {
-            Ok(vec![Function { name: "main".into(), address: 0x1000, size: 8 }])
+            Ok(vec![Function {
+                name: "main".into(),
+                address: 0x1000,
+                size: 8,
+            }])
         }
         fn decompile(&self, _: &Path, f: &str) -> Result<String, String> {
             Ok(format!("int {f}() {{ return 1; }}"))
@@ -143,7 +192,11 @@ mod tests {
             Ok(format!("{f}: ret"))
         }
         fn xrefs(&self, _: &Path, a: u64) -> Result<Vec<XRef>, String> {
-            Ok(vec![XRef { from: a + 1, to: a, kind: "call".into() }])
+            Ok(vec![XRef {
+                from: a + 1,
+                to: a,
+                kind: "call".into(),
+            }])
         }
         fn rename(&self, _: &Path, _: u64, _: &str) -> Result<(), String> {
             Ok(())
@@ -177,8 +230,18 @@ mod tests {
             .filter(|s| s.source == "re")
             .map(|s| s.name)
             .collect();
-        for want in ["re-investigate", "re-native", "re-dotnet", "re-electron", "re-android", "re-firmware"] {
-            assert!(names.iter().any(|n| n == want), "missing skill {want}: {names:?}");
+        for want in [
+            "re-investigate",
+            "re-native",
+            "re-dotnet",
+            "re-electron",
+            "re-android",
+            "re-firmware",
+        ] {
+            assert!(
+                names.iter().any(|n| n == want),
+                "missing skill {want}: {names:?}"
+            );
         }
         let body = crate::hermes_skills::load_skill_body("re-investigate").unwrap();
         assert!(body.contains("Never execute the target") && body.contains("REA"));
@@ -189,14 +252,46 @@ mod tests {
         let (_d, p) = elf_file();
         let s = run_re("re_strings", &p, &json!({ "filter": "example" }), &fake).unwrap();
         assert!(s.contains("http://example.test"));
-        assert!(run_re("re_inspect", &p, &json!({}), &none).unwrap().contains("no decompiler installed"));
-        assert!(run_re("re_decompile", &p, &json!({ "function": "main" }), &fake).unwrap().contains("int main"));
-        assert!(run_re("re_decompile", &p, &json!({ "function": "main", "asm": true }), &fake).unwrap().contains("ret"));
-        assert!(run_re("re_decompile", &p, &json!({ "function": "main" }), &none).unwrap_err().contains("no decompiler"));
+        assert!(run_re("re_inspect", &p, &json!({}), &none)
+            .unwrap()
+            .contains("no decompiler installed"));
+        assert!(
+            run_re("re_decompile", &p, &json!({ "function": "main" }), &fake)
+                .unwrap()
+                .contains("int main")
+        );
+        assert!(run_re(
+            "re_decompile",
+            &p,
+            &json!({ "function": "main", "asm": true }),
+            &fake
+        )
+        .unwrap()
+        .contains("ret"));
+        assert!(
+            run_re("re_decompile", &p, &json!({ "function": "main" }), &none)
+                .unwrap_err()
+                .contains("no decompiler")
+        );
         assert!(run_re("re_decompile", &p, &json!({ "function": "--evil" }), &fake).is_err());
-        assert!(run_re("re_xrefs", &p, &json!({ "address": "0x10" }), &fake).unwrap().contains("0x11 -> 0x10"));
-        assert!(run_re("re_annotate", &p, &json!({ "address": "0x10", "name": "x" }), &fake).unwrap().contains("renamed"));
-        assert!(run_re("re_annotate", &p, &json!({ "address": "0x10", "comment": "x" }), &fake).is_err());
+        assert!(run_re("re_xrefs", &p, &json!({ "address": "0x10" }), &fake)
+            .unwrap()
+            .contains("0x11 -> 0x10"));
+        assert!(run_re(
+            "re_annotate",
+            &p,
+            &json!({ "address": "0x10", "name": "x" }),
+            &fake
+        )
+        .unwrap()
+        .contains("renamed"));
+        assert!(run_re(
+            "re_annotate",
+            &p,
+            &json!({ "address": "0x10", "comment": "x" }),
+            &fake
+        )
+        .is_err());
         assert!(run_re("re_list", &p, &json!({ "what": "bogus" }), &fake).is_err());
     }
 }
