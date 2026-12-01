@@ -678,6 +678,9 @@ impl AiTools {
             td("ag_list_tasks", "List all tasks.",
                obj_schema(&[], json!({}))),
         ]
+        .into_iter()
+        .chain(super::re_schemas::defs())
+        .collect()
     }
 
     /// Canonical tool name mapping (aliases → canonical name).

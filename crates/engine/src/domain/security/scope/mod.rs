@@ -7,6 +7,7 @@
 pub mod approval;
 pub mod engagement;
 pub mod evidence;
+pub mod file_target;
 pub mod guard;
 pub mod limits;
 pub mod matcher;

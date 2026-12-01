@@ -30,7 +30,7 @@ pub trait Decompiler: Send + Sync {
 #[derive(Debug, Clone, Default)]
 pub struct Locations {
     pub ghidra_headless: Option<PathBuf>,
-    pub ida_dir: Option<PathBuf>,
+    pub ida_binary: Option<PathBuf>,
 }
 
 /// `analyzeHeadless` from the hint, else `$GHIDRA_INSTALL_DIR/support/`.
@@ -57,7 +57,7 @@ pub fn ida_compiled_in() -> bool {
 pub fn available(loc: &Locations) -> Vec<Box<dyn Decompiler>> {
     let mut out: Vec<Box<dyn Decompiler>> = Vec::new();
     #[cfg(feature = "ida")]
-    if let Some(dir) = locate_ida(loc.ida_dir.clone()) {
+    if let Some(dir) = locate_ida(loc.ida_binary.clone()) {
         out.push(Box::new(crate::ida::IdaLib::new(dir)));
     }
     if let Some(p) = locate_ghidra(loc.ghidra_headless.clone()) {
