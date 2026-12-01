@@ -1,0 +1,2 @@
+draft2019-09/vocabulary.json: "schema that uses custom metaschema with with no validation vocabulary" / "no validation: invalid number, but it still validates"
+draft2020-12/vocabulary.json: "schema that uses custom metaschema with with no validation vocabulary" / "no validation: invalid number, but it still validates"
