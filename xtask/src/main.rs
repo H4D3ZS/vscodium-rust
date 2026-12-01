@@ -10,8 +10,10 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod bounty_kb;
 mod extension;
 mod hunting;
+mod kb_check;
 mod pack_data;
 mod pack_scan;
 mod packs;
@@ -19,7 +21,15 @@ mod release;
 mod skills_lock;
 mod tools;
 
-const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills", "cyber-skills"];
+const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills", "cyber-skills", "bounty-kb", "bounty-kb-optin"];
+
+/// Never part of a plain `setup`: only runs when named in `--only`.
+const OPT_IN_DEPS: &[&str] = &["bounty-kb-optin"];
+
+fn select(only: &[String]) -> Vec<&'static str> {
+    let wanted = |d: &&str| if only.is_empty() { !OPT_IN_DEPS.contains(d) } else { only.iter().any(|o| o == d) };
+    DEPS.iter().copied().filter(wanted).collect()
+}
 
 /// Pinned ripgrep release (sha256 as published by the release, verified here).
 const RG_VERSION: &str = "16.0.0";
@@ -81,7 +91,7 @@ fn main() {
         fail(&format!("unknown dependency `{bad}` (known: {})", DEPS.join(", ")));
     }
     let ctx = Ctx { root: repo_root(), force, target };
-    let selected: Vec<&str> = DEPS.iter().copied().filter(|d| only.is_empty() || only.iter().any(|o| o == d)).collect();
+    let selected = select(&only);
 
     let mut results = Vec::new();
     for (i, dep) in selected.iter().enumerate() {
@@ -94,6 +104,8 @@ fn main() {
             "bug-bounty" => hunting::bug_bounty(&ctx),
             "bounty-skills" => skills_lock::with_lock(&ctx, "bounty-harness", &[".claude/skills"], hunting::bounty_skills(&ctx)),
             "cyber-skills" => packs::setup(&ctx),
+            "bounty-kb" => bounty_kb::setup(&ctx),
+            "bounty-kb-optin" => bounty_kb::setup_optin(&ctx),
             _ => rust_analyzer(),
         };
         let (tag, msg) = match &out {
