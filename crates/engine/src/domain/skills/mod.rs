@@ -19,6 +19,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub mod approve;
 pub mod hash;
 pub mod policy;
 pub mod trust;

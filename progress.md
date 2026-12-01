@@ -9,6 +9,7 @@ Updated: 2026-12-01
 ## In progress
 - craft-anything native integration (`feat/craft-anything`).
 - OWASP GenAI audit: LLM Top 10 2026, Agentic Top 10 2026, Agentic Skills Top 10 mapped to our agent, skills, retrieval, ACP, YOLO. Fixes follow, plus an OWASP-based "LLM/agentic app hunting" pack (CC BY-SA, attribution).
+- OWASP fixes on `fix/exfil-secrets-supply` (LLM02/03, ASI03/04, AST01/03/05/07): SSRF-safe `web_fetch`, secret-path gate, one redaction pass, child env allowlist, keyring `api_keys`, `third_party/skills.lock`, workspace-skill approval, `allowed-tools`, pinned Lemonade. Hooks to wire (tier worker): `exfil::approval::set_hook`, `skills::policy::permits`, redact in `call_tool`. llama.cpp release download still unpinned.
 - Build-cache fix: replace huacnlee cargo fork with kache; profiles set in `.cargo/config.toml`.
 
 ## Open issues

@@ -775,9 +775,7 @@ impl AiTools {
             s.emit("ai-tool-stdout-start", start_payload);
         }
 
-        let mut cmd = std::process::Command::new(&exec_path);
-        // Children never inherit API keys: allowlisted env only.
-        crate::domain::exfil::child_env::apply(&mut cmd);
+        let mut cmd = crate::domain::exfil::child_env::command(&exec_path);
         cmd.hidden()
             .args(&exec_args)
             .current_dir(&*root)

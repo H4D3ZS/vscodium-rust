@@ -57,6 +57,13 @@ pub fn apply(cmd: &mut Command) {
     cmd.envs(sanitize(std::env::vars(), &[]));
 }
 
+/// `Command::new(program)` with the allowlisted environment already applied.
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    apply(&mut cmd);
+    cmd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

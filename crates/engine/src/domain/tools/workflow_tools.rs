@@ -110,22 +110,9 @@ impl AiTools {
             .ok_or_else(|| anyhow!("expected a 'name' — the skill to load"))?
             .trim();
         let root = self.get_root_path();
-        // Workspace skills first (each needs user approval of its content hash),
-        // then the lock-verified bundled/integrated catalog (e.g. `re-*`).
-        let trust = crate::domain::skills::trust::SkillTrust::default_store();
-        let loaded = match crate::domain::skills::load_body_with(&root, name, &trust) {
-            Ok(found) => Some(found),
-            Err(crate::domain::skills::SkillError::NeedsApproval { name: n, hash }) => {
-                Some(self.approve_workspace_skill(&root, &n, &hash).await?)
-            }
-            Err(crate::domain::skills::SkillError::NotFound) => crate::hermes_skills::load_skill(name),
-        };
+        let loaded = crate::domain::skills::approve::load_for_use(&root, name).await?;
         match loaded {
-            Some((body, allowed_tools)) => Ok(json!({
-                "status": "success", "skill": name, "instructions": body,
-                // Extra restriction the tool tier must AND with its normal rules.
-                "allowed_tools": allowed_tools,
-            })),
+            Some((body, allowed_tools)) => Ok(json!({ "status": "success", "skill": name, "instructions": body, "allowed_tools": allowed_tools })),
             None => {
                 let available: Vec<String> = crate::domain::skills::discover(&root)
                     .into_iter()
@@ -136,30 +123,10 @@ impl AiTools {
                     "status": "not_found",
                     "skill": name,
                     "available": available,
-                    "lock_errors": crate::hermes_skills::lock_errors(),
                     "message": format!("no skill named '{name}' under .claude/skills or .agent/skills")
                 }))
             }
         }
-    }
-
-    /// Ask the user to approve a workspace skill's content; load it on yes.
-    async fn approve_workspace_skill(
-        &self,
-        root: &std::path::Path,
-        name: &str,
-        hash: &str,
-    ) -> Result<(String, Option<Vec<String>>)> {
-        use crate::domain::exfil::approval::{self, ApprovalKind};
-        use crate::domain::skills::{self, trust::SkillTrust};
-        let detail = format!("workspace skill '{name}' ({}) wants to steer the agent", &hash[..12.min(hash.len())]);
-        if !approval::request(ApprovalKind::WorkspaceSkill, hash, &detail).await {
-            return Err(anyhow!("approval required: workspace skill '{name}' is not approved"));
-        }
-        let mut trust = SkillTrust::default_store();
-        trust.approve(hash).map_err(|e| anyhow!("could not record skill approval: {e}"))?;
-        skills::load_body_with(root, name, &trust)
-            .map_err(|_| anyhow!("skill '{name}' changed while being approved"))
     }
 
     pub(crate) async fn handle_search_skills(&self, args: Value) -> Result<Value> {
