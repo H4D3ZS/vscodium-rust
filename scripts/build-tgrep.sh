@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build tgrep (our fork, microsoft/tgrep, MIT) from source on macOS/Linux —
 # the .sh counterpart to build-tgrep.ps1 (Windows). Same output path
-# (src-tauri/bundles/tgrep/tgrep), same reasoning: build from the vendored
+# (crates/engine/bundles/tgrep/tgrep), same reasoning: build from the vendored
 # submodule instead of redistributing Microsoft's release binary, and it's
 # where "optimize tgrep to work hand in hand with kortex" lands as real
 # commits on the fork.
@@ -14,7 +14,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src="$repo_root/tgrep"
-stage_dir="$repo_root/src-tauri/bundles/tgrep"
+stage_dir="$repo_root/crates/engine/bundles/tgrep"
 
 if [[ ! -f "$src/Cargo.toml" ]]; then
   echo "Error: tgrep submodule not found at $src." >&2

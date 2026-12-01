@@ -12,10 +12,10 @@ useDefault = true
 description = "Deliberate fake-secret test fixtures and secret-scanner source"
 paths = [
   # Live-verify examples embed fabricated AWS/Stripe/RSA keys to test the scanner.
-  '''src-tauri/examples/mobhunt_.*\.rs''',
+  '''crates/engine/examples/mobhunt_.*\.rs''',
   # The MobHunt engine and its tests necessarily contain secret-shaped patterns.
-  '''src-tauri/src/domain/mobhunt/.*''',
+  '''crates/engine/src/domain/mobhunt/.*''',
   # Sentinel/security tooling likewise defines secret patterns, not real secrets.
-  '''src-tauri/src/domain/sentinel/secrets\.rs''',
-  '''src-tauri/src/domain/security/chunk_secrets\.rs''',
+  '''crates/engine/src/domain/sentinel/secrets\.rs''',
+  '''crates/engine/src/domain/security/chunk_secrets\.rs''',
 ]

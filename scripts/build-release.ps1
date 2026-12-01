@@ -56,7 +56,7 @@ foreach ($item in @("ios.exe", "frida.exe")) {
 
 # Supplementary directories
 foreach ($dir in @("binaries", "bundles", "ext-host", "devimages")) {
-    $src = Join-Path $Root $dir
+    $src = Join-Path $Root "crates\engine\$dir"
     if (Test-Path $src) { Copy-Item -Force -Recurse $src (Join-Path $BundleDir $dir) }
 }
 

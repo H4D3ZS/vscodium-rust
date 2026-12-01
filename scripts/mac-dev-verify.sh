@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mac dev smoke check — Xcode sim helpers, Rust, and frontend typecheck.
+# Mac dev smoke check — Xcode sim helpers and the native Rust build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -14,17 +14,13 @@ echo "    developer_dir=$DEV_DIR"
 xcrun -find simctl >/dev/null
 echo "    simctl OK"
 
-echo "==> npm typecheck"
-npm run typecheck
-
-echo "==> cargo check (src-tauri)"
-(cd src-tauri && cargo check)
+echo "==> cargo check (src-native)"
+(cd src-native && cargo check)
 
 echo "==> iOS sim helper compile (swiftc/clang)"
-CACHE="${HOME}/Library/Caches/com.hades.vscode-rust-app/ios-simulator"
+CACHE="${HOME}/Library/Caches/com.hades.vscodium-rust/ios-simulator"
 mkdir -p "$CACHE"
 HELPERS="$ROOT/tools/ios-simulator/helpers"
-DEV_DIR="$DEV_DIR"
 
 swiftc -O \
   -F /Library/Developer/PrivateFrameworks \
@@ -37,25 +33,7 @@ clang -fobjc-arc -O2 -framework Foundation -framework CoreGraphics \
 
 echo "    sim-capture + sim-input built in $CACHE"
 
-echo "==> libsim_host.dylib"
-NATIVE="$ROOT/tools/ios-simulator/native"
-BRIDGE_O="$CACHE/ns_window_bridge.o"
-clang -fobjc-arc -c "$NATIVE/ns_window_bridge.m" -o "$BRIDGE_O"
-swiftc -O -emit-library -module-name SimHost \
-  -F /Library/Developer/PrivateFrameworks \
-  -F "${DEV_DIR}/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks" \
-  -framework AppKit -framework QuartzCore -framework IOSurface -framework Foundation \
-  "$NATIVE/sim_host.swift" "$BRIDGE_O" -o "$CACHE/libsim_host.dylib"
-echo "    $CACHE/libsim_host.dylib"
-
-echo "==> cargo build (src-tauri)"
-export CARGO_TARGET_DIR="$ROOT/src-tauri/target"
-(cd src-tauri && cargo build -q)
-DYLIB="$CARGO_TARGET_DIR/debug/libsim_host.dylib"
-if [[ -f "$DYLIB" ]]; then
-  echo "    linked $DYLIB"
-else
-  echo "WARN: libsim_host.dylib not in target dir — build.rs may have skipped swiftc"
-fi
+echo "==> cargo build (src-native)"
+(cd src-native && cargo build -q)
 
 echo "OK — mac_dev stack verified"

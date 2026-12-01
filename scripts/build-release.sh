@@ -57,7 +57,7 @@ else
     BIN_EXT=""
 fi
 
-RELEASE_DIR="$ROOT/target/release"
+RELEASE_DIR="$ROOT/src-native/target/release"
 BINARY="$RELEASE_DIR/vscodium-rust${BIN_EXT}"
 
 if [ ! -f "$BINARY" ]; then
@@ -86,9 +86,9 @@ for item in ios${BIN_EXT} frida${BIN_EXT}; do
 done
 
 # Supplementary directories
-for dir in binaries ext-host devimages; do
-    if [ -d "$ROOT/$dir" ]; then
-        cp -rf "$ROOT/$dir" "$BUNDLE_DIR/"
+for dir in binaries bundles ext-host devimages; do
+    if [ -d "$ROOT/crates/engine/$dir" ]; then
+        cp -rf "$ROOT/crates/engine/$dir" "$BUNDLE_DIR/"
     fi
 done
 
@@ -137,7 +137,7 @@ case "$PLATFORM" in
             tar czf "$RPMBUILD_DIR/SOURCES/vscodium-rust-${VERSION}.tar.gz" \
                 -C "$ROOT/.." --transform="s/^$(basename "$ROOT")/vscodium-rust-${VERSION}/" \
                 "$(basename "$ROOT")/src-native" \
-                "$(basename "$ROOT")/src-tauri" \
+                "$(basename "$ROOT")/crates" \
                 "$(basename "$ROOT")/debian" \
                 "$(basename "$ROOT")/Cargo.toml" 2>/dev/null || true
             rpmbuild --define "_topdir $RPMBUILD_DIR" \
@@ -164,11 +164,11 @@ case "$PLATFORM" in
 
             cp -f "$BINARY" "$APPDIR/usr/bin/vscodium-rust"
             cp -f "$ROOT/appimage/vscodium-rust.desktop" "$APPDIR/usr/share/applications/"
-            cp -f "$ROOT/src-tauri/icons/icon.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/vscodium-rust.png"
+            cp -f "$ROOT/crates/engine/icons/icon.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/vscodium-rust.png"
             # Copy supplementary bundles into AppDir
             for dir in binaries ext-host; do
-                if [ -d "$ROOT/$dir" ]; then
-                    cp -rf "$ROOT/$dir" "$APPDIR/usr/bin/"
+                if [ -d "$ROOT/crates/engine/$dir" ]; then
+                    cp -rf "$ROOT/crates/engine/$dir" "$APPDIR/usr/bin/"
                 fi
             done
 

@@ -7,8 +7,8 @@
 # upstream patches when the upstream project releases.
 #
 # This config restricts dependabot to:
-#   1. Root npm (our actual frontend)
-#   2. src-tauri Cargo (our actual Rust backend)
+#   1. crates/engine Cargo (the Rust engine)
+#   2. src-native Cargo (the gpui shell)
 #   3. GitHub Actions versions
 #
 # Vendored projects are intentionally NOT listed. Their security posture is
@@ -17,62 +17,14 @@
 
 version: 2
 updates:
-  # Frontend (Vite + React)
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 10
-    groups:
-      typescript-tooling:
-        patterns:
-          - "typescript"
-          - "vite"
-          - "vitest"
-          - "@vitejs/*"
-      react-stack:
-        patterns:
-          - "react*"
-          - "@types/react*"
-      monaco-editor:
-        patterns:
-          - "monaco-editor"
-          - "@monaco-editor/*"
-      three-d:
-        patterns:
-          - "three"
-          - "@react-three/*"
-          - "@pixiv/three-vrm"
-      xterm:
-        patterns:
-          - "@xterm/*"
-    labels:
-      - "deps"
-      - "frontend"
-    # See docs/security-audit.md. The elliptic chain is a dev-only browser
-    # crypto polyfill (crypto is NOT injected into the bundle — vite.config.ts
-    # only polyfills path/buffer/stream/util). elliptic@6.6.1 is latest with
-    # no patch, and `audit fix --force` downgrades vite-plugin-node-polyfills
-    # and breaks the build.
-    ignore:
-      - dependency-name: "elliptic"
-      - dependency-name: "browserify-sign"
-      - dependency-name: "create-ecdh"
-      - dependency-name: "crypto-browserify"
-      - dependency-name: "node-stdlib-browser"
-
-  # Tauri / Rust backend
+  # Rust engine
   - package-ecosystem: "cargo"
-    directory: "/src-tauri"
+    directory: "/crates/engine"
     schedule:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
     groups:
-      tauri-stack:
-        patterns:
-          - "tauri*"
       rustls-tls:
         patterns:
           - "rustls*"
@@ -88,6 +40,17 @@ updates:
     # cargo audit is clean (see docs/security-audit.md). Nothing to ignore —
     # the h2 0.3 / quick-xml / rand 0.7 advisories were cleared by the
     # reqwest 0.11 -> 0.12 bump + a full `cargo update`.
+
+  # Native gpui shell
+  - package-ecosystem: "cargo"
+    directory: "/src-native"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    labels:
+      - "deps"
+      - "rust"
 
   # GitHub Actions workflow versions
   - package-ecosystem: "github-actions"

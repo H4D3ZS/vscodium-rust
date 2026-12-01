@@ -1,16 +1,16 @@
 # Freeze the invisible_playwright browser sidecar into a standalone EXE so the
 # installer ships a working browser-automation engine WITHOUT requiring the end
-# user to install Python. Run once before `npx tauri build`.
+# user to install Python. Run once before packaging the release bundle.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\build-sidecar.ps1
 #
-# Output: src-tauri\binaries\browser-agent.exe  (bundled via bundle.resources)
+# Output: crates\engine\binaries\browser-agent.exe  (bundled via bundle.resources)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$agent = Join-Path $root "src-tauri\sidecars\browser_agent.py"
+$agent = Join-Path $root "crates\engine\sidecars\browser_agent.py"
 $ip    = Join-Path $root "invisible_playwright"
-$out   = Join-Path $root "src-tauri\binaries"
+$out   = Join-Path $root "crates\engine\binaries"
 
 Write-Host "==> Ensuring PyInstaller + deps" -ForegroundColor Cyan
 python -m pip install --quiet --upgrade pyinstaller playwright | Out-Null
@@ -34,7 +34,7 @@ python -m PyInstaller `
   $agent
 
 if (Test-Path (Join-Path $out "browser-agent.exe")) {
-  Write-Host "OK -> src-tauri\binaries\browser-agent.exe" -ForegroundColor Green
+  Write-Host "OK -> crates\engine\binaries\browser-agent.exe" -ForegroundColor Green
 } else {
   Write-Error "Freeze failed - browser-agent.exe not produced"
 }

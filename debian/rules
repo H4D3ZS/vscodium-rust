@@ -15,7 +15,7 @@ override_dh_auto_install:
 	install -d $(DESTDIR)/usr/share/applications
 	install -m 644 debian/vscodium-rust.desktop $(DESTDIR)/usr/share/applications/vscodium-rust.desktop
 	install -d $(DESTDIR)/usr/share/icons/hicolor/512x512/apps
-	install -m 644 src-tauri/icons/icon.png $(DESTDIR)/usr/share/icons/hicolor/512x512/apps/vscodium-rust.png
+	install -m 644 crates/engine/icons/icon.png $(DESTDIR)/usr/share/icons/hicolor/512x512/apps/vscodium-rust.png
 	install -d $(DESTDIR)/usr/share/metainfo
 	install -m 644 debian/vscodium-rust.metainfo.xml $(DESTDIR)/usr/share/metainfo/vscodium-rust.metainfo.xml
 
