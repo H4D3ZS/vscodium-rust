@@ -2778,6 +2778,7 @@ dependencies = [
  "kortex-verify",
  "lz4_flex",
  "notify 6.1.1",
+ "openvsx",
  "portable-pty",
  "rand 0.8.6",
  "rayon",
@@ -7358,6 +7359,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "openvsx"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "zip",
+]
+
+[[package]]
 name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11553,6 +11565,7 @@ dependencies = [
  "image",
  "libc",
  "notify 6.1.1",
+ "openvsx",
  "portable-pty",
  "re",
  "regex",

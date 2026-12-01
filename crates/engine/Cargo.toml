@@ -9,6 +9,7 @@ name = "engine"
 
 [dependencies]
 core-kit = { path = "../core" }
+openvsx = { path = "../openvsx" }
 kortex-gac = { path = "../kortex-gac" }
 kortex-harness = { path = "../kortex-harness" }
 kortex-verify = { path = "../kortex-verify" }

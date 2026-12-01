@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod detector;
+pub mod ext_servers;
 pub mod selection_range;
 
 pub use client::{
@@ -23,7 +24,13 @@ pub struct LspManager {
 
 impl LspManager {
     pub fn new(workspace_root: PathBuf) -> Self {
-        let detected = detect_language_servers();
+        Self::with_extension_cache(workspace_root, &ext_servers::cache_dir())
+    }
+
+    /// Approved Open VSX extension servers go first: the user picked them explicitly.
+    pub fn with_extension_cache(workspace_root: PathBuf, cache: &std::path::Path) -> Self {
+        let mut detected = ext_servers::extension_servers(cache);
+        detected.extend(detect_language_servers());
         Self {
             workspace_root,
             clients: HashMap::new(),

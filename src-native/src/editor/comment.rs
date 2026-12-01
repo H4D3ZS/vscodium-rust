@@ -3,17 +3,34 @@
 use super::engine::cursor::{Position, Selection};
 use super::line_edit::{is_crlf, rows_to_text, strip, touched_rows, LineEdit};
 
-/// (prefix, suffix) used to comment one line in `language`; `None` when the
-/// language has no comment syntax (JSON).
-pub fn comment_syntax(language: &str) -> Option<(&'static str, &'static str)> {
-    Some(match language {
+/// Built-in table. Outer `None`: unknown language; inner `None`: no comment syntax (JSON).
+fn builtin_syntax(language: &str) -> Option<Option<(&'static str, &'static str)>> {
+    Some(Some(match language {
         "python" | "toml" | "bash" | "yaml" | "ruby" | "shell" | "makefile" => ("#", ""),
         "sql" | "lua" | "haskell" => ("--", ""),
         "html" | "xml" | "markdown" => ("<!--", "-->"),
         "css" | "scss" => ("/*", "*/"),
-        "json" => return None,
-        _ => ("//", ""),
-    })
+        "json" => return Some(None),
+        "rust" | "c" | "cpp" | "java" | "javascript" | "typescript" | "go" | "swift" | "kotlin" | "zig" | "csharp" => ("//", ""),
+        _ => return None,
+    }))
+}
+
+/// Comment markers for `language`: built-ins first, then an installed Open VSX extension's
+/// `language-configuration.json`, then `//`. `None` for JSON.
+pub fn comment_syntax(language: &str) -> Option<(String, String)> {
+    if let Some(known) = builtin_syntax(language) {
+        return known.map(|(a, b)| (a.to_string(), b.to_string()));
+    }
+    if let Some(cfg) = ::engine::domain::shell::editor_engine::lsp::ext_servers::language_config(language) {
+        if let Some(l) = cfg.line_comment {
+            return Some((l, String::new()));
+        }
+        if let Some((o, c)) = cfg.block_comment {
+            return Some((o, c));
+        }
+    }
+    Some(("//".into(), String::new()))
 }
 
 fn indent_of(line: &str) -> usize {
@@ -28,6 +45,7 @@ fn is_commented(line: &str, prefix: &str) -> bool {
 /// already commented.
 pub fn toggle_comment(lines: &[String], sel: Selection, language: &str) -> Option<LineEdit> {
     let (prefix, suffix) = comment_syntax(language)?;
+    let (prefix, suffix) = (prefix.as_str(), suffix.as_str());
     let (a, b) = touched_rows(sel);
     let body: Vec<&str> = lines[a..=b].iter().map(|l| strip(l)).collect();
     let live: Vec<&&str> = body.iter().filter(|l| !l.trim().is_empty()).collect();
