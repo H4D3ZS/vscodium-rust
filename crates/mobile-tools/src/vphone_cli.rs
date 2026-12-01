@@ -32,7 +32,7 @@ use rand::Rng;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::event_sink::spawn_detached;
+use crate::detach::spawn_detached;
 
 // Host headroom. macOS plus the IDE need their own RAM, and a
 // Virtualization.framework guest gets a fixed allocation with no ballooning —
@@ -612,7 +612,7 @@ pub fn choose_install_route(
 
 /// Is `ideviceinstaller` on PATH?
 pub fn installd_tool_available() -> bool {
-    crate::domain::services::runtime_env::which("ideviceinstaller").is_ok()
+    core_kit::runtime_env::which("ideviceinstaller").is_ok()
 }
 
 impl VphoneManager {

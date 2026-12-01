@@ -1,0 +1,30 @@
+[package]
+name = "mobile-tools"
+version = "0.1.0"
+description = "Mobile device toolchain: iOS/Android build, run, deploy, app store connect"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+core-kit = { path = "../core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "io-util", "io-std", "net", "time", "fs", "process", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.150"
+axum = "0.7"
+anyhow = "1"
+reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
+sysinfo = "0.30"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+rand = { version = "=0.8.6", features = ["small_rng"] }
+base64 = "0.21"
+idevice = { git = "https://github.com/jkcoxson/idevice", rev = "d32c8189c51c2789496b0768039419c3705498c3", default-features = false, features = ["aws-lc", "usbmuxd", "rsd", "core_device_proxy", "tunnel_tcp_stack", "display_stream"] }
+uuid = { version = "1.23.3", features = ["v4", "serde"] }
+futures = "0.3.32"
+chrono = "0.4"
+dirs = "5"
+jsonwebtoken = { version = "10.3", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+bytes = "1"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+
+[dev-dependencies]
+tempfile = "3"

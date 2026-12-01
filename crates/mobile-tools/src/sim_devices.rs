@@ -90,7 +90,7 @@ pub fn parse_devices(json: &str) -> Vec<SimDevice> {
 
 /// Where `xcrun` lives, if Xcode's tools are installed.
 fn xcrun() -> Option<PathBuf> {
-    crate::domain::services::runtime_env::resolve_tool(&["xcrun"], None)
+    core_kit::runtime_env::resolve_tool(&["xcrun"], None)
 }
 
 /// Simulators on this machine. Empty on a non-macOS host, or when Xcode's

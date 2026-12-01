@@ -6,8 +6,8 @@ crates/engine/src/domain/cua/mod.rs:from_json
 crates/engine/src/domain/indexing/vector_indexer.rs:run_indexing_internal
 crates/engine/src/domain/indexing/vector_indexer.rs:search_codebase
 crates/engine/src/domain/memory/memory_store.rs:list_sessions
-crates/engine/src/domain/mobile/ios_simulator.rs:start_stream_mirror
-crates/engine/src/domain/mobile/vphone_cli.rs:start_capture
+crates/mobile-tools/src/ios_simulator.rs:start_stream_mirror
+crates/mobile-tools/src/vphone_cli.rs:start_capture
 crates/engine/src/domain/security/apex_orchestrator.rs:full_sweep
 crates/engine/src/domain/security/pentest_report.rs:render_web_pentest_report
 crates/engine/src/domain/services/readiness.rs:evaluate
