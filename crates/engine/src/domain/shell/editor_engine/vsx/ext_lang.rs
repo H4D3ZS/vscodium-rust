@@ -1,5 +1,5 @@
-//! Hook for WASM extension language features. The app implements it over
-//! `ext-host-wasm`; the engine only sees this trait.
+//! Hook for native extension language features. The app implements it over
+//! `ext-host`; the engine only sees this trait.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

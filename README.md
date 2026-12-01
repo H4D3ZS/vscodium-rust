@@ -65,6 +65,10 @@ entirely your choice.
   terminal (PTY), test explorer, and a command palette.
 - **Code intelligence** — vector semantic search, symbol + chunk index, LSP
   diagnostics, distilled knowledge briefs.
+- **Extensions** — native `.rs-vsix` (Rust source built locally, run as a sandboxed process, capability API, user approval),
+  written with `crates/extension-sdk`; no JavaScript runtime and no WASM. See
+  [`docs/extensions.md`](docs/extensions.md) and, to port a VS Code extension
+  with any AI coding agent, [`docs/porting-extensions.md`](docs/porting-extensions.md).
 - **Security & ML** — APEX specialist routing, headless-browser automation,
   secret scanning, mobile static audit (MobHunt), PyTorch train loop + ONNX
   export. These are for **authorized** targets only — see [SECURITY.md](SECURITY.md).

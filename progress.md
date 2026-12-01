@@ -7,10 +7,11 @@ Updated: 2026-12-01
 - Done: Tauri/React removed; state + agent-loop + device-panel splits; 15 OOM leaks + editor buffer leak fixed; ACP client/server; Lemonade local AI (AMD-first); editor LSP/ghost text/Cmd-K; Mermaid + JSON visual; bug-hunter harnesses behind scope guard; native RE workbench (IDA via idalib, Ghidra); kortex rewritten as MIT `crates/kortex-*`.
 
 ## In progress
+- feat/wasm-extensions (branch name kept): JS extension host deleted; native `.rs-vsix` host (`crates/ext-host`, `extension-protocol`, `extension-sdk`, example, `cargo xtask pack-extension`, seatbelt/Landlock sandbox, porting kit). Gaps: Windows sandbox, Linux seccomp, build-time sandbox, status-bar rendering, settings source, Open VSX tiers 1-2 (other worker).
 - feat/nav-watcher (editor navigation, line ops, file watcher) — last of parity batch 1.
 - Next infra (after nav-watcher): one root Cargo workspace (single lockfile/target, deps built once) + split engine/src-native into per-feature crates (architecture-v2) for build parallelism; swap huacnlee cargo fork for kache.
 - Soak a2 slope is load-sensitive (fails only when other builds run): switch to growth-per-iteration metric.
-- Parity batch 2: git blame/conflicts/checkpoints, terminal split, Deno extension host, then remaining backlog.
+- Parity batch 2: git blame/conflicts/checkpoints, terminal split, then remaining backlog (extension host is now `.rs-vsix`, see below).
 
 ## Open issues
 - Windows + real iPhone check of the split device panels (mirror, tap, start/stop, no stray processes).

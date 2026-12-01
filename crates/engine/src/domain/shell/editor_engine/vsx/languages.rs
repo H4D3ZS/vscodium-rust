@@ -75,7 +75,7 @@ impl LanguageServiceRegistry {
         }
     }
 
-    /// Retrieve completions (LSP + WASM extensions + built-in + contributed snippets) filtered by prefix
+    /// Retrieve completions (LSP + extensions + built-in + contributed snippets) filtered by prefix
     pub fn get_completions(
         &self,
         language: &str,
@@ -120,7 +120,7 @@ impl LanguageServiceRegistry {
             }
         }
 
-        // 1b. Query active WASM extensions if connected
+        // 1b. Query active extensions if connected
         if let (Some(ext_host), Some(p)) = (&self.active_ext_host, path) {
             let full_text = lines.join("\n");
             if let Some(hover) = ext_host.hover(p, language, &full_text, row, col) {
@@ -206,7 +206,7 @@ impl LanguageServiceRegistry {
         self.diagnostics.insert(path, diags);
     }
 
-    /// Get diagnostic markers for a file (merges LSP, WASM extensions, and manual diagnostics)
+    /// Get diagnostic markers for a file (merges LSP, extensions, and manual diagnostics)
     pub fn get_diagnostics(&self, path: &Path) -> Vec<DiagnosticMarker> {
         let mut diags = Vec::new();
         if let Some(lsp) = &self.active_lsp {
@@ -221,7 +221,7 @@ impl LanguageServiceRegistry {
         diags
     }
 
-    /// Retrieve all diagnostics across all known files from LSP, WASM extensions, and manual contributions
+    /// Retrieve all diagnostics across all known files from LSP, extensions, and manual contributions
     pub fn get_all_diagnostics(&self) -> HashMap<PathBuf, Vec<DiagnosticMarker>> {
         let mut map = HashMap::new();
         if let Some(lsp) = &self.active_lsp {

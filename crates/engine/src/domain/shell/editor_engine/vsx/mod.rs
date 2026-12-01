@@ -1,5 +1,5 @@
-// VSX: language services and the hook through which WASM extensions
-// (`crates/ext-host-wasm`) contribute completions, hover and diagnostics.
+// VSX: language services and the hook through which extensions
+// (`crates/ext-host`) contribute completions, hover and diagnostics.
 //
 // `manifest` and `manager` stayed in the shell crate: manifest parsing applies
 // VS Code theme JSON to a gpui `Theme`, and the manager is built on it. They

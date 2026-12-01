@@ -80,6 +80,8 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
             ("third_party/hermes-agent/optional-skills", "hermes-optional"),
             ("crates/engine/bundles/re-skills", "re"),
             ("bundles/re-skills", "re"),
+            ("crates/engine/bundles/dev-skills", "dev"),
+            ("bundles/dev-skills", "dev"),
             ("crates/engine/bundles/owasp-ai-skills", "owasp-ai"),
             ("bundles/owasp-ai-skills", "owasp-ai"),
             ("bundles/hermes-skills/skills", "bundled"),

@@ -61,6 +61,22 @@ fn the_repo_bundled_skills_are_discoverable() {
     }
 }
 
+/// The extension-porting skill is discoverable from the repo bundle and stays
+/// in sync with the real WIT/SDK names it cites.
+#[test]
+fn dev_skills_bundle_lists_port_vscode_extension() {
+    let skill = scan_integrated_skills()
+        .into_iter()
+        .find(|s| s.source == "dev" && s.name == "port-vscode-extension")
+        .expect("port-vscode-extension missing from the dev bundle");
+    assert!(!skill.description.is_empty());
+    let text = std::fs::read_to_string(&skill.path).unwrap();
+    assert!(text.lines().count() <= 150);
+    for api in ["ctx.command", "status_item", "publish_diagnostics", "http_get", "#[extension]", "License"] {
+        assert!(text.contains(api), "skill does not mention {api}");
+    }
+}
+
 /// The OWASP AI hunting pack loads from the repo bundle, and every skill
 /// has frontmatter plus the engagement-scope authorization rule.
 #[test]
