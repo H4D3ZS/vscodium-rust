@@ -1,19 +1,36 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct AutomationState {
+    /// Scheduled agent runs. Loaded from disk at startup; the render tick asks
+    /// which are due.
+    pub list: Vec<::engine::domain::services::automation::Automation>,
+    /// Draft fields for the automations panel.
+    pub draft_name: String,
+    pub draft_prompt: String,
+    pub draft_schedule: String,
+    /// Last error from the draft, shown inline rather than as a toast that
+    /// disappears before it is read.
+    pub draft_error: Option<String>,
+    /// Throttles the due-check. Scanning the list every 16ms to compare unix
+    /// seconds is pure waste.
+    pub checked_at: Option<std::time::Instant>,
+}
+
 impl HadesNativeState {
     pub(crate) fn automations_path(&self) -> std::path::PathBuf {
         ::engine::domain::services::automation::automations_path(self.session_dir.as_deref())
     }
 
     pub fn load_automations(&mut self) {
-        self.automations =
+        self.automation.list =
             ::engine::domain::services::automation::load(&self.automations_path());
     }
 
     pub fn save_automations(&self) {
         ::engine::domain::services::automation::save(
             &self.automations_path(),
-            &self.automations,
+            &self.automation.list,
         );
     }
 
@@ -23,15 +40,15 @@ impl HadesNativeState {
     pub fn add_automation_from_draft(&mut self) -> Result<(), String> {
         use ::engine::domain::services::automation::{Automation, Schedule};
 
-        let name = self.automation_draft_name.trim();
-        let prompt = self.automation_draft_prompt.trim();
+        let name = self.automation.draft_name.trim();
+        let prompt = self.automation.draft_prompt.trim();
         if name.is_empty() {
             return Err("Give it a name.".to_string());
         }
         if prompt.is_empty() {
             return Err("Say what the agent should do.".to_string());
         }
-        let schedule = Schedule::parse(&self.automation_draft_schedule)?;
+        let schedule = Schedule::parse(&self.automation.draft_schedule)?;
 
         let now = chat_store::now_secs();
         let mut a = Automation::new(name, prompt, schedule, now);
@@ -40,23 +57,23 @@ impl HadesNativeState {
         if self.workspace.is_open && self.workspace.root.is_dir() {
             a.workspace = Some(self.workspace.root.clone());
         }
-        self.automations.push(a);
+        self.automation.list.push(a);
         self.save_automations();
-        self.automation_draft_name.clear();
-        self.automation_draft_prompt.clear();
-        self.automation_draft_error = None;
+        self.automation.draft_name.clear();
+        self.automation.draft_prompt.clear();
+        self.automation.draft_error = None;
         Ok(())
     }
 
     pub fn toggle_automation(&mut self, id: &str) {
-        if let Some(a) = self.automations.iter_mut().find(|a| a.id == id) {
+        if let Some(a) = self.automation.list.iter_mut().find(|a| a.id == id) {
             a.enabled = !a.enabled;
             self.save_automations();
         }
     }
 
     pub fn remove_automation(&mut self, id: &str) {
-        self.automations.retain(|a| a.id != id);
+        self.automation.list.retain(|a| a.id != id);
         self.save_automations();
     }
 
@@ -68,13 +85,13 @@ impl HadesNativeState {
     pub fn due_automation(&mut self) -> Option<String> {
         // Only worth checking a few times a minute.
         let due_for_check = self
-            .automation_checked_at
+            .automation.checked_at
             .map(|t| t.elapsed() >= std::time::Duration::from_secs(20))
             .unwrap_or(true);
-        if !due_for_check || self.automations.is_empty() {
+        if !due_for_check || self.automation.list.is_empty() {
             return None;
         }
-        self.automation_checked_at = Some(std::time::Instant::now());
+        self.automation.checked_at = Some(std::time::Instant::now());
 
         // Never start one on top of a turn the user is waiting for.
         if self.chat.thinking {
@@ -82,11 +99,11 @@ impl HadesNativeState {
         }
 
         let now = chat_store::now_secs();
-        let id = ::engine::domain::services::automation::due_now(&self.automations, now)
+        let id = ::engine::domain::services::automation::due_now(&self.automation.list, now)
             .first()
             .map(|a| a.id.clone())?;
         // Stamp before running: a run that crashes must not re-fire in a loop.
-        if let Some(a) = self.automations.iter_mut().find(|a| a.id == id) {
+        if let Some(a) = self.automation.list.iter_mut().find(|a| a.id == id) {
             a.mark_ran(now);
         }
         self.save_automations();
@@ -102,7 +119,7 @@ impl HadesNativeState {
     pub fn run_due_automation(&mut self) -> Option<String> {
         let id = self.due_automation()?;
         let (name, prompt) = self
-            .automations
+            .automation.list
             .iter()
             .find(|a| a.id == id)
             .map(|a| (a.name.clone(), a.prompt.clone()))?;

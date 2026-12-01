@@ -11,46 +11,46 @@ fn an_automation_draft_is_validated_before_it_is_saved() {
     let dir = std::env::temp_dir().join(format!("auto-draft-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     state.session_dir = Some(dir.clone());
-    state.automations.clear();
+    state.automation.list.clear();
 
     // Nothing filled in.
-    state.automation_draft_name.clear();
-    state.automation_draft_prompt.clear();
+    state.automation.draft_name.clear();
+    state.automation.draft_prompt.clear();
     assert!(state.add_automation_from_draft().unwrap_err().contains("name"));
 
-    state.automation_draft_name = "digest".into();
+    state.automation.draft_name = "digest".into();
     assert!(state
         .add_automation_from_draft()
         .unwrap_err()
         .to_lowercase()
         .contains("what the agent should do"));
 
-    state.automation_draft_prompt = "summarise the day".into();
-    state.automation_draft_schedule = "whenever".into();
+    state.automation.draft_prompt = "summarise the day".into();
+    state.automation.draft_schedule = "whenever".into();
     assert!(state.add_automation_from_draft().is_err(), "bad schedule");
-    assert!(state.automations.is_empty(), "nothing was saved");
+    assert!(state.automation.list.is_empty(), "nothing was saved");
 
     // A valid draft lands and clears the form.
-    state.automation_draft_schedule = "daily 09:00".into();
+    state.automation.draft_schedule = "daily 09:00".into();
     state.add_automation_from_draft().unwrap();
-    assert_eq!(state.automations.len(), 1);
-    assert_eq!(state.automations[0].name, "digest");
+    assert_eq!(state.automation.list.len(), 1);
+    assert_eq!(state.automation.list[0].name, "digest");
     assert_eq!(
-        state.automations[0].schedule,
+        state.automation.list[0].schedule,
         Schedule::DailyAt { hour: 9, minute: 0 }
     );
-    assert!(state.automation_draft_name.is_empty(), "form was cleared");
+    assert!(state.automation.draft_name.is_empty(), "form was cleared");
 
     // Round-trips through disk.
-    state.automations.clear();
+    state.automation.list.clear();
     state.load_automations();
-    assert_eq!(state.automations.len(), 1);
+    assert_eq!(state.automation.list.len(), 1);
 
-    let id = state.automations[0].id.clone();
+    let id = state.automation.list[0].id.clone();
     state.toggle_automation(&id);
-    assert!(!state.automations[0].enabled);
+    assert!(!state.automation.list[0].enabled);
     state.remove_automation(&id);
-    assert!(state.automations.is_empty());
+    assert!(state.automation.list.is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -66,7 +66,7 @@ fn a_due_automation_fires_once_and_never_during_a_live_turn() {
     state.session_dir = Some(dir.clone());
 
     let long_ago = crate::state::chat_store::now_secs() - 86_400;
-    state.automations = vec![Automation::new(
+    state.automation.list = vec![Automation::new(
         "digest",
         "summarise",
         Schedule::EveryMinutes { minutes: 30 },
@@ -75,16 +75,16 @@ fn a_due_automation_fires_once_and_never_during_a_live_turn() {
 
     // Busy: no scheduled run may barge in.
     state.chat.thinking = true;
-    state.automation_checked_at = None;
+    state.automation.checked_at = None;
     assert!(state.due_automation().is_none());
 
     // Idle: it fires, exactly once — the run is stamped before it starts so
     // a crashing automation cannot loop.
     state.chat.thinking = false;
-    state.automation_checked_at = None;
+    state.automation.checked_at = None;
     let fired = state.due_automation();
     assert!(fired.is_some(), "should have fired");
-    state.automation_checked_at = None;
+    state.automation.checked_at = None;
     assert!(state.due_automation().is_none(), "must not re-fire");
 
     let _ = std::fs::remove_dir_all(&dir);

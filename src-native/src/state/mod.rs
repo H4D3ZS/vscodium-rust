@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use automations::AutomationState;
 pub use settings::SettingsState;
 pub use inference::InferenceState;
 pub use local_models::ModelState;
@@ -126,19 +127,7 @@ pub struct HadesNativeState {
     /// reading the display opens an input connection, which can raise an OS
     /// permission prompt — not something to do from a render tick.
     pub cua_probe: Option<String>,
-    /// Scheduled agent runs. Loaded from disk at startup; the render tick asks
-    /// which are due.
-    pub automations: Vec<::engine::domain::services::automation::Automation>,
-    /// Draft fields for the automations panel.
-    pub automation_draft_name: String,
-    pub automation_draft_prompt: String,
-    pub automation_draft_schedule: String,
-    /// Last error from the draft, shown inline rather than as a toast that
-    /// disappears before it is read.
-    pub automation_draft_error: Option<String>,
-    /// Throttles the due-check. Scanning the list every 16ms to compare unix
-    /// seconds is pure waste.
-    pub automation_checked_at: Option<std::time::Instant>,
+    pub automation: AutomationState,
     /// Newer release the last `/update` found, if any — drives the status-bar
     /// chip. `None` means "not checked" or "up to date"; the chip is absent
     /// either way, so nothing claims a check that never ran.
