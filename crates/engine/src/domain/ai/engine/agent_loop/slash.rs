@@ -54,31 +54,10 @@ impl Sentient {
             ));
         }
         if cmd.starts_with("/insights") {
-            println!("[AI] Generating project insights.");
-            let root_path = self.ai_tools.get_root_path();
-            return Ok(SlashResult::Handled(format!(
-                "### Project Insights\n\nProject: {}\nPath: {}\nOS: {}\n\nCore Modules: ai_engine, ai_tools, mcp_registry, terminal_manager\n\
-                Security: AuthState active, Tool permissions enabled.\n\
-                Phase 9 Features: Advisor Delegation, UltraPlan mode, Local Context Awareness.",
-                root_path.file_name().unwrap_or_default().to_string_lossy(),
-                root_path.display(), std::env::consts::OS
-            )));
+            return Ok(SlashResult::Handled(self.slash_insights()));
         }
         if cmd == "/help" {
-            return Ok(SlashResult::Handled(
-                "### Available Commands\n\n\
-                 - `/clear`: Clear the current conversation context.\n\
-                 - `/resume`: Restore the last persistent session.\n\
-                 - `/compact`: Compress long context history.\n\
-                 - `/advisor <model>|off`: Set a high-tier model for initial reasoning.\n\
-                 - `/ultraplan <goal>`: Trigger deep architectural planning loop.\n\
-                 - `/insights`: Generate a project structure and health report.\n\
-                 - `/doctor`: Run system environment diagnostics.\n\
-                 - `/tools`: List all available tools and their schemas.\n\
-                 - `/diff`: View changes in the current workspace.\n\
-                 - `/commit`: Stage and commit changes automatically.\n\
-                 - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations.".into()
-            ));
+            return Ok(SlashResult::Handled(Self::slash_help()));
         }
         if cmd == "/yolo" {
             let new_state = !self.is_yolo_mode();
@@ -114,4 +93,32 @@ impl Sentient {
         Ok(SlashResult::Continue)
     }
 
+    fn slash_insights(&self) -> String {
+            println!("[AI] Generating project insights.");
+            let root_path = self.ai_tools.get_root_path();
+            format!(
+                "### Project Insights\n\nProject: {}\nPath: {}\nOS: {}\n\nCore Modules: ai_engine, ai_tools, mcp_registry, terminal_manager\n\
+                Security: AuthState active, Tool permissions enabled.\n\
+                Phase 9 Features: Advisor Delegation, UltraPlan mode, Local Context Awareness.",
+                root_path.file_name().unwrap_or_default().to_string_lossy(),
+                root_path.display(), std::env::consts::OS
+            )
+    }
+
+    fn slash_help() -> String {
+            (
+                "### Available Commands\n\n\
+                 - `/clear`: Clear the current conversation context.\n\
+                 - `/resume`: Restore the last persistent session.\n\
+                 - `/compact`: Compress long context history.\n\
+                 - `/advisor <model>|off`: Set a high-tier model for initial reasoning.\n\
+                 - `/ultraplan <goal>`: Trigger deep architectural planning loop.\n\
+                 - `/insights`: Generate a project structure and health report.\n\
+                 - `/doctor`: Run system environment diagnostics.\n\
+                 - `/tools`: List all available tools and their schemas.\n\
+                 - `/diff`: View changes in the current workspace.\n\
+                 - `/commit`: Stage and commit changes automatically.\n\
+                 - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations.".into()
+            )
+    }
 }

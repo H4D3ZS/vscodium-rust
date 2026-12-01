@@ -15,6 +15,14 @@ mod toolset;
 mod context;
 mod aim;
 mod setup;
+mod openai;
+mod anthropic;
+mod fit;
+mod parse_stream;
+mod finish_stream;
+mod turn;
+mod plan;
+mod tool_exec;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};

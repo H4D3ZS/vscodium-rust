@@ -115,125 +115,8 @@ impl Sentient {
 
     pub(crate) async fn check_status(&self, st: &mut LoopState, request: &reqwest::RequestBuilder) -> Result<Flow> {
         let mut response = st.response.take().expect("send_request stores the response");
-            // Lemonade fallback: cloud gates / older builds expose only
-            // /v1/chat/completions instead of /api/v1/chat/completions.
-            if response.status().as_u16() == 404
-                && st.active_provider_lc == "lemonade"
-                && st.endpoint.contains("/api/v1/chat/completions")
-            {
-                let alt = st.endpoint.replace("/api/v1/chat/completions", "/v1/chat/completions");
-                println!("[AI] Lemonade 404 on /api/v1, retrying on {}", alt);
-                let mut retry = self
-                    .client
-                    .post(alt)
-                    .timeout(std::time::Duration::from_secs(st.timeout_secs));
-                if !st.provider_key.trim().is_empty() {
-                    retry = retry.bearer_auth(&st.provider_key);
-                }
-                response = retry
-                    .json(&st.payload)
-                    .send()
-                    .await
-                    .map_err(|e| anyhow!("Lemonade /v1 fallback failed: {}", e))?;
-            }
-
-            if !response.status().is_success() {
-                let status = response.status();
-                let body = response.text().await.unwrap_or_default();
-                
-                // Lemonade returns HTTP 200 with JSON error for context overflow.
-                // But this block handles non-2xx. For Lemonade, the error comes as
-                // HTTP 200 — we handle that in the peek-first-chunk block below.
-                let tool_unsupported_400 = status.as_u16() == 400
-                    && (body.contains("does not support tools")
-                        || (body.contains("tool") && body.contains("support"))
-                        || body.to_lowercase().contains("tool_choice")
-                        || (body.contains("tool") && body.contains("not"))
-                        || (body.contains("tools") && body.contains("invalid"))
-                        || (body.contains("tools") && body.contains("unsupported"))
-                        || (body.contains("tool") && body.contains("failed")));
-
-                if status.as_u16() == 400 && body.contains("exceed_context_size_error") {
-                    println!(
-                        "[AI] Context overflow on {} ({}). Trimming context and retrying...",
-                        st.active_model, body.chars().take(200).collect::<String>()
-                    );
-                    let trim_budget = Self::recommended_num_ctx(&st.active_model).saturating_mul(2).saturating_mul(4) / 3;
-                    st.messages = self.trim_context(std::mem::take(&mut st.messages), trim_budget.min(8_000)).await;
-                    if let Some(first) = st.messages.first_mut() {
-                        if first.role == "system" {
-                            let curr_len = first.content.as_ref().map(|c| c.to_text().len()).unwrap_or(0);
-                            if curr_len > 800 {
-                                first.content = Some(MessageContent::Text(
-                                    format!("You are {}, a fast AI coding assistant inside the IDE. Be concise and direct.", st.active_model)
-                                ));
-                            }
-                        }
-                    }
-                    let retry_temp = if st.is_chat_mode {
-                        st.req.temperature.unwrap_or(0.75)
-                    } else {
-                        st.req.temperature.unwrap_or(0.6)
-                    };
-                    if let serde_json::Value::Object(ref mut map) = st.payload {
-                        if let Some(msgs) = map.get_mut("messages") {
-                            *msgs = json!(Self::build_local_messages(
-                                &st.messages,
-                                Self::is_vision_model(&st.active_model),
-                                st.openai_compat,
-                            ));
-                        }
-                        if Self::is_small_model_name(&st.active_model) {
-                            map.remove("tools");
-                            map.remove("tool_choice");
-                        }
-                        let retry_ctx = Self::recommended_num_ctx(&st.active_model);
-                        map.insert(
-                            "options".to_string(),
-                            json!({
-                                "num_ctx": retry_ctx,
-                                "num_predict": 2048,
-                                "temperature": retry_temp,
-                            }),
-                        );
-                        println!("[AI] Context retry with num_ctx={}", retry_ctx);
-                    }
-                    response = request
-                        .try_clone()
-                        .ok_or_else(|| anyhow!("Failed to clone request builder"))?
-                        .json(&st.payload)
-                        .send()
-                        .await
-                        .map_err(|e| anyhow!("HTTP context-trim retry failed: {}", e))?;
-                    if !response.status().is_success() {
-                        let _f_status = response.status();
-                        let f_body = response.text().await.unwrap_or_default();
-                        return Err(anyhow!("Context overflow: {}. Loaded context window exceeded.", f_body));
-                    }
-                } else if tool_unsupported_400 || (status.as_u16() == 400 && st.payload.get("tools").is_some() && (st.active_provider.to_lowercase() == "lemonade" || st.active_provider.to_lowercase() == "kortex" || st.active_provider.to_lowercase() == "llama-server" || st.is_local_provider))
-                {
-                    println!("[AI] Model {} or server failed with tools ({}). Retrying with markdown fallback...", st.active_model, body.chars().take(200).collect::<String>());
-                    if let serde_json::Value::Object(ref mut map) = st.payload {
-                        map.remove("tools");
-                        map.remove("tool_choice");
-                    }
-                    response = request
-                        .try_clone()
-                        .ok_or_else(|| anyhow!("Failed to clone request builder"))?
-                        .json(&st.payload)
-                        .send()
-                        .await
-                        .map_err(|e| anyhow!("HTTP fallback request failed: {}", e))?;
-                        
-                    if !response.status().is_success() {
-                        let f_status = response.status();
-                        let f_body = response.text().await.unwrap_or_default();
-                        return Err(anyhow!("AI Provider Error ({}): {}", f_status, f_body));
-                    }
-                } else {
-                    return Err(anyhow!("AI Provider Error ({}): {}", status, body));
-                }
-            }
+        response = self.retry_lemonade_v1(st, response).await?;
+        response = self.handle_error_status(st, request, response).await?;
         st.response = Some(response);
         Ok(Flow::Next)
     }
@@ -433,5 +316,133 @@ impl Sentient {
                 120
             };
         Ok(())
+    }
+
+    /// Older Lemonade builds expose only `/v1/chat/completions`; retry there on 404.
+    async fn retry_lemonade_v1(&self, st: &LoopState, mut response: reqwest::Response) -> Result<reqwest::Response> {
+            // Lemonade fallback: cloud gates / older builds expose only
+            // /v1/chat/completions instead of /api/v1/chat/completions.
+            if response.status().as_u16() == 404
+                && st.active_provider_lc == "lemonade"
+                && st.endpoint.contains("/api/v1/chat/completions")
+            {
+                let alt = st.endpoint.replace("/api/v1/chat/completions", "/v1/chat/completions");
+                println!("[AI] Lemonade 404 on /api/v1, retrying on {}", alt);
+                let mut retry = self
+                    .client
+                    .post(alt)
+                    .timeout(std::time::Duration::from_secs(st.timeout_secs));
+                if !st.provider_key.trim().is_empty() {
+                    retry = retry.bearer_auth(&st.provider_key);
+                }
+                response = retry
+                    .json(&st.payload)
+                    .send()
+                    .await
+                    .map_err(|e| anyhow!("Lemonade /v1 fallback failed: {}", e))?;
+            }
+        Ok(response)
+    }
+
+    /// Non-2xx handling: context-overflow trim, tool-less retry, or a provider error.
+    async fn handle_error_status(&self, st: &mut LoopState, request: &reqwest::RequestBuilder, mut response: reqwest::Response) -> Result<reqwest::Response> {
+            if !response.status().is_success() {
+                let status = response.status();
+                let body = response.text().await.unwrap_or_default();
+                
+                // Lemonade returns HTTP 200 with JSON error for context overflow.
+                // But this block handles non-2xx. For Lemonade, the error comes as
+                // HTTP 200 — we handle that in the peek-first-chunk block below.
+                let tool_unsupported_400 = status.as_u16() == 400
+                    && (body.contains("does not support tools")
+                        || (body.contains("tool") && body.contains("support"))
+                        || body.to_lowercase().contains("tool_choice")
+                        || (body.contains("tool") && body.contains("not"))
+                        || (body.contains("tools") && body.contains("invalid"))
+                        || (body.contains("tools") && body.contains("unsupported"))
+                        || (body.contains("tool") && body.contains("failed")));
+
+                if status.as_u16() == 400 && body.contains("exceed_context_size_error") {
+                    println!(
+                        "[AI] Context overflow on {} ({}). Trimming context and retrying...",
+                        st.active_model, body.chars().take(200).collect::<String>()
+                    );
+                    let trim_budget = Self::recommended_num_ctx(&st.active_model).saturating_mul(2).saturating_mul(4) / 3;
+                    st.messages = self.trim_context(std::mem::take(&mut st.messages), trim_budget.min(8_000)).await;
+                    if let Some(first) = st.messages.first_mut() {
+                        if first.role == "system" {
+                            let curr_len = first.content.as_ref().map(|c| c.to_text().len()).unwrap_or(0);
+                            if curr_len > 800 {
+                                first.content = Some(MessageContent::Text(
+                                    format!("You are {}, a fast AI coding assistant inside the IDE. Be concise and direct.", st.active_model)
+                                ));
+                            }
+                        }
+                    }
+                    let retry_temp = if st.is_chat_mode {
+                        st.req.temperature.unwrap_or(0.75)
+                    } else {
+                        st.req.temperature.unwrap_or(0.6)
+                    };
+                    if let serde_json::Value::Object(ref mut map) = st.payload {
+                        if let Some(msgs) = map.get_mut("messages") {
+                            *msgs = json!(Self::build_local_messages(
+                                &st.messages,
+                                Self::is_vision_model(&st.active_model),
+                                st.openai_compat,
+                            ));
+                        }
+                        if Self::is_small_model_name(&st.active_model) {
+                            map.remove("tools");
+                            map.remove("tool_choice");
+                        }
+                        let retry_ctx = Self::recommended_num_ctx(&st.active_model);
+                        map.insert(
+                            "options".to_string(),
+                            json!({
+                                "num_ctx": retry_ctx,
+                                "num_predict": 2048,
+                                "temperature": retry_temp,
+                            }),
+                        );
+                        println!("[AI] Context retry with num_ctx={}", retry_ctx);
+                    }
+                    response = request
+                        .try_clone()
+                        .ok_or_else(|| anyhow!("Failed to clone request builder"))?
+                        .json(&st.payload)
+                        .send()
+                        .await
+                        .map_err(|e| anyhow!("HTTP context-trim retry failed: {}", e))?;
+                    if !response.status().is_success() {
+                        let _f_status = response.status();
+                        let f_body = response.text().await.unwrap_or_default();
+                        return Err(anyhow!("Context overflow: {}. Loaded context window exceeded.", f_body));
+                    }
+                } else if tool_unsupported_400 || (status.as_u16() == 400 && st.payload.get("tools").is_some() && (st.active_provider.to_lowercase() == "lemonade" || st.active_provider.to_lowercase() == "kortex" || st.active_provider.to_lowercase() == "llama-server" || st.is_local_provider))
+                {
+                    println!("[AI] Model {} or server failed with tools ({}). Retrying with markdown fallback...", st.active_model, body.chars().take(200).collect::<String>());
+                    if let serde_json::Value::Object(ref mut map) = st.payload {
+                        map.remove("tools");
+                        map.remove("tool_choice");
+                    }
+                    response = request
+                        .try_clone()
+                        .ok_or_else(|| anyhow!("Failed to clone request builder"))?
+                        .json(&st.payload)
+                        .send()
+                        .await
+                        .map_err(|e| anyhow!("HTTP fallback request failed: {}", e))?;
+                        
+                    if !response.status().is_success() {
+                        let f_status = response.status();
+                        let f_body = response.text().await.unwrap_or_default();
+                        return Err(anyhow!("AI Provider Error ({}): {}", f_status, f_body));
+                    }
+                } else {
+                    return Err(anyhow!("AI Provider Error ({}): {}", status, body));
+                }
+            }
+        Ok(response)
     }
 }
