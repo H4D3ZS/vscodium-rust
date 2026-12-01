@@ -20,9 +20,11 @@ pub struct LoadedSchema {
     pub registry: Arc<Registry>,
 }
 
+type CacheEntry = (Instant, Result<LoadedSchema, String>);
+
 pub struct SchemaEngine {
     loader: Box<dyn Loader>,
-    cache: Mutex<HashMap<String, (Instant, Result<LoadedSchema, String>)>>,
+    cache: Mutex<HashMap<String, CacheEntry>>,
 }
 
 /// Bundled metaschemas, local files, then (when `offline` is false) cached HTTPS.

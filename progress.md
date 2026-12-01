@@ -28,3 +28,10 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 - llama.cpp pinned to b12893 with sha256 per asset (CUDA not pinned); settings: taint-guard toggle + approved web hosts list.
 - Checks: engine lib 1321 passed, acp_server 2, src-native green, soak short ok, size/fn-length/rust-only ok, cargo audit 0 vulnerabilities (warnings only).
 - Open: approved hosts are session-scoped; shell globs/indirection (`cat .e*`, `$(...)`) and `grep -r` in run_command are not detected.
+
+## feat/ls-json-yaml (native JSON + YAML language servers)
+- New standalone crates (own lockfiles): `crates/schema-engine` (validation with byte spans for draft-04/06/07/2019-09/2020-12, tolerant JSONC parser, `$ref` registry, completion/hover, schemastore catalog snapshot, SSRF-guarded cached fetch, shared LSP loop behind feature `lsp`), `crates/ls-json` (`vscodium-json-ls`), `crates/ls-yaml` (`vscodium-yaml-ls`, saphyr-parser spans). `cargo xtask build-ls` stages both in `crates/engine/binaries/lsp/`.
+- Engine: `lsp_native.rs` makes them the default for json/jsonc/yaml (router `launch_for_extension`, workspace candidates); json/jsonc removed from the Node-based WebMarkup mapping.
+- Checks: JSON-Schema-Test-Suite subset 4939/4941 (2 need `$vocabulary`); real stdio session tests for both servers; 5 MiB JSON parse+validate 176 ms (release); clippy clean incl. too_many_lines; cargo audit 0 vulnerabilities on all three lockfiles; engine lib 1342 passed + 1 environmental failure (hermes-agent submodule not checked out in the worktree), acp_server 2, `src-native cargo check --tests` ok. Full `src-native cargo test` and soak not run.
+- Open: gaps listed in the final report (YAML re-indent, JSON completion in empty file, `$vocabulary`, range formatting, code actions, `uniqueItems`/`contains` memory on huge arrays).
+- Next action: wire `launch_for_extension` into the editor's per-file LSP start when the client lands.
