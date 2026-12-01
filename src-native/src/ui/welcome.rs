@@ -17,7 +17,7 @@ pub fn render_branded_welcome_screen(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let model_count = state.available_ai_models.len();
+    let model_count = state.models.available.len();
     let extension_count = state.vsx.installed.len();
     let mcp_count = state.mcp_store.installed_servers.len();
     let skill_count = state.workspace_workflows().len();

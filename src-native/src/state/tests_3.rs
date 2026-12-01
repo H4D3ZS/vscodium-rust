@@ -341,7 +341,7 @@ fn test_agent_mode_switching() {
     let modes = ["Ask", "Agent", "Plan", "Security", "Fast", "Verify", "Autonomous"];
     for mode in modes {
         state.set_agent_mode(mode);
-        assert_eq!(state.agent_mode, mode);
+        assert_eq!(state.models.agent_mode, mode);
     }
 }
 

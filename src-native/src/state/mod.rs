@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use local_models::ModelState;
 pub use chats::ChatState;
 pub use workspace::WorkspaceState;
 pub use tabs::EditorState;
@@ -127,25 +128,7 @@ pub struct HadesNativeState {
     pub openai_custom_url: String,
     pub inference_model_picker_open: bool,
     pub route_dropdown_open: bool,
-
-    // AI Agent (Cursor-like) state
-    pub agent_mode: String,
-    pub agent_model: String,
-    pub available_ai_models: Vec<String>,
-    pub anthropic_api_key: String,
-    pub openai_api_key: String,
-    pub gemini_api_key: String,
-    pub deepseek_api_key: String,
-    pub modelscope_api_key: String,
-    /// Live model listings per keyed provider, fetched from the provider's own
-    /// /models endpoint (Sentient::list_models) — never hardcoded.
-    pub byok_models: std::collections::HashMap<String, Vec<String>>,
-    pub byok_models_loading: bool,
-    pub byok_models_error: String,
-    /// Provider explicitly recorded when the model was picked from the live
-    /// BYOK listing. Routing trusts this over name-pattern guessing, so a pasted
-    /// key always drives the cloud provider — no silent local fallback.
-    pub agent_model_provider: Option<String>,
+    pub models: ModelState,
     pub chat: ChatState,
     /// ACP agent picker/session (see `panels::acp_chat`).
     pub acp: crate::panels::acp_chat::AcpChatState,

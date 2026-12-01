@@ -903,7 +903,7 @@ fn render_ai_models_section(
                     "Composer & Agent Chat Engine",
                     "Primary model used for multi-file editing and agentic workflows (click to open the live model picker)",
                     "Routing",
-                    pill_button(state.agent_model.as_str(), true, theme, |this, _w, cx| {
+                    pill_button(state.models.agent_model.as_str(), true, theme, |this, _w, cx| {
                         this.state.layout.right_open = true;
                         this.state.layout.right_tab =
                             crate::domain::layout::RightSidebarTab::AgentChat;
@@ -1038,7 +1038,7 @@ fn render_ai_models_section(
             let route_label = state.route_messages_via.clone();
             let claude_enabled = state.claude_code_cli_enabled;
             let selected_model = state.kortex_selected_model.clone();
-            let models_list = state.available_ai_models.clone();
+            let models_list = state.models.available.clone();
 
             // Helper closures — Div doesn't implement Clone so we construct fresh each call
             let mk_radio_active = |accent: gpui_kit::gpui::Rgba| -> gpui_kit::gpui::AnyElement {
@@ -1607,7 +1607,7 @@ fn render_ai_models_section(
                     "Anthropic Claude 3.5 Sonnet",
                     "State-of-the-art coding and agentic execution. Uses ANTHROPIC_API_KEY (sk-ant-...)",
                     "anthropic",
-                    &state.anthropic_api_key,
+                    &state.models.anthropic_key,
                     theme,
                     cx,
                 ))
@@ -1615,7 +1615,7 @@ fn render_ai_models_section(
                     "OpenAI GPT-4o",
                     "Multimodal reasoning and tool orchestration. Uses OPENAI_API_KEY (sk-...)",
                     "openai",
-                    &state.openai_api_key,
+                    &state.models.openai_key,
                     theme,
                     cx,
                 ))
@@ -1623,7 +1623,7 @@ fn render_ai_models_section(
                     "Google Gemini 1.5 Pro & 2.0 Flash",
                     "Fast context processing and long-horizon planning. Uses GEMINI_API_KEY (AIza...)",
                     "google",
-                    &state.gemini_api_key,
+                    &state.models.gemini_key,
                     theme,
                     cx,
                 ))
@@ -1631,7 +1631,7 @@ fn render_ai_models_section(
                     "DeepSeek V3 & R1",
                     "High-efficiency reasoning and open-weights architecture. Uses DEEPSEEK_API_KEY (sk-...)",
                     "deepseek",
-                    &state.deepseek_api_key,
+                    &state.models.deepseek_key,
                     theme,
                     cx,
                 ))
@@ -1639,7 +1639,7 @@ fn render_ai_models_section(
                     "ModelScope (Qwen Ambassador)",
                     "Alibaba ModelScope cloud inference (Qwen-Max, Qwen-Plus, Qwen2.5-Coder-32B). Uses MODELSCOPE_API_KEY",
                     "modelscope",
-                    &state.modelscope_api_key,
+                    &state.models.modelscope_key,
                     theme,
                     cx,
                 ))

@@ -282,8 +282,8 @@ impl HadesNativeState {
         // Mandatory plan approval (real setting): inject the sign-off directive
         // as a system message so the agent actually gates on it.
         if self.require_plan_approval
-            && self.agent_mode != "Chat"
-            && self.agent_mode != "Ask"
+            && self.models.agent_mode != "Chat"
+            && self.models.agent_mode != "Ask"
         {
             engine_messages.insert(
                 0,
@@ -302,11 +302,11 @@ impl HadesNativeState {
         }
 
         let engine = self.ensure_services().state.ai.engine.clone();
-        let display_model = self.agent_model.clone();
+        let display_model = self.models.agent_model.clone();
         // Cloud models picked from a live BYOK listing carry the provider's own
         // model id — pass it through verbatim. Only local/legacy display names
         // go through the rewriting table.
-        let model = match &self.agent_model_provider {
+        let model = match &self.models.provider {
             Some(_) => display_model.clone(),
             None => Self::resolve_ai_model_id(&display_model),
         };
@@ -321,7 +321,7 @@ impl HadesNativeState {
                 self.ensure_kortex_server_running();
             }
         let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
-        let mode = self.agent_mode.clone();
+        let mode = self.models.agent_mode.clone();
         let reasoning_enabled = self.chat.reasoning_active;
         let is_chat = mode == "Chat" || mode == "Ask";
 
@@ -651,11 +651,11 @@ impl HadesNativeState {
         };
 
         match json_key {
-            "anthropic" => self.anthropic_api_key = trimmed.clone(),
-            "openai" => self.openai_api_key = trimmed.clone(),
-            "google" => self.gemini_api_key = trimmed.clone(),
-            "deepseek" => self.deepseek_api_key = trimmed.clone(),
-            "modelscope" => self.modelscope_api_key = trimmed.clone(),
+            "anthropic" => self.models.anthropic_key = trimmed.clone(),
+            "openai" => self.models.openai_key = trimmed.clone(),
+            "google" => self.models.gemini_key = trimmed.clone(),
+            "deepseek" => self.models.deepseek_key = trimmed.clone(),
+            "modelscope" => self.models.modelscope_key = trimmed.clone(),
             _ => {}
         }
 
@@ -677,10 +677,10 @@ impl HadesNativeState {
         if let Some(map) = json_obj.as_object_mut() {
             map.insert(json_key.to_string(), serde_json::Value::String(trimmed));
             if json_key == "google" {
-                map.insert("gemini".to_string(), serde_json::Value::String(self.gemini_api_key.clone()));
+                map.insert("gemini".to_string(), serde_json::Value::String(self.models.gemini_key.clone()));
             }
             if json_key == "modelscope" {
-                map.insert("modelscope_api_key".to_string(), serde_json::Value::String(self.modelscope_api_key.clone()));
+                map.insert("modelscope_api_key".to_string(), serde_json::Value::String(self.models.modelscope_key.clone()));
             }
         }
 
@@ -703,11 +703,11 @@ impl HadesNativeState {
         };
 
         match json_key {
-            "anthropic" => self.anthropic_api_key.clear(),
-            "openai" => self.openai_api_key.clear(),
-            "google" => self.gemini_api_key.clear(),
-            "deepseek" => self.deepseek_api_key.clear(),
-            "modelscope" => self.modelscope_api_key.clear(),
+            "anthropic" => self.models.anthropic_key.clear(),
+            "openai" => self.models.openai_key.clear(),
+            "google" => self.models.gemini_key.clear(),
+            "deepseek" => self.models.deepseek_key.clear(),
+            "modelscope" => self.models.modelscope_key.clear(),
             _ => {}
         }
 

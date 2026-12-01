@@ -183,22 +183,22 @@ fn test_cloud_model_routing_explicit_provider() {
 
     // Picking from a live BYOK listing records the provider explicitly.
     state.set_cloud_agent_model("my-custom-finetune", "openai");
-    assert_eq!(state.agent_model, "my-custom-finetune");
-    assert_eq!(state.agent_model_provider.as_deref(), Some("openai"));
+    assert_eq!(state.models.agent_model, "my-custom-finetune");
+    assert_eq!(state.models.provider.as_deref(), Some("openai"));
     let (p, url) = state.resolve_ai_provider_and_url("my-custom-finetune");
     assert_eq!(p, "openai");
     assert!(url.is_none(), "cloud providers carry no local inference_url");
 
     // The request builder must pass the cloud id through verbatim.
-    let model_id = match &state.agent_model_provider {
-        Some(_) => state.agent_model.clone(),
-        None => HadesNativeState::resolve_ai_model_id(&state.agent_model),
+    let model_id = match &state.models.provider {
+        Some(_) => state.models.agent_model.clone(),
+        None => HadesNativeState::resolve_ai_model_id(&state.models.agent_model),
     };
     assert_eq!(model_id, "my-custom-finetune");
 
     // Selecting a local model clears the explicit provider again.
     state.set_agent_model("Qwen3.5-4B-GGUF-Q5_K_M");
-    assert!(state.agent_model_provider.is_none());
+    assert!(state.models.provider.is_none());
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
@@ -220,15 +220,15 @@ fn test_keyed_cloud_providers() {
 
     // Neutralize any real keys stored on this machine so the test is
     // independent of developer state.
-    state.anthropic_api_key.clear();
-    state.openai_api_key.clear();
-    state.gemini_api_key.clear();
-    state.deepseek_api_key.clear();
-    state.modelscope_api_key.clear();
+    state.models.anthropic_key.clear();
+    state.models.openai_key.clear();
+    state.models.gemini_key.clear();
+    state.models.deepseek_key.clear();
+    state.models.modelscope_key.clear();
     assert!(state.keyed_cloud_providers().is_empty());
 
-    state.openai_api_key = "sk-test".into();
-    state.anthropic_api_key = "sk-ant".into();
+    state.models.openai_key = "sk-test".into();
+    state.models.anthropic_key = "sk-ant".into();
     let ids: Vec<&str> = state
         .keyed_cloud_providers()
         .into_iter()

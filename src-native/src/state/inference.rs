@@ -25,7 +25,7 @@ impl HadesNativeState {
 
     pub fn set_kortex_model(&mut self, model: &str) {
         self.kortex_selected_model = model.to_string();
-        self.agent_model = model.to_string();
+        self.models.agent_model = model.to_string();
         self.ai_inference_backend = "kortex".to_string();
         if Self::is_ternary_bonsai(model) {
             self.ensure_kortex_server_running();
@@ -154,10 +154,10 @@ impl HadesNativeState {
             // hard error reported to the user, not a silent substitution.
             let raw_model = if !self.kortex_selected_model.is_empty() {
                 self.kortex_selected_model.clone()
-            } else if !self.agent_model.is_empty() {
-                self.agent_model.clone()
+            } else if !self.models.agent_model.is_empty() {
+                self.models.agent_model.clone()
             } else {
-                self.available_ai_models
+                self.models.available
                     .iter()
                     .find(|m| m.to_lowercase().ends_with(".gguf"))
                     .cloned()
@@ -169,7 +169,7 @@ impl HadesNativeState {
                 return;
             }
             if !std::path::Path::new(&raw_model).is_file()
-                && !self.available_ai_models.iter().any(|m| m == &raw_model)
+                && !self.models.available.iter().any(|m| m == &raw_model)
             {
                 // Keep the selection, but say plainly that it is not on disk.
                 self.toast_manager.push_warning(&format!(

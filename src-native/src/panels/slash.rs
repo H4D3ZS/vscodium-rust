@@ -60,11 +60,11 @@ impl HadesNativeState {
                 self.toast_manager.push_info(msg);
             }
             SlashAction::Plan => {
-                self.agent_mode = "Ask".into();
+                self.models.agent_mode = "Ask".into();
                 self.toast_manager.push_info("Plan mode — the agent will not edit files");
             }
             SlashAction::Agent => {
-                self.agent_mode = "Agent".into();
+                self.models.agent_mode = "Agent".into();
                 self.toast_manager.push_info("Agent mode");
             }
             SlashAction::Trajectory => {

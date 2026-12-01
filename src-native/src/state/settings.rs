@@ -10,9 +10,9 @@ impl HadesNativeState {
         let Some(p) = self.agent_profiles.iter().find(|p| p.name == name).cloned() else {
             return;
         };
-        self.agent_mode = p.mode.clone();
+        self.models.agent_mode = p.mode.clone();
         if !p.model.is_empty() {
-            self.agent_model = p.model.clone();
+            self.models.agent_model = p.model.clone();
         }
         self.agent_temperature = p.temperature;
         self.agent_reasoning_effort = p.reasoning_effort.clone();
@@ -28,8 +28,8 @@ impl HadesNativeState {
         let name = agent_profiles::unique_name(&self.agent_profiles, base_name);
         let profile = agent_profiles::AgentProfile {
             name: name.clone(),
-            model: self.agent_model.clone(),
-            mode: self.agent_mode.clone(),
+            model: self.models.agent_model.clone(),
+            mode: self.models.agent_mode.clone(),
             temperature: self.agent_temperature,
             reasoning_effort: self.agent_reasoning_effort.clone(),
             auto_approve: self.chat.yolo,

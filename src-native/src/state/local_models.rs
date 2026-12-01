@@ -1,5 +1,27 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct ModelState {
+    // AI Agent (Cursor-like) state
+    pub(crate) agent_mode: String,
+    pub(crate) agent_model: String,
+    pub(crate) available: Vec<String>,
+    pub(crate) anthropic_key: String,
+    pub(crate) openai_key: String,
+    pub(crate) gemini_key: String,
+    pub(crate) deepseek_key: String,
+    pub(crate) modelscope_key: String,
+    /// Live model listings per keyed provider, fetched from the provider's own
+    /// /models endpoint (Sentient::list_models) — never hardcoded.
+    pub(crate) byok: std::collections::HashMap<String, Vec<String>>,
+    pub(crate) byok_loading: bool,
+    pub(crate) byok_error: String,
+    /// Provider explicitly recorded when the model was picked from the live
+    /// BYOK listing. Routing trusts this over name-pattern guessing, so a pasted
+    /// key always drives the cloud provider — no silent local fallback.
+    pub(crate) provider: Option<String>,
+}
+
 impl HadesNativeState {
     pub fn scan_dir_for_gguf(dir: &Path, models: &mut Vec<String>, depth: usize, max_depth: usize) {
         if depth > max_depth || !dir.is_dir() {
@@ -334,19 +356,19 @@ impl HadesNativeState {
     pub fn credentialed_cloud_models(&self) -> Vec<String> {
         let mut out = Vec::new();
         let has = |k: &str| !k.trim().is_empty();
-        if has(&self.anthropic_api_key) {
+        if has(&self.models.anthropic_key) {
             out.push("Claude (Anthropic API)".to_string());
         }
-        if has(&self.openai_api_key) {
+        if has(&self.models.openai_key) {
             out.push("GPT (OpenAI API)".to_string());
         }
-        if has(&self.gemini_api_key) {
+        if has(&self.models.gemini_key) {
             out.push("Gemini (Google AI API)".to_string());
         }
-        if has(&self.deepseek_api_key) {
+        if has(&self.models.deepseek_key) {
             out.push("DeepSeek V3 (DeepSeek API)".to_string());
         }
-        if has(&self.modelscope_api_key) {
+        if has(&self.models.modelscope_key) {
             out.push("Qwen (ModelScope API)".to_string());
         }
         out
@@ -369,8 +391,8 @@ impl HadesNativeState {
     pub fn set_agent_model(&mut self, model: &str) {
         // Local/legacy picker selection: no explicit provider — routing falls
         // back to name-pattern matching (and then to the local backend).
-        self.agent_model_provider = None;
-        self.agent_model = model.to_string();
+        self.models.provider = None;
+        self.models.agent_model = model.to_string();
         if model.to_lowercase().contains("tartarus") {
             self.kortex_selected_model = "tartarus_0.5b_reflex_merged-Q8_0.gguf".to_string();
             if self.ai_inference_backend != "lemonade" {
@@ -406,8 +428,8 @@ impl HadesNativeState {
     /// (never rewritten by the local display-name table) and the provider is
     /// recorded explicitly — requests route to that cloud, not to local.
     pub fn set_cloud_agent_model(&mut self, model: &str, provider: &str) {
-        self.agent_model = model.to_string();
-        self.agent_model_provider = Some(provider.to_string());
+        self.models.agent_model = model.to_string();
+        self.models.provider = Some(provider.to_string());
         self.inference_health.select_model(model);
         self.chat.model_picker_open = false;
         self.toast_manager
@@ -425,18 +447,18 @@ impl HadesNativeState {
         ];
         all.into_iter()
             .filter(|(id, _)| match *id {
-                "anthropic" => !self.anthropic_api_key.is_empty(),
-                "openai" => !self.openai_api_key.is_empty(),
-                "google" => !self.gemini_api_key.is_empty(),
-                "deepseek" => !self.deepseek_api_key.is_empty(),
-                "modelscope" => !self.modelscope_api_key.is_empty(),
+                "anthropic" => !self.models.anthropic_key.is_empty(),
+                "openai" => !self.models.openai_key.is_empty(),
+                "google" => !self.models.gemini_key.is_empty(),
+                "deepseek" => !self.models.deepseek_key.is_empty(),
+                "modelscope" => !self.models.modelscope_key.is_empty(),
                 _ => false,
             })
             .collect()
     }
 
     pub fn set_agent_mode(&mut self, mode: &str) {
-        self.agent_mode = mode.to_string();
+        self.models.agent_mode = mode.to_string();
         self.chat.mode_picker_open = false;
         self.toast_manager.push_info(&format!("Mode switched: {mode}"));
     }
@@ -607,16 +629,16 @@ impl HadesNativeState {
         // 0. Explicit provider recorded when the model was picked from a live
         //    BYOK listing — the source of truth, never guessed from the name,
         //    never silently rerouted to the local backend.
-        if let Some(p) = &self.agent_model_provider {
+        if let Some(p) = &self.models.provider {
             return (p.clone(), None);
         }
         // Ternary Bonsai & Tartarus Reflex require the custom Kortex / ROCmFPX / Prism llama fork (port 8001)
         // when Kortex is the active backend.
         if self.ai_inference_backend != "lemonade"
             && (Self::is_ternary_bonsai(model)
-                || Self::is_ternary_bonsai(&self.agent_model)
+                || Self::is_ternary_bonsai(&self.models.agent_model)
                 || m.contains("tartarus")
-                || self.agent_model.to_lowercase().contains("tartarus"))
+                || self.models.agent_model.to_lowercase().contains("tartarus"))
             {
                 return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
             }

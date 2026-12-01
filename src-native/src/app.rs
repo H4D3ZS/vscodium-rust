@@ -167,7 +167,7 @@ impl HadesAppView {
                     let changed = app.poll_mobile_dev_server();
                     if let Some((url, model)) = app.state.local_ai.take_started() {
                         app.state.inference_health.endpoint = url;
-                        app.state.agent_model = model;
+                        app.state.models.agent_model = model;
                     }
                     let active = engine_event
                         || app.state.local_ai.is_busy()
@@ -272,7 +272,7 @@ impl HadesAppView {
                                 .iter()
                                 .map(|m| m.id.clone())
                                 .collect();
-                            let local_ggufs: Vec<String> = app.state.available_ai_models
+                            let local_ggufs: Vec<String> = app.state.models.available
                                 .iter()
                                 .filter(|m| m.to_lowercase().ends_with(".gguf"))
                                 .cloned()
@@ -288,7 +288,7 @@ impl HadesAppView {
                                     merged.push(cm);
                                 }
                             }
-                            app.state.available_ai_models = merged;
+                            app.state.models.available = merged;
                             true
                         }
                         Ok((latency_ms, _empty)) => {
@@ -358,14 +358,14 @@ impl HadesAppView {
 
     /// Fetch live model listings for every keyed BYOK provider on a background
     /// thread (the provider's own /models endpoint via the engine). Results
-    /// land in `state.byok_models`; failures surface in `byok_models_error`
+    /// land in `state.models.byok`; failures surface in `byok_models_error`
     /// instead of silently leaving the picker on hardcoded names.
     fn refresh_byok_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Security policy: cloud listings are unreachable while outbound
         // network is blocked — clear instead of pretending to fetch.
         if self.state.block_outbound_network {
-            self.state.byok_models.clear();
-            self.state.byok_models_error =
+            self.state.models.byok.clear();
+            self.state.models.byok_error =
                 "Outbound network is blocked (Permissions setting).".to_string();
             cx.notify();
             return;
@@ -377,15 +377,15 @@ impl HadesAppView {
             .map(|(id, _)| id.to_string())
             .collect();
         if providers.is_empty() {
-            self.state.byok_models.clear();
-            self.state.byok_models_error.clear();
+            self.state.models.byok.clear();
+            self.state.models.byok_error.clear();
             cx.notify();
             return;
         }
 
         let engine = self.state.ensure_services().state.ai.engine.clone();
-        self.state.byok_models_loading = true;
-        self.state.byok_models_error.clear();
+        self.state.models.byok_loading = true;
+        self.state.models.byok_error.clear();
         cx.notify();
 
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -413,11 +413,11 @@ impl HadesAppView {
                 return;
             };
             let _ = this.update_in(cx, |app, _w, cx| {
-                app.state.byok_models_loading = false;
-                app.state.byok_models_error = errors;
+                app.state.models.byok_loading = false;
+                app.state.models.byok_error = errors;
                 for (p, models) in results {
                     if !models.is_empty() {
-                        app.state.byok_models.insert(p, models);
+                        app.state.models.byok.insert(p, models);
                     }
                 }
                 cx.notify();

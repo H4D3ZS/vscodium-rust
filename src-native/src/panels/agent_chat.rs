@@ -625,7 +625,7 @@ pub fn render_agent_chat_body(
                                                 .border_1()
                                                 .border_color(theme.border_subtle)
                                                 .text_xs()
-                                                .text_color(match state.agent_mode.as_str() {
+                                                .text_color(match state.models.agent_mode.as_str() {
                                                     "Ask" => rgb(0x34d399),
                                                     "Agent" => rgb(0x388bfd),
                                                     "Plan" => rgb(0xf59e0b),
@@ -645,7 +645,7 @@ pub fn render_agent_chat_body(
                                                     }),
                                                 )
                                                 .child(ui_icon(
-                                                    match state.agent_mode.as_str() {
+                                                    match state.models.agent_mode.as_str() {
                                                         "Ask" => IconName::MessageSquare,
                                                         "Agent" => IconName::Bot,
                                                         "Plan" => IconName::ListChecks,
@@ -656,7 +656,7 @@ pub fn render_agent_chat_body(
                                                         _ => IconName::MessageSquare,
                                                     },
                                                     10.0,
-                                                    match state.agent_mode.as_str() {
+                                                    match state.models.agent_mode.as_str() {
                                                         "Ask" => rgb(0x34d399),
                                                         "Agent" => rgb(0x388bfd),
                                                         "Plan" => rgb(0xf59e0b),
@@ -667,7 +667,7 @@ pub fn render_agent_chat_body(
                                                         _ => rgb(0x38bdf8),
                                                     },
                                                 ))
-                                                .child(state.agent_mode.clone())
+                                                .child(state.models.agent_mode.clone())
                                                 .child(icon_12(
                                                     IconName::ChevronDown,
                                                     theme.text_subtle,
@@ -704,27 +704,27 @@ pub fn render_agent_chat_body(
                                                     .w(px(6.0))
                                                     .h(px(6.0))
                                                     .rounded_full()
-                                                    .bg(if state.agent_model.is_empty() {
+                                                    .bg(if state.models.agent_model.is_empty() {
                                                         theme.text_subtle
-                                                    } else if state.agent_model.contains("GGUF")
-                                                        || state.agent_model.contains("Escha")
-                                                        || state.agent_model.starts_with("Qwen3.")
-                                                        || state.agent_model.to_lowercase().ends_with(".gguf")
-                                                        || state.agent_model.to_lowercase().contains("tartarus")
+                                                    } else if state.models.agent_model.contains("GGUF")
+                                                        || state.models.agent_model.contains("Escha")
+                                                        || state.models.agent_model.starts_with("Qwen3.")
+                                                        || state.models.agent_model.to_lowercase().ends_with(".gguf")
+                                                        || state.models.agent_model.to_lowercase().contains("tartarus")
                                                     {
                                                         match state.inference_health.status {
                                                             crate::ui::InferenceStatus::Connected => rgb(0x22c55e),
                                                             crate::ui::InferenceStatus::Checking => rgb(0xf59e0b),
                                                             crate::ui::InferenceStatus::Disconnected => rgb(0xf43f5e),
                                                         }
-                                                    } else if state.agent_model.contains("ModelScope") {
+                                                    } else if state.models.agent_model.contains("ModelScope") {
                                                         rgb(0xf97316) // Orange for ModelScope
                                                     } else {
                                                         rgb(0x38bdf8) // Blue for Cloud BYOK
                                                     })
                                                 )
                                                 .child({
-                                                    let m = &state.agent_model;
+                                                    let m = &state.models.agent_model;
                                                     let display_name = if m.is_empty() {
                                                         "Select Model".to_string()
                                                     } else if m.to_lowercase().contains("tartarus") {
@@ -777,7 +777,7 @@ pub fn render_agent_chat_body(
 
                                         )
                                         // Qwen Ambassador Pill Badge in Top Bar
-                                        .children(state.agent_model.contains("ModelScope").then(|| {
+                                        .children(state.models.agent_model.contains("ModelScope").then(|| {
                                             div()
                                                 .flex()
                                                 .items_center()
@@ -1380,11 +1380,11 @@ fn render_model_picker(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    // Local models come from the real disk scan (state.available_ai_models holds
+    // Local models come from the real disk scan (state.models.available holds
     // GGUFs and Tartarus models found under training/output, kortex/, models/, etc.).
     let local_models: Vec<LocalModelCard> = {
         let mut ggufs: Vec<String> = state
-            .available_ai_models
+            .models.available
             .iter()
             .filter(|m| {
                 let lower = m.to_lowercase();
@@ -1409,9 +1409,9 @@ fn render_model_picker(
                 let stem = id.trim_end_matches(".gguf");
                 let exists = state.locate_local_model_file(id).is_some();
                 let (badge, color) = local_model_badge(stem, exists);
-                let is_active = state.agent_model == *id
-                    || (id.contains("tartarus") && state.agent_model.to_lowercase().contains("tartarus"))
-                    || (id.to_lowercase().contains("escha") && state.agent_model.to_lowercase().contains("escha"));
+                let is_active = state.models.agent_model == *id
+                    || (id.contains("tartarus") && state.models.agent_model.to_lowercase().contains("tartarus"))
+                    || (id.to_lowercase().contains("escha") && state.models.agent_model.to_lowercase().contains("escha"));
                 out.push(LocalModelCard {
                     id: id.clone(),
                     name: local_model_display_name(stem),
@@ -1438,14 +1438,14 @@ fn render_model_picker(
     };
 
     // Live BYOK listings — models fetched from each keyed provider's own
-    // /models endpoint (state.byok_models), never hardcoded names.
+    // /models endpoint (state.models.byok), never hardcoded names.
     let render_live_card = |model_id: &str,
                             provider_id: &'static str,
                             provider_label: &'static str,
                             badge_color: Rgba,
                             cx: &mut Context<HadesAppView>| {
-        let is_active = state.agent_model == model_id
-            && state.agent_model_provider.as_deref() == Some(provider_id);
+        let is_active = state.models.agent_model == model_id
+            && state.models.provider.as_deref() == Some(provider_id);
         let target_id = model_id.to_string();
         div()
             .flex()
@@ -1744,7 +1744,7 @@ fn render_model_picker(
                     for (provider_id, provider_label) in keyed {
                         let provider_id: &'static str = provider_id;
                         let badge_color = rgb(0x60a5fa);
-                        let listed = state.byok_models.get(provider_id);
+                        let listed = state.models.byok.get(provider_id);
                         let mut provider_block: Vec<AnyElement> = Vec::new();
                         provider_block.push(
                             div()
@@ -1777,7 +1777,7 @@ fn render_model_picker(
                                 }
                             }
                             _ => {
-                                let note = if state.byok_models_loading {
+                                let note = if state.models.byok_loading {
                                     format!("Fetching models from {provider_label}…")
                                 } else {
                                     format!("{provider_label}: no models listed yet — reopen the picker or check the key.")
@@ -1791,14 +1791,14 @@ fn render_model_picker(
                                         .child(note)
                                         .into_any_element(),
                                 );
-                                if !state.byok_models_error.is_empty() {
+                                if !state.models.byok_error.is_empty() {
                                     provider_block.push(
                                         div()
                                             .px_2p5()
                                             .py_0p5()
                                             .text_xs()
                                             .text_color(rgb(0xef4444))
-                                            .child(state.byok_models_error.clone())
+                                            .child(state.models.byok_error.clone())
                                             .into_any_element(),
                                     );
                                 }
@@ -1884,7 +1884,7 @@ fn render_mode_switcher(
                     ("Verify", "Verify", "Run tests, diagnostics, and code verification", rgb(0x06b6d4), IconName::Check),
                     ("Autonomous", "Autonomous", "Full autonomous loop with persistent task memory", rgb(0x818cf8), IconName::Sparkles),
                 ].into_iter().map(|(id, label, desc, color, ic)| {
-                    let is_active = state.agent_mode == id;
+                    let is_active = state.models.agent_mode == id;
                     let target_mode = id.to_string();
                     div()
                         .flex()
@@ -2070,7 +2070,7 @@ fn render_chat_message(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
-    let model_name = &state.agent_model;
+    let model_name = &state.models.agent_model;
     let is_copied = state.chat.copied_msg_idx == Some(idx);
     let is_modelscope = model_name.contains("ModelScope");
     let display_model = if is_modelscope {
