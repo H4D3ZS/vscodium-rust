@@ -164,6 +164,7 @@ impl Sentient {
             } else {
                 String::new()
             };
+            st.repo_map = repo_map.clone();
             pp.system_prompt = if repo_map.trim().is_empty() {
                 std::mem::take(&mut pp.system_prompt)
             } else {

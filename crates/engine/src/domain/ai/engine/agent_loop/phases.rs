@@ -138,8 +138,8 @@ impl Sentient {
         st: &mut LoopState,
         iteration: usize,
     ) -> Result<reqwest::RequestBuilder> {
-        self.build_system_blocks(st, iteration).await;
         self.fit_context(st, iteration).await;
+        self.build_system_blocks(st, iteration).await;
         st.payload = if st.active_provider.to_lowercase() == "anthropic" {
             self.anthropic_payload(st).await
         } else {

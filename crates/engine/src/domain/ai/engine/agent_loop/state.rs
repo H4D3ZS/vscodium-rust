@@ -21,6 +21,7 @@ pub struct LoopState {
     pub files_list: String,
     pub root: PathBuf,
     pub project_memory: String,
+    pub repo_map: String,
     pub aim_indexed_files: usize,
     pub messages: Vec<ChatMessage>,
     pub phase_files_written: Vec<String>,

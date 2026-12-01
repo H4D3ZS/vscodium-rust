@@ -1,8 +1,46 @@
 use super::LoopState;
 use crate::domain::ai::engine::sentient::Sentient;
+use crate::domain::ai::engine::types::MessageContent;
 use serde_json::json;
 
+/// Never cut a user turn below this many characters.
+const MIN_USER_CHARS: usize = 2_000;
+
 impl Sentient {
+    /// Still over the ceiling after dropping history: shed the system prompt's optional
+    /// context (repo map, then memory/knowledge sections, last first), and only then cut
+    /// the middle out of the latest user message.
+    fn shrink_prompt(st: &mut LoopState, tools_tokens: usize, ceiling: usize) {
+        use crate::domain::ai::context_budget::{messages_tokens, truncate_middle};
+        let over = |st: &LoopState| messages_tokens(&st.messages) + tools_tokens > ceiling;
+        let set_system = |st: &mut LoopState, f: &dyn Fn(&str) -> String| {
+            if let Some(m) = st.messages.first_mut().filter(|m| m.role == "system") {
+                let text = m.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
+                m.content = Some(MessageContent::Text(f(&text)));
+            }
+        };
+        if over(st) && !st.repo_map.is_empty() {
+            let map = st.repo_map.clone();
+            set_system(st, &|t| t.replace(&map, ""));
+        }
+        let mut sections: Vec<String> = st.project_memory.split("\n### ").map(str::to_string).collect();
+        let mut current = st.project_memory.clone();
+        while over(st) && sections.len() > 1 {
+            sections.pop();
+            let shrunk = sections.join("\n### ");
+            let from = std::mem::replace(&mut current, shrunk.clone());
+            set_system(st, &|t| t.replace(&from, &shrunk));
+        }
+        if over(st) {
+            let excess_chars = (messages_tokens(&st.messages) + tools_tokens - ceiling) * 4;
+            if let Some(m) = st.messages.iter_mut().rev().find(|m| m.role == "user") {
+                let text = m.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
+                let keep = text.chars().count().saturating_sub(excess_chars).max(MIN_USER_CHARS);
+                m.content = Some(MessageContent::Text(truncate_middle(&text, keep)));
+            }
+        }
+    }
+
     pub(crate) async fn fit_context(&self, st: &mut LoopState, iteration: usize) {
             // --- LOCAL FAST-PATH (TRANSITION TO KNOWLEDGE MODE) ---
             // If this is Turn 0 of a small model, and the user prompt DOES NOT look like 
@@ -47,7 +85,11 @@ impl Sentient {
                 } else {
                     context_budget::estimate_tokens(&serde_json::to_string(&st.tools).unwrap_or_default())
                 };
-                let report = context_budget::fit(&mut st.messages, tools_tokens, budget);
+                let mut report = context_budget::fit(&mut st.messages, tools_tokens, budget);
+                if !report.fit {
+                    Self::shrink_prompt(st, tools_tokens, report.ceiling);
+                    report = context_budget::fit(&mut st.messages, tools_tokens, budget);
+                }
                 if report.dropped_messages > 0 || !report.fit {
                     println!(
                         "[AI] context budget: {} -> {} tok (ceiling {}, window {}, dropped {}{})",

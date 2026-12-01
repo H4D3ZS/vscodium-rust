@@ -101,14 +101,13 @@ pub struct FitReport {
 
 /// Priority-aware trim. Invariants:
 ///   - keep `messages[0]` when it's the `system` message,
-///   - keep the final message (the current user turn),
+///   - keep the latest `user` message and the final message,
 ///   - drop from the *oldest* end inward, `tool` results first, then history.
 ///
 /// Returns a [`FitReport`] either way; a no-op when the prompt already fits.
 pub fn fit(messages: &mut Vec<ChatMessage>, tools_tokens: usize, budget: ContextBudget) -> FitReport {
     let ceiling = budget.prompt_ceiling();
     let before = messages_tokens(messages) + tools_tokens;
-
     let mut report = FitReport {
         window: budget.window,
         ceiling,
@@ -118,40 +117,37 @@ pub fn fit(messages: &mut Vec<ChatMessage>, tools_tokens: usize, budget: Context
         dropped_messages: 0,
         fit: before <= ceiling,
     };
-    if before <= ceiling || messages.len() <= 2 {
-        return report;
-    }
-
-    let has_system = messages.first().map(|m| m.role == "system").unwrap_or(false);
-    let protected_head = usize::from(has_system);
-
-    // Pass 1: shed the oldest `tool` results.
-    let mut i = protected_head;
-    while messages_tokens(messages) + tools_tokens > ceiling
-        && messages.len() > 2
-        && i < messages.len() - 1
-    {
-        if messages[i].role == "tool" {
+    let head = usize::from(messages.first().is_some_and(|m| m.role == "system"));
+    // Oldest message that may go: not the system head, the latest user turn or the last message.
+    let victim = |ms: &[ChatMessage], tool_only: bool| {
+        let user = ms.iter().rposition(|m| m.role == "user");
+        (head..ms.len().saturating_sub(1)).find(|&i| Some(i) != user && (!tool_only || ms[i].role == "tool"))
+    };
+    for tool_only in [true, false] {
+        while messages_tokens(messages) + tools_tokens > ceiling {
+            let Some(i) = victim(messages, tool_only) else { break };
             messages.remove(i);
             report.dropped_messages += 1;
-        } else {
-            i += 1;
         }
     }
-
-    // Pass 2: still over → shed the oldest non-system, non-final message.
-    while messages_tokens(messages) + tools_tokens > ceiling && messages.len() > 2 {
-        let idx = protected_head;
-        if idx >= messages.len() - 1 {
-            break;
-        }
-        messages.remove(idx);
-        report.dropped_messages += 1;
-    }
-
     report.after_tokens = messages_tokens(messages) + tools_tokens;
     report.fit = report.after_tokens <= ceiling;
     report
+}
+
+/// Cuts the middle out of `text` so about `max_chars` remain, leaving a visible marker.
+pub fn truncate_middle(text: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max_chars {
+        return text.to_string();
+    }
+    let (head, tail) = (max_chars / 2, max_chars - max_chars / 2);
+    let cut = chars.len() - head - tail;
+    format!(
+        "{}\n\n[… {cut} characters omitted from the middle to fit the context window …]\n\n{}",
+        chars[..head].iter().collect::<String>(),
+        chars[chars.len() - tail..].iter().collect::<String>()
+    )
 }
 
 #[cfg(test)]

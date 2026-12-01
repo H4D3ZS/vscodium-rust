@@ -271,3 +271,27 @@ fn completion_claim_without_any_tool_is_nudged_at_most_a_few_times() {
     let n = script.lock().unwrap().1.len();
     assert!(n <= 4, "model was called {n} times for an answer that never uses tools");
 }
+
+/// Text of every message the fake server saw in its first streamed request.
+fn first_request_text(script: &Script) -> String {
+    let g = script.lock().unwrap();
+    g.1[0]["messages"].as_array().unwrap().iter().map(|m| m["content"].to_string()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn latest_user_message_survives_an_oversized_system_prompt() {
+    let (url, script) = serve(vec![sse_text("ok")]);
+    let _ = run(request(&url, "Agent", "UNIQUE-USER-MARKER-1234 what is two plus two?"));
+    assert!(first_request_text(&script).contains("UNIQUE-USER-MARKER-1234"));
+}
+
+#[test]
+fn huge_user_message_is_cut_in_the_middle_with_a_visible_marker() {
+    let (url, script) = serve(vec![sse_text("ok")]);
+    let prompt = format!("HEAD-AAA {} TAIL-ZZZ", "x".repeat(60_000));
+    let _ = run(request(&url, "Agent", &prompt));
+    let sent = first_request_text(&script);
+    assert!(sent.contains("HEAD-AAA") && sent.contains("TAIL-ZZZ"), "ends of the message were lost");
+    assert!(sent.contains("omitted from the middle"), "no visible truncation marker");
+    assert!(sent.len() < 60_000, "user message was not shortened");
+}
