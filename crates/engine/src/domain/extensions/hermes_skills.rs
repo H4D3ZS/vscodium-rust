@@ -1,4 +1,4 @@
-//! Native Hermes skills integration — loads SKILL.md from vendored `hermes-agent/` tree,
+//! Native Hermes skills integration — loads SKILL.md from the `third_party/hermes-agent` submodule,
 //! bundled installer resources, and user Skill Store installs.
 
 use crate::ide_shell;
@@ -63,8 +63,8 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
 
     for root in repo_roots() {
         for (rel, tag) in [
-            ("hermes-agent/skills", "hermes-bundled"),
-            ("hermes-agent/optional-skills", "hermes-optional"),
+            ("third_party/hermes-agent/skills", "hermes-bundled"),
+            ("third_party/hermes-agent/optional-skills", "hermes-optional"),
             ("bundles/hermes-skills/skills", "bundled"),
             ("bundles/hermes-skills/optional-skills", "bundled-optional"),
             ("resources/bundles/hermes-skills/skills", "bundled"),

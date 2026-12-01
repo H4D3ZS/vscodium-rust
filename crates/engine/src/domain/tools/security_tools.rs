@@ -1858,7 +1858,7 @@ mod shell_translator_tests {
         let cmd = r"cd C:\Users\HADES\Desktop\proj && dir /b";
         let normalized = ShellTranslator::normalize_windows_paths_for_bash(cmd);
         if cfg!(windows) {
-            assert!(normalized.contains("/c/Users/HADES/Desktop/proj"));
+            assert!(normalized.contains("/c/Users/alice/Desktop/proj"));
         } else {
             assert_eq!(normalized, cmd);
         }
@@ -1884,7 +1884,7 @@ mod shell_translator_tests {
         let cmd = r"python C:\Users\HADES\Desktop\pentesting\analyze_js.py";
         if cfg!(windows) {
             let n = ShellTranslator::normalize_windows_paths_for_bash(cmd);
-            assert!(n.contains("/c/Users/HADES/Desktop/pentesting/analyze_js.py"));
+            assert!(n.contains("/c/Users/alice/Desktop/pentesting/analyze_js.py"));
             assert!(!n.contains('\\'));
         }
     }
@@ -1905,7 +1905,7 @@ mod shell_translator_tests {
         if cfg!(windows) {
             let n = ShellTranslator::normalize_windows_paths_for_bash(cmd);
             assert!(
-                n.contains("C:/Users/HADES/Desktop/pentesting/recon/host/bundle.js")
+                n.contains("C:/Users/alice/Desktop/pentesting/recon/host/bundle.js")
                     || n.contains(r"C:\Users\HADES"),
                 "python paths must be Windows-openable: {n}"
             );

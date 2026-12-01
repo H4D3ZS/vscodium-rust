@@ -1,0 +1,73 @@
+# Third-party dependencies
+
+Every external open-source dependency is either a **pinned git submodule** under
+`third_party/` or a **pinned release asset** (sha256-verified), and
+`cargo xtask setup` builds/fetches it for the host OS. Nothing is committed as a
+binary. Licenses were checked against the upstream `LICENSE` file or the
+GitHub-reported SPDX id (2026-12-01); entries marked `?` were not verifiable
+that way (GitHub reports no SPDX id) and are from upstream docs.
+
+```
+git clone --recursive <repo> && cd vscodium-rust
+cargo xtask setup [--only go-ios,wda,hermes-skills,ripgrep,rust-analyzer] [--target linux/arm64] [--force]
+```
+
+## Managed by `cargo xtask setup`
+
+| Dep | Upstream | Pin | License | Size (shallow checkout) | Needs to build | Runtime |
+|---|---|---|---|---|---|---|
+| go-ios | https://github.com/danielpaulus/go-ios | submodule, tag `v1.3.2` | MIT | 20 MB | Go (`go.mod` wants a recent toolchain) | Optional: physical iOS devices (tunnel, mirror, pair, jailbreak ops). Output `tools/bin/ios[.exe]` |
+| WebDriverAgent | https://github.com/appium/WebDriverAgent | submodule, tag `v16.15.3` | BSD-3-style (`LICENSE` + `PATENTS`) | 4 MB | macOS + Xcode + Apple Team ID (`WDA_TEAM_ID`) | Optional: touch/keyboard on physical iOS (`wda_client.rs` talks to it over HTTP :8100). Built and signed on a Mac only |
+| hermes-agent | https://github.com/NousResearch/hermes-agent | submodule, tag `v0.23.5` (`update = none`) | MIT | 29 MB sparse (upstream repo is ~1.5 GB, so only `skills/` + `optional-skills/` are fetched, depth 1, blobless) | git | Runtime content: skills catalog read in place from `third_party/hermes-agent` (no copy) |
+| ripgrep | https://github.com/BurntSushi/ripgrep | release `16.0.0`, sha256 pinned in `xtask/src/main.rs` | Unlicense OR MIT | 6 MB download | none (release asset; curl + tar) | Runtime: agent grep; lands in `crates/engine/bundles/ripgrep/` |
+| rust-analyzer | https://github.com/rust-lang/rust-analyzer | `rustup component add rust-analyzer` | MIT OR Apache-2.0 | n/a | rustup | Optional: Rust IntelliSense |
+
+## Submodules not built by xtask
+
+| Dep | Upstream | Pin | License | Size | Role |
+|---|---|---|---|---|---|
+| ios-builder | https://github.com/MobAI-App/ios-builder | commit `780aa3f` (the old gitlink) | MIT | 15 MB | Reference only: the Rust mobile build flow reimplements its ideas, no code used at runtime |
+| omarchy-iphone-mirror | https://github.com/daniellemky/omarchy-iphone-mirror | commit `cd076dc` (the old gitlink) | MIT | 0.4 MB | Reference only (credited in `mobile_bridge.rs`, MCP store text) |
+| Cairn | none found | removed | n/a | n/a | Stale gitlink with no `.gitmodules` entry and no discoverable public upstream. `apex.rs` still spawns a "Cairn" server from a local workspace folder, so that stays a user-provided tool |
+
+## Resolved from the host (not built or fetched here)
+
+`tool_paths.rs` order: env override, then `<exe or repo>/tools/bin`, then `PATH`.
+
+| Tool | Upstream | License | Needed for | Required? |
+|---|---|---|---|---|
+| git | https://github.com/git/git | GPL-2.0 | workspace, agent git tools | Required |
+| Node, npm/npx | https://github.com/nodejs/node | MIT | JS frameworks, typescript-language-server | Optional |
+| typescript-language-server | https://github.com/typescript-language-server/typescript-language-server | Apache-2.0 | TS/JS LSP | Optional (PATH) |
+| kotlin-language-server | https://github.com/fwcd/kotlin-language-server | MIT | Kotlin LSP | Optional (PATH) |
+| clangd | https://github.com/clangd/clangd (LLVM) | Apache-2.0 WITH LLVM-exception | C/C++ LSP | Optional (PATH) |
+| gopls | https://github.com/golang/tools | BSD-3-Clause | Go LSP | Optional (PATH) |
+| pyright | https://github.com/microsoft/pyright | MIT ? | Python LSP | Optional (PATH) |
+| sourcekit-lsp | https://github.com/swiftlang/sourcekit-lsp | Apache-2.0 | Swift LSP | Optional (ships with Xcode) |
+| frida | https://github.com/frida/frida | wxWindows Library Licence 3.1 ? | live hooks in jailbreak ops | Optional (`FRIDA_PATH`, `pip install frida-tools`) |
+| zsign | https://github.com/zhlynn/zsign | MIT | sign `.ipa` with real certs | Optional (`ZSIGN_PATH`) |
+| ldid | https://github.com/ProcursusTeam/ldid | AGPL-3.0 | ad-hoc signing | Optional (`LDID_PATH`) |
+| ideviceinstaller, idevice_id | https://github.com/libimobiledevice/ideviceinstaller | GPL-2.0 (idevice_id: libimobiledevice, LGPL-2.1) | install to device | Optional |
+| Xcode (`xcrun`, `xcodebuild`, `swiftc`, `simctl`) | Apple | proprietary | iOS simulator, WDA build | Optional, macOS only |
+| Android SDK (`adb`, `emulator`) | https://source.android.com | Apache-2.0 | Android devices | Optional |
+| Flutter / Dart | https://github.com/flutter/flutter | BSD-3-Clause | Flutter framework support | Optional |
+| mpv | https://github.com/mpv-player/mpv | GPL-2.0+ / LGPL-2.1+ ? | iPhone mirror player | Optional |
+| llama.cpp (`llama-server`) | https://github.com/ggml-org/llama.cpp | MIT | local AI | Optional |
+| semgrep | https://github.com/semgrep/semgrep | LGPL-2.1 | security scans | Optional |
+| radare2 (`r2`) | https://github.com/radareorg/radare2 | LGPL-3.0 ? | binary analysis | Optional |
+| tgrep | in-repo (`tgrep/`, `scripts/build-tgrep.sh`) | repo license | trigram search | Optional |
+
+## Environment overrides
+
+`GO_IOS_PATH`, `FRIDA_PATH`, `ZSIGN_PATH`, `LDID_PATH`, `WDA_PATH` (a signed
+`WebDriverAgentRunner-Runner.app` or `.ipa`), `WDA_TEAM_ID` / `WDA_BUNDLE_ID`
+(xtask WDA build). Any other tool: `<NAME>_PATH`.
+
+## What cannot be built from source everywhere
+
+- **WDA** needs macOS + Xcode + an Apple developer team. On Windows/Linux, build
+  once on a Mac and set `WDA_PATH` (or copy it into `tools/bin/`).
+- **go-ios** needs a Go toolchain on the building machine; cross-build with
+  `--target <os/arch>` (output in `tools/bin/<os>-<arch>/`).
+- LSP servers other than rust-analyzer are intentionally not built or bundled;
+  install them on `PATH`.

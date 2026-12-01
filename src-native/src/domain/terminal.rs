@@ -155,12 +155,12 @@ mod tests {
         let session = TerminalSession::new(
             "term_1".to_string(),
             "PowerShell".to_string(),
-            "C:\\Users\\hades\\Desktop".to_string(),
+            "C:\\Users\\alice\\Desktop".to_string(),
         );
 
         assert_eq!(session.id, "term_1");
         assert_eq!(session.name, "PowerShell");
-        assert_eq!(session.cwd, "C:\\Users\\hades\\Desktop");
+        assert_eq!(session.cwd, "C:\\Users\\alice\\Desktop");
         assert_eq!(session.lines.len(), 3);
         assert!(session.lines[0].contains("HADES Warp Terminal"));
         assert!(session.lines[1].contains("Native PTY session"));

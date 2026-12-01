@@ -96,7 +96,7 @@ const DEV_ENTITLEMENTS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 "#;
 
 fn find_signer(name: &str) -> Option<PathBuf> {
-    crate::domain::services::runtime_env::which(name).ok()
+    crate::domain::tools::tool_paths::find_named(name)
 }
 
 /// Build `Payload/<App>.app`, sign it, zip to `.ipa`.
@@ -151,7 +151,7 @@ pub fn ios_package_app(req: PackageRequest) -> Result<PackageResult, String> {
                 Err(e) => notes.push(format!("zsign could not run: {e}")),
             }
         } else {
-            notes.push("zsign not found — drop zsign.exe in binaries/ios-tools/".into());
+            notes.push("zsign not found — put it in tools/bin/, on PATH, or set ZSIGN_PATH".into());
         }
     }
 
@@ -191,7 +191,7 @@ pub fn ios_package_app(req: PackageRequest) -> Result<PackageResult, String> {
         } else {
             notes.push(
                 "No signer found. Add zsign (real certs) or ldid (ad-hoc) to \
-                 binaries/ios-tools/ — the .ipa is built but will not install unsigned."
+                 tools/bin/ (or PATH) — the .ipa is built but will not install unsigned."
                     .into(),
             );
         }

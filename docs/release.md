@@ -6,11 +6,13 @@ hardened against reverse-engineering, ready to host on the website.
 
 ## 1. Bundle language servers (REQUIRED — zero-config IntelliSense)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\fetch-lsp-binaries.ps1
+```bash
+cargo xtask setup            # rust-analyzer (rustup), ripgrep, go-ios, Hermes skills
 ```
 
-→ `crates/engine\binaries\lsp\` (rust-analyzer, gopls, typescript-language-server + Node, pyright).
+`cargo xtask setup` replaces `fetch-lsp-binaries.ps1` and covers rust-analyzer only. Other
+servers (gopls, typescript-language-server + Node, pyright, clangd, ...) are not bundled by
+xtask: the IDE finds them on `PATH`; place any you want to ship in `crates/engine/binaries/lsp/<name>/`.
 Copied into the release bundle by `scripts/build-release`. First launch also auto-downloads Rust/Go servers into app data if missing.
 
 Mirror the `lsp/` folder on your DO CDN and set `LSP_BUNDLE_MIRROR` for air-gapped builds.
@@ -68,7 +70,7 @@ macOS PyInstaller run (or ship Python-required). Notarize with `xcrun notarytool
 ## Quick ship checklist
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\fetch-lsp-binaries.ps1   # once
+cargo xtask setup                                                          # once (any OS)
 powershell -ExecutionPolicy Bypass -File scripts\build-sidecar.ps1        # once (invisible_playwright)
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1        # cargo build src-native + Inno Setup installer
 ```

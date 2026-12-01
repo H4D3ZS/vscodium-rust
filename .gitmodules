@@ -1,0 +1,28 @@
+# Every external open-source dependency is a pinned submodule under third_party/.
+# `git clone --recursive` + `cargo xtask setup` builds them for the host OS.
+# Pins: go-ios v1.3.2, WebDriverAgent v16.15.3, hermes-agent v0.23.5;
+# ios-builder / omarchy-iphone-mirror keep the commits the old gitlinks pointed at.
+# See docs/third-party.md.
+[submodule "third_party/go-ios"]
+	path = third_party/go-ios
+	url = https://github.com/danielpaulus/go-ios.git
+	shallow = true
+[submodule "third_party/WebDriverAgent"]
+	path = third_party/WebDriverAgent
+	url = https://github.com/appium/WebDriverAgent.git
+	shallow = true
+[submodule "third_party/hermes-agent"]
+	path = third_party/hermes-agent
+	url = https://github.com/NousResearch/hermes-agent.git
+	shallow = true
+	# ~1.5 GB upstream history; only skills/ and optional-skills/ are used.
+	# `cargo xtask setup` fetches it sparsely (blobless, depth 1).
+	update = none
+[submodule "third_party/ios-builder"]
+	path = third_party/ios-builder
+	url = https://github.com/MobAI-App/ios-builder.git
+	shallow = true
+[submodule "third_party/omarchy-iphone-mirror"]
+	path = third_party/omarchy-iphone-mirror
+	url = https://github.com/daniellemky/omarchy-iphone-mirror.git
+	shallow = true

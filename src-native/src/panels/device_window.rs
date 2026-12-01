@@ -134,7 +134,7 @@ impl Render for DeviceWindowView {
                 logs,
                 a.wda_last_ui_dump.clone(),
                 a.go_ios_available
-                    || ::engine::domain::sentinel::jbops::go_ios_path().is_some(),
+                    || ::engine::domain::tools::tool_paths::go_ios().is_some(),
             )
         };
 

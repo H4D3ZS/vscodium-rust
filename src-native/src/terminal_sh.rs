@@ -52,7 +52,7 @@ impl ShellOutput {
 pub struct PosixPath;
 
 impl PosixPath {
-    /// Convert any POSIX path (e.g. `/c/Users/hades/project` or `~/workspace`) into a native PathBuf.
+    /// Convert any POSIX path (e.g. `/c/Users/alice/project` or `~/workspace`) into a native PathBuf.
     pub fn to_native(input: &str, cwd: &Path) -> PathBuf {
         let trimmed = input.trim();
         if trimmed.is_empty() {
@@ -738,8 +738,8 @@ mod tests {
     #[cfg(windows)]
     fn test_posix_path_drive_translation() {
         let cwd = PathBuf::from("C:\\test");
-        let path = PosixPath::to_native("/c/Users/hades/repo", &cwd);
-        assert_eq!(path, PathBuf::from("C:\\Users\\hades\\repo"));
+        let path = PosixPath::to_native("/c/Users/alice/repo", &cwd);
+        assert_eq!(path, PathBuf::from("C:\\Users\\alice\\repo"));
     }
 
     #[test]

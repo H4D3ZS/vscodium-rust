@@ -16,97 +16,11 @@ pub const DEFAULT_SSH_PORT: u16 = 2222;
 // ═══ Tool resolution ═══
 
 pub fn go_ios_path() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("GO_IOS_PATH") {
-        let p = PathBuf::from(p);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    let mut roots = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        let mut curr = exe.parent();
-        for _ in 0..5 {
-            if let Some(dir) = curr {
-                roots.push(dir.join("binaries").join("ios-tools"));
-                roots.push(dir.join("release-bundle").join("binaries").join("ios-tools"));
-                roots.push(dir.join("release-bundle"));
-                roots.push(dir.join("binaries"));
-                roots.push(dir.join("ios-tools"));
-                roots.push(dir.to_path_buf());
-                curr = dir.parent();
-            } else {
-                break;
-            }
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        roots.push(cwd.join("binaries").join("ios-tools"));
-        roots.push(cwd.join("release-bundle").join("binaries").join("ios-tools"));
-        roots.push(cwd.join("release-bundle"));
-        roots.push(cwd.join("binaries"));
-        roots.push(cwd.join("ios-tools"));
-        roots.push(cwd.clone());
-        if let Some(parent) = cwd.parent() {
-            roots.push(parent.join("binaries").join("ios-tools"));
-            roots.push(parent.join("release-bundle"));
-            roots.push(parent.to_path_buf());
-        }
-    }
-    for root in &roots {
-        for name in ["ios.exe", "ios", "go-ios"] {
-            let cand = root.join(name);
-            if cand.is_file() {
-                return Some(cand);
-            }
-        }
-    }
-    crate::domain::services::runtime_env::which("ios")
-        .ok()
-        .or_else(|| crate::domain::services::runtime_env::which("go-ios").ok())
+    crate::domain::tools::tool_paths::go_ios()
 }
 
 pub fn frida_bin() -> Option<String> {
-    if let Ok(p) = std::env::var("FRIDA_PATH") {
-        let pb = PathBuf::from(p);
-        if pb.exists() {
-            return Some(pb.to_string_lossy().to_string());
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let mut curr = exe.parent();
-        for _ in 0..5 {
-            if let Some(dir) = curr {
-                for sub in [
-                    dir.join("frida.exe"),
-                    dir.join("release-bundle").join("frida.exe"),
-                    dir.join("ios-tools/frida.exe"),
-                    dir.join("binaries/ios-tools/frida.exe"),
-                    dir.join("release-bundle/binaries/ios-tools/frida.exe"),
-                ] {
-                    if sub.is_file() {
-                        return Some(sub.to_string_lossy().to_string());
-                    }
-                }
-                curr = dir.parent();
-            } else {
-                break;
-            }
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        for sub in [
-            cwd.join("frida.exe"),
-            cwd.join("release-bundle").join("frida.exe"),
-            cwd.join("ios-tools/frida.exe"),
-            cwd.join("binaries/ios-tools/frida.exe"),
-            cwd.join("release-bundle/binaries/ios-tools/frida.exe"),
-        ] {
-            if sub.is_file() {
-                return Some(sub.to_string_lossy().to_string());
-            }
-        }
-    }
-    if let Ok(p) = crate::domain::services::runtime_env::which("frida") {
+    if let Some(p) = crate::domain::tools::tool_paths::frida() {
         return Some(p.to_string_lossy().to_string());
     }
     #[cfg(windows)]
@@ -289,7 +203,7 @@ pub async fn device_name(udid: &str) -> Result<String> {
 /// Enumerate physically connected iPhones/iPads via `ios list --details`.
 pub async fn list_devices() -> Result<Vec<Value>> {
     let bin = go_ios_path()
-        .ok_or_else(|| anyhow!("go-ios not found (set GO_IOS_PATH or install 'ios')"))?;
+        .ok_or_else(|| anyhow!("go-ios not found (run `cargo xtask setup --only go-ios`, set GO_IOS_PATH, or put `ios` on PATH)"))?;
     
     // First try `list --details`
     let out = run_tokio(&bin, &["list", "--details"], 15).await;
@@ -1574,20 +1488,19 @@ mod tests {
         let _ = go_ios_path();
     }
 
-    /// Asserts a bundled `ios.exe` sits in the workspace root — a Windows-host
-    /// assumption that has never held on this machine. It has been red for the
-    /// life of the repo, which is worse than being skipped: a permanently
-    /// failing suite hides the next real failure. Run it with
-    /// `cargo test -- --ignored` on a host that has the bundle.
+    /// Asserts go-ios and frida resolve on the host. Needs the tools installed
+    /// (`cargo xtask setup --only go-ios`, `pip install frida-tools`) and a
+    /// reachable device, so it is skipped by default. Run it with
+    /// `cargo test -- --ignored` on a prepared host.
     #[tokio::test]
-    #[ignore = "requires a bundled ios.exe in the workspace root (Windows host)"]
+    #[ignore = "requires go-ios (tools/bin) and frida installed on the host"]
     async fn test_tool_resolution_and_status() {
         let f = frida_bin();
         println!("Resolved frida: {f:?}");
         assert!(f.is_some(), "frida should resolve after installation");
         let g = go_ios_path();
         println!("Resolved go_ios: {g:?}");
-        assert!(g.is_some(), "go_ios (ios.exe) should resolve in workspace root");
+        assert!(g.is_some(), "go_ios should resolve (GO_IOS_PATH, tools/bin or PATH)");
         let s = status().await;
         println!("Live status: {s}");
         assert!(s.get("go_ios").is_some());

@@ -26,7 +26,7 @@ crates/engine/src/domain/security/apex_orchestrator.rs 920
 crates/engine/src/domain/security/finding_ledger.rs 538
 crates/engine/src/domain/security/intercept_proxy.rs 529
 crates/engine/src/domain/sentinel/db.rs 539
-crates/engine/src/domain/sentinel/jbops.rs 1597
+crates/engine/src/domain/sentinel/jbops.rs 1510
 crates/engine/src/domain/sentinel/mobile.rs 912
 crates/engine/src/domain/sentinel/mod.rs 547
 crates/engine/src/domain/services/automation.rs 587
