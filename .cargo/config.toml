@@ -1,2 +1,8 @@
 [alias]
 xtask = "run --quiet --manifest-path xtask/Cargo.toml --"
+
+# Keep build output small: line tables still give file:line backtraces, and
+# incremental caches were tens of GB across parallel worktrees.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
