@@ -1971,6 +1971,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dap"
+version = "0.1.0"
+dependencies = [
+ "core-kit",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10117,6 +10127,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "core-kit",
+ "dap",
  "dirs 5.0.1",
  "engine",
  "gpui-kit",

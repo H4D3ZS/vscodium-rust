@@ -13,10 +13,12 @@ Updated: 2026-12-01
 - feat/craft-anything: finishing (rustc SIGBUS rerun, build-size numbers).
 - Build-cache fix: replace huacnlee cargo fork with kache after workers finish.
 
+- feat/debugger: `crates/dap` (DAP client, adapters lldb-dap/CodeLLDB, debugpy, js-debug, delve, launch.json + substitution, per-entry approval) wired into Run & Debug panel, gutter breakpoints (persisted per workspace, conditions/hit counts/logpoints), stopped-line highlight, variables tree, watch, console REPL. Real lldb-dap e2e passes. Gaps: runInTerminal/startDebugging reverse requests (js-debug child sessions), preLaunchTask, hover eval, exception breakpoints UI.
+
 ## Open issues
 - Windows + real iPhone check of the split device panels (mirror, tap, start/stop, no stray processes).
 - Emulator OSS repo (`~/Desktop/iphone-emulator-oss`, rax + vphone-cli, MIT): owner to confirm Hexagon provenance, `rax-vphone-boot` command/target, toolchain pins.
 - GitLab still holds the SSH-password commit; owner to delete or replace.
 
 ## Next action
-Parity ports from the React backlog: debugger (DAP), editor navigation, file watching, git tools, terminal split.
+Parity ports from the React backlog: editor navigation, file watching, git tools, terminal split.

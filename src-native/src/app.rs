@@ -1,5 +1,6 @@
 pub mod app_state;
 pub mod commands;
+pub mod debug;
 pub mod domain;
 pub mod editor;
 pub mod engine;
@@ -162,7 +163,8 @@ impl HadesAppView {
                         );
                     }
                     let engine_event = app.state.poll_engine_events()
-                        | app.state.poll_edit_proposals();
+                        | app.state.poll_edit_proposals()
+                        | app.state.poll_debug();
                     // Scheduled runs. Self-throttled to a few checks a minute
                     // and skipped entirely while a turn is in flight, so this
                     // costs nothing on an idle tick.
@@ -1714,6 +1716,10 @@ impl HadesAppView {
         let shift = event.keystroke.modifiers.shift;
         let alt = event.keystroke.modifiers.alt;
 
+        if crate::debug::input::handle_key(&mut self.state, event) {
+            cx.notify();
+            return;
+        }
         // A panel text field may own the keyboard (filters, URL bar).
         if self.state.handle_text_capture(key, ctrl, shift, alt) {
             cx.notify();
@@ -1728,52 +1734,18 @@ impl HadesAppView {
         }
 
         // Shift+F5: Stop Debugging
-        if key == "f5" && shift && !alt
-            && self.state.debug.is_debugging() {
-                self.state.debug.stop_session();
-                self.state
-                    .toast_manager
-                    .push_warning("Debugger: Session Stopped (Shift+F5)");
-                cx.notify();
-                return;
-            }
+        if key == "f5" && shift && !alt && self.state.debug.is_debugging() {
+            self.state.debug.stop_session();
+            self.state.toast_manager.push_warning("Debugger: Session Stopped (Shift+F5)");
+            cx.notify();
+            return;
+        }
 
         // F5: Start Debugging / Continue
         if key == "f5" && !alt && !shift {
             self.state.set_activity(app_state::ActivityTab::Debug);
             self.state.layout.left_open = true;
-            if self.state.debug.is_debugging() {
-                if self.state.debug.adapter_attached {
-                    self.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
-                    self.state.debug.debug_output.push("[DAP] Continued execution (F5).".to_string());
-                    self.state
-                        .toast_manager
-                        .push_info("Debugger: Continue (F5)");
-                } else {
-                    self.state.debug.debug_output.push(
-                        "[DAP] Continue ignored — no adapter attached.".to_string(),
-                    );
-                    self.state
-                        .toast_manager
-                        .push_warning("Debugger: no adapter attached");
-                }
-            } else {
-                let cfg = self.state.run_configs.selected_launch_config().cloned();
-                let (name, prog) = if let Some(c) = cfg {
-                    (c.name, c.program.unwrap_or_default())
-                } else {
-                    ("Default Debug Target".to_string(), "src-native/src/main.rs".to_string())
-                };
-                self.state.debug.start_session(&name, &prog);
-                self.state.run_configs.last_status = Some((
-                    name.clone(),
-                    false,
-                    "No debug adapter attached; nothing is running.".to_string(),
-                ));
-                self.state
-                    .toast_manager
-                    .push_info(&format!("Debug session requested: {} (no adapter attached)", name));
-            }
+            self.state.debug_continue_or_run();
             cx.notify();
             return;
         }
@@ -1796,37 +1768,18 @@ impl HadesAppView {
             }
         }
 
-        // F10: Step Over
-        if key == "f10"
-            && self.state.debug.is_debugging() {
-                if self.state.debug.adapter_attached {
-                    self.state.debug.debug_output.push("[DAP] Stepped over line (F10).".to_string());
-                    self.state.toast_manager.push_info("Debugger: Step Over (F10)");
-                } else {
-                    self.state.debug.debug_output.push(
-                        "[DAP] Step over ignored — no adapter attached.".to_string(),
-                    );
-                    self.state.toast_manager.push_warning("Debugger: no adapter attached");
-                }
-                cx.notify();
-                return;
-            }
-
-        // F11: Step Into (when not shift)
-        if key == "f11" && !shift
-            && self.state.debug.is_debugging() {
-                if self.state.debug.adapter_attached {
-                    self.state.debug.debug_output.push("[DAP] Stepped into frame (F11).".to_string());
-                    self.state.toast_manager.push_info("Debugger: Step Into (F11)");
-                } else {
-                    self.state.debug.debug_output.push(
-                        "[DAP] Step into ignored — no adapter attached.".to_string(),
-                    );
-                    self.state.toast_manager.push_warning("Debugger: no adapter attached");
-                }
-                cx.notify();
-                return;
-            }
+        // F10 step over, F11 step in, Shift+F11 step out
+        if self.state.debug.is_paused() && matches!(key, "f10" | "f11") {
+            use crate::debug::controller::Cmd;
+            let cmd = match (key, shift) {
+                ("f10", _) => Cmd::Next,
+                ("f11", false) => Cmd::StepIn,
+                _ => Cmd::StepOut,
+            };
+            self.state.debug.send(cmd);
+            cx.notify();
+            return;
+        }
 
         // Alt+Z: Toggle Word Wrap
         if alt && key == "z" {

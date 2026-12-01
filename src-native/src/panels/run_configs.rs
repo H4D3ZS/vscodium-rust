@@ -897,7 +897,6 @@ pub fn render_run_configs_section(
                                 .iter()
                                 .enumerate()
                                 .map(|(idx, cfg)| {
-                                    let cfg_clone = cfg.clone();
                                     let desc = format!(
                                         "{} · {} · {}",
                                         cfg.config_type.as_deref().unwrap_or("lldb"),
@@ -921,23 +920,7 @@ pub fn render_run_configs_section(
                                             MouseButton::Left,
                                             cx.listener(move |this, _event, _window, cx| {
                                                 this.state.run_configs.selected_launch_index = idx;
-                                                let prog = cfg_clone
-                                                    .program
-                                                    .clone()
-                                                    .unwrap_or_default();
-                                                this.state.debug.start_session(&cfg_clone.name, &prog);
-                                                this.state.run_configs.last_status = Some((
-                                                    cfg_clone.name.clone(),
-                                                    false,
-                                                    "No debug adapter attached; nothing is running."
-                                                        .to_string(),
-                                                ));
-                                                this.state
-                                                    .toast_manager
-                                                    .push_info(&format!(
-                                                        "Debug session requested: {} (no adapter attached)",
-                                                        cfg_clone.name
-                                                    ));
+                                                this.state.debug_run();
                                                 cx.notify();
                                             }),
                                         )

@@ -271,38 +271,42 @@ fn test_debug_breakpoint_enable_and_remove() {
 
 #[test]
 fn test_debug_session_lifecycle() {
+    use vscodium_rust::debug::controller::{FrameInfo, Msg};
     let mut state = DebugState::default();
-    state.start_session("Launch Native", "target/debug/vscodium-rust");
-
-    assert_eq!(state.session_status, DebugSessionStatus::Running);
-    assert_eq!(state.session_name.as_deref(), Some("Launch Native"));
-    assert!(!state.adapter_attached);
-    assert!(state.is_debugging());
-    assert!(state
-        .debug_output
-        .iter()
-        .any(|l| l.contains("Debug session 'Launch Native' requested")));
-
-    state.stop_session();
-    assert_eq!(state.session_status, DebugSessionStatus::Stopped);
-    assert_eq!(state.session_name, None);
     assert!(!state.is_debugging());
-    assert!(state
-        .debug_output
-        .iter()
-        .any(|l| l.contains("Debug session 'Launch Native' stopped")));
+
+    state.apply(Msg::Started { adapter: "lldb-dap".into() });
+    assert!(state.adapter_attached);
+    let frames = vec![FrameInfo { id: 1, name: "main".into(), file: "src/main.rs".into(), line: 12 }];
+    state.apply(Msg::Stopped { reason: "breakpoint".into(), threads: vec![(1, "main".into())], thread_id: 1, frames });
+    assert_eq!(
+        state.session_status,
+        DebugSessionStatus::Paused { file: "src/main.rs".into(), line: 12 }
+    );
+    assert!(state.is_debugging());
+    assert_eq!(state.stopped_line_in("src/main.rs"), Some(12));
+    assert_eq!(state.call_stack[0].name, "main");
+
+    state.apply(Msg::Ended);
+    assert_eq!(state.session_status, DebugSessionStatus::Stopped);
+    assert!(!state.is_debugging() && !state.adapter_attached);
+    assert!(state.call_stack.is_empty() && state.threads.is_empty());
 }
 
 #[test]
 fn test_debug_watch_expressions() {
+    use vscodium_rust::debug::controller::Msg;
     let mut state = DebugState::default();
     state.add_watch("my_variable");
     state.add_watch("vector.len()");
 
     assert_eq!(state.watch_expressions.len(), 2);
     assert_eq!(state.watch_expressions[0].expression, "my_variable");
-    assert_eq!(state.watch_expressions[0].value, "<no adapter>");
+    assert_eq!(state.watch_expressions[0].value, "", "no value until the adapter evaluates it");
     assert_eq!(state.watch_expressions[1].expression, "vector.len()");
+
+    state.apply(Msg::Watches(vec!["7".into(), "3".into()]));
+    assert_eq!(state.watch_expressions[1].value, "3");
 
     state.remove_watch(0);
     assert_eq!(state.watch_expressions.len(), 1);

@@ -818,31 +818,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Debug);
             view.state.layout.left_open = true;
-            if view.state.debug.is_debugging() {
-                if view.state.debug.adapter_attached {
-                    view.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
-                    view.state.debug.debug_output.push("[DAP] Continued execution (F5).".to_string());
-                    view.state.toast_manager.push_info("Debugger: Continue (F5)");
-                } else {
-                    view.state.debug.debug_output.push(
-                        "[DAP] Continue ignored — no adapter attached.".to_string(),
-                    );
-                    view.state.toast_manager.push_warning("Debugger: no adapter attached");
-                }
-            } else {
-                let cfg = view.state.run_configs.selected_launch_config().cloned();
-                let (name, prog) = if let Some(c) = cfg {
-                    (c.name, c.program.unwrap_or_default())
-                } else {
-                    ("Default Debug Target".to_string(), "src-native/src/main.rs".to_string())
-                };
-                view.state.debug.start_session(&name, &prog);
-                view.state.run_configs.last_status =
-                    Some((name.clone(), true, "Debug session requested.".to_string()));
-                view.state
-                    .toast_manager
-                    .push_info(&format!("Debug session requested: {} (no adapter attached)", name));
-            }
+            view.state.debug_continue_or_run();
             cx.notify();
         }),
     });

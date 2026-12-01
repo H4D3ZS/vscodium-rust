@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 core-kit = { path = "../crates/core" }
+dap = { path = "../crates/dap" }
 visual = { path = "../crates/visual" }
 re = { path = "../crates/re" }
 engine = { path = "../crates/engine", default-features = false }

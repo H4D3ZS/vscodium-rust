@@ -32,6 +32,11 @@ fn ws_key(root: &Path) -> String {
     root.canonicalize().unwrap_or_else(|_| root.to_path_buf()).to_string_lossy().into_owned()
 }
 
+/// Stable short id for a workspace path, usable as a file name.
+pub fn workspace_id(root: &Path) -> String {
+    Sha256::digest(ws_key(root).as_bytes())[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub struct Approvals {
     path: PathBuf,
 }
