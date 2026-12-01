@@ -56,7 +56,7 @@ aim-proxy = { path = "../../kortex/aim-proxy" }
 candle-core = "=0.7.1"
 # Not used directly: enables half/rand_distr so candle-core builds.
 half = { version = "2.3", default-features = false, features = ["num-traits", "rand_distr"] }
-diffy = "0.3"
+diffy = "0.5"
 notify = "6.1"
 streaming-iterator = "0.1"
 rayon = "1.10"
