@@ -11,6 +11,9 @@ use tokio::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
 
+mod workspace;
+pub use workspace::PendingMcpServer;
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(untagged)]
 pub enum McpServerConfig {
@@ -67,6 +70,8 @@ pub struct McpRegistry {
     servers: Arc<RwLock<std::collections::HashMap<String, Arc<McpClient>>>>,
     config: Arc<RwLock<McpConfig>>,
     config_path: std::path::PathBuf,
+    /// Workspace-declared servers: in memory only, started on approval.
+    ws: std::sync::Mutex<workspace::WsState>,
     /// Authorization gate for OpenCyber tool calls.
     pub guard: ScopeGuard,
 }
@@ -99,6 +104,7 @@ impl McpRegistry {
             servers: Arc::new(RwLock::new(std::collections::HashMap::new())),
             config: Arc::new(RwLock::new(config)),
             config_path,
+            ws: Default::default(),
         }
     }
 
@@ -356,47 +362,14 @@ impl McpRegistry {
         {
             let mut servers = self.servers.write().await;
             servers.clear();
+            self.ws.lock().unwrap_or_else(|e| e.into_inner()).forget_running();
         }
         {
             let mut cfg = self.config.write().await;
             *cfg = parsed;
         }
         self.initialize_servers().await?;
-        Ok(())
-    }
-
-    /// Merge workspace MCP configs: `.cursor/mcp.json`, `.kiro/settings/mcp.json`.
-    pub async fn merge_workspace_config(&self, root: &std::path::Path) -> Result<()> {
-        let paths = crate::workspace_compat::workspace_mcp_paths(root);
-        let mut merged = false;
-        for path in paths {
-            let Some(ws) = crate::workspace_compat::load_mcp_from_path(&path) else {
-                continue;
-            };
-            let Some(obj) = ws.get("mcpServers").and_then(|v| v.as_object()) else {
-                continue;
-            };
-            {
-                let mut cfg = self.config.write().await;
-                for (name, val) in obj {
-                    if cfg.mcp_servers.contains_key(name) {
-                        continue;
-                    }
-                    if let Ok(server_cfg) = serde_json::from_value::<McpServerConfig>(val.clone()) {
-                        cfg.mcp_servers.insert(name.clone(), server_cfg);
-                        merged = true;
-                    }
-                }
-            }
-        }
-        if merged {
-            let cfg = self.config.read().await;
-            let content = serde_json::to_string_pretty(&*cfg)?;
-            drop(cfg);
-            self.ensure_config_file()?;
-            std::fs::write(&self.config_path, content)?;
-            self.initialize_servers().await?;
-        }
+        self.start_approved().await;
         Ok(())
     }
 }

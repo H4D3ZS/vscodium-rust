@@ -93,4 +93,4 @@ src-native/src/ui/quick_open.rs 669
 src-native/src/ui/status_bar.rs 619
 src-native/src/ui/titlebar.rs 764
 src-native/src/ui/welcome.rs 522
-src-native/src/ui/workspace.rs 2010
+src-native/src/ui/workspace.rs 2012

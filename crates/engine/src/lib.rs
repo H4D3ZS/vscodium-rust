@@ -50,7 +50,6 @@ pub use infrastructure::browser;
 pub(crate) use infrastructure::mcp_client;
 pub(crate) use infrastructure::mcp_registry;
 pub(crate) use infrastructure::mcp_resolver;
-pub(crate) use infrastructure::mcp_server;
 pub(crate) use infrastructure::performance;
 pub use infrastructure::process_ext;
 pub use infrastructure::process_registry;

@@ -20,7 +20,6 @@ use crate::kairos;
 use crate::knowledge_distiller::KnowledgeDistiller;
 use crate::lsp;
 use crate::mcp_registry::McpRegistry;
-use crate::mcp_server;
 use crate::memory_layer;
 use crate::memory_optimizer;
 use crate::memory_store;
@@ -176,7 +175,6 @@ pub struct MemoryState {
 pub struct ServiceState {
     pub browser: Arc<browser::BrowserState>,
     pub mcp_registry: Arc<McpRegistry>,
-    pub mcp_server: Arc<mcp_server::McpServer>,
     pub perf_monitor: Arc<PerformanceMonitor>,
     pub vfs: Arc<vfs_bridge::VfsBridge>,
     pub specs_db: Arc<specs_db::SpecDb>,
@@ -310,7 +308,6 @@ impl EditorState {
         ));
 
         let vfs_bridge = Arc::new(vfs_bridge::VfsBridge::new(root.clone()));
-        let mcp_server = Arc::new(mcp_server::McpServer::new(sentient.ai_tools.clone()));
 
         let shared_lsp_diags: lsp::DiagnosticsMap =
             Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
@@ -374,7 +371,6 @@ impl EditorState {
             services: ServiceState {
                 browser: browser_state,
                 mcp_registry: Arc::new(McpRegistry::new(config_dir.join("mcp_servers.json"))),
-                mcp_server,
                 perf_monitor: Arc::new(PerformanceMonitor::new()),
                 vfs: vfs_bridge,
                 specs_db,

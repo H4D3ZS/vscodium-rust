@@ -42,6 +42,8 @@ pub fn render_workspace(
             (!state.workspace.trusted && !state.workspace.trust_dismissed)
                 .then(|| render_workspace_trust_banner(state, cx)),
         )
+        // Workspace-declared MCP servers wait here for explicit approval
+        .children(crate::ui::mcp_approval::render_mcp_approval_banners(state, cx))
         // Center Area: Activity Bar + Left Sidebar + Main Editor Area + Right Agent Sidebar
         .child(
             div()
