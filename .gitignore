@@ -253,3 +253,7 @@ kortex/**/target/
 turbovec/**/target/
 tgrep/**/target/
 *.dll
+
+# local-only notes and agent config
+HANDOFF.md
+.claude/
