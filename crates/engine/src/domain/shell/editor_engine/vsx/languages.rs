@@ -26,14 +26,10 @@ pub struct LanguageServiceRegistry {
     custom_snippets: HashMap<String, Vec<CompletionItem>>,
     diagnostics: HashMap<PathBuf, Vec<DiagnosticMarker>>,
     pub active_lsp: Option<std::sync::Arc<crate::domain::shell::editor_engine::lsp::NativeLspClient>>,
-    pub active_ext_host: Option<
-        std::sync::Arc<std::sync::Mutex<crate::domain::shell::editor_engine::vsx::ext_host::ExtHostBridge>>,
-    >,
+    pub active_ext_host: Option<std::sync::Arc<dyn super::ext_lang::ExtLanguageHost>>,
 }
 
-struct ExtHostProvider(
-    std::sync::Arc<std::sync::Mutex<crate::domain::shell::editor_engine::vsx::ext_host::ExtHostBridge>>,
-);
+struct ExtHostProvider(std::sync::Arc<dyn super::ext_lang::ExtLanguageHost>);
 
 impl crate::domain::shell::editor_engine::completion_provider::CompletionProvider for ExtHostProvider {
     fn name(&self) -> &'static str {
@@ -43,10 +39,10 @@ impl crate::domain::shell::editor_engine::completion_provider::CompletionProvide
         &self,
         req: &crate::domain::shell::editor_engine::completion_provider::CompletionRequest,
     ) -> Vec<CompletionItem> {
-        let (Some(p), Ok(bridge)) = (req.path, self.0.lock()) else {
+        let Some(p) = req.path else {
             return Vec::new();
         };
-        bridge.request_completions(p, req.language, "", req.row, req.col)
+        self.0.completions(p, req.language, req.row, req.col)
     }
 }
 
@@ -79,7 +75,7 @@ impl LanguageServiceRegistry {
         }
     }
 
-    /// Retrieve completions (LSP + ext-host + built-in + contributed snippets) filtered by prefix
+    /// Retrieve completions (LSP + WASM extensions + built-in + contributed snippets) filtered by prefix
     pub fn get_completions(
         &self,
         language: &str,
@@ -124,13 +120,11 @@ impl LanguageServiceRegistry {
             }
         }
 
-        // 1b. Query active ext-host if connected
+        // 1b. Query active WASM extensions if connected
         if let (Some(ext_host), Some(p)) = (&self.active_ext_host, path) {
-            if let Ok(bridge) = ext_host.lock() {
-                let full_text = lines.join("\n");
-                if let Some(hover) = bridge.request_hover(p, language, &full_text, row, col) {
-                    return Some(hover);
-                }
+            let full_text = lines.join("\n");
+            if let Some(hover) = ext_host.hover(p, language, &full_text, row, col) {
+                return Some(hover);
             }
         }
 
@@ -191,18 +185,6 @@ impl LanguageServiceRegistry {
             .and_then(|e| e.to_str())
             .unwrap_or("rust");
 
-        // 1b. Query active ext-host if connected
-        if let Some(ext_host) = &self.active_ext_host {
-            if let Ok(bridge) = ext_host.lock() {
-                let full_text = lines.join("\n");
-                if let Some(def) =
-                    bridge.request_definition(current_path, language, &full_text, row, col)
-                {
-                    return Some(def);
-                }
-            }
-        }
-
         let line = lines.get(row)?;
         let (word, _, _) = get_word_at(line, col)?;
 
@@ -224,20 +206,14 @@ impl LanguageServiceRegistry {
         self.diagnostics.insert(path, diags);
     }
 
-    /// Get diagnostic markers for a file (merges LSP, ext-host, and manual diagnostics)
+    /// Get diagnostic markers for a file (merges LSP, WASM extensions, and manual diagnostics)
     pub fn get_diagnostics(&self, path: &Path) -> Vec<DiagnosticMarker> {
         let mut diags = Vec::new();
         if let Some(lsp) = &self.active_lsp {
             diags.extend(lsp.get_diagnostics(path));
         }
         if let Some(ext_host) = &self.active_ext_host {
-            if let Ok(bridge) = ext_host.lock() {
-                if let Ok(map) = bridge.diagnostics.read() {
-                    if let Some(ext_diags) = map.get(path) {
-                        diags.extend(ext_diags.clone());
-                    }
-                }
-            }
+            diags.extend(ext_host.diagnostics(path));
         }
         if let Some(custom) = self.diagnostics.get(path) {
             diags.extend(custom.clone());
@@ -245,21 +221,15 @@ impl LanguageServiceRegistry {
         diags
     }
 
-    /// Retrieve all diagnostics across all known files from LSP, ext-host, and manual contributions
+    /// Retrieve all diagnostics across all known files from LSP, WASM extensions, and manual contributions
     pub fn get_all_diagnostics(&self) -> HashMap<PathBuf, Vec<DiagnosticMarker>> {
         let mut map = HashMap::new();
         if let Some(lsp) = &self.active_lsp {
             map.extend(lsp.get_all_diagnostics());
         }
         if let Some(ext_host) = &self.active_ext_host {
-            if let Ok(bridge) = ext_host.lock() {
-                if let Ok(guard) = bridge.diagnostics.read() {
-                    for (k, v) in guard.iter() {
-                        map.entry(k.clone())
-                            .or_insert_with(Vec::new)
-                            .extend(v.clone());
-                    }
-                }
+            for (k, v) in ext_host.all_diagnostics() {
+                map.entry(k).or_insert_with(Vec::new).extend(v);
             }
         }
         for (k, v) in &self.diagnostics {

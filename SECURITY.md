@@ -44,7 +44,7 @@ Please include:
 In scope:
 
 - memory-safety or RCE in the native process (editor, agent harness, terminal,
-  LSP/ext-host bridge, PTY, file watching),
+  LSP, WASM extension host, PTY, file watching),
 - the auto-updater and signature/verification path,
 - local credential / token handling (MCP keys, API tokens, SSH material),
 - the local inference client and any network it initiates on the user's behalf,

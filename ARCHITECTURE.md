@@ -43,7 +43,7 @@ Engine code reaches the UI only through the `EventSink` trait
 | **Version control** | `domain/vcs/` | git2 operations, savepoints / rollback |
 | **Workspace / terminal** | `domain/workspace/`, `domain/terminal/` | project FS abstraction, settings, shell + VT emulation |
 | **Mobile** | `domain/mobile/` | iOS simulator mirror (`ios_simulator`, `ios_stream`), CoreDevice mirror, IPA packaging, cloud builds, framework detection |
-| **Extensions / marketplace** | `domain/extensions/`, `ext-host/` | Open VSX marketplace client, skill store, specs DB, Node extension-host sidecar (`ext-host/index.js`) |
+| **Extensions / marketplace** | `domain/extensions/`, `crates/ext-host-wasm/` | Open VSX theme/grammar data client, skill store, specs DB, sandboxed WASM extension host (wasmtime) |
 | **Providers / services** | `domain/services/` | provider catalog, readiness, workflow, update check |
 | **Web scanner** | `vega/` | crawler, injection host, fingerprint, alert model (Vega-derived, EPL) |
 | **Compat shims** | `domain/compat/` | temporary re-exports during layer migration |

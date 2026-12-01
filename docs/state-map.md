@@ -11,7 +11,7 @@ coordinators. Fields are reached as `state.<group>.<field>`.
 | `terminal` | `TerminalState` | `terminal.rs` (+`terminal_blocks.rs`, `terminal_input.rs`) | PTY sessions, Warp blocks, history, prompt/caret, shell, cwd, filter |
 | `editor` | `EditorState` | `tabs.rs` | tabs, active idx, split editor, secondary tabs |
 | `find` | `FindState` | `find.rs` | find/replace bar |
-| `lang` | `LanguageState` | `lsp.rs` | LSP manager, ext-host, code actions, rename, references, minimap, multi-cursor, hover |
+| `lang` | `LanguageState` | `lsp.rs` | LSP manager, WASM ext host, code actions, rename, references, minimap, multi-cursor, hover |
 | `chat` | `ChatState` | `chats.rs` (+`threads.rs`) | composer, messages, threads, turn buffers, edit/regenerate, proposals |
 | `trajectory` | `TrajectoryState` | `chats.rs` | trajectory panel filter |
 | `models` | `ModelState` | `model_routing.rs` | agent mode/model, API keys, BYOK listings, provider |

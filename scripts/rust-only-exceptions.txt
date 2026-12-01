@@ -4,9 +4,6 @@
 
 # --- owner-approved runtime exceptions ---
 crates/engine/resources/vega/   # Frida JS payloads
-crates/engine/ext-host/         # VS Code extension host (Node)
-packages/hades-extension-api/   # extension API typings
-examples/hello-extension/       # extension sample
 mobile/                         # Flutter app
 
 # --- vendored / external trees ---
