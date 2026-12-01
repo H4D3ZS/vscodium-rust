@@ -58,6 +58,7 @@ pub mod automations;
 pub mod computer_use;
 pub mod whiteboard;
 pub mod vision;
+pub mod re;
 pub mod visual;
 pub mod vphone;
 

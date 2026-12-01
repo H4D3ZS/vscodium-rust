@@ -39,6 +39,7 @@ impl HadesNativeState {
             layout: LayoutState::default(),
             devices: DeviceState::default(),
             visual: Default::default(),
+            re: Default::default(),
             editor: EditorState::default(),
             find: FindState::default(),
 

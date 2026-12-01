@@ -100,6 +100,7 @@ impl HadesAppView {
         registry.register_primary(panels::AutomationsPanel);
         registry.register_primary(panels::visual::MermaidPanel);
         registry.register_primary(panels::visual::JsonVisualPanel);
+        registry.register_primary(panels::re::RePanel);
 
         registry.register_bottom(panels::TerminalPanel);
         registry.register_bottom(panels::ProblemsPanel);
