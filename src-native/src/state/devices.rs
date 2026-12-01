@@ -19,3 +19,17 @@ pub struct DeviceState {
 
 impl HadesNativeState {
 }
+
+impl Default for DeviceState {
+    fn default() -> Self {
+        Self {
+            android_avds: Vec::new(),
+            android_avds_loaded: false,
+            selected_avd: String::new(),
+            mobile_build: MobileBuildState::default(),
+            vphone_label: String::new(),
+            vphone_pairing_draft: String::new(),
+            cua_probe: None,
+        }
+    }
+}

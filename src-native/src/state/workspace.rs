@@ -529,3 +529,23 @@ impl HadesNativeState {
             .map_err(|e| e.to_string())
     }
 }
+
+impl WorkspaceState {
+    pub fn new(is_open: bool, root: PathBuf) -> Self {
+        let mut tree = Vec::new();
+        if is_open && root.is_dir() {
+            FileNode::populate_tree(&root, &mut tree, 1);
+        }
+        Self {
+            is_open,
+            root,
+            recent: HadesNativeState::load_recent_workspaces(),
+            tree,
+            explorer_create: None,
+            is_reloading: false,
+            reloading_message: None,
+            trusted: true,
+            trust_dismissed: false,
+        }
+    }
+}

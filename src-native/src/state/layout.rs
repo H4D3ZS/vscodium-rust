@@ -99,3 +99,27 @@ impl HadesNativeState {
         self.output.log(channel, line);
     }
 }
+
+impl Default for LayoutState {
+    fn default() -> Self {
+        Self {
+            left_open: true,
+            right_open: true,
+            iphone_open: false,
+            bottom_open: false,
+            activity: ActivityTab::Explorer,
+            right_tab: RightSidebarTab::AgentChat,
+            bottom_tab: BottomPanelTab::Terminal,
+            emulator_subtab: EmulatorSubTab::Device,
+            focused: FocusedPanel::Editor,
+            sidebar_width: 260.0,
+            right_sidebar_width: 360.0,
+            iphone_width: 390.0,
+            bottom_height: 240.0,
+            resizing_sidebar: false,
+            resizing_right: false,
+            resizing_iphone: false,
+            resizing_bottom: false,
+        }
+    }
+}

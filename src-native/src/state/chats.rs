@@ -486,3 +486,53 @@ impl HadesNativeState {
         self.status_message = "Chat history cleared.".to_string();
     }
 }
+
+impl Default for TrajectoryState {
+    fn default() -> Self {
+        Self {
+            filter: String::new(),
+            failures_only: false,
+            expanded: std::collections::HashSet::new(),
+        }
+    }
+}
+
+impl ChatState {
+    /// A fresh chat with one thread seeded from the restored `messages`.
+    pub fn new(messages: Vec<ChatMessage>) -> Self {
+        let initial_thread = AgentThread {
+            id: "thread-1".to_string(),
+            title: "Chat 1".to_string(),
+            created_at: "Just now".to_string(),
+            messages: messages.clone(),
+            ..Default::default()
+        };
+        Self {
+            composer: String::new(),
+            messages,
+            thinking: false,
+            turn: Arc::new(Mutex::new(AiTurnState::default())),
+            threads: vec![initial_thread],
+            active_thread: 0,
+            dirty: false,
+            saved_at: None,
+            history_query: String::new(),
+            show_archived: false,
+            slash_selected: 0,
+            yolo: true,
+            continuous: false,
+            model_picker_open: false,
+            mode_picker_open: false,
+            expanded_thoughts: std::collections::HashSet::new(),
+            live_thought_expanded: false,
+            copied_msg_idx: None,
+            revealed: None,
+            editing_msg_idx: None,
+            edit_msg_input: String::new(),
+            thinking_start: None,
+            current_thought: None,
+            reasoning_active: false,
+            proposals: Vec::new(),
+        }
+    }
+}

@@ -426,3 +426,32 @@ impl HadesNativeState {
         true
     }
 }
+
+impl Default for SettingsState {
+    fn default() -> Self {
+        Self {
+            category: 0,
+            item: 0,
+            search: String::new(),
+            tab_size: 4,
+            format_on_save: true,
+            agent_temperature: 0.2,
+            agent_reasoning_budget: 4096,
+            block_outbound_network: false,
+            require_plan_approval: true,
+            apex_engine_models: std::collections::HashMap::new(),
+            show_welcome_on_startup: default_show_welcome(),
+            auto_save: AutoSaveMode::Off,
+            auto_save_dirty_since_ms: None,
+            inlay_hints_enabled: true,
+            theme_name: "Cursor Dark".to_string(),
+            font_size: 14,
+            line_numbers: true,
+            telemetry: false,
+            default_shell: "PowerShell".to_string(),
+            auto_approve_terminal: false,
+            auto_approve_file_write: true,
+            reasoning_effort: "High".to_string(),
+        }
+    }
+}

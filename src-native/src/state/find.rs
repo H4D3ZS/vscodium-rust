@@ -178,3 +178,18 @@ impl HadesNativeState {
         self.update_find_matches();
     }
 }
+
+impl Default for FindState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            query: String::new(),
+            match_count: 0,
+            case_sensitive: false,
+            regex: false,
+            whole_word: false,
+            replace: String::new(),
+            replace_mode: false,
+        }
+    }
+}

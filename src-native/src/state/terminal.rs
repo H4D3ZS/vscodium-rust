@@ -311,3 +311,47 @@ impl HadesNativeState {
         None
     }
 }
+
+impl Default for TerminalState {
+    fn default() -> Self {
+        Self {
+            lines: Vec::new(),
+            input: String::new(),
+            input_caret: 0,
+            active_prompt: String::new(),
+            spans: Vec::new(),
+            synced_revision: 0,
+            pty: None,
+            sessions: Vec::new(),
+            active_idx: 0,
+            blocks: Vec::new(),
+            history: Vec::new(),
+            history_idx: None,
+            warp_mode: false,
+            preferred_shell: if cfg!(windows) {
+                if ::engine::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
+                    "bash".to_string()
+                } else {
+                    "powershell".to_string()
+                }
+            } else {
+                std::env::var("SHELL")
+                    .ok()
+                    .map(|s| {
+                        if s.contains("zsh") {
+                            "zsh".to_string()
+                        } else if s.contains("fish") {
+                            "fish".to_string()
+                        } else {
+                            "bash".to_string()
+                        }
+                    })
+                    .unwrap_or_else(|| "bash".to_string())
+            },
+            cwd: std::path::PathBuf::new(),
+            filter_query: String::new(),
+            show_filter: false,
+            shell: crate::terminal_sh::HadesShell::new(),
+        }
+    }
+}

@@ -330,3 +330,18 @@ impl HadesNativeState {
         }
     }
 }
+
+impl Default for EditorState {
+    fn default() -> Self {
+        Self {
+            tabs: Vec::new(),
+            active_idx: None,
+            is_split: false,
+            active_pane: 0,
+            secondary_tabs: Vec::new(),
+            active_secondary_idx: None,
+            split_ratio: 0.5,
+            split_horizontal: false,
+        }
+    }
+}

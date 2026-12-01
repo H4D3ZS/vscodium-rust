@@ -295,3 +295,22 @@ impl HadesNativeState {
         }
     }
 }
+
+impl LanguageState {
+    pub fn new(root: &Path) -> Self {
+        Self {
+            lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.to_path_buf()))),
+            ext_host: Arc::new(Mutex::new(crate::editor::engine::vsx::ext_host::ExtHostBridge::spawn(root))),
+            code_actions: crate::editor::engine::code_actions::CodeActionState::new(),
+            rename: crate::editor::engine::rename::RenameState::new(),
+            references: crate::editor::engine::references::ReferencesState::new(),
+            sticky_scroll: crate::editor::engine::sticky_scroll::StickyScrollModel::new(),
+            minimap: crate::editor::engine::minimap::MinimapModel::new(),
+            bracket_pairs: crate::editor::engine::bracket_pairs::BracketPairState::default(),
+            multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState::default(),
+            hover_info: None,
+            hover_row: 0,
+            minimap_hover: None,
+        }
+    }
+}

@@ -209,3 +209,27 @@ impl HadesNativeState {
             ::engine::domain::workspace::whiteboard::Board::load(&self.whiteboard_path());
     }
 }
+
+impl Default for AutomationState {
+    fn default() -> Self {
+        Self {
+            list: Vec::new(),
+            draft_name: String::new(),
+            draft_prompt: String::new(),
+            draft_schedule: String::from("daily 09:00"),
+            draft_error: None,
+            checked_at: None,
+        }
+    }
+}
+
+impl Default for WhiteboardState {
+    fn default() -> Self {
+        Self {
+            board: Default::default(),
+            color: 0xe6e7e9,
+            width: 0.009,
+            drawing: false,
+        }
+    }
+}

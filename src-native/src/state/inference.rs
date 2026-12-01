@@ -470,3 +470,22 @@ impl HadesNativeState {
         self.save_session();
     }
 }
+
+impl InferenceState {
+    pub fn new(selected_model: String) -> Self {
+        Self {
+            chunks_indexed: 0,
+            indexing_status: "Idle".to_string(),
+            kv_running: false,
+            backend: "kortex".to_string(),
+            server_running: false,
+            server_pid: None,
+            selected_model,
+            claude_code_cli: true,
+            route_via: "Auto (Kortex proxy if running)".to_string(),
+            openai_url: "http://127.0.0.1:8000/v1".to_string(),
+            model_picker_open: false,
+            route_dropdown_open: false,
+        }
+    }
+}

@@ -22,6 +22,74 @@ pub struct ModelState {
     pub provider: Option<String>,
 }
 
+impl ModelState {
+    /// Model list is built from what this machine actually has: GGUFs found on
+    /// disk across Linux, macOS, and Windows, plus keyed cloud providers.
+    /// Returns the state and the default model id.
+    pub fn detect(root: &Path) -> (Self, String) {
+        // Model list is built from what this machine actually has: GGUFs found on
+        // disk, plus one entry per cloud provider whose API key is present.
+        let anthropic_api_key = HadesNativeState::read_initial_api_key("anthropic", "ANTHROPIC_API_KEY");
+        let openai_api_key = HadesNativeState::read_initial_api_key("openai", "OPENAI_API_KEY");
+        let gemini_api_key = HadesNativeState::read_initial_api_key("google", "GEMINI_API_KEY");
+        let deepseek_api_key = HadesNativeState::read_initial_api_key("deepseek", "DEEPSEEK_API_KEY");
+        let modelscope_api_key = HadesNativeState::read_initial_api_key("modelscope", "MODELSCOPE_API_KEY");
+
+        // Model list is built from what this machine actually has: GGUFs found on
+        // disk across Linux, macOS, and Windows, plus keyed cloud providers.
+        let local_models = HadesNativeState::scan_local_gguf_models(root);
+        let default_model = local_models
+            .iter()
+            .find(|m| m.to_lowercase().contains("escha"))
+            .or_else(|| local_models.iter().find(|m| m.to_lowercase().contains("tartarus")))
+            .or_else(|| local_models.first())
+            .cloned()
+            .or_else(|| {
+                if !anthropic_api_key.trim().is_empty() {
+                    Some("Claude (Anthropic API)".to_string())
+                } else if !openai_api_key.trim().is_empty() {
+                    Some("GPT (OpenAI API)".to_string())
+                } else if !gemini_api_key.trim().is_empty() {
+                    Some("Gemini (Google AI API)".to_string())
+                } else if !deepseek_api_key.trim().is_empty() {
+                    Some("DeepSeek V3 (DeepSeek API)".to_string())
+                } else if !modelscope_api_key.trim().is_empty() {
+                    Some("Qwen (ModelScope API)".to_string())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default();
+        let mut available_models = local_models;
+        for (label, key) in [
+            ("Claude (Anthropic API)", &anthropic_api_key),
+            ("GPT (OpenAI API)", &openai_api_key),
+            ("Gemini (Google AI API)", &gemini_api_key),
+            ("DeepSeek V3 (DeepSeek API)", &deepseek_api_key),
+            ("Qwen (ModelScope API)", &modelscope_api_key),
+        ] {
+            if !key.trim().is_empty() {
+                available_models.push(label.to_string());
+            }
+        }
+        let state = Self {
+            agent_mode: "Agent".to_string(),
+            agent_model: default_model.clone(),
+            available: available_models,
+            anthropic_key: anthropic_api_key,
+            openai_key: openai_api_key,
+            gemini_key: gemini_api_key,
+            deepseek_key: deepseek_api_key,
+            modelscope_key: modelscope_api_key,
+            byok: std::collections::HashMap::new(),
+            byok_loading: false,
+            byok_error: String::new(),
+            provider: None,
+        };
+        (state, default_model)
+    }
+}
+
 impl HadesNativeState {
     pub fn scan_dir_for_gguf(dir: &Path, models: &mut Vec<String>, depth: usize, max_depth: usize) {
         if depth > max_depth || !dir.is_dir() {
