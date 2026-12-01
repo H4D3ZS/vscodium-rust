@@ -35,7 +35,9 @@ impl FrameRetainer {
         }
     }
 
-    fn advance(&mut self) -> Vec<Arc<RenderImage>> {
+    /// The window-free half of [`sweep`](Self::sweep); public for headless soak tests.
+    #[doc(hidden)]
+    pub fn advance(&mut self) -> Vec<Arc<RenderImage>> {
         let now = PAINTING.with(|p| std::mem::take(&mut *p.borrow_mut()));
         let mut gone = std::mem::replace(&mut self.on_screen, now);
         gone.retain(|old| !self.on_screen.iter().any(|new| new.id == old.id));
