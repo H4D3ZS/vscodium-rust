@@ -10,6 +10,8 @@ mod call;
 mod payload;
 mod route;
 mod prompt;
+mod toolset;
+mod context;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};
@@ -73,3 +75,13 @@ macro_rules! lstep {
     };
 }
 pub(crate) use lstep;
+
+/// Applies a [`Flow::Done`] from a pre-loop phase; other flows are ignored.
+macro_rules! early {
+    ($e:expr) => {
+        if let $crate::domain::ai::engine::agent_loop::Flow::Done(s) = $e {
+            return Ok(s);
+        }
+    };
+}
+pub(crate) use early;

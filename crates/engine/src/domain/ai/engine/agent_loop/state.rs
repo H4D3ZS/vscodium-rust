@@ -65,6 +65,7 @@ pub struct LoopState {
     pub stream_stalled: bool,
     pub chat_message: ChatMessage,
     pub final_text: String,
+    pub mcp_tools: Vec<Value>,
     pub supports_native_tools_payload: bool,
     pub system_msg: String,
     pub system_blocks: Vec<Value>,
