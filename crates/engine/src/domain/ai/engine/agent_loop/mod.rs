@@ -18,6 +18,8 @@ mod parse_stream;
 mod turn;
 mod tool_exec;
 mod state;
+pub(crate) mod budget;
+pub(crate) mod taint;
 
 pub use state::{LoopState, StreamStats, ToolRun, YoloGuard};
 pub use prompt_parts::PromptParts;

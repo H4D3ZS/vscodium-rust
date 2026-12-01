@@ -215,7 +215,7 @@ impl Sentient {
         // Cursor-style autonomy: in persistent action modes, the user already
         // opted in by picking the mode. Auto-enable YOLO for the duration of
         let yolo_already_on = self.yolo_mode.load(Ordering::SeqCst);
-        let auto_yolo = st.is_persistent_mode && !st.is_chat_mode;
+        let auto_yolo = st.is_persistent_mode && !st.is_chat_mode && self.tool_invoker.policy.auto_mode();
         if auto_yolo && !yolo_already_on {
             self.set_yolo_mode(true);
             st.yolo_guard = Some(YoloGuard(self.yolo_mode.clone()));
@@ -248,6 +248,12 @@ impl Sentient {
         } else {
             50
         };
+
+        // Token / cost / wall-clock ceilings for this run; YOLO does not lift them.
+        st.budget = super::budget::RunBudget::new(self.tool_invoker.policy.limits(), st.is_local_provider);
+        if st.mode_str.as_str() != "Subagent" {
+            self.tool_invoker.policy.reset_run();
+        }
     }
 
     pub(crate) async fn detect_intent(&self, st: &mut LoopState) {

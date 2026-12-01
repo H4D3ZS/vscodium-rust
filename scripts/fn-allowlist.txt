@@ -37,7 +37,7 @@ crates/engine/src/domain/terminal/vt.rs:apply_csi
 crates/engine/src/domain/tools/dispatch.rs:call_tool
 crates/engine/src/domain/tools/dispatch.rs:handle_apex_tool
 crates/engine/src/domain/tools/fs_tools.rs:run_command
-crates/engine/src/domain/tools/schemas.rs:list_tools
+crates/engine/src/domain/tools/schemas.rs:tool_definitions
 crates/engine/src/domain/tools/security_tools.rs:ai_vuln_hunt
 crates/engine/src/domain/tools/security_tools.rs:deep_security_audit
 crates/engine/src/domain/tools/security_tools.rs:resolve_vuln_tiers

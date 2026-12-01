@@ -15,6 +15,7 @@ pub mod sentient;
 pub mod streaming;
 pub mod tool_hooks;
 pub mod types;
+pub mod policy_api;
 
 pub use sentient::*;
 pub use types::*;

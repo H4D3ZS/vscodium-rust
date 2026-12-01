@@ -1,6 +1,5 @@
 //! Tool schema catalog: list_tools() JSON definitions + canonical naming.
-use super::registry::AiTools;
-use super::registry::ToolDefinition;
+use super::registry::{AiTools, ToolDefinition};
 use serde_json::json;
 
 /// Construct a ToolDefinition from name, description, and JSON schema.
@@ -54,7 +53,8 @@ fn arr_prop(item_schema: serde_json::Value) -> serde_json::Value {
 }
 
 impl AiTools {
-    pub fn list_tools(&self) -> Vec<ToolDefinition> {
+    pub fn list_tools(&self) -> Vec<ToolDefinition> { Self::tool_definitions() }
+    pub fn tool_definitions() -> Vec<ToolDefinition> {
         vec![
             // ── Harness ──
             td("expand", "Restore the full JSON schema for a tool whose signature was compacted by the Kortex harness. Call this before using a tool if you're unsure of its exact arguments.",

@@ -939,11 +939,11 @@ pub fn render_agent_chat_body(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                this.state.chat.yolo = !this.state.chat.yolo;
+                                                this.state.chat.yolo = !this.state.chat.yolo; this.state.sync_auto_mode();
                                                 this.state.toast_manager.push_info(if this.state.chat.yolo {
-                                                    "Auto-Approve Mode: ON"
+                                                    "Auto mode: ON (tools run without asking; risky actions after untrusted input still ask)"
                                                 } else {
-                                                    "Review Edits Mode: Active"
+                                                    "Auto mode: OFF (every write and command asks)"
                                                 });
                                                 cx.notify();
                                             }),
@@ -954,7 +954,7 @@ pub fn render_agent_chat_body(
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted })
-                                                .child(if state.chat.yolo { "Auto-Approve" } else { "Review Edits" }),
+                                                .child(if state.chat.yolo { "Auto mode: ON" } else { "Auto mode: OFF" }),
                                         ),
                                 )
                                 // Clear chat button

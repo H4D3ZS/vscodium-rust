@@ -37,10 +37,12 @@ impl Sentient {
                                 &tr.tool_args_json.to_string(),
                                 Some(&self.permission_senders),
                                 Some(st.mode_str.as_str()),
+                                st.tainted,
                             )
                             .await
                             .map_err(|e| e.to_string())
                     };
+                    self.track_taint(st, tr);
 
                     // PostToolUse hooks — fire-and-forget, never blocks the turn.
                     if !matches!(pre_hook, crate::domain::ai::engine::tool_hooks::PreHookOutcome::Block(_)) {
@@ -56,6 +58,22 @@ impl Sentient {
                         }
                     }
         Ok(Flow::Next)
+    }
+
+    /// Taint bookkeeping for the auto-mode guard: a confirmed (or at least
+    /// executed) Dangerous call clears it; untrusted input sets it again.
+    fn track_taint(&self, st: &mut LoopState, tr: &ToolRun) {
+        use crate::domain::ai::tool_invoker::{classify_tool, ToolLevel};
+        let denied = tr.tool_result.as_ref().is_ok_and(|v| v.get("status").and_then(|s| s.as_str()) == Some("denied"));
+        if denied {
+            return;
+        }
+        if matches!(classify_tool(&tr.tool_name), ToolLevel::Dangerous) {
+            st.tainted = false;
+        }
+        if super::taint::taints_context(&self.ai_tools.get_root_path(), &tr.tool_name, &tr.tool_args_json) {
+            st.tainted = true;
+        }
     }
 
     pub(crate) async fn auto_apply_patch(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
@@ -233,6 +251,17 @@ impl Sentient {
                             }
                         }
                         Err(e) => format!("Error: {}", e),
+                    };
+                    // Every tool result is data the model did not write and the user
+                    // did not type: fence it (web tools already carry their own fence).
+                    let already_fenced = crate::domain::ai::provenance::ProvenanceConfig::from_env().enabled
+                        && crate::domain::tools::registry::AiTools::is_external_tool(
+                            crate::tool_aliases::canonical_tool_name(&tr.tool_name),
+                        );
+                    let tool_result_text = if already_fenced {
+                        tool_result_text
+                    } else {
+                        crate::domain::ai::provenance::fence_all(&tool_result_text, &format!("tool:{}", tr.tool_name))
                     };
 
                     st.messages.push(ChatMessage {

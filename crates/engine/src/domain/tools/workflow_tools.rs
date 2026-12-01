@@ -18,21 +18,6 @@ impl AiTools {
         }))
     }
 
-    pub(crate) async fn handle_save_knowledge_brief(&self, args: Value) -> Result<Value> {
-        let topic = args.get("topic").and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Missing topic"))?;
-        let content = args.get("content").and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Missing content"))?;
-        let root = self.root_path.lock().await.clone();
-        let briefs_dir = root.join(".kortex").join("knowledge_briefs");
-        std::fs::create_dir_all(&briefs_dir).map_err(|e| anyhow!("Create dir: {e}"))?;
-        let filename = format!("{}.md", topic.replace(' ', "_").to_lowercase());
-        let path = briefs_dir.join(&filename);
-        std::fs::write(&path, format!("# {}\n\n{}", topic, content))
-            .map_err(|e| anyhow!("Write: {e}"))?;
-        Ok(json!({ "status": "success", "topic": topic, "path": path.to_string_lossy() }))
-    }
-
     pub(crate) async fn handle_task_boundary(&self, args: Value) -> Result<Value> {
         let description = args.get("description").and_then(|v| v.as_str())
             .unwrap_or("Task boundary");

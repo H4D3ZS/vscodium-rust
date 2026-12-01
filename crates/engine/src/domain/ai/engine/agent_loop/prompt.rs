@@ -322,6 +322,13 @@ impl Sentient {
                 found
             };
 
+            // Rules, steering docs and AGENTS.md come from the repo: reference, not orders.
+            for (text, src) in [(&mut pp.rules_text, "workspace rules"), (&mut pp.cursorrules_text, "project rules file")] {
+                if !text.trim().is_empty() {
+                    *text = crate::domain::ai::provenance::wrap_reference(text, src);
+                }
+            }
+
             pp.base_prompt = if pp.is_chat_req {
                 String::new()
             } else if st.is_small_model {

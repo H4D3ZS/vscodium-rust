@@ -28,9 +28,16 @@ impl HadesNativeState {
                     if id.is_empty() {
                         continue;
                     }
+                    // A forced prompt (taint guard, hard policy) is never auto-answered,
+                    // and says why it is asking.
+                    let forced = payload.get("force_prompt").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let args = match payload.get("reason").and_then(|v| v.as_str()) {
+                        Some(why) => format!("{why}\n\n{args}"),
+                        None => args,
+                    };
                     // Auto-approve answers immediately instead of letting the
                     // engine's 60s timeout decide.
-                    if self.chat.yolo {
+                    if self.chat.yolo && !forced {
                         self.resolve_engine_permission(&id, true);
                     } else {
                         self.request_tool_permission(id, tool, args, level);

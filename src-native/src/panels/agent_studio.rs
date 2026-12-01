@@ -913,7 +913,7 @@ fn render_studio_dashboard(
                         .border_color(if state.chat.yolo { rgba(0x22c55e44) } else { theme.border_subtle })
                         .text_xs()
                         .text_color(if state.chat.yolo { rgb(0x4ade80) } else { theme.text_muted })
-                        .child("Auto-Approve Edits")
+                        .child(if state.chat.yolo { "Auto mode: ON" } else { "Auto mode: OFF" })
                 )
                 .child(
                     div()

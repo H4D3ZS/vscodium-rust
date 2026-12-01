@@ -8,7 +8,7 @@ use serde_json::json;
 impl Sentient {
     pub(crate) async fn merge_history(&self, st: &mut LoopState) -> Result<Flow> {
         // 1. Handle Slash Commands
-        if let Some(msg) = st.messages.last() {
+        if let Some(msg) = st.messages.last().filter(|m| m.role == "user") {
             if let Some(content) = &msg.content {
                 let cmd_text = content.as_str().trim().to_string();
                 match self.handle_slash_command(&cmd_text, &mut st.messages).await? {
@@ -121,7 +121,9 @@ impl Sentient {
                         }
                         st.messages.push(crate::ai_engine::ChatMessage {
                             role: "system".to_string(),
-                            content: Some(crate::ai_engine::MessageContent::Text(ctx)),
+                            content: Some(crate::ai_engine::MessageContent::Text(
+                                crate::domain::ai::provenance::wrap_reference(&ctx, "repository explorer"),
+                            )),
                             tool_calls: None,
                             tool_call_id: None,
                             metadata: None,
@@ -145,7 +147,7 @@ impl Sentient {
                         if !relevant.is_empty() {
                             st.project_memory.push_str(&format!(
                                 "\n### RELEVANT PRIOR KNOWLEDGE:\n{}\n",
-                                relevant
+                                crate::domain::ai::provenance::wrap_reference(&relevant, "recalled memory")
                             ));
                         }
                     }
@@ -168,7 +170,11 @@ impl Sentient {
             let kb_cap = if st.is_ultra_small { 200 } else if st.is_local_provider { 1000 } else { 5_000 };
             if let Ok(distilled) = self.knowledge_distiller.load_relevant(&kb_query, kb_cap) {
                 if !distilled.is_empty() {
-                    st.project_memory.push_str(&distilled);
+                    // Briefs are model-written and persist across sessions: untrusted.
+                    st.project_memory.push_str(&crate::domain::ai::provenance::wrap_reference(
+                        &distilled,
+                        "saved knowledge briefs",
+                    ));
                 }
             }
         }

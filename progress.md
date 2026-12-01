@@ -9,6 +9,7 @@ Updated: 2026-12-01
 ## In progress
 - craft-anything native integration (`feat/craft-anything`).
 - OWASP GenAI audit: LLM Top 10 2026, Agentic Top 10 2026, Agentic Skills Top 10 mapped to our agent, skills, retrieval, ACP, YOLO. Fixes follow, plus an OWASP-based "LLM/agentic app hunting" pack (CC BY-SA, attribution).
+  - `fix/agency-injection`: auto mode stays default-on but is user-only; unknown/MCP tools Dangerous + namespaced; all tool/rules/brief/retrieval text fenced; Kortex retrieval moved out of the system role; taint guard; run budgets. Open: UI setting for `auto_mode_taint_guard` (env `KORTEX_AUTO_TAINT_GUARD=0` for now), hard-policy hook `ToolInvoker::hard_policy_approval` awaits the path-deny-list worker.
 - Build-cache fix: replace huacnlee cargo fork with kache; profiles set in `.cargo/config.toml`.
 
 ## Open issues
