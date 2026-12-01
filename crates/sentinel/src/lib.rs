@@ -8,17 +8,22 @@
 //!   * Headless / native-gpui shell: globals `register()` + `engine()`.
 //! Domain code never imports `tauri::`.
 
+pub mod config_audit;
 pub mod crypto;
 pub mod db;
+pub mod deeplink;
 pub mod frida_presets;
 pub mod jbops;
 pub mod jwt;
 pub mod mobile;
 pub mod poc;
 pub mod report;
+pub mod scan_common;
 pub mod secrets;
 pub mod settings;
 pub mod sidecars;
+pub mod ssl_pin;
+pub mod webview;
 
 pub use settings::SentinelSettings;
 

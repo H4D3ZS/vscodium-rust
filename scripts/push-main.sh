@@ -10,7 +10,7 @@ cargo test --workspace >"$log" 2>&1 || { grep -E 'FAILED|panicked|^error' "$log"
 grep '^test result' "$log" | awk '{p+=$4} END {print "push-main: " p " tests passed"}'
 sh scripts/check-size.sh >/dev/null || fail "check-size"
 # The same ratchets CI runs (fmt/clippy/fn-length may only shrink).
-for c in crates/engine src-native crates/core crates/terminal crates/sentinel crates/mobhunt; do
+for c in crates/engine src-native crates/core crates/terminal crates/sentinel crates/mobhunt crates/mobile-tools; do
   sh scripts/fmt-ratchet.sh "$c" >/dev/null || fail "fmt-ratchet $c"
   sh scripts/clippy-ratchet.sh "$c" >/dev/null || fail "clippy-ratchet $c"
   sh scripts/check-fn-length.sh "$c" >/dev/null || fail "fn-length $c"

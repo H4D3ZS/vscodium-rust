@@ -12,6 +12,7 @@ core-kit = { path = "../core" }
 terminal = { path = "../terminal" }
 sentinel = { path = "../sentinel" }
 mobhunt = { path = "../mobhunt" }
+mobile-tools = { path = "../mobile-tools" }
 openvsx = { path = "../openvsx" }
 kortex-gac = { path = "../kortex-gac" }
 kortex-harness = { path = "../kortex-harness" }

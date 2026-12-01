@@ -14,7 +14,7 @@ pub mod fingerprint;
 pub mod indexing;
 pub mod knowledge;
 pub mod memory;
-pub mod mobile;
+pub use ::mobile_tools as mobile; // crates/mobile-tools
 pub use ::mobhunt; // crates/mobhunt
 pub mod safe_io;
 pub mod security;

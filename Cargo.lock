@@ -2721,6 +2721,7 @@ dependencies = [
  "kortex-verify",
  "lz4_flex",
  "mobhunt",
+ "mobile-tools",
  "notify 6.1.1",
  "openvsx",
  "portable-pty",
@@ -6309,6 +6310,32 @@ dependencies = [
  "tokio",
  "uuid",
  "walkdir",
+ "zip",
+]
+
+[[package]]
+name = "mobile-tools"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.21.7",
+ "bytes",
+ "chrono",
+ "core-kit",
+ "dirs 5.0.1",
+ "futures",
+ "idevice",
+ "jsonwebtoken",
+ "keyring",
+ "rand 0.8.6",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sysinfo 0.30.13",
+ "tempfile",
+ "tokio",
+ "uuid",
  "zip",
 ]
 

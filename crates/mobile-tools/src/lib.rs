@@ -12,6 +12,7 @@ pub mod ioscpy_bridge;
 pub mod vphone_cli; // vphone-cli / Virtualization.framework iOS guests
 pub mod wda_client;
 
+pub mod detach;
 pub mod ios_simulator;
 pub mod ios_stream;
 /// Listing simulators, so the native shell can see them.

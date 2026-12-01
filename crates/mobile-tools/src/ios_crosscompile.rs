@@ -118,7 +118,7 @@ pub fn resolve_sdk_root() -> Option<PathBuf> {
 
 /// Is the Rust `aarch64-apple-ios` target installed?
 fn rust_ios_target_installed() -> bool {
-    crate::process_ext::hidden_command("rustup")
+    core_kit::process_ext::hidden_command("rustup")
         .args(["target", "list", "--installed"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).contains("aarch64-apple-ios"))
@@ -128,7 +128,7 @@ fn rust_ios_target_installed() -> bool {
 fn which(bin: &str) -> Option<PathBuf> {
     // Not the `which` crate: it searches this process's `PATH`, which for a
     // Dock-launched app is launchd's four entries — no Homebrew clang, no lld.
-    crate::domain::services::runtime_env::resolve_tool(&[bin], None)
+    core_kit::runtime_env::resolve_tool(&[bin], None)
 }
 
 /// Report every prerequisite and exactly what to do about the missing ones.
@@ -139,7 +139,7 @@ pub fn ios_crosscompile_status() -> CrossCompileStatus {
     // zsign signs with a real cert/profile; ldid fake-signs for jailbroken or
     // emulator targets. Either is enough to produce a loadable binary.
     let signer = {
-        let tp = crate::domain::tools::tool_paths::find_named;
+        let tp = core_kit::tool_paths::find_named;
         tp("zsign").or_else(|| tp("ldid"))
     };
     let rust_target = rust_ios_target_installed();

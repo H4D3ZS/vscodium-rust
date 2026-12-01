@@ -305,7 +305,7 @@ mod mac {
             pixel_height: h,
             device_name: name.to_string(),
         });
-        crate::domain::mobile::ios_stream::set_meta(w, h, name, udid);
+        crate::ios_stream::set_meta(w, h, name, udid);
     }
 
     fn shutdown_other_booted(except_udid: Option<&str>) -> Result<(), String> {
@@ -480,12 +480,12 @@ mod mac {
 
     pub fn pause_mirror() {
         PAUSED.store(true, Ordering::SeqCst);
-        crate::domain::mobile::ios_stream::set_paused(true);
+        crate::ios_stream::set_paused(true);
     }
 
     pub fn resume_mirror() {
         PAUSED.store(false, Ordering::SeqCst);
-        crate::domain::mobile::ios_stream::set_paused(false);
+        crate::ios_stream::set_paused(false);
     }
 
     fn is_already_booted_boot_err(text: &str) -> bool {
@@ -616,9 +616,9 @@ mod mac {
             *ACTIVE_UDID.lock().unwrap() = u.clone();
         }
 
-        let stream_url = crate::domain::mobile::ios_stream::ensure_server().await?;
-        crate::domain::mobile::ios_stream::set_running(true);
-        crate::domain::mobile::ios_stream::set_paused(false);
+        let stream_url = crate::ios_stream::ensure_server().await?;
+        crate::ios_stream::set_running(true);
+        crate::ios_stream::set_paused(false);
 
         MIRROR_RUNNING.store(true, Ordering::SeqCst);
 
@@ -655,11 +655,11 @@ mod mac {
 
         let handle = tokio::spawn(async move {
             while let Some(jpeg) = frame_rx.recv().await {
-                crate::domain::mobile::ios_stream::publish_frame(jpeg);
+                crate::ios_stream::publish_frame(jpeg);
                 FRAMES_EMITTED.fetch_add(1, Ordering::SeqCst);
                 STREAM_READY.store(true, Ordering::SeqCst);
             }
-            crate::domain::mobile::ios_stream::set_running(false);
+            crate::ios_stream::set_running(false);
         });
 
         *CAPTURE_TASK.lock().unwrap() = Some(handle);
@@ -684,7 +684,7 @@ mod mac {
     ) -> Result<Value, String> {
         *PROFILE.lock().unwrap() = detect_mirror_profile();
         let profile = active_profile();
-        crate::domain::mobile::ios_stream::set_profile(profile.label);
+        crate::ios_stream::set_profile(profile.label);
 
         let target_udid = udid.clone().or_else(|| {
             list_devices_internal()
@@ -701,7 +701,7 @@ mod mac {
             let active = ACTIVE_UDID.lock().unwrap().clone();
             if target_udid.as_deref() == Some(active.as_str()) {
                 PAUSED.store(false, Ordering::SeqCst);
-                                crate::domain::mobile::ios_stream::set_paused(false);
+                                crate::ios_stream::set_paused(false);
                 let meta = STREAM_META.lock().unwrap().clone();
                 let reused = json!({
                     "ok": true,
@@ -712,7 +712,7 @@ mod mac {
                     "height": meta.as_ref().map(|m| m.pixel_height).unwrap_or(852),
                     "device_name": meta.as_ref().map(|m| m.device_name.clone()).unwrap_or_else(|| "iPhone".into()),
                     "mode": "stream",
-                    "stream_url": crate::domain::mobile::ios_stream::stream_url().unwrap_or_default(),
+                    "stream_url": crate::ios_stream::stream_url().unwrap_or_default(),
                 });
                 return Ok(reused);
             }
@@ -746,7 +746,7 @@ mod mac {
         kill_child(&CAPTURE_CHILD);
         kill_child(&INPUT_CHILD);
         *STREAM_META.lock().unwrap() = None;
-        crate::domain::mobile::ios_stream::stop_server();
+        crate::ios_stream::stop_server();
         Ok("iOS Simulator mirror stopped".into())
     }
 
@@ -967,7 +967,7 @@ pub fn ios_sim_session_state() -> Value {
 
 #[cfg(target_os = "macos")]
 pub fn ios_sim_stream_url() -> Option<String> {
-    crate::domain::mobile::ios_stream::stream_url()
+    crate::ios_stream::stream_url()
 }
 
 #[cfg(not(target_os = "macos"))]

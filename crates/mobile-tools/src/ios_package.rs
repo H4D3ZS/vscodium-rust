@@ -96,7 +96,7 @@ const DEV_ENTITLEMENTS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 "#;
 
 fn find_signer(name: &str) -> Option<PathBuf> {
-    crate::domain::tools::tool_paths::find_named(name)
+    core_kit::tool_paths::find_named(name)
 }
 
 /// Build `Payload/<App>.app`, sign it, zip to `.ipa`.
@@ -132,7 +132,7 @@ pub fn ios_package_app(req: PackageRequest) -> Result<PackageResult, String> {
     // something installable on a jailbroken device or emulator.
     if let (Some(p12), Some(prov)) = (req.cert_p12.as_ref(), req.mobileprovision.as_ref()) {
         if let Some(zsign) = find_signer("zsign") {
-            let mut c = crate::process_ext::hidden_command(&zsign);
+            let mut c = core_kit::process_ext::hidden_command(&zsign);
             c.arg("-k").arg(p12);
             if let Some(pw) = req.cert_password.as_ref() {
                 c.arg("-p").arg(pw);
@@ -164,7 +164,7 @@ pub fn ios_package_app(req: PackageRequest) -> Result<PackageResult, String> {
             let ents = app_dir.join("entitlements.plist");
             std::fs::write(&ents, DEV_ENTITLEMENTS)
                 .map_err(|e| format!("write entitlements: {e}"))?;
-            match crate::process_ext::hidden_command(&ldid)
+            match core_kit::process_ext::hidden_command(&ldid)
                 .current_dir(&app_dir)
                 .arg("-Sentitlements.plist")
                 .arg(&req.app_name)
