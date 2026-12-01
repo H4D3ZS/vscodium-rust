@@ -10,6 +10,7 @@ pub mod markdown_blocks;
 pub mod mcp_approval;
 pub mod nav_banners;
 pub mod quick_open;
+pub mod responsive;
 pub mod status_bar;
 pub mod thought_process;
 pub mod titlebar;
