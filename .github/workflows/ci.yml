@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [src-native, crates/engine, crates/core, xtask]
+        crate: [src-native, crates/engine, crates/core, crates/kortex-aim, crates/kortex-proxy, xtask]
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: dtolnay/rust-toolchain@stable

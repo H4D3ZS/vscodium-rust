@@ -37,7 +37,7 @@ Engine code reaches the UI only through the `EventSink` trait
 | **AI / agent** | `domain/ai/` | `Sentient` autonomous loop, streaming, context budgeting, tool dispatch, task planner, workflow engine, verify (MCTS) harness, prompt templates |
 | **Tools** | `domain/tools/` | tool implementations + the permission classifier (Safe / Dangerous) gate |
 | **APEX / offensive security** | `domain/security/`, `domain/sentinel/`, `domain/mobhunt/` | specialist orchestrator, red-team scan engine, finding distiller, recon, binary analysis, mobile static audit. Analysis is `Safe`; execution stays `Dangerous`. |
-| **Kortex services** | `kortex_gac/`, `kortex_kvcache/`, `kortex_retrieval/`, `kortex_vfs.rs`, `akashic.rs` | llama-server launcher, KV-slot cache proxy (:1537), in-process retrieval proxy (:1536, `kortex_retrieval::{start, stop, status}`), VFS daemon, Akashic sidecar. Plain async fns — no UI coupling. |
+| **Kortex services** | `kortex_gac/`, `kortex_kvcache.rs`, `kortex_retrieval.rs` (thin hosts over the `kortex-proxy` crate; the index lives in `kortex-aim`), `akashic.rs` | llama-server launcher, KV-slot cache proxy (:1537), in-process retrieval proxy (:1536, `kortex_retrieval::{start, stop, status}`), Akashic sidecar. Plain async fns — no UI coupling. |
 | **Memory / indexing** | `domain/memory/`, `domain/indexing/` | `.aim` snapshot format, semantic slots, rayon/tree-sitter indexer, embedding index |
 | **Editor / LSP / patching** | `domain/editor/`, `domain/shell/` | editor model, surgical SEARCH/REPLACE patch engine (`diffy`), shadow workspace, LSP routing, keybindings |
 | **Version control** | `domain/vcs/` | git2 operations, savepoints / rollback |

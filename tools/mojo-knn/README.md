@@ -73,6 +73,6 @@ gap — see `kortex/libaim/src/embed.rs::dot`.)
 3. A thin `libaim` feature `mojo-knn`: `extern "C"` decl of `topk_cosine`,
    `libloading::Library::new` at catalog open, used by `page_fault`'s
    re-rank step; a null-handle check falls back to the existing Rust `dot`
-   loop. The IDE resolves the lib via `kortex_bin::find_kortex_tool`.
+   loop. The IDE would need its own resolver (the old `kortex_bin` was removed).
 
 Until step 1 this directory is self-contained and the fork isn't required.
