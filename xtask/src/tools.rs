@@ -1,5 +1,6 @@
 //! Small dev commands that used to be shell/Python scripts:
-//! `cargo xtask tgrep`, `cargo xtask reduce-trace`, `cargo xtask mojo-fork`.
+//! `cargo xtask tgrep`, `cargo xtask reduce-trace`, `cargo xtask mojo-fork`,
+//! `cargo xtask build-ls`.
 
 use crate::{fail, on_path, repo_root, run};
 use serde_json::{json, Value};
@@ -31,6 +32,56 @@ pub fn tgrep() {
     if let Err(e) = r {
         fail(&e);
     }
+}
+
+/// Native language servers staged for the IDE (`crates/engine/binaries/lsp/`), where
+/// `lsp_native::resolve_exe` finds them: `(crate dir, binary name)`.
+const NATIVE_LS: &[(&str, &str)] = &[
+    ("crates/ls-json", "vscodium-json-ls"),
+    ("crates/ls-yaml", "vscodium-yaml-ls"),
+    ("crates/ls-css", "vscodium-css-ls"),
+    ("crates/ls-html", "vscodium-html-ls"),
+];
+
+/// `cargo xtask build-ls`: release-build the native JSON, YAML, CSS and HTML servers
+/// (standalone crates, each with its own lockfile) and copy them next to the other
+/// bundled servers. Pure Rust, no Node.
+pub fn build_ls() {
+    let root = repo_root();
+    let stage = root.join("crates/engine/binaries/lsp");
+    let r = (|| {
+        std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+        for (dir, bin) in NATIVE_LS {
+            let out = Command::new("cargo")
+                .args(["build", "--release", "--message-format=json-render-diagnostics", "--manifest-path"])
+                .arg(root.join(dir).join("Cargo.toml"))
+                .env("CARGO_SHARED_DEPS", "0")
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .map_err(|e| format!("cargo: {e}"))?;
+            if !out.status.success() {
+                return Err(format!("cargo build failed for {dir}"));
+            }
+            let built = executable_of(&String::from_utf8_lossy(&out.stdout), bin).ok_or_else(|| format!("no `{bin}` artifact reported by cargo"))?;
+            let name = format!("{bin}{}", std::env::consts::EXE_SUFFIX);
+            let dest = stage.join(&name);
+            std::fs::copy(&built, &dest).map_err(|e| format!("copy {built}: {e}"))?;
+            println!("OK: {}", dest.display());
+            run(Command::new(&dest).arg("--version"))?;
+        }
+        Ok(())
+    })();
+    if let Err(e) = r {
+        fail(&e);
+    }
+}
+
+/// `executable` path of the `bin` target `name` in cargo's JSON message stream.
+fn executable_of(messages: &str, name: &str) -> Option<String> {
+    messages.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| {
+        let is_bin = v["reason"] == "compiler-artifact" && v["target"]["name"] == name && v["target"]["kind"].as_array()?.iter().any(|k| k == "bin");
+        is_bin.then(|| v["executable"].as_str().map(String::from)).flatten()
+    })
 }
 
 /// `cargo xtask reduce-trace <trace.jsonl> [--prefill-tps N] [--wh-per-mtok N] [--json]`

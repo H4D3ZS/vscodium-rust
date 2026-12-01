@@ -78,6 +78,7 @@ pub(crate) use domain::ai::workflow_engine;
 pub use domain::correlation;
 pub(crate) use domain::editor::lsp;
 pub(crate) use domain::editor::lsp_bundle;
+pub(crate) use domain::editor::lsp_native;
 pub(crate) use domain::editor::lsp_router;
 pub(crate) use domain::extensions::context_key;
 pub use domain::fingerprint;

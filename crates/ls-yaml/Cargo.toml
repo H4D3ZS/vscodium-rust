@@ -1,0 +1,25 @@
+[package]
+name = "ls-yaml"
+version = "0.1.0"
+edition = "2021"
+description = "Native YAML language server (diagnostics, completion, hover, symbols, folding, basic formatting) on schema-engine"
+license = "MIT OR Apache-2.0"
+
+# Standalone: own lockfile for `cargo audit --file crates/ls-yaml/Cargo.lock`.
+[workspace]
+
+[lib]
+name = "ls_yaml"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vscodium-yaml-ls"
+path = "src/main.rs"
+
+[dependencies]
+schema-engine = { path = "../schema-engine", features = ["lsp"] }
+saphyr-parser = "0.4"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

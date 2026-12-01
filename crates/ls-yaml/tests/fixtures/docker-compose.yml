@@ -1,0 +1,20 @@
+x-common: &common
+  restart: unless-stopped
+  environment:
+    LOG: debug
+
+services:
+  web:
+    <<: *common
+    image: nginx:1.27
+    ports:
+      - "8080:80"
+    depends_on:
+      - db
+  db:
+    <<: *common
+    image: postgres:16
+    volumes:
+      - data:/var/lib/postgresql/data
+volumes:
+  data: {}

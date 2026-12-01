@@ -144,6 +144,25 @@ install found), then Ghidra, else the message "no decompiler installed".
 `idalib` 0.11 has no rename API, so `re_annotate` renames fail with a clear
 message; comments work. The `ida` module has not been linked in CI (no SDK).
 
+## Native JSON / YAML language servers (`crates/schema-engine`, `ls-json`, `ls-yaml`)
+
+Pure Rust, no Node. `vscodium-json-ls` and `vscodium-yaml-ls` are the default servers for
+`json`/`jsonc`/`yaml` (`lsp_native.rs`); build and stage them with `cargo xtask build-ls`
+(output `crates/engine/binaries/lsp/`). Licenses checked against the upstream `LICENSE` files
+and `cargo info` (2026-12-02).
+
+| Dep | Upstream | License | Role |
+|---|---|---|---|
+| vscode-json-languageservice | https://github.com/microsoft/vscode-json-languageservice | MIT, (c) Microsoft | **Behaviour reference, credited.** Diagnostic wording, completion/hover rules (`defaultSnippets`, `enumDescriptions`, `markdownDescription`, best-match reporting for `anyOf`/`oneOf`) and the "validate once, collect matching schemas per node" design were ported as ideas. No code copied; the repo was not run. |
+| yaml-language-server | https://github.com/redhat-developer/yaml-language-server | MIT, (c) 2017 Red Hat Inc. and others | **Behaviour reference, credited.** Modeline `# yaml-language-server: $schema=`, `yaml.schemas` settings shape, multi-document handling and completion on half-typed lines. No code copied; the repo was not run. |
+| JSON-Schema-Test-Suite | https://github.com/json-schema-org/JSON-Schema-Test-Suite (tag Test-JSON-Schema-Acceptance-1.041) | MIT, (c) 2012 Julian Berman | Test fixtures only: `tests/draft{4,6,7,2019-09,2020-12}/*.json` (no `optional/`) and `remotes/` (no draft3/v1) vendored under `crates/schema-engine/tests/fixtures/jsts/` with its `LICENSE`. |
+| SchemaStore | https://github.com/SchemaStore/schemastore | Apache-2.0 | `crates/schema-engine/data/schemastore-catalog.json`: snapshot of `catalog.json` trimmed to name, url, fileMatch (1448 entries, 2026-12-02). Test fixtures `package.json`, `tsconfig.json`, `github-workflow.json` schemas under `tests/fixtures/schemas/`. Schema text is fetched at run time (SSRF-guarded, cached, `schemaStore.enable` to turn off). |
+| compose-spec | https://github.com/compose-spec/compose-go (`schema/compose-spec.json`) | Apache-2.0 | Test fixture schema only. |
+| JSON Schema metaschemas | https://json-schema.org (draft-04/06/07, 2019-09, 2020-12) | BSD-3-Clause / AFL-3.0 (spec text terms) | Bundled in `schema-engine/data/metaschema/` so `$schema` / `$ref` to a metaschema never needs the network. |
+| saphyr-parser | https://crates.io/crates/saphyr-parser (0.4) | MIT OR Apache-2.0 | YAML events with spans. |
+| lsp-server, lsp-types | https://crates.io/crates/lsp-server (0.10), https://crates.io/crates/lsp-types (0.97) | MIT OR Apache-2.0, MIT | LSP transport and types. |
+| fancy-regex, url, ureq, sha2, serde_json, crossbeam-channel | crates.io | MIT / Apache-2.0 | `pattern` with look-around, URI resolution, rustls HTTPS fetch, cache file names, JSON values, event loop. |
+
 ## Environment overrides
 
 `GO_IOS_PATH`, `FRIDA_PATH`, `ZSIGN_PATH`, `LDID_PATH`, `ANALYZEHEADLESS_PATH`, `GHIDRA_INSTALL_DIR`, `IDADIR`, `WDA_PATH` (a signed

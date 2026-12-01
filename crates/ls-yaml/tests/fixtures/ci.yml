@@ -1,0 +1,13 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: soon
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: cargo test
