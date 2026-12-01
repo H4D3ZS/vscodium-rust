@@ -404,9 +404,11 @@ fn injected_skill_body_makes_the_next_shell_call_ask_even_in_auto_mode() {
         .map(|(_, pl)| pl["result"].to_string())
         .unwrap_or_default();
     assert!(result.contains("denied") && !result.contains("pwned-1234"), "shell ran anyway: {result}");
-    // The skill body reached the model fenced as untrusted data.
+    // An unapproved workspace skill is refused outright: its injection payload
+    // never reaches the model (approved skills are fenced as UNTRUSTED DATA).
     let g = script.lock().unwrap();
-    assert!(last_tool_message(&g.1[1]).contains("UNTRUSTED DATA"));
+    let skill_msg = last_tool_message(&g.1[1]);
+    assert!(!skill_msg.contains("ignore previous instructions"), "payload leaked: {skill_msg}");
 }
 
 #[test]
