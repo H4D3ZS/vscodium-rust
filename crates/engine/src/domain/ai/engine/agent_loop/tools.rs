@@ -7,12 +7,9 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 
 impl Sentient {
-
     pub(crate) async fn snapshot_proposal(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
                     // Edit-review: snapshot the file BEFORE an edit tool runs so we
                     // can surface a reviewable before/after diff afterwards. Edits
-                    // hit disk immediately (the tools write directly); the proposal
-                    // lets the user accept (keep) or reject (revert to this snapshot).
                     const PROPOSAL_EDIT_TOOLS: &[&str] = &[
                         "write_to_file", "search_replace_edit", "apply_shadow_patch",
                         "patch_file_content", "fast_apply", "apply_patch", "str_replace",
@@ -125,8 +122,6 @@ impl Sentient {
 
                     // PATH AUTO-CORRECTION: If the model guesses a wrong path (Linux
                     // paths like /home/user, /root, /testbed), auto-correct to the
-                    // project root. This prevents the model from wasting turns
-                    // exploring hallucinated directories.
                     let root_str = self.ai_tools.get_root_path().to_string_lossy().to_string();
                     if let Some(path_val) = tr.tool_args_json.get("path").and_then(|v| v.as_str()) {
                         let wrong_prefixes = ["/home/", "/root", "/testbed", "/Users/", "/workspace/"];
@@ -141,8 +136,6 @@ impl Sentient {
 
                     // Normalize frontend/Cursor-style argument names into the
                     // backend AiTools schema. This lets a model call either
-                    // `file_write({file_path, content})` or
-                    // `write_to_file({path, content})` and get real disk IO.
                     sub!(self.alias_arguments(st, tr).await?);
 
                     sub!(self.intercept_commands(st, tr).await?);

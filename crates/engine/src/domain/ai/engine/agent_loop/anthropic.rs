@@ -5,13 +5,8 @@ use serde_json::{json, Value};
 
 impl Sentient {
     pub(crate) async fn anthropic_payload(&self, st: &mut LoopState) -> Value {
-
                 // Transform messages for Anthropic API format.
                 // Anthropic requires:
-                //   - system messages excluded (passed as top-level "system" field)
-                //   - tool results: role="user" with content=[{type:"tool_result", tool_use_id, content}]
-                //   - assistant tool calls: role="assistant" with content=[..., {type:"tool_use", id, name, input}]
-                // We merge consecutive tool_result messages into a single user turn.
                 let mut anthropic_messages: Vec<Value> = Vec::new();
                 let mut pending_tool_results: Vec<Value> = Vec::new();
 

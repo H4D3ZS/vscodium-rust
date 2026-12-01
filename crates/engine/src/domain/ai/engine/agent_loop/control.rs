@@ -6,7 +6,6 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 
 impl Sentient {
-
     pub(crate) async fn yolo_nudge(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
                 // Yolo mode: if no completion keyword declared and iterations remain, keep pushing.
                 // Also reject completion if zero tools ran this turn (model trying to bail).
@@ -44,11 +43,6 @@ impl Sentient {
     pub(crate) async fn stall_guard(&self, st: &mut LoopState) -> Result<Flow> {
                 // Stall guard: a thinking model can spin for dozens of turns emitting
                 // only reasoning (no content, no tools, no completion keyword). Detect
-                // that and stop, returning the best answer captured so far, instead of
-                // burning iterations until the ceiling.
-                // A turn is a stall ONLY when there is genuinely nothing — no content,
-                // no reasoning, and no tool calls. Reasoning-only turns are valid for
-                // thinking models and should NOT count as stalls.
                 let has_reasoning = !st.reasoning_buf.trim().is_empty();
                 if st.final_text.trim().is_empty() && !has_reasoning && st.tools_run_this_turn == 0 {
                     st.empty_stall += 1;
@@ -70,18 +64,6 @@ impl Sentient {
     pub(crate) async fn no_tool_recovery(&self, st: &mut LoopState) -> Result<Flow> {
                 // Non-native-tool recovery: the turn produced content but ZERO
                 // executable tool calls (after native + MD-JSON + AutoApply
-                // extraction). Models that accept the `tools` array but never emit
-                // tool_calls (gemma-family fine-tunes, small locals) land here every
-                // turn; the generic YOLO nudge can't fix them because they never saw
-                // the text tool protocol. Recover deterministically:
-                //   1. downgrade the run to the explicit text-JSON tool protocol,
-                //   2. send a targeted corrective (cut-off / code-as-prose / no-op),
-                //   3. after 3 consecutive no-tool turns, stop gracefully with the
-                //      best answer instead of burning iterations.
-                // (This branch only runs when the turn yielded zero tool calls.)
-                // Trigger only on evidence of unfinished tool intent — a cut-off
-                // stream, code emitted as prose, or yolo mode — so a legitimate
-                // prose answer in agent mode still returns immediately below.
                 let turn_is_agentic = !st.tools.is_empty() && !st.is_chat_mode && st.tools_run_this_turn == 0
                     && (st.stream_stalled
                         || st.final_text.contains("```")
@@ -228,20 +210,8 @@ impl Sentient {
                     println!("[AI] Knowledge turn complete. Returning results from memory.");
                     return self.finalize_answer(st).await;
                 } else if st.is_persistent_mode {
-
                     // Cursor-style autonomous continuation. The model returned a
                     // text-only message; we treat this as "the model paused" and
-                    // nudge it to keep executing UNLESS it signaled completion.
-                    //
-                    // Only structured tokens count as completion signals. Earlier
-                    // versions also matched casual phrases like "READY FOR REVIEW",
-                    // "ALL DONE", "FULLY COMPLETE", and "EVERYTHING IS DONE" — but
-                    // those phrases appear naturally in audit/review responses
-                    // ("findings ready for review", "the refactor is fully
-                    // complete") and were terminating the loop after only 4 tool
-                    // calls on multi-step missions. The model now has to emit
-                    // the explicit token `MISSION_ACCOMPLISHED` or `TASK_COMPLETE`
-                    // (with the underscore) to stop the loop.
                     let upper = st.final_text.to_ascii_uppercase();
 
                     // Plan-mode pause: model output AWAITING_APPROVAL → pause loop until
@@ -253,14 +223,9 @@ impl Sentient {
 
                     // ── Act → Verify → self-fix gate ─────────────────────────────────
                     // Before honoring a completion keyword, if the executor edited code this
-                    // run, run the existing verify tool. Block completion while the build /
-                    // types are broken and feed the errors back so the model fixes them
-                    // (Cursor-style). Verify only runs at completion attempts, so the loop
-                    // pays the cargo-check cost a few times at most, not on every step.
                     sub!(self.verify_gate(st, iteration).await?);
                     sub!(self.nudge_or_finish(st, iteration).await?);
                 }
         Ok(Flow::Next)
     }
-
 }

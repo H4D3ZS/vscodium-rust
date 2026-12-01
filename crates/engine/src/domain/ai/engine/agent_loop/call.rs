@@ -5,7 +5,6 @@ use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 
 impl Sentient {
-
     pub(crate) async fn check_json_error(&self, st: &mut LoopState) -> Result<Flow> {
         let mut response = st.response.take().expect("send_request stores the response");
             // Some servers (Lemonade) return HTTP 200 with JSON error body + wrong
@@ -281,7 +280,6 @@ impl Sentient {
                 .trim()
                 .to_string();
             st.endpoint = self.get_endpoint(&st.active_provider, &st.req);
-
 
             let keyless_providers = ["antigravity", "vllm", "lmstudio", "lm-studio", "lm_studio", "litellm", "lite-llm", "lite_llm", "openwebui", "webchat", "lemonade", "kortex", "llama-server", "prism"];
             let is_keyless = keyless_providers.iter().any(|p| st.active_provider.to_lowercase().starts_with(p));

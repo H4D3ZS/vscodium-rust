@@ -3,7 +3,6 @@ use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 
 impl Sentient {
-
     pub(crate) async fn parse_fallback_tools(&self, st: &mut LoopState) {
             // Fallback for tool calling if not using native tool_calls (supports MD-JSON and raw NDJSON)
             // Also runs when native_tool_calls is empty but content has JSON tool calls.
@@ -40,7 +39,6 @@ impl Sentient {
                     }
                 }
             }
-
     }
 
     pub(crate) async fn record_assistant(&self, st: &mut LoopState) {
@@ -66,6 +64,5 @@ impl Sentient {
                 let mut state = self.conversation_state.lock().await;
                 *state = st.messages.clone();
             }
-
     }
 }

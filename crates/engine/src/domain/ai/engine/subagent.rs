@@ -1,17 +1,6 @@
 //! Per-thread nesting depth of `task`-tool sub-agents.
 // Depth of nested `Sentient::autonomous_loop` calls started by the `task`
 // tool, per thread.
-//
-// This was a process-global counter, which was fine while sub-agents ran one
-// at a time: the parent incremented it, the child read it through the global,
-// and `task` → `task` recursion was caught. Parallel fan-out breaks that — N
-// concurrent siblings would push a *global* counter to N and each would see
-// itself as N levels deep, so the second sibling rejected itself as nested.
-//
-// A sub-agent gets its own thread and its own current-thread runtime, so a
-// `tokio::task_local` would not survive the hop either. Instead each child
-// thread is told its own depth on entry, and everything its loop dispatches
-// runs on that same thread. Breadth is therefore free, depth is still bounded.
 thread_local! {
     static SUBAGENT_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }

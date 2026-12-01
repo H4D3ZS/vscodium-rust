@@ -4,7 +4,6 @@ use crate::domain::ai::engine::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
 use serde_json::Value;
 
 impl Sentient {
-
     pub(crate) async fn trim_tools(&self, st: &mut LoopState) {
         // For local backends: trim tools to a focused essential set.
         // Local models have limited context — 60+ tools wastes 8-12k tokens on schemas alone.
@@ -48,7 +47,6 @@ impl Sentient {
         if !st.is_social_turn && !st.is_ultra_small {
             crate::domain::security::opencyber::preset::promote_core_tools(&mut st.tools, &st.mcp_tools);
         }
-
     }
 
     pub(crate) async fn load_tools(&self, st: &mut LoopState) {
@@ -69,13 +67,6 @@ impl Sentient {
 
         // SECURITY TOOL AUGMENT. The frontend `req.tools` (Cursor-style schema list
         // in src/tool_registry.ts) ships NONE of the native offensive-security tools
-        // — no web_security_audit, deep_security_audit, apex_*, secrets_scan,
-        // weaponize_env, network_port_scanner. Because `req.tools`, when present,
-        // SHADOWS the full backend catalog, a BugBounty / "audit this url" turn was
-        // offered only browser+file tools and never the audit arsenal — so the model
-        // fell back to telling the user to "use OWASP ZAP / Burp" instead of acting.
-        // Merge the native security tools in (OpenAI shape, matching get_available_tools)
-        // whenever the turn is a security task, deduped by name.
         if !explicitly_empty_tools {
             let mode_l = st.req.mode.as_deref().unwrap_or("").to_lowercase();
             let task_l = st.messages.iter().rev()
@@ -119,6 +110,5 @@ impl Sentient {
                 }
             }
         }
-
     }
 }

@@ -6,10 +6,6 @@ impl Sentient {
     pub(crate) async fn promote_reasoning(&self, st: &mut LoopState) {
             // Thinking-model fallback: if the model streamed everything into
             // `reasoning_content` and produced no real content, promote the
-            // reasoning as the assistant message content. For thinking models
-            // (Qwen3.5-MTP, etc.) the reasoning IS the visible content — the
-            // model chose to put its output in reasoning_content instead of
-            // content. Tool calls can still fire normally alongside this.
             if st.full_content.trim().is_empty()
                 && !st.reasoning_buf.trim().is_empty()
             {
@@ -23,7 +19,6 @@ impl Sentient {
             for tc in &mut st.native_tool_calls {
                 tc.function.arguments = Self::sanitize_tool_arguments(&tc.function.arguments);
             }
-            
     }
 
     pub(crate) async fn emit_final_progress(&self, st: &mut LoopState) {
@@ -43,7 +38,6 @@ impl Sentient {
                     }));
                 }
             }
-
     }
 
     pub(crate) async fn clean_thinking(&self, st: &mut LoopState) {
@@ -78,8 +72,6 @@ impl Sentient {
 
             // Final safety net: if think/channel stripping (or an all-reasoning turn)
             // left content empty, promote the raw reasoning buffer as the assistant
-            // message content. Runs AFTER stripping, so it also recovers content the
-            // stripper consumed. Tool calls still execute normally.
             if st.full_content.trim().is_empty()
                 && !st.reasoning_buf.trim().is_empty()
             {
@@ -93,6 +85,5 @@ impl Sentient {
 
             // Emit final full content for integrity and to stop thinking state
             self.emit_event("ai-content", json!({ "content": st.full_content.trim() }));
-
     }
 }

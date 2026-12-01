@@ -20,8 +20,6 @@ impl Sentient {
 
                     // Execute the tool — with optional permission gate for dangerous ops.
                     // permission_senders lets the frontend dialog approve/deny before the
-                    // tool runs (B9 per-tool permission prompts); the emit now routes
-                    // through the EditorState sink inside the tool invoker.
                     tr.tool_result = if let crate::domain::ai::engine::tool_hooks::PreHookOutcome::Block(reason) = &pre_hook {
                         println!("[hooks] PreToolUse blocked {}: {}", tr.tool_name, reason);
                         Ok(json!({ "status": "blocked", "message": reason }))
@@ -155,9 +153,6 @@ impl Sentient {
                                 if !path.is_empty() {
                                     // For Rust files: run cargo check and inject compiler errors so the
                                     // model self-corrects on the next iteration. dev_cargo_diagnostics
-                                    // returns `errors` as a JSON ARRAY (not a string) plus a `success`
-                                    // bool — the previous `.as_str()` read always saw None, so Rust
-                                    // errors never reached the model. Read the array correctly.
                                     if path.ends_with(".rs") {
                                         let diag_args = json!({ "path": path }).to_string();
                                         if let Ok(diag) = self.tool_invoker.execute_tool("dev_cargo_diagnostics", &diag_args).await {
@@ -253,8 +248,6 @@ impl Sentient {
 
                     // HARD CAP: trim messages after every tool result to prevent
                     // unbounded growth. Keep system prompt + last 15 messages.
-                    // This is the REAL fix — without this, the Vec grows ~5-10K
-                    // chars per tool call and never shrinks until phase-wrap.
                     if st.cap_messages() {
                         // Sync to conversation_state so it stays consistent
                         {

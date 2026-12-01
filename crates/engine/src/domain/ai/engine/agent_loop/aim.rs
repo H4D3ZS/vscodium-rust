@@ -2,7 +2,6 @@ use super::LoopState;
 use crate::domain::ai::engine::sentient::Sentient;
 
 impl Sentient {
-
     pub(crate) async fn aim_map(&self, st: &mut LoopState) {
         let user_prompt_chars = st.req
             .messages
@@ -17,10 +16,6 @@ impl Sentient {
 
             // TOTAL-RECALL codebase map (not lossy RAG): inject the COMPLETE map
             // of every file + every symbol, sized to ~35% of the model's context
-            // window (4 chars/token), capped at 300KB. This gives the agent
-            // persistent, accurate knowledge of the whole codebase every turn —
-            // it answers structure/location questions instantly and only reads
-            // exact file bodies on demand.
             let ctx_tokens = Self::model_context_limit(&st.req.model).max(8000);
             // ~35% of context (4 chars/token) is the LOCAL total-recall budget.
             let raw_budget = (ctx_tokens.saturating_mul(4)).saturating_mul(35) / 100;
@@ -70,18 +65,11 @@ impl Sentient {
 
         // (Removed) The neural gist token is a base64-encoded embedding vector. Cloud
         // text APIs (Claude/Gemini) cannot decode an embedding back into meaning, so
-        // injecting it was pure wasted tokens (and noise in the prompt). True gist-token /
-        // soft-prompt compression only works on LOCAL models where we control the forward
-        // pass / KV cache — that is the aim-proxy path on :1536, not a text API. So the
-        // gist is injected as the compact text spans above, not as an opaque vector.
-
     }
 
     pub(crate) async fn aim_prune(&self, st: &mut LoopState) {
         // ── Kortex AIM Brain Injection ────────────────────────────────────────
         // The compact gist is ~100 tokens. Always inject for ALL providers —
-        // even 8K-context local models can afford it. Only the verbose full
-        // knowledge summary (thousands of tokens) is gated to cloud models.
         let tree_before;
         (tree_before, st.aim_indexed_files) = self
             .memory_store
@@ -112,10 +100,6 @@ impl Sentient {
     async fn aim_local_map(&self, st: &mut LoopState, indexed_count: usize, raw_budget: usize, user_prompt_chars: usize) {
                 // LOCAL: total-recall map, but sized for FAST FIRST-TOKEN. A large map on a
                 // small model means a long prompt-eval before the first token — which reads
-                // as "stuck/Thinking…". Keep it tight; the agent pulls more via
-                // aim_query_spans / grep / view_file on demand.
-                // When the user pastes a long spec (capstone objectives, etc.), shrink BRAIN
-                // so prompt + tools fit inside num_ctx.
                 let map_chars = if st.is_social_turn {
                     0
                 } else if st.is_ultra_small {
@@ -158,9 +142,6 @@ impl Sentient {
     async fn aim_cloud_map(&self, st: &mut LoopState, indexed_count: usize) {
                 // CLOUD: metered per token. Injecting the full 300KB map every turn is the
                 // reason AIM bloated cloud spend (gap #2). Inject only a compact structure
-                // summary + the AIM spans relevant to THIS request (~a few KB). The agent
-                // pulls more via aim_query_spans / view_file on demand — zero-grep preserved
-                // for what matters, ~90% fewer tokens than the full map.
                 if indexed_count > 0 {
                     let query_for_spans = st.req.messages.iter().rev()
                         .find(|m| m.role == "user")

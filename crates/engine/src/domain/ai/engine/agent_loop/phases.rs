@@ -62,8 +62,6 @@ impl Sentient {
         self.recall_context(st).await;
         // IMPORTANT: project_memory is NOT arbitrarily truncated here.
         // The Kortex gist (build_compact_gist) is already ~100 tokens.
-        // Raw file dumps above are capped per-source to prevent prompt-eval lag.
-        // All together this should stay well under 4K tokens for local models.
         self.explore_context(st).await;
         self.init_counters(st).await;
         sub!(self.merge_history(st).await?);
@@ -90,8 +88,6 @@ impl Sentient {
         self.plan_run(st).await;
         // ── Refusal recovery state ───────────────────────────────────────────
         // On a moralizing decline of an authorized action, reframe the
-        // authorization and retry on the SAME model (bounded). We never switch
-        // the user's chosen model.
         st.refusal_reframes = 0;
         Ok(Flow::Next)
     }

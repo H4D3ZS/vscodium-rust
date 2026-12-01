@@ -7,7 +7,6 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 
 impl Sentient {
-
     pub(crate) async fn finalize_answer(&self, st: &mut LoopState) -> Result<Flow> {
                 // If we reach here and there are no tool calls, and we aren't explicitly continuing
                 // in Sentient/Yolo mode, we are done with the autonomous loop.
@@ -188,10 +187,6 @@ impl Sentient {
     pub(crate) async fn refusal_recovery(&self, st: &mut LoopState) -> Result<Flow> {
                 // ── Refusal recovery ─────────────────────────────────────────
                 // If the model returned a moralizing decline on an authorized
-                // action, reframe the authorization and retry on the SAME model.
-                // We deliberately do NOT switch the user's chosen model — the
-                // operator picked it on purpose; silently swapping to a local
-                // local model is surprising and unwanted. Same model, just nudged.
                 if (st.prompt_demands_action || st.is_offensive_engagement)
                     && Self::is_refusal(&st.final_text, st.is_offensive_engagement)
                     && st.refusal_reframes < MAX_REFUSAL_REFRAMES

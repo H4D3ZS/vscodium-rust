@@ -4,7 +4,6 @@ use anyhow::Result;
 use serde_json::json;
 
 impl Sentient {
-
     pub(crate) async fn connectivity_preflight(&self, st: &mut LoopState) -> Result<()> {
         // Connectivity preflight: a down local server or an unloaded model is the
         // other silent-stall cause. Fail fast with a clear error when unreachable;
@@ -37,8 +36,6 @@ impl Sentient {
     pub(crate) async fn offload_preflight(&self, st: &mut LoopState) {
         // Offload preflight: predict CPU-spill BEFORE the run. A dense model that
         // spills to CPU on a small GPU can sit in silent prefill for minutes (the
-        // gemma-12B-on-8GB stall). Warn the user up front and remember the hint so
-        // a later stall can be attributed to offload rather than a dead server.
         st.offload_stall_hint = if st.is_local_provider {
             let pf = crate::gpu_offload::offload_preflight(&st.req.provider, &st.req.model);
             if pf.is_warning() {
@@ -59,15 +56,11 @@ impl Sentient {
         } else {
             None
         };
-
     }
 
     pub(crate) async fn classify_request(&self, st: &mut LoopState) {
         // Detect "local quantized model" providers early — used throughout the
         // function for budget decisions. The native /api backends (the antigravity local proxy,
-        // AND the local DeepSeek-ANE server (llama.cpp / MLX on Apple Silicon)
-        // all share the same constraints: limited context, smaller model so
-        // the tool catalog must be trimmed, prompts kept lean.
         let p = st.req.provider.to_lowercase();
         st.is_local_provider = p == "antigravity"
             || p == "kortex"
@@ -100,6 +93,5 @@ impl Sentient {
                 || t.contains("what can you do") || t.contains("tell me about yourself")
                 || t == "ping" || t == "test" || t.contains("are you alive") || t.contains("are you working")
         };
-
     }
 }

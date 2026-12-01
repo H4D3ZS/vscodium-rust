@@ -4,15 +4,9 @@ use anyhow::Result;
 use serde_json::{json, Value};
 
 impl Sentient {
-
     pub(crate) async fn force_tool_choice(&self, st: &mut LoopState) {
             // Force tool use for local models on the native /api path (llama.cpp / Lemonade)
             // — prevents them from outputting code as plain text instead of tool calls.
-            // Skip for small models (<14B) — they can't reliably produce tool calls
-            // when forced, and will output text instead. Let them use native calling
-            // naturally or fall back to JSON text parsing.
-            // Use a 14B threshold here (not 7B) because forced tool_choice with
-            // 31 tool schemas overwhelms models under ~14B params.
             let forced_tool_choice = st.is_native_api && !st.tools.is_empty() && !st.is_chat_mode
                 && st.supports_native_tools_payload
                 // Once we've seen this model ignore native tool calling, forcing
@@ -56,8 +50,6 @@ impl Sentient {
     pub(crate) async fn inject_tools(&self, st: &mut LoopState) -> Result<()> {
             // Always inject tools for local backends — even small models need
             // tool schemas so the model knows what tools exist. The
-            // supports_native_tools_payload flag only controls tool_choice,
-            // not whether tools are present in the payload.
             let tools_to_inject = !st.tools.is_empty() && !st.is_chat_mode && (
                 st.supports_native_tools_payload || st.is_native_api
             );
@@ -150,7 +142,6 @@ impl Sentient {
                     }
                 }
             }
-
     }
 
     /// Anthropic / OpenModel tool schema: `{ name, description, input_schema }`.
@@ -220,18 +211,10 @@ impl Sentient {
 
                     // Kortex harness (opt-in, KORTEX_HARNESS=1): for local models,
                     // fold the long tail of tool schemas into a compact Hermes
-                    // signature block + `expand` tool so a big catalog fits a
-                    // small n_ctx. No-op unless the env flag is set.
                     if st.is_native_api {
                         let mut hcfg = crate::kortex_harness::HarnessConfig::from_env();
                         // Default grammar-constrained tool-call JSON ON for the
                         // local/native backend (this branch is `is_native_api`
-                        // only). A GBNF grammar forces a small model to emit a
-                        // well-formed tool call instead of mangling or
-                        // hallucinating the JSON — the single biggest reliability
-                        // lever for local tool use. llama.cpp / Lemonade honour
-                        // the `grammar` field; cloud requests never reach here.
-                        // Still overridable with KORTEX_HARNESS_GRAMMAR=0.
                         hcfg.constrain_grammar =
                             crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
                         if hcfg.enabled {

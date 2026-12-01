@@ -5,7 +5,6 @@ use anyhow::Result;
 use serde_json::json;
 
 impl Sentient {
-
     pub(crate) async fn phase_telemetry(&self, st: &mut LoopState, iteration: usize) {
             // 1. PHASE TRACKING & TELEMETRY
             if st.req.mode.as_deref() == Some("Sentient") || st.req.mode.as_deref() == Some("Autonomous") {
@@ -59,8 +58,6 @@ impl Sentient {
     pub(crate) async fn inject_plan_directive(&self, st: &mut LoopState, _iteration: usize) {
             // Inject the one-shot PLAN-phase directive for the planner's iter-0. Downstream
             // try_parse_task_plan() lifts <TASK_PLAN> into the task-planner UI. The directive
-            // is stripped once iteration > 0 (see top of loop) so the executor is never told
-            // to withhold edits.
             if !st.is_chat_mode && st.advisor_plan_phase
                 && !st.messages.iter().any(|m| m.role == "system"
                     && m.content.as_ref().map(|c| c.as_str().contains("[PLAN PHASE")).unwrap_or(false))
@@ -86,7 +83,6 @@ impl Sentient {
                     ..Default::default()
                 });
             }
-
     }
 
     pub(crate) async fn detect_compat(&self, st: &mut LoopState) {
@@ -107,7 +103,6 @@ impl Sentient {
             } else {
                 false
             };
-
     }
 
     pub(crate) async fn fit_tool_results(&self, st: &mut LoopState) {
@@ -130,7 +125,6 @@ impl Sentient {
                 let keep = if mc >= 14 || st.active_model.to_lowercase().contains("14b") || st.active_model.to_lowercase().contains("15b") { 6 } else { 4 };
                 crate::agent_harness::compress_old_tool_results(&mut st.messages, keep);
             }
-
     }
 
     pub(crate) async fn select_route(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {

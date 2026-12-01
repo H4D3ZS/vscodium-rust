@@ -6,7 +6,6 @@ use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 
 impl Sentient {
-
     pub(crate) async fn ingest_lines(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
                 while let Some(pos) = st.stream.line_buffer.find('\n') {
                     if let Some(msg) = self.stopped_message() {
@@ -80,10 +79,6 @@ impl Sentient {
     pub(crate) async fn degenerate_check(&self, st: &mut LoopState) -> Result<Flow> {
                 // Catch a degenerate stream before it burns the whole
                 // max_tokens budget: a verbatim repetition lock, OR a collapse
-                // into punctuation / line-noise (the "morse code" failure on a
-                // low-bit quant). Scan whichever buffer is carrying the
-                // generation; on a hit, drop the bad tail (keep the clean
-                // prefix) and salvage the turn via the stall path.
                 let combined_len = st.full_content.len() + st.reasoning_buf.len();
                 if combined_len >= 400 && combined_len - st.stream.last_loop_scan_len >= 600 {
                     st.stream.last_loop_scan_len = combined_len;
@@ -151,12 +146,6 @@ impl Sentient {
 
             // Empty-stream detection: if the provider returned a 2xx response but
             // ZERO data lines (no content, no reasoning, no tool calls), the model
-            // is effectively unreachable in its current form — most commonly the
-            // named model is not actually loaded on the local server (the local backend/
-            // Lemonade/lmstudio), or the request shape is rejected silently. Rather
-            // than render a blank "(no response)" turn that looks like the agent is
-            // broken, fail loudly with an actionable message. This is the single
-            // most common "agent isn't working" symptom for local-model setups.
             if st.stream.sse_lines_seen == 0
                 && st.full_content.trim().is_empty()
                 && st.reasoning_buf.trim().is_empty()
@@ -198,11 +187,6 @@ impl Sentient {
             st.stream_stalled = false;
             // Token-level inter-token watchdog. The deadline is extended ONLY when
             // real output tokens arrive (content / reasoning / tool-call args) — never
-            // by SSE keepalive frames or other transport bytes. Two phases: a long
-            // cold-start budget (120s) covers model load + prompt prefill on local
-            // servers, then a tight warm budget (180s) once tokens are flowing, since
-            // a healthy stream never goes that long silent. On expiry we salvage what
-            // streamed so far instead of blocking the whole turn.
             st.stream.token_deadline =
                 std::time::Instant::now() + std::time::Duration::from_secs(COLD_START_SECS);
             // Monotonic fingerprint of everything that grows with generated tokens.
@@ -225,9 +209,6 @@ impl Sentient {
                     Err(_) => {
                         // Timed out waiting for the next chunk within the remaining
                         // token budget. Loop back: real tokens (if any) were already
-                        // counted above; otherwise the deadline check fires next pass
-                        // and salvages. Keepalive-only traffic can never get here
-                        // because it doesn't advance `activity`.
                         continue;
                     }
                 };

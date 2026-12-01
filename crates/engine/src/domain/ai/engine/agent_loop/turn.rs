@@ -53,10 +53,6 @@ impl Sentient {
     pub(crate) async fn reflection_checkpoint(&self, st: &mut LoopState, iteration: usize) {
             // ── Reflection checkpoint (long-horizon coherence + live plan progress) ──
             // Every few iterations in a persistent run, step the plan forward in the UI
-            // and inject a brief reflection so the model re-grounds against its plan
-            // instead of drifting. Only the latest reflection is kept (old ones are
-            // stripped) so context stays bounded; this adds context to the next model
-            // call rather than spending an extra round-trip.
             const REFLECT_EVERY: usize = 5;
             if st.is_persistent_mode && iteration > 0 && iteration % REFLECT_EVERY == 0 {
                 if !self.task_planner.get_steps().await.is_empty() {
@@ -77,14 +73,11 @@ impl Sentient {
                     ..Default::default()
                 });
             }
-
     }
 
     pub(crate) async fn fable_prompts(&self, st: &mut LoopState, iteration: usize) {
             // ── Fable-5 Critical Thinking: phase-specific reasoning prompts ──
             // Injects context-aware thinking prompts based on iteration count and
-            // whether recent actions failed. This is the core Fable-5 pattern:
-            // the model MUST reason before acting, not just act.
             {
                 // Small model plan injection: keep the model oriented by
                 // injecting a one-line status after each tool result.
@@ -156,7 +149,6 @@ impl Sentient {
                     }
                 }
             }
-
     }
 
     pub(crate) async fn tool_nudges(&self, st: &mut LoopState, iteration: usize) {
@@ -191,7 +183,6 @@ impl Sentient {
                     ..Default::default()
                 });
             }
-
     }
 
     pub(crate) async fn prepare_messages(&self, st: &mut LoopState, iteration: usize) {
@@ -208,6 +199,5 @@ impl Sentient {
                 &mut st.messages,
                 crate::agent_harness::DEFAULT_TOOL_RESULT_CHAR_BUDGET,
             );
-
     }
 }

@@ -84,7 +84,6 @@ impl Sentient {
                                 });
                             }
                         }
-
     }
 
     pub(crate) async fn parse_stream_tool_calls(&self, st: &mut LoopState, val: &Value, _delta_to_emit: &mut Option<String>, iteration: usize) {
@@ -120,13 +119,6 @@ impl Sentient {
                         }
                         // Extract native /api /api/chat tool calls.
                         //
-                        // This is the critical path for local and remote native /api servers
-                        // servers that return chunks shaped like:
-                        // { "message": { "tool_calls": [{ "function": { ... } }] } }
-                        //
-                        // Before this, capable Qwen/DeepSeek/MoE models could
-                        // choose a tool successfully and the IDE would ignore it,
-                        // making the agent look alive while doing nothing.
                         if let Some(tool_calls) = val["message"]["tool_calls"].as_array() {
                             for tc in tool_calls {
                                 let function = &tc["function"];
@@ -173,10 +165,6 @@ impl Sentient {
     pub(crate) async fn parse_anthropic_text(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>) {
                         // Anthropic: prompt-cache telemetry. message_start carries token
                         // usage incl. cache_read (billed ~0.1x) and cache_creation (~1.25x).
-                        // Lets you VERIFY caching works — cache_read climbs across a loop's
-                        // iterations once the stable prefix is warm. NOTE: this only applies
-                        // to the API (x-api-key, pay-per-token) path, not the claude.ai
-                        // subscription/WebUI path, which isn't billed per token.
                         if val["type"] == "message_start" {
                             let usage = &val["message"]["usage"];
                             let input = usage["input_tokens"].as_u64().unwrap_or(0);
@@ -197,7 +185,6 @@ impl Sentient {
                                 "cache_creation_input_tokens": cache_write,
                             }));
                         }
-
     }
 
     pub(crate) async fn parse_native_chat(&self, st: &mut LoopState, val: &Value, delta_to_emit: &mut Option<String>) {
@@ -325,8 +312,6 @@ impl Sentient {
                                 st.reasoning_buf.push_str(reasoning);
                                 // Cap the in-turn reasoning buffer — a verbose thinking
                                 // model (GLM / Qwen-MTP) can otherwise grow it to
-                                // hundreds of MB in one turn (backend RSS spike). Keep
-                                // the tail; only used for promotion when content empty.
                                 const MAX_REASONING_BUF: usize = 256_000;
                                 drain_front_to_cap(&mut st.reasoning_buf, MAX_REASONING_BUF);
                                 st.stream.tokens_count += reasoning.chars().count() / 4;
@@ -354,6 +339,5 @@ impl Sentient {
                                 }
                             }
                         }
-
     }
 }
