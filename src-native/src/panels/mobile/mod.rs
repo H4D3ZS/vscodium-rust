@@ -1,3 +1,4 @@
+type Th = crate::theme::Theme;
 use crate::app_state::HadesNativeState;
 use crate::domain::layout::EmulatorSubTab;
 use crate::panels::apex::get_apex_state;

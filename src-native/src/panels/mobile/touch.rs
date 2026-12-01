@@ -17,8 +17,15 @@ static RIPPLE: RwLock<Option<(f32, f32, Instant)>> = RwLock::new(None);
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Gesture {
-    Tap { nx: f64, ny: f64 },
-    Swipe { from: (f64, f64), to: (f64, f64), duration: f64 },
+    Tap {
+        nx: f64,
+        ny: f64,
+    },
+    Swipe {
+        from: (f64, f64),
+        to: (f64, f64),
+        duration: f64,
+    },
 }
 
 pub(super) fn set_bounds(b: Bounds) {
@@ -28,7 +35,11 @@ pub(super) fn set_bounds(b: Bounds) {
 }
 
 fn bounds() -> Bounds {
-    BOUNDS.read().ok().and_then(|g| *g).unwrap_or((0.0, 0.0, 390.0, 844.0))
+    BOUNDS
+        .read()
+        .ok()
+        .and_then(|g| *g)
+        .unwrap_or((0.0, 0.0, 390.0, 844.0))
 }
 
 /// Window position clamped into the screen, relative to its origin.
@@ -67,7 +78,12 @@ pub(super) fn release(x: f32, y: f32) -> Option<Gesture> {
     set_ripple(lx, ly);
     let (sx, sy, started) = PRESS.write().ok().and_then(|mut p| p.take())?;
     let (_, _, w, h) = bounds();
-    Some(classify((sx, sy), (lx as f64, ly as f64), (w as f64, h as f64), started.elapsed().as_secs_f64()))
+    Some(classify(
+        (sx, sy),
+        (lx as f64, ly as f64),
+        (w as f64, h as f64),
+        started.elapsed().as_secs_f64(),
+    ))
 }
 
 /// Last ripple position while it is still animating (350 ms).
@@ -79,7 +95,12 @@ pub(super) fn live_ripple() -> Option<(f32, f32, u128)> {
 
 /// Tap or swipe from a press at `start` and release at `end` (both local to a `size` canvas that
 /// letterboxes the phone). Short or quick movements count as taps.
-pub(super) fn classify(start: (f64, f64), end: (f64, f64), size: (f64, f64), elapsed: f64) -> Gesture {
+pub(super) fn classify(
+    start: (f64, f64),
+    end: (f64, f64),
+    size: (f64, f64),
+    elapsed: f64,
+) -> Gesture {
     let (w, h) = size;
     let aspect = PT_W / PT_H;
     let (disp_w, disp_h, off_x, off_y) = if w > 0.0 && h > 0.0 {
@@ -93,14 +114,24 @@ pub(super) fn classify(start: (f64, f64), end: (f64, f64), size: (f64, f64), ela
     } else {
         (390.0, 844.0, 0.0, 0.0)
     };
-    let norm = |v: f64, off: f64, disp: f64| if disp > 0.0 { ((v - off) / disp).clamp(0.0, 1.0) } else { 0.0 };
+    let norm = |v: f64, off: f64, disp: f64| {
+        if disp > 0.0 {
+            ((v - off) / disp).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
     let from = (norm(start.0, off_x, disp_w), norm(start.1, off_y, disp_h));
     let to = (norm(end.0, off_x, disp_w), norm(end.1, off_y, disp_h));
     let dist = ((end.0 - start.0).powi(2) + (end.1 - start.1).powi(2)).sqrt();
     if dist < 15.0 || (elapsed < 0.28 && dist < 32.0) {
         Gesture::Tap { nx: to.0, ny: to.1 }
     } else {
-        Gesture::Swipe { from, to, duration: elapsed.clamp(0.12, 0.55) }
+        Gesture::Swipe {
+            from,
+            to,
+            duration: elapsed.clamp(0.12, 0.55),
+        }
     }
 }
 
@@ -112,7 +143,9 @@ mod tests {
     fn short_press_is_a_tap_at_the_release_point() {
         // Canvas matches the phone aspect exactly, so there is no letterbox.
         let g = classify((207.0, 448.0), (210.0, 450.0), (414.0, 896.0), 0.1);
-        assert!(matches!(g, Gesture::Tap { nx, ny } if (nx - 0.507).abs() < 0.01 && (ny - 0.502).abs() < 0.01));
+        assert!(
+            matches!(g, Gesture::Tap { nx, ny } if (nx - 0.507).abs() < 0.01 && (ny - 0.502).abs() < 0.01)
+        );
     }
 
     #[test]

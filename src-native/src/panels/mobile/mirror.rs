@@ -27,7 +27,15 @@ struct Chip {
 
 impl Chip {
     const fn new(label: &'static str, bg: u32, hover: u32, text: u32) -> Self {
-        Self { label, bg, hover, text, border: None, weight: Some(FontWeight::MEDIUM), narrow: false }
+        Self {
+            label,
+            bg,
+            hover,
+            text,
+            border: None,
+            weight: Some(FontWeight::MEDIUM),
+            narrow: false,
+        }
     }
     const fn bordered(mut self, color: u32) -> Self {
         self.border = Some(color);
@@ -52,7 +60,11 @@ impl Chip {
             d = d.font_weight(w);
         }
         let hover = self.hover;
-        d.hover(move |s| s.bg(rgb(hover))).cursor_pointer().text_xs().text_color(rgb(self.text)).child(self.label)
+        d.hover(move |s| s.bg(rgb(hover)))
+            .cursor_pointer()
+            .text_xs()
+            .text_color(rgb(self.text))
+            .child(self.label)
     }
 }
 
@@ -65,7 +77,10 @@ struct DeviceAction {
 }
 
 const HOME_LOOK: Chip = Chip::new("Home", 0x1e2436, 0x2a334c, 0xffffff).bordered(0x2e364f);
-const VOLUME_LOOK: Chip = Chip::new("", 0x1e2436, 0x2a334c, 0x94a3b8).bordered(0x2e364f).weight(Some(FontWeight::BOLD)).narrow();
+const VOLUME_LOOK: Chip = Chip::new("", 0x1e2436, 0x2a334c, 0x94a3b8)
+    .bordered(0x2e364f)
+    .weight(Some(FontWeight::BOLD))
+    .narrow();
 
 const ACTIONS: [DeviceAction; 7] = [
     DeviceAction {
@@ -75,25 +90,37 @@ const ACTIONS: [DeviceAction; 7] = [
         run: |u| apex_ops::send_device_hardware_button_background(u, "home"),
     },
     DeviceAction {
-        chip: Chip { label: "Apps", ..HOME_LOOK },
+        chip: Chip {
+            label: "Apps",
+            ..HOME_LOOK
+        },
         offline: "Connect an iPhone via USB to interact",
         toast: "App Switcher gesture sent",
         run: |u| apex_ops::send_device_swipe_background(u, 414.0, 1750.0, 414.0, 1050.0, 0.42),
     },
     DeviceAction {
-        chip: Chip { label: "Lock", ..HOME_LOOK },
+        chip: Chip {
+            label: "Lock",
+            ..HOME_LOOK
+        },
         offline: "Connect an iPhone via USB to interact",
         toast: "Lock / Wake dispatched to iOS device",
         run: |u| apex_ops::send_device_hardware_button_background(u, "lock"),
     },
     DeviceAction {
-        chip: Chip { label: "−", ..VOLUME_LOOK },
+        chip: Chip {
+            label: "−",
+            ..VOLUME_LOOK
+        },
         offline: "Connect an iPhone via USB",
         toast: "Volume Down sent",
         run: |u| apex_ops::send_device_hardware_button_background(u, "volumeDown"),
     },
     DeviceAction {
-        chip: Chip { label: "+", ..VOLUME_LOOK },
+        chip: Chip {
+            label: "+",
+            ..VOLUME_LOOK
+        },
         offline: "Connect an iPhone via USB",
         toast: "Volume Up sent",
         run: |u| apex_ops::send_device_hardware_button_background(u, "volumeUp"),
@@ -113,7 +140,8 @@ const ACTIONS: [DeviceAction; 7] = [
 ];
 
 fn action_button(a: &DeviceAction, v: &DeviceView, cx: &mut Context<HadesAppView>) -> Div {
-    let (has_device, udid, offline, toast, run) = (v.has_device, v.udid.clone(), a.offline, a.toast, a.run);
+    let (has_device, udid, offline, toast, run) =
+        (v.has_device, v.udid.clone(), a.offline, a.toast, a.run);
     a.chip.render().on_mouse_down(
         MouseButton::Left,
         cx.listener(move |this, _e, _w, cx| {
@@ -128,7 +156,10 @@ fn action_button(a: &DeviceAction, v: &DeviceView, cx: &mut Context<HadesAppView
     )
 }
 
-pub fn render_physical_device_mirror(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+pub fn render_physical_device_mirror(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
     let v = {
         let a = get_apex_state().lock().unwrap_or_else(|e| e.into_inner());
         match a.connected_devices.first() {
@@ -150,7 +181,13 @@ pub fn render_physical_device_mirror(state: &HadesNativeState, cx: &mut Context<
             },
         }
     };
-    let chassis = Chassis { udid: &v.udid, name: &v.name, ios: &v.ios, has_device: v.has_device, mirror_active: v.mirror_active };
+    let chassis = Chassis {
+        udid: &v.udid,
+        name: &v.name,
+        ios: &v.ios,
+        has_device: v.has_device,
+        mirror_active: v.mirror_active,
+    };
     div()
         .flex()
         .flex_col()
@@ -160,7 +197,11 @@ pub fn render_physical_device_mirror(state: &HadesNativeState, cx: &mut Context<
         .bg(state.theme.bg_sidebar)
         .child(top_bar(&v, cx))
         .child(render_physical_iphone_xr_chassis(state, &chassis, cx))
-        .child(bottom_bar(&v, state.layout.focused == FocusedPanel::DeviceMirror, cx))
+        .child(bottom_bar(
+            &v,
+            state.layout.focused == FocusedPanel::DeviceMirror,
+            cx,
+        ))
 }
 
 fn bar() -> Div {
@@ -209,8 +250,16 @@ fn device_title(v: &DeviceView) -> impl IntoElement {
             div()
                 .text_xs()
                 .font_weight(FontWeight::BOLD)
-                .text_color(if v.has_device { rgb(0xffffff) } else { rgb(0xf87171) })
-                .child(if v.has_device { v.name.clone() } else { "OFFLINE".to_string() }),
+                .text_color(if v.has_device {
+                    rgb(0xffffff)
+                } else {
+                    rgb(0xf87171)
+                })
+                .child(if v.has_device {
+                    v.name.clone()
+                } else {
+                    "OFFLINE".to_string()
+                }),
         )
         .children(v.has_device.then(|| {
             div()
@@ -228,29 +277,36 @@ fn device_title(v: &DeviceView) -> impl IntoElement {
 fn stream_button(v: &DeviceView, cx: &mut Context<HadesAppView>) -> Div {
     let (has_device, active, udid) = (v.has_device, v.mirror_active, v.udid.clone());
     let (label, bg, hover) = if !has_device {
-        (if v.is_scanning { "Scanning..." } else { "Scan" }, 0x1a2030, 0x252e46)
+        (
+            if v.is_scanning { "Scanning..." } else { "Scan" },
+            0x1a2030,
+            0x252e46,
+        )
     } else if active {
         ("Stop", 0x7f1d1d, 0x991b1b)
     } else {
         ("▶ Start", 0x007acc, 0x0066aa)
     };
-    Chip::new(label, bg, hover, 0xffffff).weight(Some(FontWeight::BOLD)).render().on_mouse_down(
-        MouseButton::Left,
-        cx.listener(move |this, _e, _w, cx| {
-            let toasts = &mut this.state.toast_manager;
-            if !has_device {
-                apex_ops::trigger_device_refresh();
-                toasts.push_info("Scanning USB bus for iOS devices...");
-            } else if active {
-                apex_ops::stop_screen_mirror_background();
-                toasts.push_info("Screen mirror paused");
-            } else {
-                apex_ops::start_screen_mirror_background(udid.clone());
-                toasts.push_info("Screen mirror started");
-            }
-            cx.notify();
-        }),
-    )
+    Chip::new(label, bg, hover, 0xffffff)
+        .weight(Some(FontWeight::BOLD))
+        .render()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _e, _w, cx| {
+                let toasts = &mut this.state.toast_manager;
+                if !has_device {
+                    apex_ops::trigger_device_refresh();
+                    toasts.push_info("Scanning USB bus for iOS devices...");
+                } else if active {
+                    apex_ops::stop_screen_mirror_background();
+                    toasts.push_info("Screen mirror paused");
+                } else {
+                    apex_ops::start_screen_mirror_background(udid.clone());
+                    toasts.push_info("Screen mirror started");
+                }
+                cx.notify();
+            }),
+        )
 }
 
 fn pair_button(v: &DeviceView, cx: &mut Context<HadesAppView>) -> Div {
@@ -304,7 +360,9 @@ fn popout_button(cx: &mut Context<HadesAppView>) -> Div {
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null());
                     let _ = cmd.spawn();
-                    this.state.toast_manager.push_info("Device window launched (draggable, movable & resizable)");
+                    this.state
+                        .toast_manager
+                        .push_info("Device window launched (draggable, movable & resizable)");
                     cx.notify();
                 }
             }),
@@ -317,27 +375,40 @@ fn bottom_bar(v: &DeviceView, focused: bool, cx: &mut Context<HadesAppView>) -> 
         keys = keys.child(action_button(a, v, cx));
     }
     bar().px_1p5().child(keys).child(
-        div().flex().flex_row().items_center().gap_1p5().child(paste_button(v, cx)).child(focus_toggle(focused, cx)),
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .child(paste_button(v, cx))
+            .child(focus_toggle(focused, cx)),
     )
 }
 
 fn paste_button(v: &DeviceView, cx: &mut Context<HadesAppView>) -> Div {
     let (has_device, udid) = (v.has_device, v.udid.clone());
-    Chip::new("📋 Paste", 0x1e293b, 0x334155, 0x38bdf8).weight(Some(FontWeight::BOLD)).render().on_mouse_down(
-        MouseButton::Left,
-        cx.listener(move |this, _e, _w, cx| {
-            if !has_device {
-                this.state.toast_manager.push_info("Connect an iPhone via USB");
-                return;
-            }
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                apex_ops::paste_clipboard_to_device_background(udid.clone(), text.clone());
-                apex_ops::send_device_text_background(udid.clone(), text);
-                this.state.toast_manager.push_success("Clipboard pasted to iOS device");
-            }
-            cx.notify();
-        }),
-    )
+    Chip::new("📋 Paste", 0x1e293b, 0x334155, 0x38bdf8)
+        .weight(Some(FontWeight::BOLD))
+        .render()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _e, _w, cx| {
+                if !has_device {
+                    this.state
+                        .toast_manager
+                        .push_info("Connect an iPhone via USB");
+                    return;
+                }
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    apex_ops::paste_clipboard_to_device_background(udid.clone(), text.clone());
+                    apex_ops::send_device_text_background(udid.clone(), text);
+                    this.state
+                        .toast_manager
+                        .push_success("Clipboard pasted to iOS device");
+                }
+                cx.notify();
+            }),
+        )
 }
 
 /// Shows whether keyboard input is routed to the phone; clicking focuses the mirror.
@@ -368,5 +439,11 @@ fn focus_toggle(focused: bool, cx: &mut Context<HadesAppView>) -> impl IntoEleme
             }),
         )
         .child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(rgb(dot)))
-        .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(rgb(text)).child(label))
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(text))
+                .child(label),
+        )
 }
