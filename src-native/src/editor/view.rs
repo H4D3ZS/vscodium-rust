@@ -101,6 +101,22 @@ fn render_active_editor_tab(
     let cursor_row = tab.cursor_row;
     let cursor_col = tab.cursor_col;
     let cursors_list = tab.model.cursors.all_cursors();
+    // Squiggle ranges per row, built once per render so each visible line is a
+    // map lookup, not a scan of every diagnostic. Capped: a file with thousands
+    // of diagnostics gains nothing from drawing the later ones.
+    let mut squiggles_by_row: std::collections::HashMap<usize, Vec<(usize, usize, Rgba)>> =
+        std::collections::HashMap::new();
+    for d in tab.model.diagnostics.iter().take(2_000) {
+        let color = match d.severity {
+            crate::editor::engine::decorations::DiagnosticSeverity::Error => theme.status_red,
+            crate::editor::engine::decorations::DiagnosticSeverity::Warning => theme.status_yellow,
+            _ => theme.status_blue,
+        };
+        squiggles_by_row
+            .entry(d.row)
+            .or_default()
+            .push((d.start_col, d.end_col, color));
+    }
 
     div()
         .relative()
@@ -887,6 +903,10 @@ fn render_active_editor_tab(
                                                     ghost,
                                                     &inlays_here,
                                                     &brackets_here,
+                                                    squiggles_by_row
+                                                        .get(&line_idx)
+                                                        .map(Vec::as_slice)
+                                                        .unwrap_or(&[]),
                                                     is_focused,
                                                     theme,
                                                 ))
@@ -1151,6 +1171,23 @@ fn render_active_editor_tab(
         .into_any_element()
 }
 
+/// One run of same-styled text, with a wavy underline when it sits on a diagnostic.
+fn text_run(text: String, color: Rgba, squiggle: Option<Rgba>) -> Div {
+    let el = div().text_color(color).child(text);
+    match squiggle {
+        Some(c) => el.underline().text_decoration_wavy().text_decoration_color(c),
+        None => el,
+    }
+}
+
+/// Squiggle colour at `col`, preferring the first (most severe-first as published) range.
+fn squiggle_at(squiggles: &[(usize, usize, Rgba)], col: usize) -> Option<Rgba> {
+    squiggles
+        .iter()
+        .find(|(s, e, _)| *s <= col && col < *e)
+        .map(|(_, _, c)| *c)
+}
+
 fn render_monaco_line(
     line: &str,
     language: &str,
@@ -1159,6 +1196,7 @@ fn render_monaco_line(
     ghost: Option<(usize, &str)>,
     inlays: &[crate::editor::engine::inlay_hints::InlayHint],
     brackets: &[ColorizedBracket],
+    squiggles: &[(usize, usize, Rgba)],
     _is_focused: bool,
     theme: &Theme,
 ) -> impl IntoElement {
@@ -1208,6 +1246,7 @@ fn render_monaco_line(
         let has_bracket = (span_start..span_end).any(|c| bracket_col_map.contains_key(&c));
         let has_inlay = (span_start..span_end).any(|c| inlays_by_col.contains_key(&c));
         let has_ghost = ghost.is_some_and(|(g_col, _)| span_start <= g_col && g_col < span_end);
+        let has_squiggle = squiggles.iter().any(|(s, e, _)| *s < span_end && span_start < *e);
 
         let default_color = match span.token_type {
             TokenType::Keyword => theme.syn_keyword,
@@ -1221,22 +1260,33 @@ fn render_monaco_line(
             TokenType::Plain => theme.text_primary,
         };
 
-        if !has_bracket && !has_inlay && !has_ghost {
+        if !has_bracket && !has_inlay && !has_ghost && !has_squiggle {
             line_row = line_row.child(div().text_color(default_color).child(span.text.clone()));
             continue;
         }
 
         let mut cur_chunk = String::new();
+        let mut cur_ul: Option<Rgba> = None;
 
         for (char_idx, ch) in span.text.chars().enumerate() {
             let cur_col = span_start + char_idx;
 
+            let ul = squiggle_at(squiggles, cur_col);
+            if ul != cur_ul {
+                if !cur_chunk.is_empty() {
+                    line_row = line_row.child(text_run(
+                        std::mem::take(&mut cur_chunk),
+                        default_color,
+                        cur_ul,
+                    ));
+                }
+                cur_ul = ul;
+            }
+
             if let Some(hints_at_col) = inlays_by_col.get(&cur_col) {
                 if !cur_chunk.is_empty() {
                     line_row = line_row.child(
-                        div()
-                            .text_color(default_color)
-                            .child(std::mem::take(&mut cur_chunk)),
+                        text_run(std::mem::take(&mut cur_chunk), default_color, cur_ul),
                     );
                 }
                 for hint in hints_at_col {
@@ -1259,9 +1309,7 @@ fn render_monaco_line(
                 if g_col == cur_col {
                     if !cur_chunk.is_empty() {
                         line_row = line_row.child(
-                            div()
-                                .text_color(default_color)
-                                .child(std::mem::take(&mut cur_chunk)),
+                            text_run(std::mem::take(&mut cur_chunk), default_color, cur_ul),
                         );
                     }
                     line_row = line_row.child(
@@ -1276,9 +1324,7 @@ fn render_monaco_line(
             if let Some(&(r, g, b, _is_err)) = bracket_col_map.get(&cur_col) {
                 if !cur_chunk.is_empty() {
                     line_row = line_row.child(
-                        div()
-                            .text_color(default_color)
-                            .child(std::mem::take(&mut cur_chunk)),
+                        text_run(std::mem::take(&mut cur_chunk), default_color, cur_ul),
                     );
                 }
                 line_row = line_row.child(
@@ -1293,7 +1339,7 @@ fn render_monaco_line(
         }
 
         if !cur_chunk.is_empty() {
-            line_row = line_row.child(div().text_color(default_color).child(cur_chunk));
+            line_row = line_row.child(text_run(cur_chunk, default_color, cur_ul));
         }
     }
 
@@ -2241,6 +2287,7 @@ fn render_minimap_magnifier(
                             tokens,
                             &[],
                             None,
+                            &[],
                             &[],
                             &[],
                             false,

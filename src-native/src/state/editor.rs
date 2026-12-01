@@ -48,6 +48,9 @@ pub struct OpenTab {
     /// Set for non-text files; the editor area renders these instead of the
     /// text buffer, and saving is refused.
     pub preview: Option<TabPreview>,
+    /// When the text last changed and the language server hasn't seen it yet.
+    /// `AppState::sync_lsp_changes` debounces on this.
+    pub lsp_dirty_at: Option<std::time::Instant>,
 }
 
 impl OpenTab {
@@ -128,6 +131,7 @@ impl OpenTab {
             markdown_reader_mode: is_markdown,
             is_settings: false,
             preview: None,
+            lsp_dirty_at: None,
         }
     }
 
@@ -136,6 +140,7 @@ impl OpenTab {
     }
 
     pub fn refresh_line_tokens(&mut self) {
+        self.lsp_dirty_at = Some(std::time::Instant::now());
         let mut tokens = Vec::with_capacity(self.lines.len());
         let mut states = Vec::with_capacity(self.lines.len());
         let mut state = LexerState::Normal;
@@ -205,7 +210,7 @@ impl OpenTab {
             || self.line_tokens.len() != self.lines.len()
         {
             self.lines = new_lines;
-            self.refresh_line_tokens();
+            self.refresh_line_tokens(); // also marks the LSP copy stale
             return;
         }
 
@@ -220,6 +225,7 @@ impl OpenTab {
 
         self.lines = new_lines;
         if start_row < self.lines.len() {
+            self.lsp_dirty_at = Some(std::time::Instant::now());
             self.resync_tokens_from(start_row);
         }
     }

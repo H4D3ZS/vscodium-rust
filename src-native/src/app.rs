@@ -29,6 +29,8 @@ pub struct HadesAppView {
     pub _tick_task: Task<()>,
     pub _model_poll_task: Task<()>,
     completion_gen: u64,
+    /// Bumped on every edit/cursor move; a pending ghost-text request only lands if it still matches.
+    ghost_gen: u64,
     completion_in_flight: bool,
     completion_pending: bool,
     search_gen: u64,
@@ -148,6 +150,7 @@ impl HadesAppView {
                 if this.update_in(cx, |app, _window, cx| {
                     app.poll_auto_save(cx);
                     app.state.flush_chats_if_due();
+                    let diagnostics_changed = app.state.sync_lsp_changes();
                     // Host resources refresh on the idle cadence only — the
                     // sample walks the process table, so 4/s would be rude.
                     if idle_ticks % 20 == 0 && app.state.inference_health.visible {
@@ -173,7 +176,7 @@ impl HadesAppView {
                         || app.state.reasoning_active
                         || app.state.inference_health.probing;
                     idle_ticks = idle_ticks.wrapping_add(1);
-                    if active || changed || idle_ticks >= 4 {
+                    if active || changed || diagnostics_changed || idle_ticks >= 4 {
                         idle_ticks = 0;
                         cx.notify();
                     }
@@ -345,6 +348,7 @@ impl HadesAppView {
             _tick_task,
             _model_poll_task,
             completion_gen: 0,
+            ghost_gen: 0,
             completion_in_flight: false,
             completion_pending: false,
             search_gen: 0,
@@ -553,6 +557,189 @@ impl HadesAppView {
             });
         })
         .detach();
+    }
+
+    /// Ask the local completion model for ghost text once typing pauses.
+    /// Debounced 350ms; any newer keystroke (ghost_gen bump) or cursor move
+    /// makes the answer stale and it is dropped. Skipped while the IntelliSense
+    /// popup is open, since both would claim Tab.
+    fn schedule_ghost_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ghost_gen += 1;
+        let gen = self.ghost_gen;
+        let Some(tab) = self.state.active_tab() else {
+            return;
+        };
+        if tab.model.completions.is_open || tab.model.language == "plaintext" {
+            return;
+        }
+        let (row, col) = (tab.cursor_row, tab.cursor_col);
+        let language = tab.model.language.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(350))
+                .await;
+            let args = this
+                .update_in(cx, |app, _w, _cx| {
+                    if app.ghost_gen != gen {
+                        return None;
+                    }
+                    let tab = app.state.active_tab()?;
+                    if tab.cursor_row != row
+                        || tab.cursor_col != col
+                        || tab.model.completions.is_open
+                    {
+                        return None;
+                    }
+                    let sel = tab.model.cursors.primary;
+                    if !sel.is_empty() {
+                        return None;
+                    }
+                    let last = tab.lines.len().saturating_sub(1);
+                    let prefix = crate::editor::engine::edit_proposal::text_in_range(
+                        &tab.lines,
+                        (0, 0),
+                        (row, col),
+                    );
+                    let suffix = crate::editor::engine::edit_proposal::text_in_range(
+                        &tab.lines,
+                        (row, col),
+                        (last, usize::MAX),
+                    );
+                    // Mid-line: only the rest of this line is worth predicting.
+                    let single_line = !suffix.split('\n').next().unwrap_or("").trim().is_empty();
+                    Some(::engine::domain::ai::inline_completion::InlineCompletionArgs {
+                        prefix,
+                        suffix,
+                        language,
+                        single_line,
+                    })
+                })
+                .ok()
+                .flatten();
+            let Some(args) = args else { return };
+
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let text = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .ok()
+                    .and_then(|rt| {
+                        rt.block_on(::engine::domain::ai::inline_completion::ai_inline_completion(args)).ok()
+                    })
+                    .map(|c| c.text)
+                    .unwrap_or_default();
+                let _ = tx.send(text);
+            });
+            let Ok(text) = rx.await else { return };
+            if text.is_empty() {
+                return;
+            }
+            let _ = this.update_in(cx, |app, _w, cx| {
+                if app.ghost_gen != gen {
+                    return;
+                }
+                if let Some(tab) = app.state.active_tab_mut() {
+                    if tab.cursor_row == row && tab.cursor_col == col && !tab.model.completions.is_open {
+                        tab.model.ghost_text.set(text, row, col);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Cmd-K: send the instruction and the selection to the local edit model;
+    /// the answer comes back as a diff awaiting accept (Enter) or reject (Esc).
+    pub(crate) fn submit_inline_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use ::engine::domain::editor::inline_edit::{edit_selection, InlineEditArgs};
+        let st = &self.state.inline_edit;
+        if st.prompt.trim().is_empty() || st.is_generating {
+            return;
+        }
+        let (Some(range), Some(tab)) = (st.range, self.state.active_tab()) else {
+            self.state.toast_manager.push_info("Open a file to use inline edit");
+            return;
+        };
+        use crate::editor::engine::edit_proposal::text_in_range;
+        let last = tab.lines.len().saturating_sub(1);
+        let original = text_in_range(&tab.lines, range.0, range.1);
+        let args = InlineEditArgs {
+            instruction: st.prompt.clone(),
+            selection: original.clone(),
+            before: text_in_range(&tab.lines, (0, 0), range.0),
+            after: text_in_range(&tab.lines, range.1, (last, usize::MAX)),
+            language: tab.model.language.clone(),
+            base_url: None,
+            model: None,
+        };
+        self.state.inline_edit.is_generating = true;
+        self.state.inline_edit.error = None;
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || {
+            let res = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(rt) => rt.block_on(edit_selection(args)),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = tx.send(res);
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(res) = rx.await else { return };
+            let _ = this.update_in(cx, |app, _w, cx| {
+                let st = &mut app.state.inline_edit;
+                if !st.is_open {
+                    return; // dismissed while the model was thinking
+                }
+                st.is_generating = false;
+                match res {
+                    Ok(proposed) => {
+                        let p = crate::editor::engine::edit_proposal::EditProposal {
+                            start: range.0,
+                            end: range.1,
+                            original,
+                            proposed,
+                        };
+                        if p.is_noop() {
+                            st.error = Some("The model proposed no change.".into());
+                        } else {
+                            st.diff = Some(p.diff(&st.target_file));
+                            st.proposal = Some(p);
+                        }
+                    }
+                    Err(e) => st.error = Some(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Apply the held proposal as one undoable edit, unless the text moved on.
+    pub(crate) fn accept_inline_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.state.inline_edit.proposal.clone() else {
+            return;
+        };
+        let applied = match self.state.active_tab_mut() {
+            Some(tab) if !p.is_stale(&tab.lines) => {
+                tab.model.apply_text_edits(&[p.to_text_edit()]);
+                tab.sync_from_model();
+                tab.dirty = true;
+                true
+            }
+            _ => false,
+        };
+        if applied {
+            self.state.inline_edit.close();
+        } else {
+            self.state.inline_edit.proposal = None;
+            self.state.inline_edit.diff = None;
+            self.state.inline_edit.error =
+                Some("The text changed while the model was working; edit not applied.".into());
+        }
+        cx.notify();
     }
 
     pub fn open_file(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -1781,15 +1968,10 @@ impl HadesAppView {
                     return;
                 }
                 "enter" => {
-                    if !self.state.inline_edit.prompt.trim().is_empty() {
-                        let prompt = self.state.inline_edit.prompt.clone();
-                        let target = self.state.inline_edit.target_file.clone();
-                        let line = self.state.inline_edit.line_number;
-                        let msg = format!("In file {}, at line {}: {}", target, line, prompt);
-                        self.state.send_ai_prompt(&msg);
-                        self.state.toast_manager.push_info("AI Edit dispatched");
-                        self.state.inline_edit.close();
-                        cx.notify();
+                    if self.state.inline_edit.proposal.is_some() {
+                        self.accept_inline_edit(cx);
+                    } else {
+                        self.submit_inline_edit(window, cx);
                     }
                     return;
                 }
@@ -2327,9 +2509,28 @@ impl HadesAppView {
                         .active_tab()
                         .map(|t| t.cursor_row + 1)
                         .unwrap_or(1);
+                    // Edit the selection, or the current line when nothing is selected.
+                    let (range, selected) = match self.state.active_tab() {
+                        Some(t) => {
+                            let sel = t.model.cursors.primary;
+                            let (s, e) = (sel.start(), sel.end());
+                            let range = if sel.is_empty() {
+                                let len = t.current_line().chars().count();
+                                ((t.cursor_row, 0), (t.cursor_row, len))
+                            } else {
+                                ((s.row, s.col), (e.row, e.col))
+                            };
+                            let text = crate::editor::engine::edit_proposal::text_in_range(
+                                &t.lines, range.0, range.1,
+                            );
+                            (Some(range), text)
+                        }
+                        None => (None, String::new()),
+                    };
                     self.state
                         .inline_edit
-                        .open(100.0, 180.0, active_file, line, String::new());
+                        .open(100.0, 180.0, active_file, line, selected);
+                    self.state.inline_edit.range = range;
                     cx.notify();
                     return;
                 }
@@ -2912,6 +3113,20 @@ impl HadesAppView {
                                     return;
                                 }
                             }
+                            "right" if ctrl => {
+                                // Cmd/Ctrl-Right: accept one word of the suggestion.
+                                if let Some((piece, rest)) = tab.model.ghost_text.split_next_word() {
+                                    tab.model.insert_text(&piece); // clears the ghost
+                                    tab.sync_from_model();
+                                    tab.dirty = true;
+                                    if !rest.is_empty() {
+                                        let (r, c) = (tab.model.cursor_row(), tab.model.cursor_col());
+                                        tab.model.ghost_text.set(rest, r, c);
+                                    }
+                                    cx.notify();
+                                    return;
+                                }
+                            }
                             "escape" => {
                                 tab.model.ghost_text.clear();
                                 cx.notify();
@@ -2996,6 +3211,7 @@ impl HadesAppView {
                                 tab.insert_char(ch);
                             }
                             self.maybe_trigger_completions_async(typed, window, cx);
+                            self.schedule_ghost_text(window, cx);
                             cx.notify();
                         }
                         _ => {}
