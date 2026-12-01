@@ -12,7 +12,6 @@
 //! The placement heuristic is an experiment; it has not been benchmarked
 //! against plain `--n-gpu-layers` in this repository.
 
-mod api;
 mod argv;
 pub mod launcher;
 mod local_ggufs;
@@ -22,7 +21,6 @@ mod server_bin;
 pub mod theory;
 pub mod types;
 
-pub use api::*;
 pub use argv::{build_argv, LaunchOpts};
 pub use launcher::{
     await_healthy, current_server_info, launch, server_log_tail, stop_server, RunningInfo,

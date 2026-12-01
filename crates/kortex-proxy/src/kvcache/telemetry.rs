@@ -9,35 +9,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-/// A telemetry file larger than this is treated as corrupt rather than read into memory.
-const MAX_TELEMETRY_FILE_BYTES: u64 = 64 * 1024 * 1024;
-
-fn find_json_end(bytes: &[u8]) -> Option<usize> {
-    let mut brace_count = 0;
-    let mut in_string = false;
-    let mut escaped = false;
-
-    for (i, &b) in bytes.iter().enumerate() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        match b {
-            b'\\' => escaped = true,
-            b'"' => in_string = !in_string,
-            b'{' if !in_string => brace_count += 1,
-            b'}' if !in_string => {
-                brace_count -= 1;
-                if brace_count == 0 {
-                    return Some(i + 1);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 //  Kortex telemetry .aim VFS hookup
 // ─────────────────────────────────────────────────────────────────────────
@@ -189,89 +160,6 @@ fn write_telemetry_aim(path: &Path, state: &TelemetryState) -> std::io::Result<(
     fs::rename(&tmp, path)
 }
 
-fn read_telemetry_aim(path: &Path) -> Result<(TelemetryAimHeader, Vec<TelemetrySample>), String> {
-    let bytes = core_kit::read_bytes_capped(path, MAX_TELEMETRY_FILE_BYTES).map_err(|e| e.to_string())?;
-    let header_end = find_json_end(&bytes)
-        .ok_or_else(|| "Invalid .aim format: No JSON header found".to_string())?;
-    let header: TelemetryAimHeader = serde_json::from_slice(&bytes[..header_end])
-        .map_err(|e| format!("Failed to parse telemetry.aim header: {}", e))?;
-    let samples: Vec<TelemetrySample> = if header_end >= bytes.len() {
-        Vec::new()
-    } else {
-        serde_json::from_slice(&bytes[header_end..])
-            .map_err(|e| format!("Failed to parse telemetry.aim samples: {}", e))?
-    };
-    Ok((header, samples))
-}
-
-/// Load `telemetry.aim` (or the supplied path) from disk into the in-memory
-/// state. Safe to call from frontend boot; missing files yield a clean empty
-/// state without erroring.
-pub async fn aim_load_telemetry(path: Option<String>) -> Result<Value, String> {
-    let path_buf = path
-        .map(PathBuf::from)
-        .unwrap_or_else(default_telemetry_aim_path);
-    let mut guard = telemetry_state().lock().map_err(|e| e.to_string())?;
-    guard.path = Some(path_buf.clone());
-
-    if !path_buf.exists() {
-        guard.samples.clear();
-        guard.header = TelemetryAimHeader::default();
-        guard.dirty_count = 0;
-        return Ok(serde_json::to_value(&*guard).unwrap_or_else(|_| json!({})));
-    }
-
-    let (header, samples) = read_telemetry_aim(&path_buf)?;
-    guard.header = header;
-    guard.samples = samples.into_iter().collect();
-    guard.dirty_count = 0;
-    Ok(serde_json::to_value(&*guard).unwrap_or_else(|_| json!({})))
-}
-
-/// Append a single sample. Lifetime counters are bumped unconditionally;
-/// the ring buffer evicts the oldest entry once it overflows `capacity`.
-/// Every 16th append triggers a disk flush so we don't lose more than that
-/// many samples on a hard crash.
-pub async fn aim_append_telemetry(sample: TelemetrySample) -> Result<Value, String> {
-    let mut guard = telemetry_state().lock().map_err(|e| e.to_string())?;
-    guard.header.lifetime_samples = guard.header.lifetime_samples.saturating_add(1);
-    guard.header.lifetime_output_tokens = guard
-        .header
-        .lifetime_output_tokens
-        .saturating_add(sample.output_tokens);
-    guard.header.lifetime_input_tokens = guard
-        .header
-        .lifetime_input_tokens
-        .saturating_add(sample.input_tokens);
-    guard.header.lifetime_tokens_skipped = guard
-        .header
-        .lifetime_tokens_skipped
-        .saturating_add(sample.tokens_skipped);
-    if sample.cache_hit {
-        guard.header.lifetime_cache_hits = guard.header.lifetime_cache_hits.saturating_add(1);
-    }
-
-    let cap = guard.header.capacity.max(1);
-    guard.samples.push_back(sample);
-    while guard.samples.len() > cap {
-        guard.samples.pop_front();
-    }
-    guard.dirty_count = guard.dirty_count.saturating_add(1);
-
-    if guard.dirty_count >= 16 {
-        let path = guard
-            .path
-            .clone()
-            .unwrap_or_else(default_telemetry_aim_path);
-        // Best-effort flush; failures must not break the inference path
-        // that called us. The next flush attempt will catch up.
-        let _ = write_telemetry_aim(&path, &guard);
-        guard.dirty_count = 0;
-        guard.path = Some(path);
-    }
-    Ok(serde_json::to_value(&*guard).unwrap_or_else(|_| json!({})))
-}
-
 /// Update the cached "this is the model the KDKVC proxy is currently bound
 /// to" stamp. Called by `start_with` so even when the proxy is
 /// down, the IDE can read the .aim VFS and know what was last loaded.
@@ -315,23 +203,6 @@ pub async fn aim_flush_telemetry() -> Result<(), String> {
         .clone()
         .unwrap_or_else(default_telemetry_aim_path);
     write_telemetry_aim(&path, &guard).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-/// Wipe the ring buffer but keep lifetime counters. Useful when the user
-/// wants to start a fresh measurement window without forgetting their
-/// historical totals.
-pub async fn aim_clear_telemetry_samples() -> Result<(), String> {
-    let mut guard = telemetry_state().lock().map_err(|e| e.to_string())?;
-    guard.samples.clear();
-    guard.dirty_count = guard.dirty_count.saturating_add(1);
-    let path = guard
-        .path
-        .clone()
-        .unwrap_or_else(default_telemetry_aim_path);
-    let _ = write_telemetry_aim(&path, &guard);
-    guard.dirty_count = 0;
-    guard.path = Some(path);
     Ok(())
 }
 

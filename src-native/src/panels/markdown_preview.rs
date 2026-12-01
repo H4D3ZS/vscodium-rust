@@ -33,7 +33,6 @@ pub enum MarkdownBlock {
 pub struct TocItem {
     pub level: usize,
     pub text: String,
-    #[allow(dead_code)]
     pub block_idx: usize,
 }
 

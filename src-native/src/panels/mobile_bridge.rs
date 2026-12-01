@@ -35,14 +35,6 @@ pub struct MobileDeviceDescriptor {
     pub status: String,
 }
 
-/// Touch / tap gesture descriptor for native injection.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct TouchCoordinate {
-    pub x: f64,
-    pub y: f64,
-    pub pressure: Option<f32>,
-}
-
 /// Mobile device interaction client implemented natively in Rust.
 pub struct NativeMobileBridge {
     pub http_client: reqwest::blocking::Client,

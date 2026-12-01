@@ -75,12 +75,8 @@ cargo xtask mojo-fork                        # clone the fork onto branch 'korte
 cd modular && pixi install                  # pinned compiler + deps (no source build)
 
 pixi run mojo build max/kernels/src/kortex/knn.mojo \
-    --emit shared-lib -o ../src-tauri/binaries/kortex/libkortex_knn.so
+    --emit shared-lib -o ../tools/mojo-knn/libkortex_knn.so
 ```
-
-The IDE resolves `libkortex_knn.*` next to the other kortex binaries
-(`kortex_bin::find_kortex_tool`) and `dlopen`s it from libaim's `mojo-knn`
-feature; absent, libaim uses its Rust kernel. No hard dependency.
 
 ## Honest cost
 

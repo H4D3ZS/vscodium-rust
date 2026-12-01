@@ -205,11 +205,3 @@ pub fn start_coredevice_mirror_background(udid: String) {
         }
     }
 }
-
-pub fn stop_coredevice_mirror_background() {
-    if let Err(e) = ::engine::domain::mobile::coredevice::mirror_core::stop() {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[coredevice:err] {e}"));
-        }
-    }
-}

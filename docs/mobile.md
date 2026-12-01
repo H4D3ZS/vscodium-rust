@@ -10,29 +10,10 @@ Tap the canvas to send `input tap`. First-time SDK setup: install the Android co
 
 ## iPhone
 
-> **About our emulator.** VSCodium-Rust has its own iPhone emulator — a **Rust**
-> project (`src-tauri/src/iphone_emulator.rs` + `IPhoneEmulatorPanel.tsx`),
-> **still in development**. When it's finished it will be released publicly as its
-> own open-source component. Until then, use one of the tools below — the Devices
-> panel shells out to them.
-
-### macOS, Apple Silicon (recommended)
-
-On an M-series Mac with **16–32 GB RAM** you can run a real iOS VM without Xcode:
-
-| Tool | What it gives you | License |
-|------|-------------------|---------|
-| **[vphone-cli](https://github.com/Lakr233/vphone-cli)** by [Lakr233](https://github.com/Lakr233) | A full iPhone emulator **with a UI** — the easiest path. | MIT |
-| **[darwin-vm](https://github.com/jprx/darwin-vm)** by [jprx](https://github.com/jprx) | iOS/macOS in **QEMU** (iPhone 12–17, M1–M5). **Root shell + terminal only**, no touch UI — good for headless/CI and low-level work. | MIT |
-
-Both are third-party MIT projects — install them yourself and point the Devices
-panel at the binary. We don't vendor or redistribute them; all credit to their
-authors.
-
 ### macOS, with full Xcode installed
 
 The **iPhone** tab can drive a headless **Xcode Simulator mirror** (no
-`Simulator.app` window) — `src-tauri/src/ios_simulator.rs` + `MacIOSSimulatorPanel`.
+`Simulator.app` window) — `crates/engine/src/domain/mobile/ios_simulator.rs`.
 Requires:
 
 - Full **Xcode** (not just Command Line Tools) — `sudo xcode-select -s /Applications/Xcode.app`

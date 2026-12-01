@@ -172,8 +172,7 @@ A visible number is what turns an invisible optimization into trust.
 **Also landed 2026-09-06 (not in the original plan):** `kortex_harness` —
 deterministic tool-schema compression (Hermes-style compact signatures + an
 `expand` tool + GBNF grammar), `KORTEX_HARNESS=1` opt-in, wired into the proxy
-request path and the native agent loop. See
-`docs/kortex-context-engine-plan.md`.
+request path and the native agent loop.
 
 Each milestone lands with unit tests in the `store`/`proxy` test modules (the project's first-real-tests-here precedent).
 
