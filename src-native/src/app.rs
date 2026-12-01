@@ -1473,6 +1473,8 @@ impl HadesAppView {
 
 impl Render for HadesAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Record window width so the workspace can clamp panel widths responsively.
+        self.state.layout.last_window_w = window.viewport_size().width.into();
         // Poll live background PTY stdout, AI streaming turns and logcat
         self.state.sync_terminal_lines();
         self.state.poll_ai_turn();

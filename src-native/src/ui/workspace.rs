@@ -55,9 +55,10 @@ pub fn render_workspace(
                 // Activity Bar
                 .child(render_activity_bar(state, registry, cx))
                 // Collapsible Left Sidebar Panel (Polymorphic Registry Dispatch)
-                .children(
-                    (state.layout.left_open).then(|| render_left_sidebar(state, registry, cx)),
-                )
+                .children((state.layout.left_open).then(|| {
+                    let (lw, _) = state.layout.effective_widths(state.layout.last_window_w);
+                    render_left_sidebar_w(lw, state, registry, cx)
+                }))
                 // Left Sidebar Draggable Splitter
                 .children((state.layout.left_open).then(|| {
                     let is_resizing = state.layout.resizing_sidebar;
@@ -103,7 +104,10 @@ pub fn render_workspace(
                         )
                 }))
                 // Right Col 1: Cursor AI Agent Studio (Chat, Studio, Specs, AIM, Rules)
-                .children((state.layout.right_open).then(|| render_right_sidebar(state, cx)))
+                .children((state.layout.right_open).then(|| {
+                    let (_, rw) = state.layout.effective_widths(state.layout.last_window_w);
+                    render_right_sidebar_w(rw, state, cx)
+                }))
                 // Right Col 2 Draggable Splitter (iPhone Live Preview)
                 .children((state.layout.iphone_open).then(|| {
                     let is_resizing = state.layout.resizing_iphone;
@@ -221,7 +225,8 @@ fn render_reloading_overlay(
         )
 }
 
-fn render_left_sidebar(
+fn render_left_sidebar_w(
+    eff_width: f32,
     state: &HadesNativeState,
     registry: &PanelRegistry,
     cx: &mut Context<HadesAppView>,
@@ -232,7 +237,7 @@ fn render_left_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.layout.sidebar_width))
+        .w(px(eff_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_r_1()
@@ -1663,7 +1668,8 @@ fn render_bottom_panel(
         ))
 }
 
-fn render_right_sidebar(
+fn render_right_sidebar_w(
+    eff_width: f32,
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
@@ -1672,7 +1678,7 @@ fn render_right_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.layout.right_sidebar_width))
+        .w(px(eff_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_l_1()

@@ -22,6 +22,41 @@ pub struct LayoutState {
     pub resizing_right: bool,
     pub resizing_iphone: bool,
     pub resizing_bottom: bool,
+    /// Last observed window width (set each render), for responsive clamping.
+    pub last_window_w: f32,
+}
+
+impl LayoutState {
+    /// Visible left/right sidebar widths clamped so the editor keeps at least
+    /// `MIN_EDITOR` px. On a narrow window the two sidebars shrink
+    /// proportionally (the iphone mirror keeps its aspect-constrained width),
+    /// then spring back to the stored widths when the window grows again.
+    pub fn effective_widths(&self, window_w: f32) -> (f32, f32) {
+        const ACTIVITY: f32 = 48.0;
+        const MIN_EDITOR: f32 = 420.0;
+        let left = if self.left_open {
+            self.sidebar_width
+        } else {
+            0.0
+        };
+        let right = if self.right_open {
+            self.right_sidebar_width
+        } else {
+            0.0
+        };
+        let iphone = if self.iphone_open {
+            self.iphone_width + 5.0
+        } else {
+            0.0
+        };
+        let avail = (window_w - ACTIVITY - iphone - MIN_EDITOR).max(0.0);
+        let want = left + right;
+        if want <= avail || want <= 0.0 {
+            return (left, right);
+        }
+        let scale = avail / want;
+        (left * scale, right * scale)
+    }
 }
 
 impl HadesNativeState {
@@ -113,14 +148,15 @@ impl Default for LayoutState {
             bottom_tab: BottomPanelTab::Terminal,
             emulator_subtab: EmulatorSubTab::Device,
             focused: FocusedPanel::Editor,
-            sidebar_width: 260.0,
-            right_sidebar_width: 360.0,
+            sidebar_width: 248.0,
+            right_sidebar_width: 320.0,
             iphone_width: 390.0,
             bottom_height: 240.0,
             resizing_sidebar: false,
             resizing_right: false,
             resizing_iphone: false,
             resizing_bottom: false,
+            last_window_w: 1280.0,
         }
     }
 }
