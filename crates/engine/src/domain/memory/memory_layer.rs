@@ -5,8 +5,6 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct MemoryLayer {
-    #[allow(dead_code)]
-    root_path: PathBuf,
     hades_dir: PathBuf,
     /// Optional link to the AI engine's persistent memory store for semantic search.
     memory_store: Option<Arc<crate::memory_store::MemoryStore>>,
@@ -20,7 +18,6 @@ impl MemoryLayer {
         }
 
         Self {
-            root_path,
             hades_dir,
             memory_store: None,
         }

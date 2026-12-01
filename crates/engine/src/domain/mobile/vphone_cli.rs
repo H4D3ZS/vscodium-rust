@@ -1,8 +1,6 @@
 //! vphone-cli — real iOS guests through Apple's Virtualization.framework.
 //!
-//! Not to be confused with `mobile_toolchain`'s "vPhone", which is the
-//! Virtual-iPhone-Emulator (acheron / rax) project. This module drives
-//! Lakr233's `vphone-cli`, which ships as `VPhone.bundle` and boots a real iOS
+//! This module drives Lakr233's `vphone-cli`, which ships as `VPhone.bundle` and boots a real iOS
 //! kernel in a VM.
 //!
 //! Ported from upstream's Electron host service (`packages/desktop/src/host/

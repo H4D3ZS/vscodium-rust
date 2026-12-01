@@ -9,7 +9,6 @@ pub mod frameworks; // x-platform detection + build/run model (Flutter/RN first)
 pub mod ios_crosscompile; 
 pub mod ios_package; 
 pub mod ioscpy_bridge;
-pub mod mobile_toolchain;
 pub mod vphone_cli; // vphone-cli / Virtualization.framework iOS guests
 pub mod wda_client;
 

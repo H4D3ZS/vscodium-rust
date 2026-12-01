@@ -22,13 +22,6 @@ pub struct DiagnosticMarker {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GitGutterStatus {
-    Added,
-    Modified,
-    Deleted,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BracketMatch {
     pub open_pos: (usize, usize),
     pub close_pos: (usize, usize),

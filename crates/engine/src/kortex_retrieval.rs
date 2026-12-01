@@ -63,31 +63,3 @@ pub async fn stop() -> Result<(), String> {
     crate::akashic::stop();
     Ok(())
 }
-
-/// Convenience for the IDE: resolve the root (explicit `root`, else the editor's
-/// active root, else cwd) and the backend from `EditorState`, then `start`.
-pub async fn start_for_state(
-    state: &Arc<crate::EditorState>,
-    root: Option<String>,
-    rebuild: bool,
-) -> Result<u16, String> {
-    let root = match root.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-        Some(r) => PathBuf::from(r),
-        None => state
-            .editor
-            .active_root
-            .lock()
-            .await
-            .clone()
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
-    };
-    let backend = state.ai.engine.lemonade_base().await;
-    let sink = state.event_sink.read().ok().and_then(|g| g.clone());
-    start(StartOptions {
-        root,
-        backend,
-        rebuild,
-        sink,
-    })
-    .await
-}

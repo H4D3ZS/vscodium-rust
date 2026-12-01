@@ -37,27 +37,17 @@ pub const VIDEO_FLAG_CONFIG: u32 = 0x4;
 
 // ─── Message types ───────────────────────────────────────────────────────────
 
-#[allow(dead_code)]
 #[repr(u16)]
 enum MsgType {
     Hello = 1,
     HelloAck = 2,
-    CapabilitiesRequest = 3,
-    CapabilitiesResponse = 4,
     Authenticate = 5,
     StartStream = 10,
     StopStream = 11,
-    VideoFrame = 12,
     RequestKeyframe = 13,
     InputTouch = 20,
-    InputKey = 21,
     InputText = 22,
-    ClipboardSet = 31,
     SystemAction = 50,
-    KeyboardMode = 51,
-    Ping = 60,
-    Pong = 61,
-    Error = 70,
 }
 
 // ─── Handshake payloads (JSON) ───────────────────────────────────────────────
@@ -163,7 +153,6 @@ fn read_frame<R: Read>(r: &mut R) -> Result<Frame, String> {
 
 // ─── Touch / input encoding ──────────────────────────────────────────────────
 
-#[allow(dead_code)]
 #[repr(u8)]
 pub enum TouchPhase {
     Down = 0,
@@ -180,7 +169,6 @@ pub fn encode_touch(phase: TouchPhase, id: u8, x: f32, y: f32) -> Vec<u8> {
     v
 }
 
-#[allow(dead_code)]
 #[repr(u16)]
 pub enum SystemAction {
     Home = 1,

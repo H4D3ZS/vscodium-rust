@@ -93,7 +93,7 @@ fn native_registry_calls_a_real_stdio_server_through_the_guard() {
 fn a_server_that_exits_fails_fast_with_its_stderr() {
     let started = std::time::Instant::now();
     let args = vec!["-c", "echo 'No such container: opencyber-beta' >&2; exit 1"];
-    let result = runtime().block_on(crate::mcp_client::McpClient::spawn("sh", args));
+    let result = runtime().block_on(crate::mcp_client::McpClient::spawn_with_env("sh", args, &Default::default(), None));
     let error = format!("{:#}", result.err().expect("handshake must fail"));
     assert!(error.contains("No such container"), "{error}");
     assert!(started.elapsed() < std::time::Duration::from_secs(10));

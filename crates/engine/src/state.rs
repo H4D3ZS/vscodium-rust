@@ -311,7 +311,7 @@ impl EditorState {
 
         let shared_lsp_diags: lsp::DiagnosticsMap =
             Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new()));
-        let lsp_router_inst = crate::lsp_router::LspRouter::new(shared_lsp_diags.clone());
+        let lsp_router_inst = crate::lsp_router::LspRouter::new();
 
         Self {
             editor: EditorCore {

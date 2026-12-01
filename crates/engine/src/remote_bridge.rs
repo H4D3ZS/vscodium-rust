@@ -26,7 +26,7 @@ use futures::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -41,7 +41,6 @@ relevant files, make the change, verify it. Do not ask questions.";
 struct Handle {
     port: u16,
     token: String,
-    shutdown: oneshot::Sender<()>,
 }
 
 static SERVER: Mutex<Option<Handle>> = Mutex::new(None);
@@ -79,36 +78,26 @@ pub async fn remote_bridge_start_inner(
         .await
         .map_err(|e| format!("bind 127.0.0.1:{port} failed: {e}"))?;
 
-    let (tx, mut rx) = oneshot::channel::<()>();
     let tok = token.clone();
 
     tokio::spawn(async move {
         tracing::info!("[remote-bridge] listening on ws://127.0.0.1:{port}/agent");
         loop {
-            tokio::select! {
-                _ = &mut rx => {
-                    tracing::info!("[remote-bridge] shutting down");
-                    break;
+            let Ok((stream, peer)) = listener.accept().await else { continue };
+            let tok = tok.clone();
+            let engine = engine.clone();
+            let model = current_model.clone();
+            tokio::spawn(async move {
+                if let Err(e) = handle_conn(stream, tok, engine, model).await {
+                    tracing::debug!("[remote-bridge] {peer} closed: {e}");
                 }
-                accepted = listener.accept() => {
-                    let Ok((stream, peer)) = accepted else { continue };
-                    let tok = tok.clone();
-                    let engine = engine.clone();
-                    let model = current_model.clone();
-                    tokio::spawn(async move {
-                        if let Err(e) = handle_conn(stream, tok, engine, model).await {
-                            tracing::debug!("[remote-bridge] {peer} closed: {e}");
-                        }
-                    });
-                }
-            }
+            });
         }
     });
 
     *SERVER.lock().unwrap() = Some(Handle {
         port,
         token: token.clone(),
-        shutdown: tx,
     });
     Ok(RemoteInfo {
         running: true,
@@ -120,79 +109,7 @@ pub async fn remote_bridge_start_inner(
 
 /// Tauri command adapter — thin wrapper around `remote_bridge_start_inner`.
 
-pub async fn remote_bridge_stop_inner() -> Result<(), String> {
-    if let Some(h) = SERVER.lock().unwrap().take() {
-        let _ = h.shutdown.send(());
-    }
-    Ok(())
-}
 
-
-pub async fn remote_bridge_status_inner() -> Result<RemoteInfo, String> {
-    let g = SERVER.lock().unwrap();
-    Ok(match g.as_ref() {
-        Some(h) => RemoteInfo {
-            running: true,
-            port: h.port,
-            token: String::new(),
-            url: format!("ws://127.0.0.1:{}/agent", h.port),
-        },
-        None => RemoteInfo {
-            running: false,
-            port: 0,
-            token: String::new(),
-            url: String::new(),
-        },
-    })
-}
-
-
-/// Auto-start from `KORTEX_REMOTE=1` (`KORTEX_REMOTE_PORT` optional). Called
-/// from the Tauri setup hook. The token is logged once at info level so a
-/// local companion app can pick it up from the IDE log.
-pub fn maybe_autostart(state: std::sync::Arc<crate::EditorState>) {
-    let on = matches!(
-        std::env::var("KORTEX_REMOTE").ok().as_deref(),
-        Some("1") | Some("true") | Some("on")
-    );
-    if !on {
-        return;
-    }
-    let port = std::env::var("KORTEX_REMOTE_PORT")
-        .ok()
-        .and_then(|p| p.parse().ok());
-    tokio::spawn(async move {
-        // reuse the command body via a lightweight State shim isn't possible;
-        // inline the same start path.
-        let port = port.unwrap_or(DEFAULT_PORT);
-        let token = uuid::Uuid::new_v4().simple().to_string();
-        let Ok(listener) = TcpListener::bind(("127.0.0.1", port)).await else {
-            tracing::warn!("[remote-bridge] autostart: bind 127.0.0.1:{port} failed");
-            return;
-        };
-        let (tx, mut rx) = oneshot::channel::<()>();
-        let engine = state.ai.engine.clone();
-        let model = state.ai.current_model.lock().await.clone();
-        tracing::info!("[remote-bridge] autostarted — ws://127.0.0.1:{port}/agent?token={token}");
-        *SERVER.lock().unwrap() = Some(Handle {
-            port,
-            token: token.clone(),
-            shutdown: tx,
-        });
-        loop {
-            tokio::select! {
-                _ = &mut rx => break,
-                accepted = listener.accept() => {
-                    let Ok((stream, _peer)) = accepted else { continue };
-                    let (tok, engine, model) = (token.clone(), engine.clone(), model.clone());
-                    tokio::spawn(async move {
-                        let _ = handle_conn(stream, tok, engine, model).await;
-                    });
-                }
-            }
-        }
-    });
-}
 
 fn token_from_request(req: &Request, expected: &str) -> bool {
     // header first

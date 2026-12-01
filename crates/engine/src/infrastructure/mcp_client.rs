@@ -147,13 +147,6 @@ async fn with_stderr_reason(
 }
 
 impl McpClient {
-    /// Back-compat shim. New code should call `spawn_with_env` so the MCP
-    /// server actually receives the `env` (and `cwd`) declared in mcp.json.
-    #[allow(dead_code)]
-    pub async fn spawn(command: &str, args: Vec<&str>) -> Result<Arc<Self>> {
-        Self::spawn_with_env(command, args, &HashMap::new(), None).await
-    }
-
     /// Spawn an MCP server over stdio, honoring `env` and `cwd` from
     /// `mcp.json` (matching Cursor's behavior). Previously these were
     /// silently dropped, which broke any MCP needing API keys or

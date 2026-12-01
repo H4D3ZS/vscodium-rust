@@ -47,14 +47,6 @@ pub struct VegaScanOptions {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VegaScanProgress {
-    pub phase: String,
-    pub paths_total: usize,
-    pub paths_done: usize,
-    pub alerts_found: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VegaScanResult {
     pub target: String,
     pub paths_scanned: usize,

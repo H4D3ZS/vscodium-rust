@@ -415,17 +415,6 @@ async fn fire_single(
 
 // ── Known visibility labels (Google Discovery API) ────────────────────────────
 
-/// Visibility labels seen in the wild. Pass each to `visibility_label` field
-/// to probe endpoints gated behind them.
-pub const KNOWN_VISIBILITY_LABELS: &[&str] = &[
-    "GOOGLE_INTERNAL",
-    "GOOGLE_INTERNAL_CLOUD",
-    "TRUSTED_TESTER",
-    "GOOGLE_ALPHA",
-    "GOOGLE_BETA",
-    "GOOGLE_PARTNER",
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;

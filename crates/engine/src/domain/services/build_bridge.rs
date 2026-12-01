@@ -146,23 +146,6 @@ pub async fn list_projects(bridge_url: &str, api_key: &str) -> Result<Vec<Projec
     Ok(serde_json::from_value(rows).unwrap_or_default())
 }
 
-pub async fn rename_project(
-    bridge_url: &str,
-    api_key: &str,
-    project_id: &str,
-    name: &str,
-) -> Result<(), BridgeError> {
-    call(
-        bridge_url,
-        api_key,
-        reqwest::Method::PATCH,
-        &format!("/api/projects/{}", urlencoding::encode(project_id)),
-        Some(serde_json::json!({ "name": name })),
-    )
-    .await
-    .map(|_| ())
-}
-
 pub async fn delete_project(
     bridge_url: &str,
     api_key: &str,

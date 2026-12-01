@@ -86,7 +86,6 @@ pub(crate) use domain::indexing::embeddings;
 pub(crate) use domain::indexing::knowledge_distiller;
 pub(crate) use domain::indexing::ripgrep_search;
 pub(crate) use domain::indexing::structural_blueprints;
-pub use domain::indexing::symbols;
 pub use domain::indexing::vector_indexer;
 pub use domain::memory::aim_store;
 pub use domain::memory::context_quantizer;

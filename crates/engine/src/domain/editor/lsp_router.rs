@@ -1,6 +1,6 @@
 //! Multi-LSP router — per-file server resolution and client pool.
 
-use crate::lsp::{DiagnosticsMap, LspClient};
+use crate::lsp::LspClient;
 use crate::lsp_bundle::{self, BundledLspId};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -11,27 +11,15 @@ pub struct LspRouter {
     clients: HashMap<String, Arc<tokio::sync::Mutex<LspClient>>>,
     document_servers: HashMap<String, String>,
     active_server_id: Option<String>,
-    diagnostics: DiagnosticsMap,
     workspace_root_uri: Option<String>,
 }
 
-#[derive(Debug, Clone)]
-pub struct WorkspaceCandidate {
-    pub id: String,
-    pub label: String,
-    pub stacks: Vec<String>,
-    pub score: u8,
-    pub reason: String,
-    pub source: String,
-}
-
 impl LspRouter {
-    pub fn new(diagnostics: DiagnosticsMap) -> Self {
+    pub fn new() -> Self {
         Self {
             clients: HashMap::new(),
             document_servers: HashMap::new(),
             active_server_id: None,
-            diagnostics,
             workspace_root_uri: None,
         }
     }
@@ -220,36 +208,6 @@ pub fn bundled_id_for_extension(ext: &str) -> Option<BundledLspId> {
         "r" => Some(BundledLspId::R),
         _ => None,
     }
-}
-
-pub fn all_workspace_candidates(root: &Path, _config_dir: &Path) -> Vec<WorkspaceCandidate> {
-    let mut out: Vec<WorkspaceCandidate> = lsp_bundle::workspace_lsp_candidates(root)
-        .into_iter()
-        .map(|(id, score, reason)| WorkspaceCandidate {
-            id: id.as_str().to_string(),
-            label: id.label().to_string(),
-            stacks: id.stacks().iter().map(|s| s.to_string()).collect(),
-            score,
-            reason: reason.to_string(),
-            source: "bundled".into(),
-        })
-        .collect();
-
-    out.extend(
-        crate::lsp_native::workspace_candidates(root)
-            .into_iter()
-            .map(|(id, score, reason)| WorkspaceCandidate {
-                id: id.as_str().to_string(),
-                label: id.label().to_string(),
-                stacks: id.stacks().iter().map(|s| s.to_string()).collect(),
-                score,
-                reason: reason.to_string(),
-                source: "native".into(),
-            }),
-    );
-    out.sort_by_key(|a| std::cmp::Reverse(a.score));
-    out.dedup_by(|a, b| a.id == b.id);
-    out
 }
 
 #[cfg(test)]

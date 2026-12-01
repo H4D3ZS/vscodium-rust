@@ -274,10 +274,6 @@ pub async fn write_file(remote_file: String, content: String) -> Result<(), Stri
     Ok(())
 }
 
-pub fn active_session() -> Option<RemoteSession> {
-    REMOTE_SESSION.lock().ok().and_then(|g| g.clone())
-}
-
 fn sync_pull(user: &str, host: &str, port: u16, remote: &str, local: &Path) -> Result<(), String> {
     std::fs::create_dir_all(local).map_err(|e| e.to_string())?;
     if crate::domain::services::runtime_env::which("rsync").is_ok() {

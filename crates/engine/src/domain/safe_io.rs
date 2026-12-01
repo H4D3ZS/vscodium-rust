@@ -15,9 +15,6 @@ pub const MAX_TEXT_FILE_SIZE: u64 = 2_000_000;
 /// Maximum file size for binary reads (1MB). Used by extract_strings, etc.
 pub const MAX_BINARY_FILE_SIZE: u64 = 1_000_000;
 
-/// Maximum number of lines returned by search results.
-pub const MAX_SEARCH_LINES: usize = 500;
-
 /// Maximum stdout/stderr buffer size per command (100KB).
 pub const MAX_CMD_OUTPUT: usize = 100_000;
 
@@ -89,38 +86,6 @@ pub fn read_head_tail(path: &Path, head_lines: usize, tail_lines: usize) -> Resu
         result.push('\n');
     }
     Ok(result)
-}
-
-/// Memory budget check. Returns true if system has enough headroom.
-/// Uses current RSS from /proc/self/statm on Linux, or GlobalMemoryStatusEx on Windows.
-pub fn check_memory_headroom(_min_free_mb: u64) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(statm) = std::fs::read_to_string("/proc/self/statm") {
-            let parts: Vec<u64> = statm.split_whitespace()
-                .filter_map(|s| s.parse().ok())
-                .collect();
-            if parts.len() >= 2 {
-                let rss_pages = parts[1];
-                let page_size = 4096;
-                let rss_mb = (rss_pages * page_size) / (1024 * 1024);
-                // Assume 8GB total, check if we have headroom
-                return rss_mb < (8 * 1024) - min_free_mb;
-            }
-        }
-        true // Can't determine, assume OK
-    }
-    #[cfg(target_os = "windows")]
-    {
-        // On Windows, use a simple heuristic: check if we're under a memory limit
-        // The actual check would use GlobalMemoryStatusEx, but for now use a
-        // conservative approach based on allocation count
-        true
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    {
-        true
-    }
 }
 
 #[cfg(test)]

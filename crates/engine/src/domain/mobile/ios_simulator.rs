@@ -970,10 +970,6 @@ pub fn ios_sim_stream_url() -> Option<String> {
     crate::domain::mobile::ios_stream::stream_url()
 }
 
-pub async fn ios_sim_stream_status() -> crate::domain::mobile::ios_stream::StreamStatus {
-    crate::domain::mobile::ios_stream::stream_status().await
-}
-
 #[cfg(not(target_os = "macos"))]
 pub fn ios_sim_stream_url() -> Option<String> {
     None
