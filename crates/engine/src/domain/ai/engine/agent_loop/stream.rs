@@ -657,7 +657,8 @@ impl Sentient {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn read_stream(&self, st: &mut LoopState, response: reqwest::Response, iteration: usize) -> Result<Flow> {
+    pub(crate) async fn read_stream(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
+        let response = st.response.take().expect("send_request stores the response");
             let mut stream = response.bytes_stream();
             st.stream.line_buffer = String::new();
             

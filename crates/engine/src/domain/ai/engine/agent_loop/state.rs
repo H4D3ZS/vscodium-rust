@@ -65,6 +65,8 @@ pub struct LoopState {
     pub stream_stalled: bool,
     pub chat_message: ChatMessage,
     pub final_text: String,
+    pub is_native_api: bool,
+    pub response: Option<reqwest::Response>,
     pub stream: StreamStats,
     pub prefetched: std::collections::HashMap<usize, Result<Value, String>>,
     pub raw_completion_keyword: bool,

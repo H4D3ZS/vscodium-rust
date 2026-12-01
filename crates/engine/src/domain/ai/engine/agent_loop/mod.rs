@@ -5,6 +5,7 @@ mod tools;
 mod stream;
 pub(crate) mod slash;
 mod parse;
+mod call;
 mod state;
 
 pub use state::{LoopState, StreamStats, ToolRun};
