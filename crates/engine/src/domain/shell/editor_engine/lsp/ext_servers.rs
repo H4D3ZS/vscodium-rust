@@ -40,22 +40,36 @@ pub fn language_config(language: &str) -> Option<LanguageConfig> {
     configs().read().ok()?.get(&language.to_lowercase()).cloned()
 }
 
-/// Re-read the cache: refreshes language configs, returns the launchable servers
-/// (enabled AND user-approved for the exact current command), one entry per language id.
-pub fn extension_servers(cache: &Path) -> Vec<DetectedLsp> {
+/// What the extension cache provides: launchable servers (enabled AND user-approved
+/// for the exact current command, one per language id) and the language configs of
+/// enabled extensions. Pure: touches no global state.
+pub struct ExtensionLanguages {
+    pub servers: Vec<DetectedLsp>,
+    pub configs: HashMap<String, LanguageConfig>,
+}
+
+pub fn load_extension_languages(cache: &Path) -> ExtensionLanguages {
     let loaded = load_all(cache, &registry(cache), &which);
-    if let Ok(mut map) = configs().write() {
-        map.clear();
-        for l in loaded.iter().filter(|l| l.entry.enabled) {
-            for (lang, cfg) in &l.language_configs {
-                map.insert(lang.to_lowercase(), cfg.clone());
-            }
+    let mut configs = HashMap::new();
+    for l in loaded.iter().filter(|l| l.entry.enabled) {
+        for (lang, cfg) in &l.language_configs {
+            configs.insert(lang.to_lowercase(), cfg.clone());
         }
     }
-    approved_servers(&loaded)
+    let servers = approved_servers(&loaded)
         .into_iter()
         .map(|(language, s)| DetectedLsp { language: language.to_lowercase(), command: s.command, args: s.args })
-        .collect()
+        .collect();
+    ExtensionLanguages { servers, configs }
+}
+
+/// Re-read the cache, install its language configs process-wide, return its servers.
+pub fn extension_servers(cache: &Path) -> Vec<DetectedLsp> {
+    let ExtensionLanguages { servers, configs: loaded } = load_extension_languages(cache);
+    if let Ok(mut map) = configs().write() {
+        *map = loaded;
+    }
+    servers
 }
 
 #[cfg(test)]
@@ -98,15 +112,18 @@ mod tests {
             s.save(cache.path()).unwrap();
         };
         entry(None, true);
-        assert!(extension_servers(cache.path()).is_empty(), "unapproved must not launch");
-        assert_eq!(language_config("fakelang").unwrap().line_comment.as_deref(), Some("%%"));
+        // Uses the pure loader: other tests reload the process-wide config table in parallel.
+        let l = load_extension_languages(cache.path());
+        assert!(l.servers.is_empty(), "unapproved must not launch");
+        assert_eq!(l.configs["fakelang"].line_comment.as_deref(), Some("%%"));
 
         let cmd = exe.canonicalize().unwrap().to_string_lossy().into_owned();
         entry(Some(&cmd), true);
-        let s = extension_servers(cache.path());
+        let s = load_extension_languages(cache.path()).servers;
         assert_eq!((s[0].language.as_str(), s[0].command.as_str()), ("fakelang", cmd.as_str()));
         entry(Some(&cmd), false);
-        assert!(extension_servers(cache.path()).is_empty(), "disabled must not launch");
-        assert!(language_config("fakelang").is_none(), "disabled extension contributes no config");
+        let l = load_extension_languages(cache.path());
+        assert!(l.servers.is_empty(), "disabled must not launch");
+        assert!(!l.configs.contains_key("fakelang"), "disabled extension contributes no config");
     }
 }

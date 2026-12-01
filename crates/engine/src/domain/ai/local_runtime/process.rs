@@ -107,12 +107,11 @@ mod tests {
 
     #[test]
     fn free_port_is_bindable_and_preferred_port_is_honoured_when_free() {
-        let p = free_port().unwrap();
-        assert!(std::net::TcpListener::bind(("127.0.0.1", p)).is_ok());
         // Parallel tests may grab a just-freed port between our check and the
         // call, so retry with fresh ports: a port that is free must be honoured.
         let honoured = (0..20).any(|_| {
             let q = free_port().unwrap();
+            // port_or_free binds q itself, so this also proves free_port's port is bindable.
             port_or_free(q).unwrap() == q
         });
         assert!(honoured, "a free preferred port was never honoured");
