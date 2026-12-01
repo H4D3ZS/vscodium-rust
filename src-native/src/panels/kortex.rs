@@ -118,7 +118,7 @@ pub fn render_kortex_panel(
                                 .text_xs()
                                 .text_color(theme.accent)
                                 .font_weight(FontWeight::MEDIUM)
-                                .child(vscode_rust_app::domain::indexing::embeddings::default_embed_model())
+                                .child(::engine::domain::indexing::embeddings::default_embed_model())
                         )
                 )
                 .child(

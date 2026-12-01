@@ -63,7 +63,7 @@ EOF
 install -Dm 644 debian/vscodium-rust.desktop %{buildroot}%{_datadir}/applications/vscodium-rust.desktop
 
 # Icon
-install -Dm 644 src-tauri/icons/icon.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/vscodium-rust.png
+install -Dm 644 crates/engine/icons/icon.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/vscodium-rust.png
 
 # AppStream metainfo
 install -Dm 644 debian/vscodium-rust.metainfo.xml %{buildroot}%{_datadir}/metainfo/vscodium-rust.metainfo.xml

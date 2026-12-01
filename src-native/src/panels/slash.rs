@@ -12,7 +12,7 @@ use crate::app_state::HadesNativeState;
 
 // The command table and its parsing live in the engine crate so they are
 // testable; call sites keep reading `slash::query`, `slash::COMMANDS`, ….
-pub use vscode_rust_app::domain::shell::slash::*;
+pub use ::engine::domain::shell::slash::*;
 
 impl HadesNativeState {
     /// Which command Enter should run for `input`, if any.
@@ -80,8 +80,8 @@ impl HadesNativeState {
             SlashAction::Update => {
                 self.toast_manager.push_info("Checking for updates…");
                 // Never installs anything — it reports what the feed says.
-                vscode_rust_app::event_sink::spawn_detached(async {
-                    use vscode_rust_app::domain::services::update_check as uc;
+                ::engine::event_sink::spawn_detached(async {
+                    use ::engine::domain::services::update_check as uc;
                     match uc::check().await {
                         Ok(s) if s.update_available => {
                             // Carries the version so the tick can light the

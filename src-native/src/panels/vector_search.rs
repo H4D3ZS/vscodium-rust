@@ -4,9 +4,9 @@ use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use vscode_rust_app::vector_indexer::{IndexStats, SearchResult, VectorIndexer};
+use ::engine::vector_indexer::{IndexStats, SearchResult, VectorIndexer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VectorSearchMode {

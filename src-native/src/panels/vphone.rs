@@ -1,6 +1,6 @@
 //! vPhone — real iOS guests in the native shell.
 //!
-//! The engine side (`vscode_rust_app::domain::mobile::vphone`) owns the VM
+//! The engine side (`::engine::domain::mobile::vphone`) owns the VM
 //! lifecycle, the guest API handshake and the capture loop; it parks every
 //! frame as JPEG bytes in a pollable slot. This panel polls that slot, decodes
 //! changed frames into a `RenderImage`, and maps pointer input back into guest
@@ -15,7 +15,7 @@ use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
-use vscode_rust_app::domain::mobile::vphone_cli::{self as vphone, Gesture};
+use ::engine::domain::mobile::vphone_cli::{self as vphone, Gesture};
 
 /// Everything the panel draws. Background threads write it; `render` reads it.
 #[derive(Clone)]
@@ -124,7 +124,7 @@ fn bg<F>(fut: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    vscode_rust_app::event_sink::spawn_detached(fut);
+    ::engine::event_sink::spawn_detached(fut);
 }
 
 /// TEMP-DEMO: drain the sub-tab that `attach_from_code` stashed in the slot.
@@ -453,7 +453,7 @@ pub fn install_app_from_picker() {
             return;
         };
         update(|u| u.status = format!("Installing {}…", path.display()));
-        vscode_rust_app::event_sink::spawn_detached(async move {
+        ::engine::event_sink::spawn_detached(async move {
             // Route chosen by what can work here: installd on a local guest
             // with ideviceinstaller present, vphoned otherwise.
             match vphone::manager().install_app(&name, &path, true, false).await {

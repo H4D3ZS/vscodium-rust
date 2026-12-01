@@ -1,9 +1,9 @@
-# Fetch IDE-bundled language servers into src-tauri/binaries/lsp/
-# Run before `npx tauri build` so subscribers get zero-config IntelliSense.
+# Fetch IDE-bundled language servers into crates/engine/binaries/lsp/
+# Run before scripts/build-release so subscribers get zero-config IntelliSense.
 # Mirror these zips on your DO CDN: $env:LSP_BUNDLE_MIRROR
 
 $ErrorActionPreference = "Stop"
-$Root = Join-Path $PSScriptRoot "..\src-tauri\binaries\lsp"
+$Root = Join-Path $PSScriptRoot "..\crates\engine\binaries\lsp"
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 
 function Write-CmdWrapper {
@@ -435,4 +435,4 @@ Write-Host "  Rust, TS/JS, Python, Go, C/C++, C#, Ruby, PHP, Lua, Bash"
 Write-Host "  HTML/CSS/JSON, Kotlin, Java/Android, Flutter/Dart, Elixir, R, Swift"
 Write-Host ""
 Write-Host "Done. Bundled LSP binaries in: $Root"
-Write-Host 'Ship with installer via tauri.conf.json bundle.resources binaries/*'
+Write-Host 'Ship with installer: scripts/build-release copies crates/engine/binaries into release-bundle'

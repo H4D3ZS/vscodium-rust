@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use vscode_rust_app::domain::ai::local_runtime::{
+use ::engine::domain::ai::local_runtime::{
     self as lr,
     backend::{Job, RuntimeDownload},
     catalog::{Catalog, ModelEntry},

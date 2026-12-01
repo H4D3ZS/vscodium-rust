@@ -1,7 +1,7 @@
 //! Automations — standing instructions that run on a schedule.
 //!
 //! The scheduling itself lives in
-//! `vscode_rust_app::domain::services::automation`, which is where the tests
+//! `::engine::domain::services::automation`, which is where the tests
 //! are. This panel creates, enables and deletes them, and the render tick in
 //! `app.rs` fires whatever is due.
 //!
@@ -14,7 +14,6 @@ use crate::state::TextFieldCapture;
 use crate::ui::icons::{icon_12, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use vscode_rust_app::domain::services::automation as auto;
 
 /// One-line help for the schedule field. Shown permanently rather than only on
 /// error: the accepted shapes are not guessable.
@@ -25,7 +24,7 @@ pub fn render_automations_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let now = vscode_rust_app::domain::shell::chat_store::now_secs();
+    let now = ::engine::domain::shell::chat_store::now_secs();
 
     let field = |label: &'static str,
                  value: String,
@@ -150,7 +149,7 @@ pub fn render_automations_panel(
         // yet is a different state from one that ran long ago.
         let last = a
             .last_run
-            .map(vscode_rust_app::domain::shell::chat_store::relative_age)
+            .map(::engine::domain::shell::chat_store::relative_age)
             .unwrap_or_else(|| "never".to_string());
         let next = a
             .next_run(now)

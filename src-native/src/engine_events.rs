@@ -17,9 +17,9 @@
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
-use vscode_rust_app::EventSink;
+use ::engine::EventSink;
 
-pub use vscode_rust_app::domain::shell::event_log::{LoggedEvent, NativeSink};
+pub use ::engine::domain::shell::event_log::{LoggedEvent, NativeSink};
 
 /// Process-wide sink, installed on the headless `EditorState`.
 pub fn sink() -> Arc<NativeSink> {

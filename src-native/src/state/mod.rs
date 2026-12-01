@@ -1,11 +1,11 @@
-pub use vscode_rust_app::domain::shell::agent;
+pub use ::engine::domain::shell::agent;
 pub mod agent_profiles;
-pub use vscode_rust_app::domain::shell::chat_store;
+pub use ::engine::domain::shell::chat_store;
 pub mod editor;
 pub mod file_tree;
 pub mod hooks;
 pub mod specs;
-pub use vscode_rust_app::domain::shell::usage_stats;
+pub use ::engine::domain::shell::usage_stats;
 
 pub use agent::*;
 pub use editor::*;
@@ -20,8 +20,8 @@ use crate::ui::inline_edit::InlineEditState;
 use crate::ui::toast::ToastManager;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use vscode_rust_app::domain::workspace::doc_preview;
-use vscode_rust_app::services::AppServices;
+use ::engine::domain::workspace::doc_preview;
+use ::engine::services::AppServices;
 
 pub use crate::domain::canvas::*;
 pub use crate::domain::layout::{
@@ -461,7 +461,7 @@ pub struct HadesNativeState {
     pub history_query: String,
     /// Scheduled agent runs. Loaded from disk at startup; the render tick asks
     /// which are due.
-    pub automations: Vec<vscode_rust_app::domain::services::automation::Automation>,
+    pub automations: Vec<::engine::domain::services::automation::Automation>,
     /// Draft fields for the automations panel.
     pub automation_draft_name: String,
     pub automation_draft_prompt: String,
@@ -480,7 +480,7 @@ pub struct HadesNativeState {
     pub update_available: Option<String>,
     pub update_url: Option<String>,
     /// Freehand whiteboard, persisted with the workspace.
-    pub whiteboard: vscode_rust_app::domain::workspace::whiteboard::Board,
+    pub whiteboard: ::engine::domain::workspace::whiteboard::Board,
     pub whiteboard_color: u32,
     pub whiteboard_width: f32,
     /// A stroke is in progress, so pointer movement extends it.
@@ -685,7 +685,7 @@ fn resolve_workspace_root(explicit: Option<PathBuf>) -> (Option<PathBuf>, bool) 
     // Check if we are running in active repository development mode
     if let Ok(current) = std::env::current_dir() {
         if current.join("src-native").exists()
-            && (current.join("src-tauri").exists() || current.join("package.json").exists())
+            && (current.join("crates").join("engine").exists() || current.join("package.json").exists())
         {
             return (Some(current), true);
         }
@@ -1551,7 +1551,7 @@ impl HadesNativeState {
             terminal_history_idx: None,
             terminal_warp_mode: false,
             terminal_preferred_shell: if cfg!(windows) {
-                if vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
+                if ::engine::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
                     "bash".to_string()
                 } else {
                     "powershell".to_string()
@@ -1716,7 +1716,7 @@ impl HadesNativeState {
     /// for the mobile Build panel. Cheap (reads a few manifest files).
     pub fn refresh_mobile_framework(&mut self) {
         self.mobile_build.detected = if self.has_workspace {
-            vscode_rust_app::domain::mobile::frameworks::detect(&self.workspace_root).map(|p| {
+            ::engine::domain::mobile::frameworks::detect(&self.workspace_root).map(|p| {
                 let fw = p.framework.display_name();
                 match p.app_name {
                     Some(name) => format!("{fw} · {name}"),
@@ -1993,7 +1993,7 @@ impl HadesNativeState {
             }
             // Launch the enabled servers from mcp_servers.json for the agent.
             let mcp_engine = services.state.ai.engine.clone();
-            vscode_rust_app::event_sink::spawn_detached(async move {
+            ::engine::event_sink::spawn_detached(async move {
                 if let Err(e) = mcp_engine.init_mcp_servers().await {
                     eprintln!("[MCP] startup failed: {e}");
                 }
@@ -2013,7 +2013,7 @@ impl HadesNativeState {
     pub fn spawn_terminal(&mut self, shell: Option<&str>) {
         let root = self.workspace_or_home();
         let idx = self.terminal_sessions.len() + 1;
-        let portable_bash = vscode_rust_app::domain::workspace::ide_shell::resolve_git_bash_exe();
+        let portable_bash = ::engine::domain::workspace::ide_shell::resolve_git_bash_exe();
         let target_shell = shell.unwrap_or(self.terminal_preferred_shell.as_str());
         let (shell_cmd, title_shell) = match target_shell {
             "bash" | "sh" => {
@@ -2167,7 +2167,7 @@ impl HadesNativeState {
     /// whatever the user pinned or archived, so pressing this twice does not
     /// double the history.
     pub fn import_claude_sessions(&mut self) {
-        let report = vscode_rust_app::domain::shell::claude_import::import_from_home(
+        let report = ::engine::domain::shell::claude_import::import_from_home(
             &mut self.agent_threads,
         );
         if report.imported == 0 && report.replaced == 0 {
@@ -2212,9 +2212,9 @@ impl HadesNativeState {
 
     /// Recent workflow runs, newest first. Read from the same file the engine
     /// appends to after each run.
-    pub fn workflow_runs(&self) -> Vec<vscode_rust_app::domain::services::workflow::Run> {
-        let path = vscode_rust_app::domain::services::workflow::runs_path(None);
-        let mut runs = vscode_rust_app::domain::services::workflow::load_runs(&path);
+    pub fn workflow_runs(&self) -> Vec<::engine::domain::services::workflow::Run> {
+        let path = ::engine::domain::services::workflow::runs_path(None);
+        let mut runs = ::engine::domain::services::workflow::load_runs(&path);
         runs.reverse();
         runs
     }
@@ -2222,16 +2222,16 @@ impl HadesNativeState {
     // ── Automations ─────────────────────────────────────────────────────────
 
     fn automations_path(&self) -> std::path::PathBuf {
-        vscode_rust_app::domain::services::automation::automations_path(self.session_dir.as_deref())
+        ::engine::domain::services::automation::automations_path(self.session_dir.as_deref())
     }
 
     pub fn load_automations(&mut self) {
         self.automations =
-            vscode_rust_app::domain::services::automation::load(&self.automations_path());
+            ::engine::domain::services::automation::load(&self.automations_path());
     }
 
     pub fn save_automations(&self) {
-        vscode_rust_app::domain::services::automation::save(
+        ::engine::domain::services::automation::save(
             &self.automations_path(),
             &self.automations,
         );
@@ -2241,7 +2241,7 @@ impl HadesNativeState {
     /// the schedule or the fields do not make sense — a scheduled run is not
     /// something to create from a half-filled form.
     pub fn add_automation_from_draft(&mut self) -> Result<(), String> {
-        use vscode_rust_app::domain::services::automation::{Automation, Schedule};
+        use ::engine::domain::services::automation::{Automation, Schedule};
 
         let name = self.automation_draft_name.trim();
         let prompt = self.automation_draft_prompt.trim();
@@ -2302,7 +2302,7 @@ impl HadesNativeState {
         }
 
         let now = chat_store::now_secs();
-        let id = vscode_rust_app::domain::services::automation::due_now(&self.automations, now)
+        let id = ::engine::domain::services::automation::due_now(&self.automations, now)
             .first()
             .map(|a| a.id.clone())?;
         // Stamp before running: a run that crashes must not re-fire in a loop.
@@ -2425,7 +2425,7 @@ impl HadesNativeState {
         dir.join("whiteboard.json")
     }
 
-    pub fn whiteboard_begin(&mut self, p: vscode_rust_app::domain::workspace::whiteboard::Point) {
+    pub fn whiteboard_begin(&mut self, p: ::engine::domain::workspace::whiteboard::Point) {
         let (c, w) = (self.whiteboard_color, self.whiteboard_width);
         self.whiteboard.begin(c, w, p);
         self.whiteboard_drawing = true;
@@ -2455,7 +2455,7 @@ impl HadesNativeState {
 
     pub fn load_whiteboard(&mut self) {
         self.whiteboard =
-            vscode_rust_app::domain::workspace::whiteboard::Board::load(&self.whiteboard_path());
+            ::engine::domain::workspace::whiteboard::Board::load(&self.whiteboard_path());
     }
 
     // ── Agent profiles ──────────────────────────────────────────────────────
@@ -2521,7 +2521,7 @@ impl HadesNativeState {
     /// Write a portable settings bundle. Credentials are left out by the
     /// engine, so the file is safe to commit or hand to a colleague.
     pub fn export_settings_bundle(&mut self) {
-        use vscode_rust_app::domain::workspace::settings_bundle as sb;
+        use ::engine::domain::workspace::settings_bundle as sb;
         let config_dir = dirs::home_dir()
             .map(|h| h.join(".vscodium-rust"))
             .unwrap_or_else(|| PathBuf::from("."));
@@ -2540,7 +2540,7 @@ impl HadesNativeState {
     /// The picker blocks, so it runs on a worker thread; the apply is quick and
     /// happens there too, with the outcome reported through the engine log.
     pub fn import_settings_bundle(&mut self) {
-        use vscode_rust_app::domain::workspace::settings_bundle as sb;
+        use ::engine::domain::workspace::settings_bundle as sb;
         let config_dir = dirs::home_dir()
             .map(|h| h.join(".vscodium-rust"))
             .unwrap_or_else(|| PathBuf::from("."));
@@ -5398,7 +5398,7 @@ impl HadesNativeState {
             self.chat_messages[..].to_vec()
         };
 
-        let mut engine_messages: Vec<vscode_rust_app::domain::ai::engine::types::ChatMessage> =
+        let mut engine_messages: Vec<::engine::domain::ai::engine::types::ChatMessage> =
             Vec::new();
         for msg in msg_slice {
             let role = if msg.is_user {
@@ -5407,10 +5407,10 @@ impl HadesNativeState {
                 "assistant".to_string()
             };
             let content = msg.text.clone();
-            engine_messages.push(vscode_rust_app::domain::ai::engine::types::ChatMessage {
+            engine_messages.push(::engine::domain::ai::engine::types::ChatMessage {
                 role,
                 content: Some(
-                    vscode_rust_app::domain::ai::engine::types::MessageContent::Text(content),
+                    ::engine::domain::ai::engine::types::MessageContent::Text(content),
                 ),
                 tool_calls: None,
                 tool_call_id: None,
@@ -5420,7 +5420,7 @@ impl HadesNativeState {
 
         if !context_preamble.is_empty() {
             if let Some(last) = engine_messages.last_mut() {
-                if let Some(vscode_rust_app::domain::ai::engine::types::MessageContent::Text(
+                if let Some(::engine::domain::ai::engine::types::MessageContent::Text(
                     ref mut t,
                 )) = last.content
                 {
@@ -5437,10 +5437,10 @@ impl HadesNativeState {
         {
             engine_messages.insert(
                 0,
-                vscode_rust_app::domain::ai::engine::types::ChatMessage {
+                ::engine::domain::ai::engine::types::ChatMessage {
                     role: "system".to_string(),
                     content: Some(
-                        vscode_rust_app::domain::ai::engine::types::MessageContent::Text(
+                        ::engine::domain::ai::engine::types::MessageContent::Text(
                             "MANDATORY WORKFLOW: before making any file modification, write an implementation_plan.md summarizing the change and WAIT for explicit user approval in chat. Do not call write_to_file or replace_file_content until the user approves the plan.".to_string(),
                         ),
                     ),
@@ -5475,7 +5475,7 @@ impl HadesNativeState {
         let reasoning_enabled = self.reasoning_active;
         let is_chat = mode == "Chat" || mode == "Ask";
 
-        let req = vscode_rust_app::domain::ai::engine::types::AiRequest {
+        let req = ::engine::domain::ai::engine::types::AiRequest {
             provider,
             model,
             messages: engine_messages,
@@ -6522,7 +6522,7 @@ mod tests {
     /// the draft validates before anything is persisted.
     #[test]
     fn an_automation_draft_is_validated_before_it_is_saved() {
-        use vscode_rust_app::domain::services::automation::Schedule;
+        use ::engine::domain::services::automation::Schedule;
         let mut state = HadesNativeState::new();
         // Point persistence at a temp dir so the test never touches the real
         // automations file.
@@ -6577,7 +6577,7 @@ mod tests {
     /// for, and a fired automation must not immediately re-fire.
     #[test]
     fn a_due_automation_fires_once_and_never_during_a_live_turn() {
-        use vscode_rust_app::domain::services::automation::{Automation, Schedule};
+        use ::engine::domain::services::automation::{Automation, Schedule};
         let mut state = HadesNativeState::new();
         let dir = std::env::temp_dir().join(format!("auto-due-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -14,7 +14,7 @@
 # no amount of local verification can stand in for. Everything else is here.
 
 set -u
-cd "$(dirname "$0")/../src-tauri" || exit 2
+cd "$(dirname "$0")/../crates/engine" || exit 2
 
 # Self-contained: no server, no network, no device. Safe to run anywhere.
 SELF_CONTAINED=(

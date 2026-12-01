@@ -2,7 +2,7 @@ use crate::app_state::HadesNativeState;
 use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputBoxMode {

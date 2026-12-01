@@ -6,7 +6,7 @@ use crate::theme::Theme;
 use crate::ui::components::progress_bar;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use vscode_rust_app::domain::ai::local_runtime::{
+use ::engine::domain::ai::local_runtime::{
     backend::RuntimeBackend, catalog::ModelEntry, hardware::HardwareProfile, manager, recipe::RuntimePlan,
 };
 

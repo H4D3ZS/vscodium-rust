@@ -66,16 +66,16 @@ sed -i.bak "s/1.0.0/$VERSION/g" "$APP_DIR/Contents/Info.plist"
 rm -f "$APP_DIR/Contents/Info.plist.bak"
 
 # Copy icon (convert PNG to icns if possible)
-if [ -f "$ROOT/src-tauri/icons/icon.icns" ]; then
-    cp "$ROOT/src-tauri/icons/icon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
-elif [ -f "$ROOT/src-tauri/icons/icon.png" ]; then
+if [ -f "$ROOT/crates/engine/icons/icon.icns" ]; then
+    cp "$ROOT/crates/engine/icons/icon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+elif [ -f "$ROOT/crates/engine/icons/icon.png" ]; then
     # Create iconset from PNG
     ICONSET="$APP_DIR/Contents/Resources/AppIcon.iconset"
     mkdir -p "$ICONSET"
     for size in 16 32 64 128 256 512; do
-        sips -z $size $size "$ROOT/src-tauri/icons/icon.png" --out "$ICONSET/icon_${size}x${size}.png" 2>/dev/null || true
+        sips -z $size $size "$ROOT/crates/engine/icons/icon.png" --out "$ICONSET/icon_${size}x${size}.png" 2>/dev/null || true
         double=$((size * 2))
-        sips -z $double $double "$ROOT/src-tauri/icons/icon.png" --out "$ICONSET/icon_${size}x${size}@2x.png" 2>/dev/null || true
+        sips -z $double $double "$ROOT/crates/engine/icons/icon.png" --out "$ICONSET/icon_${size}x${size}@2x.png" 2>/dev/null || true
     done
     iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/AppIcon.icns" 2>/dev/null || true
     rm -rf "$ICONSET"

@@ -1,5 +1,5 @@
 # Build tgrep (our fork, microsoft/tgrep MIT-licensed) from source into
-# src-tauri/bundles/tgrep/tgrep.exe -- the same destination
+# crates/engine/bundles/tgrep/tgrep.exe -- the same destination
 # domain::workspace::ide_shell::ensure_tgrep_installed already expects, so no
 # Rust-side change is needed when the build source changes.
 #
@@ -28,7 +28,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $src      = Join-Path $repoRoot "tgrep"
-$stageDir = Join-Path $repoRoot "src-tauri\bundles\tgrep"
+$stageDir = Join-Path $repoRoot "crates\engine\bundles\tgrep"
 
 function Die($msg) { Write-Host "`n  ERROR: $msg`n" -ForegroundColor Red; exit 1 }
 function Info($msg) { Write-Host "  $msg" -ForegroundColor Cyan }

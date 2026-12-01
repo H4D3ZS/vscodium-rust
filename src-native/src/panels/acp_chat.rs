@@ -12,9 +12,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::unbounded_channel;
-use vscode_rust_app::domain::acp::backend::run_turn;
-use vscode_rust_app::domain::acp::registry::{all_agents, config_path, presets};
-use vscode_rust_app::domain::acp::{
+use ::engine::domain::acp::backend::run_turn;
+use ::engine::domain::acp::registry::{all_agents, config_path, presets};
+use ::engine::domain::acp::{
     AcpBackend, AcpEvent, AgentBackend, AgentSpec, PermissionPrompt, PlanItem, StopKind,
 };
 
@@ -210,7 +210,7 @@ impl TurnSink {
         }
     }
 
-    fn upsert_tool(&mut self, info: vscode_rust_app::domain::acp::ToolInfo) {
+    fn upsert_tool(&mut self, info: ::engine::domain::acp::ToolInfo) {
         let Ok(mut tools) = self.tools.lock() else { return };
         let done = matches!(info.status.as_str(), "completed" | "failed");
         match self.tool_index.get(&info.id).copied() {

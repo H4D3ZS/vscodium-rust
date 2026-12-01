@@ -1258,10 +1258,10 @@ fn render_classic_stream_container(
                     el = el.text_color(
                         vt_color(run.fg).unwrap_or(theme.text_primary),
                     );
-                    if run.attrs & vscode_rust_app::domain::terminal::vt::Attrs::BOLD != 0 {
+                    if run.attrs & ::engine::domain::terminal::vt::Attrs::BOLD != 0 {
                         el = el.font_weight(FontWeight::BOLD);
                     }
-                    if run.attrs & vscode_rust_app::domain::terminal::vt::Attrs::ITALIC != 0 {
+                    if run.attrs & ::engine::domain::terminal::vt::Attrs::ITALIC != 0 {
                         el = el.italic();
                     }
                     el
@@ -1650,8 +1650,8 @@ fn render_warp_prompt_dock(
 ///
 /// `None` means "use the theme's foreground", which is what `Color::Default`
 /// is for — hardcoding white there makes a light theme unreadable.
-fn vt_color(c: vscode_rust_app::domain::terminal::vt::Color) -> Option<Rgba> {
-    use vscode_rust_app::domain::terminal::vt::Color;
+fn vt_color(c: ::engine::domain::terminal::vt::Color) -> Option<Rgba> {
+    use ::engine::domain::terminal::vt::Color;
     /// The 16 ANSI colours. Taken from the standard xterm palette so output
     /// matches what the same program prints in any other terminal.
     const ANSI: [u32; 16] = [

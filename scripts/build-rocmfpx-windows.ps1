@@ -1,6 +1,6 @@
 # Build ROCmFPX llama-server natively on Windows for the RX 9060 XT (gfx1200 / RDNA4).
 #
-# Produces:  src-tauri/binaries/rocmfpx/llama-server.exe  (+ runtime DLLs)
+# Produces:  crates/engine/binaries/rocmfpx/llama-server.exe  (+ runtime DLLs)
 # which the IDE's Kortex Local Inference panel launches as the upstream for the
 # KV-slot cache proxy. This is the only binary that can load the Escha
 # Q2_0_ROCMFPX GGUF - stock llama.cpp / Lemonade cannot.
@@ -37,7 +37,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot   = Split-Path -Parent $PSScriptRoot
 $src        = Join-Path $repoRoot "kortex\ROCmFPX"
 $buildDir   = Join-Path $src ("build-{0}-win" -f $Arch)
-$stageDir   = Join-Path $repoRoot "src-tauri\binaries\rocmfpx"
+$stageDir   = Join-Path $repoRoot "crates\engine\binaries\rocmfpx"
 
 function Die($msg) { Write-Host "`n  ERROR: $msg`n" -ForegroundColor Red; exit 1 }
 function Info($msg) { Write-Host "  $msg" -ForegroundColor Cyan }

@@ -1,8 +1,8 @@
 # Fetch PortableGit + Hermes skills bundle for IDE installer (Windows).
 # Output:
-#   src-tauri/bundles/portable-git/     - Git Bash for agent + terminal
-#   src-tauri/bundles/ripgrep/          - bundled rg (agent + terminal PATH)
-#   src-tauri/bundles/hermes-skills/    - vendored SKILL.md trees for offline install
+#   crates/engine/bundles/portable-git/     - Git Bash for agent + terminal
+#   crates/engine/bundles/ripgrep/          - bundled rg (agent + terminal PATH)
+#   crates/engine/bundles/hermes-skills/    - vendored SKILL.md trees for offline install
 #
 # Skips download when present unless -Force or FORCE_BUNDLE_FETCH=1
 
@@ -12,7 +12,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$Bundles = Join-Path $Root "src-tauri\bundles"
+$Bundles = Join-Path $Root "crates\engine\bundles"
 $GitDir = Join-Path $Bundles "portable-git"
 $SkillsOut = Join-Path $Bundles "hermes-skills"
 $HermesSrc = Join-Path $Root "hermes-agent"
@@ -81,7 +81,7 @@ if ($Force -or -not (Test-Path (Join-Path $SkillsOut "skills"))) {
     Write-Host "[fetch-bundles] hermes-skills present - skip."
 }
 
-Write-Host "[fetch-bundles] Bundles ready for tauri build."
+Write-Host "[fetch-bundles] Bundles ready for scripts/build-release."
 
 # Ripgrep (rg) — agent grep tool + Git Bash PATH
 Write-Host "[fetch-bundles] Fetching ripgrep bundle …"

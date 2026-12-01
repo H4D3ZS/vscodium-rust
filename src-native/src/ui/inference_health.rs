@@ -44,7 +44,7 @@ pub struct InferenceHealthState {
     pub probing: bool,
     pub models: Vec<InferenceModelInfo>,
     /// Setup findings from the last probe — see `domain::services::readiness`.
-    pub readiness: Vec<vscode_rust_app::domain::services::readiness::Check>,
+    pub readiness: Vec<::engine::domain::services::readiness::Check>,
     /// `last_use` from the previous health poll. The tool-call deadlock is only
     /// identifiable as "busy *and* this value has not moved", so one sample is
     /// not enough.
@@ -283,7 +283,7 @@ impl InferenceHealthState {
         health: Option<(bool, Option<String>)>,
         workspace_open: bool,
     ) {
-        use vscode_rust_app::domain::services::readiness::{evaluate, Facts};
+        use ::engine::domain::services::readiness::{evaluate, Facts};
 
         let (is_busy, last_use) = match health {
             Some((b, l)) => (Some(b), l),
@@ -803,10 +803,10 @@ pub fn sample_host_resources(workspace: std::path::PathBuf) {
     if SAMPLING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    vscode_rust_app::event_sink::spawn_detached(async move {
-        let monitor = vscode_rust_app::infrastructure::performance::PerformanceMonitor::new();
+    ::engine::event_sink::spawn_detached(async move {
+        let monitor = ::engine::infrastructure::performance::PerformanceMonitor::new();
         if let Some(stats) = monitor.get_stats().await {
-            let disk = vscode_rust_app::system_profile::volume_free_gb(&workspace);
+            let disk = ::engine::system_profile::volume_free_gb(&workspace);
             if let Ok(mut slot) = resources_slot().write() {
                 *slot = HostResources {
                     process_mb: stats.memory_mb,
@@ -831,7 +831,7 @@ fn render_readiness_section(
     theme: &Theme,
     health: &InferenceHealthState,
 ) -> Option<impl IntoElement> {
-    use vscode_rust_app::domain::services::readiness::{ready, summary, Status};
+    use ::engine::domain::services::readiness::{ready, summary, Status};
 
     let checks = &health.readiness;
     if checks.is_empty() || ready(checks) && checks.iter().all(|c| c.status == Status::Ok) {

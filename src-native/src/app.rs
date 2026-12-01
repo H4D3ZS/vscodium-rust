@@ -33,7 +33,7 @@ pub struct HadesAppView {
     completion_pending: bool,
     search_gen: u64,
     /// Long-running Metro/Expo dev server for the mobile Build panel, if started.
-    pub mobile_dev_server: Option<vscode_rust_app::domain::mobile::frameworks::DevServer>,
+    pub mobile_dev_server: Option<::engine::domain::mobile::frameworks::DevServer>,
 }
 
 impl HadesAppView {
@@ -252,7 +252,7 @@ impl HadesAppView {
                 let is_connected = this.update_in(cx, |app, _w, cx| {
                     // Real hardware capacity + active backend identity for this probe cycle.
                     let total_mb =
-                        (vscode_rust_app::gpu_offload::detect_vram_gb().unwrap_or(0.0) * 1024.0)
+                        (::engine::gpu_offload::detect_vram_gb().unwrap_or(0.0) * 1024.0)
                             as u64;
                     app.state.inference_health.vram_total_mb = total_mb;
                     app.state.inference_health.backend = if app.state.kortex_server_running
@@ -318,7 +318,7 @@ impl HadesAppView {
                     );
                     let unreachable = app.state.inference_health.readiness.iter().any(|c| {
                         c.id == "server"
-                            && c.status == vscode_rust_app::domain::services::readiness::Status::Fail
+                            && c.status == ::engine::domain::services::readiness::Status::Fail
                     });
                     app.state.local_ai.maybe_open_first_run(unreachable);
                     cx.notify();
@@ -1040,7 +1040,7 @@ impl HadesAppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use vscode_rust_app::domain::mobile::frameworks::{self, Platform, Profile};
+        use ::engine::domain::mobile::frameworks::{self, Platform, Profile};
         if self.state.mobile_build.is_building {
             return;
         }
@@ -1110,7 +1110,7 @@ impl HadesAppView {
     /// resulting IPA to `dist/`. Runs on a dedicated thread with its own tokio
     /// runtime so the UI stays responsive.
     pub fn start_cloud_build(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use vscode_rust_app::domain::mobile::{cloudbuild, credentials::SecretStore, frameworks};
+        use ::engine::domain::mobile::{cloudbuild, credentials::SecretStore, frameworks};
         if self.state.mobile_build.is_building {
             return;
         }
@@ -1211,7 +1211,7 @@ impl HadesAppView {
 
     /// Start or stop the Metro/Expo dev server for the detected project.
     pub fn toggle_mobile_dev_server(&mut self, cx: &mut Context<Self>) {
-        use vscode_rust_app::domain::mobile::frameworks;
+        use ::engine::domain::mobile::frameworks;
         if let Some(mut ds) = self.mobile_dev_server.take() {
             let _ = ds.stop();
             self.state.mobile_build.dev_server_running = false;
@@ -3529,8 +3529,8 @@ pub fn app_main() {
     }
     // Built-in local AI becomes the default backend when nothing else is
     // configured; this must run before Akashic reads LEMONADE_URL.
-    vscode_rust_app::domain::ai::local_runtime::manager::autostart();
-    vscode_rust_app::akashic::route_local_backend();
+    ::engine::domain::ai::local_runtime::manager::autostart();
+    ::engine::akashic::route_local_backend();
     gpui_kit::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
@@ -3566,5 +3566,5 @@ pub fn app_main() {
             )
             .expect("Failed to create native GPUI window");
         });
-    vscode_rust_app::domain::ai::local_runtime::manager::stop();
+    ::engine::domain::ai::local_runtime::manager::stop();
 }

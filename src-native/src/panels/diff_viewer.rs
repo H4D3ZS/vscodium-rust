@@ -1,11 +1,10 @@
 use crate::app_state::HadesNativeState;
 use crate::editor::engine::diff::{
-    AlignedDiffRow, DiffHunk, DiffLineKind, DiffModel, HunkKind, UnifiedDiffRow,
+    DiffLineKind, DiffModel,
 };
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiffKind {

@@ -1,5 +1,5 @@
 # build-msi.ps1 — Build VSCodium-Rust-v1.0.0.msi
-# Requires: dotnet tool install -g wix
+# Requires: dotnet tool install -g wix, and a staged release-bundle\ (scripts\build-release.ps1)
 # Usage: .\build-msi.ps1
 # Output: VSCodium-Rust-v1.0.0-x64.msi (current directory)
 
@@ -33,6 +33,9 @@ if (-not (Test-Path $licenseRtf)) {
 Write-Host "[3/4] Building MSI..." -ForegroundColor Cyan
 Push-Location $root
 try {
+    # bundle_components.wxs is generated from release-bundle\ (staged by
+    # scripts\build-release.ps1); it is not checked in.
+    & (Join-Path $root "tools\generate_wix_manifest.ps1") -SourceDir "release-bundle" -OutputFile "bundle_components.wxs"
     wix build installer.wxs bundle_components.wxs `
         -ext WixToolset.UI.wixext/4.0.5 `
         -o "VSCodium-Rust-v1.0.0-x64.msi" `

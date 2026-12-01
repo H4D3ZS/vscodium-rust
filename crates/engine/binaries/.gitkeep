@@ -1,0 +1,2 @@
+# Release binaries (LSP servers, sidecars) are fetched here by
+# scripts/fetch-lsp-binaries.ps1 / build-sidecar.ps1; scripts/build-release copies them into release-bundle/.

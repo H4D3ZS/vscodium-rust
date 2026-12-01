@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 
 pub mod acp_chat;
 pub mod acp_chat_view;

@@ -16,14 +16,14 @@ use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
 // Logic lives in the engine crate so it is testable; this panel draws it.
-pub use vscode_rust_app::domain::shell::remote::*;
+pub use ::engine::domain::shell::remote::*;
 
 /// Everything the panel shows. Background work writes it; render reads it.
 fn bg<F>(fut: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    vscode_rust_app::event_sink::spawn_detached(fut);
+    ::engine::event_sink::spawn_detached(fut);
 }
 
 fn slot() -> &'static std::sync::RwLock<RemoteState> {
@@ -50,7 +50,7 @@ pub fn probe(state: &RemoteState) {
         r.status = format!("Probing {host}…");
     });
     bg(async move {
-        let msg = match vscode_rust_app::domain::workspace::remote_ssh::probe(host, user, port).await {
+        let msg = match ::engine::domain::workspace::remote_ssh::probe(host, user, port).await {
             Ok(v) if v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false) => {
                 "Reachable — key auth accepted".to_string()
             }
@@ -80,7 +80,7 @@ pub fn mount(state: &RemoteState, config_dir: std::path::PathBuf) {
         r.status = "Mirroring remote tree (first sync can take a while)…".to_string();
     });
     bg(async move {
-        match vscode_rust_app::domain::workspace::remote_ssh::mount(&config_dir, host, user, path, port).await {
+        match ::engine::domain::workspace::remote_ssh::mount(&config_dir, host, user, path, port).await {
             Ok(v) => {
                 let local = v.get("local_path").and_then(|x| x.as_str()).unwrap_or_default().to_string();
                 let remote = v.get("remote_path").and_then(|x| x.as_str()).unwrap_or_default().to_string();
@@ -108,7 +108,7 @@ pub fn sync(push: bool) {
         r.status = if push { "Pushing local changes…" } else { "Pulling remote changes…" }.to_string();
     });
     bg(async move {
-        use vscode_rust_app::domain::workspace::remote_ssh as rssh;
+        use ::engine::domain::workspace::remote_ssh as rssh;
         let result = if push { rssh::push().await } else { rssh::pull().await };
         let msg = match result {
             Ok(_) => if push { "Pushed" } else { "Pulled" }.to_string(),
@@ -123,7 +123,7 @@ pub fn sync(push: bool) {
 
 pub fn disconnect() {
     bg(async {
-        let _ = vscode_rust_app::domain::workspace::remote_ssh::disconnect().await;
+        let _ = ::engine::domain::workspace::remote_ssh::disconnect().await;
         update_results(|r| {
             r.mounted = None;
             r.status = "Disconnected (local mirror kept)".to_string();
@@ -141,7 +141,7 @@ pub fn exec(command: String) {
         r.status = format!("$ {command}");
     });
     bg(async move {
-        let out = match vscode_rust_app::domain::workspace::remote_ssh::exec(command, None).await {
+        let out = match ::engine::domain::workspace::remote_ssh::exec(command, None).await {
             Ok(v) => {
                 let stdout = v.get("stdout").and_then(|x| x.as_str()).unwrap_or("").to_string();
                 let stderr = v.get("stderr").and_then(|x| x.as_str()).unwrap_or("").to_string();

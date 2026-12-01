@@ -6,8 +6,8 @@ use crate::panels::acp_chat::DiffView;
 use crate::ui::icons::{ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use vscode_rust_app::domain::acp::registry::resolve_binary;
-use vscode_rust_app::domain::acp::{PermissionPrompt, PlanItem};
+use ::engine::domain::acp::registry::resolve_binary;
+use ::engine::domain::acp::{PermissionPrompt, PlanItem};
 
 const MAX_DIFF_LINES: usize = 12;
 

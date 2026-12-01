@@ -1,4 +1,4 @@
-use crate::app_state::{FocusedPanel, HadesNativeState};
+use crate::app_state::HadesNativeState;
 use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
@@ -157,7 +157,7 @@ impl SearchState {
                     continue;
                 }
 
-                if let Some(content) = vscode_rust_app::domain::safe_io::read_searchable_text(path) {
+                if let Some(content) = ::engine::domain::safe_io::read_searchable_text(path) {
                     for (line_idx, line) in content.lines().enumerate() {
                         let is_match = if let Some(ref re) = compiled_re {
                             re.is_match(line)

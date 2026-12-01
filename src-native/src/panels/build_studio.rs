@@ -14,10 +14,10 @@ use crate::state::TextFieldCapture;
 use crate::ui::icons::{icon_12, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
-use vscode_rust_app::domain::services::build_bridge as bb;
+use ::engine::domain::services::build_bridge as bb;
 
 // Logic lives in the engine crate so it is testable; this panel draws it.
-pub use vscode_rust_app::domain::shell::build_studio::*;
+pub use ::engine::domain::shell::build_studio::*;
 
 /// Fields the user edits; they live on `HadesNativeState` so the shared
 /// text-capture mechanism can write into them.
@@ -40,7 +40,7 @@ fn bg<F>(fut: F)
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    vscode_rust_app::event_sink::spawn_detached(fut);
+    ::engine::event_sink::spawn_detached(fut);
 }
 
 pub fn refresh_projects(fields: &BuildStudioFields) {

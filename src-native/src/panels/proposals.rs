@@ -15,7 +15,7 @@ use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
 // `EditProposal` lives in the engine crate; this panel only draws it.
-pub use vscode_rust_app::domain::shell::proposals::*;
+pub use ::engine::domain::shell::proposals::*;
 
 pub fn render_proposals_panel(
     state: &HadesNativeState,

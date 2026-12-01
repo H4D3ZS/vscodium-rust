@@ -3,15 +3,15 @@
 # Without arguments, this script:
 #   1. Locates the model under -ModelPath (defaults to C:\models\model.gguf).
 #   2. Looks for a `<model>.geometry.aim` profile next to it, or generates one
-#      via the IDE's Tauri kortex_gac_profile command.
+#      via the engine's kortex_gac::kortex_gac_profile API (or the kortex-gac-cli binary).
 #   3. Plans tiers against the user's VRAM budget (-VramMb, default 8192 for
 #      RX 580 8GB) at theta -Theta (default 0.85).
 #   4. Spawns llama-server with the planner's --n-gpu-layers and
 #      --override-tensor flags applied.
 #
-# Profiling and planning live in the Tauri app's `kortex_gac` module. This script
+# Profiling and planning live in the engine crate's `kortex_gac` module. This script
 # is the CLI shim — it shells out to a minimal helper binary built from the same
-# Rust crate (`vscode-rust-app` exposes `kortex-gac-cli` as a side bin), or
+# Rust crate (the `engine` crate exposes `kortex-gac-cli` as a side bin), or
 # falls back to using the already-running IDE if that binary is not built.
 #
 # The "geometry of consolidation" theorem is what makes this not a meme:
@@ -50,7 +50,7 @@ $ErrorActionPreference = "Stop"
 function Resolve-KortexCli {
     if ($KortexCli -ne "" -and (Test-Path $KortexCli)) { return (Resolve-Path $KortexCli).Path }
     $candidates = @(
-        ".\src-tauri\target\release\kortex-gac-cli.exe",
+        ".\crates\engine\target\release\kortex-gac-cli.exe",
         ".\target\release\kortex-gac-cli.exe",
         "$env:USERPROFILE\.cargo\bin\kortex-gac-cli.exe"
     )
@@ -63,7 +63,7 @@ function Resolve-KortexCli {
 function Resolve-KvCacheCli {
     if ($KvCacheCli -ne "" -and (Test-Path $KvCacheCli)) { return (Resolve-Path $KvCacheCli).Path }
     $candidates = @(
-        ".\src-tauri\target\release\kortex-kvcache-cli.exe",
+        ".\crates\engine\target\release\kortex-kvcache-cli.exe",
         ".\target\release\kortex-kvcache-cli.exe",
         "$env:USERPROFILE\.cargo\bin\kortex-kvcache-cli.exe"
     )
@@ -107,7 +107,7 @@ $profilePath = Get-ProfilePath $ModelPath
 
 if ($null -eq $cli) {
     Write-Host "kortex-gac-cli.exe was not found. Two options:" -ForegroundColor Yellow
-    Write-Host "  1. Build it:  cargo build --release --bin kortex-gac-cli  (from src-tauri/)" -ForegroundColor Yellow
+    Write-Host "  1. Build it:  cargo build --release --bin kortex-gac-cli  (from crates/engine/)" -ForegroundColor Yellow
     Write-Host "  2. Profile via the IDE (Settings -> Inference Backend -> 'Profile model')" -ForegroundColor Yellow
     Write-Host "     then re-run this script with -RefreshProfile:`$false; the IDE writes the profile next to the GGUF." -ForegroundColor Yellow
     Write-Host ""
@@ -232,7 +232,7 @@ if ($NoKvCache) {
 $kvCli = Resolve-KvCacheCli
 if ($null -eq $kvCli) {
     Write-Host "Warning: kortex-kvcache-cli.exe not found — falling back to direct llama-server." -ForegroundColor Yellow
-    Write-Host "  Build it with:  cargo build --release --bin kortex-kvcache-cli  (from src-tauri/)" -ForegroundColor Yellow
+    Write-Host "  Build it with:  cargo build --release --bin kortex-kvcache-cli  (from crates/engine/)" -ForegroundColor Yellow
     & $ServerBinary @serverArgs
     exit $LASTEXITCODE
 }

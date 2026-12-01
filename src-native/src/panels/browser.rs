@@ -5,7 +5,7 @@ use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use vscode_rust_app::browser::BrowserState as BackendBrowserState;
+use ::engine::browser::BrowserState as BackendBrowserState;
 
 #[derive(Clone)]
 pub struct BrowserPanelState {

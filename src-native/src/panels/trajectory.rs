@@ -11,14 +11,13 @@
 //! are unit-tested without a window.
 
 use crate::app_state::HadesNativeState;
-use crate::state::agent::ChatMessage;
 use crate::state::TextFieldCapture;
 use crate::ui::icons::{icon_12, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
 // Logic lives in the engine crate so it is testable; this panel draws it.
-pub use vscode_rust_app::domain::shell::trajectory::*;
+pub use ::engine::domain::shell::trajectory::*;
 
 fn kind_icon(kind: RowKind) -> IconName {
     match kind {
