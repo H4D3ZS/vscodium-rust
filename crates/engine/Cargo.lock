@@ -1840,6 +1840,7 @@ dependencies = [
  "kortex-verify",
  "lz4_flex",
  "notify",
+ "openvsx",
  "portable-pty",
  "rand 0.8.6",
  "rayon",
@@ -4400,6 +4401,17 @@ dependencies = [
  "libc",
  "pkg-config",
  "vcpkg",
+]
+
+[[package]]
+name = "openvsx"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "zip",
 ]
 
 [[package]]

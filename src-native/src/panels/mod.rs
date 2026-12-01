@@ -32,6 +32,7 @@ pub mod mobile_bridge;
 pub mod hunting;
 mod hunting_model;
 pub mod opencyber;
+pub mod openvsx;
 mod opencyber_model;
 pub mod outline;
 pub mod output;

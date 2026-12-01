@@ -28,3 +28,8 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 - llama.cpp pinned to b12893 with sha256 per asset (CUDA not pinned); settings: taint-guard toggle + approved web hosts list.
 - Checks: engine lib 1321 passed, acp_server 2, src-native green, soak short ok, size/fn-length/rust-only ok, cargo audit 0 vulnerabilities (warnings only).
 - Open: approved hosts are session-scoped; shell globs/indirection (`cat .e*`, `$(...)`) and `grep -r` in run_command are not detected.
+
+## feat/vsx-lsp (Open VSX language servers, tier 2)
+- New `crates/openvsx` (Open VSX search/metadata, platform `.vsix` with sha256 + size cap, safe extract, `contributes` + language-configuration parser, known-server registry `data/known-servers.json`, heuristics, approval store). Engine: `lsp/ext_servers.rs` feeds approved servers into `LspManager` (same `NativeLspClient`); editor comment toggling uses the extension's language configuration. UI: `src-native/src/panels/openvsx/` (one hook in extensions.rs).
+- Real demo (ignored, network): rust-analyzer + sumneko.lua from Open VSX through `LspManager` (`cargo test --test openvsx_lsp -- --ignored --nocapture`).
+- Gaps: TextMate grammars parsed but not rendered (no TextMate engine; tree-sitter stays primary); brackets/autoclose parsed, not wired (no editor consumer); clangd not auto-downloaded (PATH only); no signature (.sigzip) verification; snippets/configuration defaults parsed, not applied.

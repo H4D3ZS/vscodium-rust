@@ -405,7 +405,7 @@ pub fn render_extensions_panel(
                 .p_2()
                 .gap_2()
                 .child(match active_cat {
-                    0 => render_marketplace_category(state, theme, cx).into_any_element(),
+                    0 => div().flex().flex_col().child(render_marketplace_category(state, theme, cx)).child(crate::panels::openvsx::render(state, cx)).into_any_element(),
                     1 => render_installed_category(state, theme, cx).into_any_element(),
                     2 => render_mcp_category(mcp_servers, theme).into_any_element(),
                     3 => render_hermes_category(&workflows, state.workflow_runs(), theme, cx).into_any_element(),
