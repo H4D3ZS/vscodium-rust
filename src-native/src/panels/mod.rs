@@ -7,7 +7,6 @@ pub mod apex;
 pub mod browser;
 pub mod build_studio;
 pub mod canvases;
-pub mod capped_log;
 pub mod debug;
 pub mod daemon_supervisor;
 pub mod debug_console;
