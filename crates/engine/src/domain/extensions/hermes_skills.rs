@@ -68,6 +68,8 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
         for (rel, tag) in [
             ("third_party/hermes-agent/skills", "hermes-bundled"),
             ("third_party/hermes-agent/optional-skills", "hermes-optional"),
+            ("crates/engine/bundles/re-skills", "re"),
+            ("bundles/re-skills", "re"),
             ("bundles/hermes-skills/skills", "bundled"),
             ("bundles/hermes-skills/optional-skills", "bundled-optional"),
             ("resources/bundles/hermes-skills/skills", "bundled"),

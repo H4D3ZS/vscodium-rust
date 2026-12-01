@@ -110,7 +110,9 @@ impl AiTools {
             .ok_or_else(|| anyhow!("expected a 'name' — the skill to load"))?
             .trim();
         let root = self.get_root_path();
-        match crate::domain::skills::load_body(&root, name) {
+        // Workspace skills first, then the bundled/integrated catalog (e.g. `re-*`).
+        let body = crate::domain::skills::load_body(&root, name).or_else(|| crate::hermes_skills::load_skill_body(name));
+        match body {
             Some(body) => Ok(json!({ "status": "success", "skill": name, "instructions": body })),
             None => {
                 let available: Vec<String> = crate::domain::skills::discover(&root)
