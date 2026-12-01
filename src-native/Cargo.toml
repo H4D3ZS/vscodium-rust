@@ -65,6 +65,8 @@ assets = [
 rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+# candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
+candle-core = { path = "../third_party/candle-core" }
 # candle-core 0.7.1 (via aim-proxy) needs half <=2.4 (rand_distr 0.4) but naga needs
 # half >=2.5: use vendored half v2.4.1, re-versioned to satisfy both.
 half = { path = "vendor/half" }
