@@ -93,7 +93,7 @@ fn redact_token(t: &str, after_bearer: bool) -> Option<String> {
     }
     // Any credential after `Bearer`; a random-looking run is covered by the
     // same rule, the entropy check only matters for the looser `token` prefix.
-    let strong = matches!(after_bearer, true) && t.len() >= 8;
+    let strong = after_bearer && t.len() >= 8;
     (is_known_token(t) || strong).then(|| REDACTED.to_string())
 }
 

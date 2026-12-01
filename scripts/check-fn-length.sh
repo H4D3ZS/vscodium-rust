@@ -16,10 +16,11 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 touch "$ALLOW"
 
-# file:line of every over-long function; ignores path dependencies (../...).
+# file:line of every over-long function in this crate. Paths are workspace-relative and
+# other member crates built as dependencies are linted too, so keep only "$CRATE/...".
 cargo clippy --manifest-path "$CRATE/Cargo.toml" --message-format=short \
   -- -W clippy::too_many_lines 2>&1 \
-  | grep 'too many lines' | grep -v '^\.\./' | cut -d: -f1,2 > "$TMP/hits" || true
+  | grep 'too many lines' | grep "^$CRATE/" | sed "s|^$CRATE/||" | cut -d: -f1,2 > "$TMP/hits" || true
 
 : > "$TMP/current"
 while IFS=: read -r file line; do

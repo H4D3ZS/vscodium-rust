@@ -44,7 +44,7 @@ const NATIVE_LS: &[(&str, &str)] = &[
 ];
 
 /// `cargo xtask build-ls`: release-build the native JSON, YAML, CSS and HTML servers
-/// (standalone crates, each with its own lockfile) and copy them next to the other
+/// (workspace members) and copy them next to the other
 /// bundled servers. Pure Rust, no Node.
 pub fn build_ls() {
     let root = repo_root();

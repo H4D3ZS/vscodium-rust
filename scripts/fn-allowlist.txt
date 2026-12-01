@@ -80,7 +80,6 @@ src-native/src/panels/canvases.rs:canvas_block
 src-native/src/panels/canvases.rs:render_canvas_view
 src-native/src/panels/canvases.rs:render_canvases_panel
 src-native/src/panels/computer_use.rs:render_computer_use_panel
-src-native/src/panels/debug.rs:render_debug_panel
 src-native/src/panels/debug_console.rs:render
 src-native/src/panels/device_window.rs:render
 src-native/src/panels/device_window.rs:render_apps_tab
@@ -142,14 +141,6 @@ src-native/src/panels/vector_search.rs:render_vector_search_panel
 src-native/src/panels/vision.rs:render_vision_panel
 src-native/src/panels/vphone.rs:render_vphone
 src-native/src/panels/whiteboard.rs:render_whiteboard_panel
-src-native/src/state/mod.rs:handle_text_capture
-src-native/src/state/mod.rs:load_session_from
-src-native/src/state/mod.rs:local_model_search_roots
-src-native/src/state/mod.rs:resolve_ai_model_id
-src-native/src/state/mod.rs:send_ai_prompt
-src-native/src/state/mod.rs:sync_perplexity_research
-src-native/src/state/mod.rs:toggle_kortex_server
-src-native/src/state/mod.rs:with_initial_path
 src-native/src/ui/activity_bar.rs:render_activity_bar
 src-native/src/ui/context_menu.rs:execute_context_menu_action
 src-native/src/ui/context_menu.rs:render_context_menu

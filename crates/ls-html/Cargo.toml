@@ -15,7 +15,3 @@ path = "src/main.rs"
 [dependencies]
 ls-css = { path = "../ls-css" }
 serde_json = "1.0.150"
-
-[profile.release]
-opt-level = 3
-lto = "thin"

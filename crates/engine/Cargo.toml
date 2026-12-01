@@ -114,29 +114,6 @@ path = "src/bin/vscodium_rust_acp.rs"
 name = "kortex-kvcache-cli"
 path = "src/bin/kortex_kvcache_cli.rs"
 
-
-[profile.bench]
-debug = true
-
-[profile.release]
-panic = "abort"
-# lto=false / codegen-units=16 were Windows-linker workarounds
-# (STATUS_ACCESS_VIOLATION with codegen-units=1). thin-LTO builds green on
-# macOS (verified Milestone D) — revisit per-target profiles if Windows
-# release builds regress.
-lto = "thin"
-opt-level = 2
-codegen-units = 16
-strip = true # smaller installer
-
-[patch.crates-io]
-# rand/rand_core/rand_chacha were patched to the git tag 0.8.6 before it hit crates.io.
-# That git rand_core drops the `CryptoRng` supertrait of `CryptoRngCore`, which breaks
-# crypto-bigint 0.5 (craft-anything -> rsa/p256), so the published 0.8.6 is used instead.
-# candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
-candle-core = { path = "../../third_party/candle-core" }
-half = { git = "https://github.com/starkat99/half-rs", tag = "v2.3.1" }
-
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
     "Win32_Graphics_Gdi",

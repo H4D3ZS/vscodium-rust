@@ -1,0 +1,42 @@
+# One workspace, one lockfile, one target/: shared dependencies are built once.
+# Separately-versioned trees (vendored upstreams, the extension example, the
+# vphone tool) keep their own workspaces and are used only as path dependencies.
+[workspace]
+resolver = "2"
+members = ["crates/*", "src-native", "xtask"]
+default-members = ["src-native"]
+exclude = ["third_party", "src-native/vendor", "tgrep", "turbovec", "tools", "examples"]
+
+[patch.crates-io]
+# candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
+candle-core = { path = "third_party/candle-core" }
+# candle-core 0.7.1 (via kortex-proxy) needs half <=2.4 (rand_distr 0.4) but naga needs
+# half >=2.5: use vendored half v2.4.1, re-versioned to satisfy both.
+half = { path = "src-native/vendor/half" }
+gpui-pre-windows = { path = "src-native/vendor/gpui-pre-windows" }
+
+# Debug builds: the app crate unoptimized, dependencies at opt-level 1 — most of the
+# runtime win (rendering, typing) at a fraction of the compile memory.
+# debug/incremental are set in .cargo/config.toml.
+[profile.dev]
+opt-level = 0
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.test]
+opt-level = 0
+debug = 1
+
+[profile.bench]
+debug = true
+
+# Release (tuned to not OOM the compiler/linker): codegen-units = 16 + ThinLTO keeps
+# nearly all cross-crate inlining at far lower peak memory than cu=1. panic = "unwind"
+# lets the gpui event loop catch_unwind. Drop `lto` to "off" if the linker OOMs.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+panic = "unwind"
+strip = "debuginfo"

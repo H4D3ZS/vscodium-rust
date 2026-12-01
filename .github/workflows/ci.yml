@@ -26,8 +26,6 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2.7.7
-        with:
-          workspaces: ${{ matrix.crate }}
       - name: cargo fmt --check (unformatted hunks must not increase)
         run: scripts/fmt-ratchet.sh ${{ matrix.crate }}
       - name: clippy (warnings must not increase)
@@ -61,22 +59,18 @@ jobs:
   audit:
     # Vulnerabilities fail the build; unmaintained/unsound/yanked warnings do not.
     # Ignores (if any) live in .cargo/audit.toml, read from the repo root.
+    # One workspace, one Cargo.lock: every member crate is covered.
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [src-native, crates/engine, crates/core, crates/kortex-aim, crates/kortex-proxy, xtask]
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2.7.7
         with:
-          workspaces: ${{ matrix.crate }}
           cache-bin: true
       - name: install cargo-audit
         run: command -v cargo-audit || cargo install cargo-audit --locked
       - name: cargo audit (deny vulnerabilities)
-        run: cargo audit --file ${{ matrix.crate }}/Cargo.lock
+        run: cargo audit
 
   gitleaks:
     runs-on: ubuntu-24.04
