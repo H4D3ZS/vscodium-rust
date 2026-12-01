@@ -9,7 +9,7 @@
 //! * **Reflected XSS** — inject a unique marker wrapped in a tag and confirm it
 //!   comes back un-encoded in an HTML response.
 //!
-//! Blind/differential detection still lives in the JS modules; this complements
+//! Blind/differential detection still lives in the native injection rules; this complements
 //! them so a finding isn't lost when fingerprint bucketing is too coarse.
 
 use crate::vega::model::{Alert, HttpResponse, PathState, Severity};

@@ -49,7 +49,6 @@ crates/engine/src/domain/tools/websearch.rs:html_to_markdown
 crates/engine/src/domain/tools/workflow_runner.rs:handle_run_workflow
 crates/engine/src/infrastructure/mcp_resolver.rs:prepare_server_config
 crates/engine/src/state.rs:new_headless
-crates/engine/src/vega/campaign.rs:run_campaign
 crates/engine/src/vega/crawler.rs:crawl
 src-native/src/app.rs:app_main
 src-native/src/app.rs:handle_key_event

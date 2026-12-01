@@ -1,6 +1,6 @@
 //! APEX Vega — core data model.
 //!
-//! Types shared across the scanner engine, the JS module host, and the Tauri
+//! Types shared across the scanner engine, the rule engine, and the
 //! command layer. Ported from Subgraph Vega's Java model but reshaped for Rust.
 //! See `.planning/vega-integration/01-VEGA-INVENTORY.md` for the spec these
 //! types implement.
@@ -42,24 +42,10 @@ impl Severity {
     }
 }
 
-/// Static metadata for an alert type, loaded from `resources/vega/alerts/<key>.xml`.
-/// The filename (minus `.xml`) is the `type_key` that modules pass to `ctx.alert(...)`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AlertDefinition {
-    pub type_key: String,
-    pub title: String,
-    pub class: String,
-    pub severity: Severity,
-    /// One or more `<impact>` lines.
-    pub impact: Vec<String>,
-    pub remediation: String,
-    pub discussion: String,
-}
-
-/// A concrete finding raised at scan time via `ctx.alert(...)`.
+/// A concrete finding raised at scan time by a rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Alert {
-    /// Alert type key, e.g. "vinfo-sql-inject". Resolves to an `AlertDefinition`.
+    /// Alert type key, e.g. "vinfo-sql-inject". Resolves to a catalogue entry in `rules::alert_defs`.
     pub type_key: String,
     /// Resolved title (from definition, or the key if unknown).
     pub title: String,
@@ -142,7 +128,7 @@ pub struct HttpResponse {
     /// True if the fetch failed (network error / timeout). Modules check this.
     #[serde(default)]
     pub fetch_fail: bool,
-    /// Wall-clock time the request took, in milliseconds. Exposed to JS modules
+    /// Wall-clock time the request took, in milliseconds. Used by the timing rules
     /// as `response.milliseconds` — the basis for blind timing detection
     /// (`sql-timing-injection`, `command-injection`).
     #[serde(default)]
@@ -164,7 +150,7 @@ impl HttpResponse {
     }
 }
 
-/// The state of one crawled path + its fuzzable parameters. The JS `ps` object.
+/// The state of one crawled path + its fuzzable parameters. What the injection rules fuzz.
 /// Fleshed out in Phase 3; defined here so the model compiles end-to-end.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PathState {

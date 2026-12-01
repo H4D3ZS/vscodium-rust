@@ -55,8 +55,6 @@ crates/engine/src/domain/workspace/ide_shell.rs 591
 crates/engine/src/domain/workspace/specs_db.rs 567
 crates/engine/src/infrastructure/browser.rs 507
 crates/engine/src/infrastructure/mcp_resolver.rs 515
-crates/engine/src/vega/engine.rs 570
-crates/engine/src/vega/injection_host.rs 579
 src-native/src/app.rs 3742
 src-native/src/commands/actions.rs 891
 src-native/src/domain/canvas.rs 741

@@ -32,15 +32,9 @@ mod session;
 mod text;
 
 #[cfg(test)]
-mod corpus_inject;
-#[cfg(test)]
-mod corpus_passive;
-#[cfg(test)]
 mod fixture;
 #[cfg(test)]
 mod parity;
-#[cfg(test)]
-mod record_js;
 
 pub use driver::{run_with, Driver, Outcome, MAX_FETCHES, MAX_ROUNDS};
 pub use session::Session;

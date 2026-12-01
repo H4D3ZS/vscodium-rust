@@ -155,3 +155,15 @@ message; comments work. The `ida` module has not been linked in CI (no SDK).
 |---|---|---|---|
 | OWASP GenAI Security Project: LLM Top 10, Agentic Applications Top 10 | https://genai.owasp.org | CC BY-SA 4.0 | Rewritten into `owasp-*` SKILL.md checklists; the pack is CC BY-SA 4.0 (see its `NOTICE.md`). ASI names unverified against the PDF. |
 | OWASP Agentic Skills Top 10 | https://owasp.org/projects/agentic-skills-top-10 | CC BY-SA 4.0 (repo `LICENSE.md`) | Same pack. Markdown only, never executed. |
+
+## Subgraph Vega (credit and licence note)
+
+The web scanner under `crates/engine/src/vega/` follows the detection ideas of
+[Subgraph Vega](https://github.com/subgraph/Vega), licensed under the Eclipse Public License 1.0
+(EPL-1.0). Vega's JavaScript modules and alert XML files are **not** shipped any more: every module
+was reimplemented as a native Rust rule (`vega/rules/`, 29 passive and 18 injection rules), and the
+alert titles and severities (`rules/alert_defs.rs`) are written in our own words. The behaviour was
+checked against the original modules on a synthetic corpus recorded before the JS was deleted
+(`vega/rules/parity/*.json`, 146 cases). The patterns and probe lists are ported behaviour, so
+Subgraph keeps the credit; this repo carries no EPL-licensed source text, and `boa_engine` (the JS
+runtime) is no longer a dependency.
