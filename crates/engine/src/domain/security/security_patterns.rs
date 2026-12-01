@@ -160,14 +160,9 @@ fn bundle_raw() -> &'static [(&'static str, &'static str, &'static str, &'static
     ]
 }
 
-static CORE: OnceLock<Vec<SecretPattern>> = OnceLock::new();
 static BUNDLE: OnceLock<Vec<SecretPattern>> = OnceLock::new();
 static SOURCE_MAP_RE: OnceLock<Regex> = OnceLock::new();
 static SCRIPT_SRC_RE: OnceLock<Regex> = OnceLock::new();
-
-pub fn core_patterns() -> &'static [SecretPattern] {
-    CORE.get_or_init(|| compile(core_raw()))
-}
 
 pub fn bundle_patterns() -> &'static [SecretPattern] {
     BUNDLE.get_or_init(|| {

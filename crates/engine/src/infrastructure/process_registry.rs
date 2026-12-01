@@ -32,11 +32,6 @@ pub fn unregister(pid: u32) {
     }
 }
 
-/// True when at least one foreground command is currently tracked.
-pub fn has_active() -> bool {
-    registry().lock().map(|s| !s.is_empty()).unwrap_or(false)
-}
-
 /// Kill every tracked foreground process (and its child tree) and clear the set.
 /// Called from `Sentient::stop()`. Best-effort — a PID that already exited is a
 /// no-op. On Unix this relies on each child having been spawned into its own

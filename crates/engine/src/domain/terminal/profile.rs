@@ -238,18 +238,6 @@ pub fn current() -> Option<ShellProfile> {
     select(&discover())
 }
 
-/// `PATH` for the terminal: POSIX utilities first, then the resolved `PATH`.
-pub fn terminal_path(profile: &ShellProfile) -> String {
-    use crate::domain::services::runtime_env;
-    let base = runtime_env::augmented_path();
-    let prepends: Vec<&str> = profile
-        .path_prepends
-        .iter()
-        .filter_map(|p| p.to_str())
-        .collect();
-    runtime_env::prepend_path(Some(&base), &prepends)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

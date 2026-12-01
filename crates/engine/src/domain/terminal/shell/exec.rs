@@ -352,7 +352,7 @@ impl Shell {
                 None => {
                     let mut set = false;
                     for r in &redirs[i] {
-                        if let ResolvedRedirect::ReadFile { path, .. } = r {
+                        if let ResolvedRedirect::ReadFile { path } = r {
                             match std::fs::File::open(path) {
                                 Ok(f) => {
                                     cmd.stdin(Stdio::from(f));
@@ -993,7 +993,7 @@ impl Shell {
                     }
                 }
                 ResolvedRedirect::Input { text } => input = Some(text.clone().into_bytes()),
-                ResolvedRedirect::ReadFile { path, .. } => match std::fs::read(path) {
+                ResolvedRedirect::ReadFile { path } => match std::fs::read(path) {
                     Ok(b) => input = Some(b),
                     Err(e) => {
                         let _ = writeln!(sinks.err, "vrsh: {path}: {e}");
@@ -1076,9 +1076,9 @@ impl Shell {
         let mut out = Vec::new();
         for r in redirects {
             let resolved = match r {
-                Redirect::In { fd, target } => {
+                Redirect::In { target, .. } => {
                     let path = self.expand_target(target, sinks)?;
-                    ResolvedRedirect::ReadFile { fd: *fd, path }
+                    ResolvedRedirect::ReadFile { path }
                 }
                 Redirect::Out { fd, target, append } => {
                     let path = self.expand_target(target, sinks)?;
@@ -1217,7 +1217,7 @@ impl Shell {
         for r in redirs {
             match r {
                 ResolvedRedirect::Input { text } => stdin_text = Some(text.clone().into_bytes()),
-                ResolvedRedirect::ReadFile { path, .. } => match std::fs::read(path) {
+                ResolvedRedirect::ReadFile { path } => match std::fs::read(path) {
                     Ok(bytes) => stdin_text = Some(bytes),
                     Err(e) => {
                         let _ = writeln!(sinks.err, "vrsh: {path}: {e}");
@@ -1316,7 +1316,7 @@ impl Shell {
 /// A redirection with its target resolved.
 #[derive(Clone, Debug)]
 enum ResolvedRedirect {
-    ReadFile { fd: u32, path: String },
+    ReadFile { path: String },
     WriteFile { fd: u32, path: String, append: bool },
     Dup { fd: u32, target_fd: Option<u32> },
     /// A here-document or here-string body.

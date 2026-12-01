@@ -1305,17 +1305,6 @@ pub fn patch_macho_cryptid_to_zero(binary_bytes: &mut [u8]) -> bool {
     patched
 }
 
-/// Automated FairPlay Mach-O Decryption and IPA package pipeline
-pub async fn decrypt_and_dump_app(
-    udid: &str,
-    bundle_id: &str,
-    local_port: u16,
-    out_dir: &Path,
-) -> Result<PathBuf> {
-    let _ = ensure_tunnel(udid, local_port, 22).await;
-    dump_to_ipa(udid, bundle_id, local_port, out_dir).await
-}
-
 async fn run_scp(local_port: u16, remote_dir: &str, dest: &Path) -> Result<String> {
     use tokio::process::Command;
     let mut cmd = Command::new("scp");
