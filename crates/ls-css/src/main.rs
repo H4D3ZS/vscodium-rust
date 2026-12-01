@@ -5,6 +5,10 @@ use ls_css::server::CssServer;
 use std::io::{stdin, stdout, BufReader, BufWriter};
 
 fn main() {
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("vscodium-css-ls {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let mut server = CssServer::default();
     let mut r = BufReader::new(stdin().lock());
     let mut w = BufWriter::new(stdout().lock());

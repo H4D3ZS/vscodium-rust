@@ -67,7 +67,8 @@ pub fn build_ls() {
             let dest = stage.join(&name);
             std::fs::copy(&built, &dest).map_err(|e| format!("copy {built}: {e}"))?;
             println!("OK: {}", dest.display());
-            run(Command::new(&dest).arg("--version"))?;
+            // stdin closed: a server that ignores --version sees EOF and exits instead of blocking.
+            run(Command::new(&dest).arg("--version").stdin(std::process::Stdio::null()))?;
         }
         Ok(())
     })();
