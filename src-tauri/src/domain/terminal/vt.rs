@@ -233,8 +233,15 @@ impl Terminal {
     }
 
     pub fn scrollback_text(&self) -> Vec<String> {
+        self.scrollback_tail_text(usize::MAX)
+    }
+
+    /// Only the last `max` scrollback rows, so a caller that shows a tail does
+    /// not pay for the whole history.
+    pub fn scrollback_tail_text(&self, max: usize) -> Vec<String> {
         self.scrollback
             .iter()
+            .skip(self.scrollback.len().saturating_sub(max))
             .map(|row| {
                 row.iter()
                     .map(|c| c.ch)

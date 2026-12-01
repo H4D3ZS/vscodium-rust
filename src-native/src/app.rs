@@ -25,6 +25,7 @@ pub struct HadesAppView {
     pub input_box: ui::InputBoxState,
     pub registry: panels::PanelRegistry,
     pub commands: commands::CommandRegistry,
+    frames: panels::live_frame::FrameRetainer,
     pub _tick_task: Task<()>,
     pub _model_poll_task: Task<()>,
     completion_gen: u64,
@@ -328,6 +329,7 @@ impl HadesAppView {
             diff_viewer: panels::DiffViewerState::default(),
             quick_open: ui::QuickOpenState::default(),
             input_box: ui::InputBoxState::default(),
+            frames: Default::default(),
             registry,
             commands,
             _tick_task,
@@ -1370,7 +1372,7 @@ impl HadesAppView {
 }
 
 impl Render for HadesAppView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Poll live background PTY stdout, AI streaming turns and logcat
         self.state.sync_terminal_lines();
         self.state.poll_ai_turn();
@@ -1378,7 +1380,7 @@ impl Render for HadesAppView {
         // Garbage-collect expired toast notifications
         self.state.toast_manager.gc();
 
-        div()
+        let root = div()
             .size_full()
             .track_focus(&self.focus_handle)
             .on_mouse_down(
@@ -1493,7 +1495,10 @@ impl Render for HadesAppView {
                 &self.input_box,
                 &self.registry,
                 cx,
-            ))
+            ));
+        // After the tree is built, so every `live_frame::painted` call is in.
+        self.frames.sweep(window);
+        root
     }
 }
 
@@ -3061,9 +3066,8 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "l" if ctrl => {
-                            self.state.kill_all_running_blocks();
                             self.state.clear_terminal();
-                            self.state.terminal_blocks.clear();
+                            self.state.clear_terminal_blocks();
                             cx.notify();
                         }
                         "v" if ctrl => {
@@ -3135,7 +3139,7 @@ impl HadesAppView {
                             "l" if ctrl => {
                                 let _ = pty.write_raw(b"\x0c");
                                 self.state.clear_terminal();
-                                self.state.terminal_blocks.clear();
+                                self.state.clear_terminal_blocks();
                             }
                             "z" if ctrl => {
                                 let _ = pty.write_raw(b"\x1a");
@@ -3513,6 +3517,7 @@ pub fn app_main() {
         panels::device_window::run_device_mirror_app();
         return;
     }
+    vscode_rust_app::akashic::route_local_backend();
     gpui_kit::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {

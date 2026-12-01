@@ -1,0 +1,115 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/domain/app_failure.dart';
+import '../../settings/presentation/settings_providers.dart';
+import '../domain/chat_backend.dart';
+import '../domain/chat_message.dart';
+import '../domain/context_attachment.dart';
+import 'chat_providers.dart';
+import 'chat_state.dart';
+import 'reply_session.dart';
+
+class ChatNotifier extends Notifier<ChatState> {
+  ReplySession? _session;
+  int _nextId = 0;
+
+  @override
+  ChatState build() {
+    ref.onDispose(() => _session?.cancel());
+    return const ChatState();
+  }
+
+  void attach(ContextAttachment attachment) =>
+      state = state.copyWith(attachment: () => attachment);
+
+  void removeAttachment() => state = state.copyWith(attachment: () => null);
+
+  /// Returns false if there is nothing to send or a reply is in progress.
+  bool send(String input) {
+    final text = input.trim();
+    final file = state.attachment;
+    if (state.isStreaming || (text.isEmpty && file == null)) return false;
+    final question = ChatMessage(
+      id: _nextId++,
+      role: ChatRole.user,
+      text: text,
+      attachment: file,
+    );
+    final reply = ChatMessage(
+      id: _nextId++,
+      role: ChatRole.assistant,
+      text: '',
+    );
+    final policy = ref.read(chatHistoryPolicyProvider);
+    final history = policy.apply([...state.messages, question]);
+    state = ChatState(
+      messages: policy.apply([...history, reply]),
+      isStreaming: true,
+    );
+    _stream(history, reply.id);
+    return true;
+  }
+
+  void _stream(List<ChatMessage> history, int replyId) {
+    final settings = ref.read(settingsProvider);
+    final resolveEndpoint = ref.read(endpointProvider);
+    final backend = ref.read(chatBackendProvider);
+    final request = ChatRequest(
+      messages: history,
+      model: settings.model,
+      temperature: settings.temperature,
+    );
+    final session = _session = ReplySession(
+      onText: (text) => _setReply(replyId, text),
+      onFinished: (error) => _finish(replyId, error),
+    );
+    session.start(
+      resolveEndpoint,
+      (endpoint) => backend.streamChat(request, endpoint),
+    );
+  }
+
+  void _setReply(int id, String text) {
+    state = state.copyWith(
+      messages: List.unmodifiable([
+        for (final message in state.messages)
+          message.id == id ? message.withText(text) : message,
+      ]),
+    );
+  }
+
+  /// Aborts the request and keeps whatever text has arrived.
+  void stop() {
+    final session = _session;
+    if (session == null) return;
+    session.flush();
+    session.cancel();
+    _finish(state.messages.last.id, null, stopped: true);
+  }
+
+  void clear() {
+    _session?.cancel();
+    _session = null;
+    state = ChatState(attachment: state.attachment);
+  }
+
+  void _finish(int replyId, Object? error, {bool stopped = false}) {
+    _session = null;
+    final isEmpty = state.messages.any(
+      (m) => m.id == replyId && m.text.isEmpty,
+    );
+    final messages = [
+      for (final message in state.messages)
+        if (!(isEmpty && message.id == replyId)) message,
+    ];
+    var failure = error == null ? null : describeError(error);
+    if (failure == null && isEmpty && !stopped) {
+      failure = 'The model returned an empty reply.';
+    }
+    state = state.copyWith(
+      messages: ref.read(chatHistoryPolicyProvider).apply(messages),
+      isStreaming: false,
+      error: () => failure,
+    );
+  }
+}

@@ -13,6 +13,7 @@ pub use file_tree::*;
 pub use hooks::*;
 pub use specs::*;
 
+use crate::ui::markdown_blocks::stream_tail;
 use crate::theme::Theme;
 use crate::ui::context_menu::ContextMenuState;
 use crate::ui::inline_edit::InlineEditState;
@@ -102,6 +103,12 @@ fn default_require_plan_approval() -> bool {
 /// OOM the process. A legitimate answer is well under this.
 const STREAM_BUF_CAP: usize = 4 * 1024 * 1024;
 const THOUGHT_BUF_CAP: usize = 2 * 1024 * 1024;
+/// Bytes of a streaming buffer shown in the live bubble.
+const STREAM_VIEW_BYTES: usize = 32 * 1024;
+/// Chat messages drawn before "Show earlier messages".
+const CHAT_WINDOW_MESSAGES: usize = 30;
+/// Scrollback lines copied out of the emulator for the classic terminal view.
+const CLASSIC_VISIBLE_LINES: usize = 2000;
 
 /// Append `s` to the mutex-guarded buffer, but never past `cap` bytes. Once the
 /// cap is reached a one-time truncation marker is written and further input is
@@ -505,6 +512,8 @@ pub struct HadesNativeState {
     pub expanded_thoughts: std::collections::HashSet<usize>,
     pub live_thought_expanded: bool,
     pub copied_msg_idx: Option<usize>,
+    /// Extra history revealed in the chat panel: thread id and message count.
+    chat_revealed: Option<(String, usize)>,
     pub editing_msg_idx: Option<usize>,
     pub edit_msg_input: String,
     pub thinking_start_instant: Option<std::time::Instant>,
@@ -563,6 +572,8 @@ pub struct HadesNativeState {
     /// worked because nothing interpreted them first. Now the emulator owns
     /// that, so the styles have to come from its cells instead.
     pub terminal_spans: Vec<Vec<crate::terminal_pty::TextRun>>,
+    /// PTY revision last copied into the three fields above; 0 forces a copy.
+    terminal_synced_revision: u64,
     pub pty: Option<Arc<crate::terminal_pty::NativePtySession>>,
     pub terminal_sessions: Vec<Arc<crate::terminal_pty::NativePtySession>>,
     pub active_terminal_idx: usize,
@@ -1481,6 +1492,7 @@ impl HadesNativeState {
             expanded_thoughts: std::collections::HashSet::new(),
             live_thought_expanded: false,
             copied_msg_idx: None,
+            chat_revealed: None,
             editing_msg_idx: None,
             edit_msg_input: String::new(),
             thinking_start_instant: None,
@@ -1525,6 +1537,7 @@ impl HadesNativeState {
             terminal_input_caret: 0,
             terminal_active_prompt: String::new(),
             terminal_spans: Vec::new(),
+            terminal_synced_revision: 0,
             pty,
             terminal_sessions,
             active_terminal_idx: 0,
@@ -1762,7 +1775,7 @@ impl HadesNativeState {
             self.pty = None;
             self.active_terminal_idx = 0;
             self.terminal_lines.clear();
-            self.terminal_blocks.clear();
+            self.clear_terminal_blocks();
             self.spawn_terminal(None);
 
             // Clear search query and results
@@ -1818,7 +1831,7 @@ impl HadesNativeState {
         self.pty = None;
         self.active_terminal_idx = 0;
         self.terminal_lines.clear();
-        self.terminal_blocks.clear();
+        self.clear_terminal_blocks();
         if home.is_dir() {
             self.spawn_terminal(None);
         }
@@ -1972,6 +1985,13 @@ impl HadesNativeState {
             if let Ok(mut slot) = services.state.event_sink.write() {
                 *slot = Some(crate::engine_events::sink());
             }
+            // Launch the enabled servers from mcp_servers.json for the agent.
+            let mcp_engine = services.state.ai.engine.clone();
+            vscode_rust_app::event_sink::spawn_detached(async move {
+                if let Err(e) = mcp_engine.init_mcp_servers().await {
+                    eprintln!("[MCP] startup failed: {e}");
+                }
+            });
             self.services = Some(services);
             // Point the freshly-created engine at the currently open workspace so
             // the AI root + per-project .aim memory match the folder on screen
@@ -2056,9 +2076,7 @@ impl HadesNativeState {
                 .get(self.active_terminal_idx)
                 .cloned();
             self.terminal_lines.clear();
-            if let Some(pty) = &self.pty {
-                self.terminal_lines = pty.poll_lines();
-            }
+            self.terminal_synced_revision = 0;
         } else if let Some(sess) = self.terminal_sessions.first() {
             sess.clear();
             self.terminal_lines.clear();
@@ -2070,9 +2088,7 @@ impl HadesNativeState {
             self.active_terminal_idx = idx;
             self.pty = Some(self.terminal_sessions[idx].clone());
             self.terminal_lines.clear();
-            if let Some(pty) = &self.pty {
-                self.terminal_lines = pty.poll_lines();
-            }
+            self.terminal_synced_revision = 0;
         }
     }
 
@@ -2633,63 +2649,88 @@ impl HadesNativeState {
     }
 
     pub fn sync_terminal_lines(&mut self) {
-        // 1. Drain streaming Warp block events from background command execution.
-        //    `Output` arrives many times per command (live streaming); only the
-        //    last snapshot per block matters, so coalesce. `Finish` marks the
-        //    block done.
-        let events = {
-            if let Ok(mut q) = crate::domain::terminal::WARP_EVENT_QUEUE.lock() {
-                std::mem::take(&mut *q)
-            } else {
-                Vec::new()
-            }
-        };
-        if !events.is_empty() {
-            use crate::domain::terminal::WarpEvent;
-            let mut latest_output: std::collections::HashMap<String, Vec<String>> =
-                std::collections::HashMap::new();
-            for ev in events {
-                match ev {
-                    WarpEvent::Output { id, lines } => {
-                        latest_output.insert(id, lines);
-                    }
-                    WarpEvent::Finish { id, duration_ms, exit_code } => {
-                        if let Some(block) =
-                            self.terminal_blocks.iter_mut().find(|b| b.id == id)
-                        {
-                            block.duration_ms = Some(duration_ms);
-                            block.exit_code = Some(exit_code);
-                            block.is_running = false;
-                        }
-                    }
-                }
-            }
-            for (id, lines) in latest_output {
-                if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == id) {
-                    block.lines = lines;
-                }
-            }
-        }
+        self.apply_warp_events();
+        self.sync_classic_screen();
+    }
 
-        // 2. Take the emulator's view of the screen.
-        //
-        // The emulator owns the scrollback, so this replaces rather than
-        // appends: appending drained lines was how the same output arrived
-        // twice whenever a program redrew a line in place.
-        if let Some(pty) = self.active_pty() {
-            let lines = pty.poll_lines();
-            if !lines.is_empty() || !self.terminal_lines.is_empty() {
-                self.terminal_lines = lines;
-                if self.terminal_lines.len() > 2000 {
-                    let excess = self.terminal_lines.len() - 2000;
-                    self.terminal_lines.drain(0..excess);
+    /// Apply background command output: live snapshots, then final output and
+    /// `Finish`, which marks a block done.
+    fn apply_warp_events(&mut self) {
+        use crate::domain::terminal::WarpEvent;
+        let events = crate::terminal_pty::drain_warp_events();
+        if events.is_empty() {
+            return;
+        }
+        for ev in events {
+            match ev {
+                WarpEvent::Output { id, lines } => {
+                    if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == id) {
+                        block.lines = lines;
+                    }
+                }
+                WarpEvent::Finish { id, duration_ms, exit_code } => {
+                    if let Some(block) = self.terminal_blocks.iter_mut().find(|b| b.id == id) {
+                        block.duration_ms = Some(duration_ms);
+                        block.exit_code = Some(exit_code);
+                        block.is_running = false;
+                    }
                 }
             }
-            self.terminal_spans = pty.screen_spans();
-            if let Ok(prompt) = pty.active_prompt.lock() {
-                self.terminal_active_prompt = prompt.clone();
-            }
         }
+        self.trim_terminal_blocks();
+    }
+
+    /// Take the emulator's view of the screen, but only when the terminal is on
+    /// screen and has changed since the last copy.
+    ///
+    /// The emulator owns the scrollback, so this replaces rather than appends:
+    /// appending drained lines was how the same output arrived twice whenever a
+    /// program redrew a line in place.
+    fn sync_classic_screen(&mut self) {
+        let visible = self.bottom_panel_open
+            && self.active_bottom_tab == crate::domain::layout::BottomPanelTab::Terminal;
+        let Some(pty) = self.active_pty().filter(|_| visible) else {
+            return;
+        };
+        let revision = pty.revision();
+        if revision == self.terminal_synced_revision {
+            return;
+        }
+        self.terminal_synced_revision = revision;
+        self.terminal_lines = pty.poll_tail(CLASSIC_VISIBLE_LINES);
+        self.terminal_spans = pty.screen_spans();
+        let prompt = pty.active_prompt.lock().map(|p| p.clone());
+        if let Ok(prompt) = prompt {
+            self.terminal_active_prompt = prompt;
+        }
+    }
+
+    pub fn push_terminal_block(&mut self, block: crate::domain::terminal::TerminalBlock) {
+        self.terminal_blocks.push(block);
+        self.trim_terminal_blocks();
+    }
+
+    fn trim_terminal_blocks(&mut self) {
+        crate::domain::terminal::cap_blocks(
+            &mut self.terminal_blocks,
+            crate::domain::terminal::MAX_TERMINAL_BLOCKS,
+            crate::domain::terminal::MAX_TERMINAL_BLOCK_BYTES,
+        );
+    }
+
+    /// Kill anything still running, then drop every block.
+    pub fn clear_terminal_blocks(&mut self) {
+        self.kill_all_running_blocks();
+        self.terminal_blocks.clear();
+    }
+
+    /// A block's full retained output, for copy and "ask the agent" actions.
+    pub fn terminal_block_output(&self, block_id: &str) -> String {
+        self.terminal_blocks
+            .iter()
+            .find(|b| b.id == block_id)
+            .map(|b| b.lines.join("\n"))
+            .unwrap_or_default()
     }
 
     pub fn terminal_history_prev(&mut self) {
@@ -2746,10 +2787,7 @@ impl HadesNativeState {
         }
         self.terminal_blocks
             .iter()
-            .filter(|b| {
-                b.command.to_lowercase().contains(&q)
-                    || b.lines.iter().any(|l| l.to_lowercase().contains(&q))
-            })
+            .filter(|b| b.matches_filter(&q))
             .collect()
     }
 
@@ -2771,10 +2809,38 @@ impl HadesNativeState {
         }
     }
 
+    fn active_thread_id(&self) -> &str {
+        self.agent_threads
+            .get(self.active_thread_idx)
+            .map(|t| t.id.as_str())
+            .unwrap_or_default()
+    }
+
+    fn chat_revealed_count(&self) -> usize {
+        match &self.chat_revealed {
+            Some((id, count)) if id.as_str() == self.active_thread_id() => *count,
+            _ => 0,
+        }
+    }
+
+    /// Index of the first chat message the panel draws.
+    pub fn chat_window_start(&self) -> usize {
+        self.chat_messages
+            .len()
+            .saturating_sub(CHAT_WINDOW_MESSAGES + self.chat_revealed_count())
+    }
+
+    pub fn show_earlier_messages(&mut self) {
+        let count = self.chat_revealed_count() + CHAT_WINDOW_MESSAGES;
+        self.chat_revealed = Some((self.active_thread_id().to_string(), count));
+    }
+
+    /// The end of the streaming answer. Only this much is copied and parsed per
+    /// frame; the full buffer becomes the finished message.
     pub fn current_streaming_text(&self) -> String {
         if let Ok(t) = self.ai_turn.lock() {
             if let Ok(sc) = t.streamed_content.lock() {
-                return sc.clone();
+                return stream_tail(&sc, STREAM_VIEW_BYTES);
             }
         }
         String::new()
@@ -2783,7 +2849,7 @@ impl HadesNativeState {
     pub fn current_streaming_thoughts(&self) -> String {
         if let Ok(t) = self.ai_turn.lock() {
             if let Ok(st) = t.streamed_thoughts.lock() {
-                return st.clone();
+                return stream_tail(&st, STREAM_VIEW_BYTES);
             }
         }
         String::new()
@@ -4795,9 +4861,8 @@ impl HadesNativeState {
         self.terminal_history_idx = None;
 
         if trimmed == "clear" || trimmed == "cls" {
-            self.kill_all_running_blocks();
             self.clear_terminal();
-            self.terminal_blocks.clear();
+            self.clear_terminal_blocks();
             self.set_terminal_input(String::new());
             return;
         }
@@ -4821,10 +4886,11 @@ impl HadesNativeState {
                     if let Some(new_cwd) = res.new_cwd {
                         self.terminal_cwd = new_cwd;
                     }
-                    let mut lines = res.stdout;
-                    for err in res.stderr {
-                        lines.push(format!("\x1b[31m{}\x1b[0m", err));
-                    }
+                    let lines = crate::domain::terminal::cap_output(
+                        res.stdout.into_iter().chain(
+                            res.stderr.into_iter().map(|err| format!("\x1b[31m{}\x1b[0m", err)),
+                        ),
+                    );
                     let new_block = crate::domain::terminal::TerminalBlock {
                         id: block_id.clone(),
                         command: command_str,
@@ -4837,7 +4903,7 @@ impl HadesNativeState {
                         lines,
                         collapsed: false,
                     };
-                    self.terminal_blocks.push(new_block);
+                    self.push_terminal_block(new_block);
                     self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
                     self.bottom_panel_open = true;
                     self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
@@ -4858,7 +4924,7 @@ impl HadesNativeState {
                 lines: Vec::new(),
                 collapsed: false,
             };
-            self.terminal_blocks.push(new_block);
+            self.push_terminal_block(new_block);
 
             // Each block runs under its own PTY, so it is a real TTY: colour,
             // progress bars, live streaming, interactive stdin and Ctrl-C all

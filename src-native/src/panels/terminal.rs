@@ -398,7 +398,7 @@ fn render_terminal_toolbar(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
                                 this.state.clear_terminal();
-                                this.state.terminal_blocks.clear();
+                                this.state.clear_terminal_blocks();
                                 this.state.terminal_filter_query.clear();
                                 this.state.toast_manager.push_info("Cleared terminal output and blocks");
                                 cx.notify();
@@ -434,6 +434,33 @@ fn render_terminal_body(
         })
 }
 
+/// Most output lines drawn for one block.
+const BLOCK_VISIBLE_LINES: usize = 500;
+/// Output lines drawn per frame across all blocks, newest first.
+const FRAME_VISIBLE_LINES: usize = 1500;
+/// Every expanded block still shows this many once the budget is spent.
+const MIN_VISIBLE_LINES: usize = 10;
+
+/// How many trailing lines each block may draw. Layout cost grows with every
+/// line, and the list is not virtualized because wrapped lines vary in height.
+fn line_budgets(blocks: &[&crate::domain::terminal::TerminalBlock]) -> Vec<usize> {
+    let mut remaining = FRAME_VISIBLE_LINES;
+    let mut budgets: Vec<usize> = blocks
+        .iter()
+        .rev()
+        .map(|block| {
+            let wanted = if block.collapsed { 0 } else { block.lines.len() };
+            let granted = wanted
+                .min(BLOCK_VISIBLE_LINES)
+                .min(remaining.max(MIN_VISIBLE_LINES));
+            remaining = remaining.saturating_sub(granted);
+            granted
+        })
+        .collect();
+    budgets.reverse();
+    budgets
+}
+
 /// Renders the collection of isolated Warp Command Blocks or the Unix Welcome Hero
 fn render_warp_blocks_container(
     state: &HadesNativeState,
@@ -455,9 +482,11 @@ fn render_warp_blocks_container(
         } else if filtered_blocks.is_empty() {
             vec![render_warp_filter_empty(state, theme, cx).into_any_element()]
         } else {
+            let budgets = line_budgets(&filtered_blocks);
             filtered_blocks
                 .into_iter()
-                .map(|block| render_warp_block(block, theme, cx).into_any_element())
+                .zip(budgets)
+                .map(|(block, lines)| render_warp_block(block, lines, theme, cx).into_any_element())
                 .collect()
         })
 }
@@ -688,6 +717,7 @@ fn render_warp_filter_empty(
 /// Renders a single Warp Command Block
 fn render_warp_block(
     block: &crate::domain::terminal::TerminalBlock,
+    visible_lines: usize,
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
@@ -711,9 +741,10 @@ fn render_warp_block(
         0
     };
     let cmd_for_copy = block.command.clone();
-    let output_for_copy = block.lines.join("\n");
+    // Output is joined inside the click handlers, not on every frame.
+    let block_id_for_copy = block.id.clone();
     let cmd_for_ai = block.command.clone();
-    let output_for_ai = block.lines.join("\n");
+    let block_id_for_ai = block.id.clone();
     let exit_code = block.exit_code;
     let is_running = block.is_running;
     let is_collapsed = block.collapsed;
@@ -910,6 +941,8 @@ fn render_warp_block(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
+                                        let output_for_ai =
+                                            this.state.terminal_block_output(&block_id_for_ai);
                                         let prompt = if exit_code == Some(0) {
                                             format!(
                                                 "Explain this terminal command and its output:\n\nCommand: `{}`\nOutput:\n```\n{}\n```",
@@ -1018,7 +1051,8 @@ fn render_warp_block(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, _window, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(output_for_copy.clone()));
+                                        let output = this.state.terminal_block_output(&block_id_for_copy);
+                                        cx.write_to_clipboard(ClipboardItem::new_string(output));
                                         this.state.toast_manager.push_info("Copied output to clipboard");
                                         cx.notify();
                                     }),
@@ -1063,90 +1097,115 @@ fn render_warp_block(
                 ),
         )
         // ── Block Output Body ───────────────────────────────────────────────
-        .children(if is_collapsed {
-            vec![
-                div()
-                    .px_3()
-                    .py_1p5()
-                    .bg(theme.bg_editor)
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _event, _window, cx| {
-                            this.state.toggle_terminal_block_collapse(&block_id_for_collapse2);
-                            cx.notify();
-                        }),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.text_subtle)
-                            .italic()
-                            .child(format!("[Output collapsed · {line_count} lines · click to expand]")),
-                    )
-                    .into_any_element(),
-            ]
+        .child(if is_collapsed {
+            div()
+                .px_3()
+                .py_1p5()
+                .bg(theme.bg_editor)
+                .cursor_pointer()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _event, _window, cx| {
+                        this.state.toggle_terminal_block_collapse(&block_id_for_collapse2);
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .italic()
+                        .child(format!("[Output collapsed · {line_count} lines · click to expand]")),
+                )
+                .into_any_element()
         } else {
-            vec![
-                div()
-                    .flex()
-                    .flex_col()
-                    .px_3()
-                    .py_2()
-                    .gap_0p5()
-                    .font_family("Cascadia Code, Consolas, monospace")
-                    .text_xs()
-                    .cursor_text()
-                    .children(if block.lines.is_empty() {
-                        if is_running {
-                            vec![div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .text_color(theme.accent)
-                                .italic()
-                                .child(ui_icon(IconName::Sparkles, 11.0, theme.accent))
-                                .child("Running… type to answer prompts · Enter sends · Ctrl+C interrupts · Stop to kill")
-                                .into_any_element()]
-                        } else {
-                            vec![div()
-                                .text_color(theme.text_subtle)
-                                .italic()
-                                .child(format!("[Process completed with exit code {} · No output]", exit_code.unwrap_or(0)))
-                                .into_any_element()]
-                        }
-                    } else {
-                        block.lines.iter().map(|line| {
-                            let segments = crate::terminal_ansi::parse_ansi_line(line);
-                            if segments.is_empty() {
-                                div().h(px(14.0)).into_any_element()
-                            } else {
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .children(segments.into_iter().map(|seg| {
-                                        let mut el = div().child(seg.text);
-                                        if let Some(fg) = seg.style.fg {
-                                            el = el.text_color(fg);
-                                        } else {
-                                            el = el.text_color(theme.text_primary);
-                                        }
-                                        if let Some(bg) = seg.style.bg {
-                                            el = el.bg(bg);
-                                        }
-                                        if seg.style.bold {
-                                            el = el.font_weight(FontWeight::BOLD);
-                                        }
-                                        el
-                                    }))
-                                    .into_any_element()
-                            }
-                        }).collect::<Vec<_>>()
-                    })
-                    .into_any_element(),
-            ]
+            render_block_output(block, visible_lines, theme).into_any_element()
         })
+}
+
+/// A block's output: the newest `visible_lines` lines, or a status note when
+/// there is no output at all.
+fn render_block_output(
+    block: &crate::domain::terminal::TerminalBlock,
+    visible_lines: usize,
+    theme: &crate::theme::Theme,
+) -> impl IntoElement {
+    let hidden = block.lines.len().saturating_sub(visible_lines);
+    let body = div()
+        .flex()
+        .flex_col()
+        .px_3()
+        .py_2()
+        .gap_0p5()
+        .font_family("Cascadia Code, Consolas, monospace")
+        .text_xs()
+        .cursor_text();
+    if block.lines.is_empty() {
+        return body.child(render_block_empty_note(block, theme));
+    }
+    body.children((hidden > 0).then(|| {
+        div()
+            .text_color(theme.text_subtle)
+            .italic()
+            .child(format!("… {hidden} earlier lines not drawn · Copy Output includes them"))
+    }))
+    .children(
+        block.lines[hidden..]
+            .iter()
+            .map(|line| render_ansi_line(line, theme)),
+    )
+}
+
+fn render_block_empty_note(
+    block: &crate::domain::terminal::TerminalBlock,
+    theme: &crate::theme::Theme,
+) -> AnyElement {
+    if block.is_running {
+        return div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_color(theme.accent)
+            .italic()
+            .child(ui_icon(IconName::Sparkles, 11.0, theme.accent))
+            .child("Running… type to answer prompts · Enter sends · Ctrl+C interrupts · Stop to kill")
+            .into_any_element();
+    }
+    div()
+        .text_color(theme.text_subtle)
+        .italic()
+        .child(format!(
+            "[Process completed with exit code {} · No output]",
+            block.exit_code.unwrap_or(0)
+        ))
+        .into_any_element()
+}
+
+fn render_ansi_line(line: &str, theme: &crate::theme::Theme) -> AnyElement {
+    let segments = crate::terminal_ansi::parse_ansi_line(line);
+    if segments.is_empty() {
+        return div().h(px(14.0)).into_any_element();
+    }
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .children(segments.into_iter().map(|seg| {
+            let mut el = div().child(seg.text);
+            if let Some(fg) = seg.style.fg {
+                el = el.text_color(fg);
+            } else {
+                el = el.text_color(theme.text_primary);
+            }
+            if let Some(bg) = seg.style.bg {
+                el = el.bg(bg);
+            }
+            if seg.style.bold {
+                el = el.font_weight(FontWeight::BOLD);
+            }
+            el
+        }))
+        .into_any_element()
 }
 
 /// Renders the Classic Continuous PTY Stream

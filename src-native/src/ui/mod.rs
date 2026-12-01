@@ -8,6 +8,7 @@ pub mod inference_health;
 pub mod inline_edit;
 pub mod input_box;
 pub mod markdown;
+pub mod markdown_blocks;
 pub mod quick_open;
 pub mod status_bar;
 pub mod thought_process;

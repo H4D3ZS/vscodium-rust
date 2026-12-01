@@ -688,7 +688,7 @@ fn render_physical_iphone_xr_chassis(
                         .relative()
                         .size_full()
                         .child(
-                            img(frame)
+                            img(crate::panels::live_frame::painted(frame))
                                 .size_full()
                                 .object_fit(ObjectFit::Contain)
                         )
@@ -2254,7 +2254,7 @@ fn render_security_suite(
     let target_app = apex.target_app.clone().unwrap_or_else(|| "None".to_string());
     let audit_running = apex.bounty_audit_running;
     let status_line = apex.bounty_status_line.clone();
-    let console: Vec<String> = apex.jb_console.to_vec();
+    let console: Vec<String> = apex.jb_console.tail(crate::panels::apex::JB_CONSOLE_VISIBLE);
     let findings: Vec<crate::panels::apex::SecretFinding> = apex.findings.clone();
     let frida_ok = apex.frida_available;
     let go_ios_ok = apex.go_ios_available;

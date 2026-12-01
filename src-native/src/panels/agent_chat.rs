@@ -44,13 +44,7 @@ pub fn render_agent_chat_body(
                         .flex_col()
                         .flex_1()
                         .gap_3()
-                        .children(
-                            state
-                                .chat_messages
-                                .iter()
-                                .enumerate()
-                                .map(|(idx, msg)| render_chat_message(msg, idx, state, theme, cx)),
-                        )
+                        .children(render_message_window(state, theme, cx))
                         .into_any_element()
                 }))
                 // Live streaming response bubble while agent is actively generating
@@ -141,7 +135,7 @@ pub fn render_agent_chat_body(
                                         .child("Waiting for model output...")
                                         .into_any_element()
                                 } else {
-                                    crate::ui::markdown::render_markdown(&streaming_text, theme, cx)
+                                    crate::ui::markdown::render_markdown_live(&streaming_text, theme, cx)
                                         .into_any_element()
                                 }),
                         )
@@ -2027,6 +2021,45 @@ fn render_edit_message_box(
                         )
                 )
         )
+}
+
+/// The newest messages, behind a control for revealing earlier ones. Older
+/// messages are not laid out at all.
+fn render_message_window(
+    state: &HadesNativeState,
+    theme: &crate::theme::Theme,
+    cx: &mut Context<HadesAppView>,
+) -> Vec<AnyElement> {
+    let start = state.chat_window_start();
+    let mut elements = Vec::with_capacity(state.chat_messages.len() - start + 1);
+    if start > 0 {
+        elements.push(
+            div()
+                .flex()
+                .justify_center()
+                .py_1()
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(theme.border_subtle)
+                .cursor_pointer()
+                .hover(|s| s.bg(theme.bg_hover))
+                .text_xs()
+                .text_color(theme.text_muted)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _event, _window, cx| {
+                        this.state.show_earlier_messages();
+                        cx.notify();
+                    }),
+                )
+                .child(format!("Show earlier messages ({start} hidden)"))
+                .into_any_element(),
+        );
+    }
+    for (idx, msg) in state.chat_messages.iter().enumerate().skip(start) {
+        elements.push(render_chat_message(msg, idx, state, theme, cx));
+    }
+    elements
 }
 
 fn render_chat_message(

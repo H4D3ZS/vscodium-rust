@@ -288,8 +288,9 @@ impl ToolInvoker {
         let outcome = match self.ai_tools.call_tool(name, arguments.clone()).await {
             Ok(result) => Ok(result),
             Err(e) if Self::is_unknown_tool_error(&e) => {
+                let workspace = self.ai_tools.get_root_path();
                 self.mcp_registry
-                    .call_tool(name, arguments.clone(), Some(&self.config_dir))
+                    .call_tool(name, arguments.clone(), Some(&workspace))
                     .await
             }
             Err(e) => Err(e),

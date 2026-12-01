@@ -172,6 +172,10 @@ pub async fn kortex_retrieval_start(
     let upstream = crate::kortex_kvcache::running_proxy_urls()
         .map(|(proxy_url, _)| proxy_url)
         .unwrap_or_else(|| backend.clone());
+    // Offline knowledge layer: route through Akashic when it's installed.
+    let upstream = crate::akashic::ensure_running(&upstream)
+        .await
+        .unwrap_or(upstream);
     let embed_base = backend;
     let embed_model = crate::domain::indexing::embeddings::default_embed_model().to_string();
 
@@ -210,11 +214,7 @@ pub async fn kortex_retrieval_start(
             "PASS-THROUGH (no usable catalog — build one from the Kortex panel)".to_string()
         }
     );
-    if upstream == embed_base {
-        println!("[kortex-retrieval] upstream -> {upstream}");
-    } else {
-        println!("[kortex-retrieval] upstream -> {upstream} (KV-slot cache) -> {embed_base}");
-    }
+    println!("[kortex-retrieval] upstream -> {upstream} (backend {embed_base})");
 
     *PROXY.lock().unwrap() = Some(ProxyState {
         port,
@@ -241,6 +241,7 @@ pub async fn kortex_retrieval_stop() -> Result<(), String> {
         .take()
         .ok_or("Retrieval proxy is not running")?;
     let _ = state.shutdown_tx.send(());
+    crate::akashic::stop();
     println!("[kortex-retrieval] stopped");
     Ok(())
 }

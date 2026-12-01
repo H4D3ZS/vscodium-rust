@@ -1,7 +1,13 @@
 use crate::app_state::HadesNativeState;
+use crate::domain::capped::CappedLines;
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
+
+/// Caps on the retained debug output log.
+const MAX_OUTPUT_LINES: usize = 2000;
+const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
+const MAX_OUTPUT_LINE_BYTES: usize = 4 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Breakpoint {
@@ -60,7 +66,7 @@ pub struct DebugState {
     pub variables: Vec<DebugVariable>,
     pub threads: Vec<DebugThread>,
     pub watch_expressions: Vec<WatchExpression>,
-    pub debug_output: Vec<String>,
+    pub debug_output: CappedLines,
     pub new_watch_input: String,
     pub is_adding_watch: bool,
     pub next_bp_id: usize,
@@ -77,7 +83,7 @@ impl Default for DebugState {
             variables: Vec::new(),
             threads: Vec::new(),
             watch_expressions: Vec::new(),
-            debug_output: Vec::new(),
+            debug_output: CappedLines::new(MAX_OUTPUT_LINES, MAX_OUTPUT_BYTES, MAX_OUTPUT_LINE_BYTES),
             new_watch_input: String::new(),
             is_adding_watch: false,
             next_bp_id: 1,

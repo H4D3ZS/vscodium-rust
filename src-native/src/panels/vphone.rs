@@ -1157,7 +1157,7 @@ pub fn render_vphone(
                 .child(match u.frame.clone() {
                     Some(frame) => div()
                         .size_full()
-                        .child(img(frame).size_full().object_fit(ObjectFit::Contain))
+                        .child(img(crate::panels::live_frame::painted(frame)).size_full().object_fit(ObjectFit::Contain))
                         .into_any_element(),
                     None => div()
                         .text_xs()

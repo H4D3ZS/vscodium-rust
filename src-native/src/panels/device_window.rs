@@ -5,10 +5,11 @@ use crate::panels::apex::{
     repair_device_pairing_background, restart_device_tunnel_background,
     send_device_hardware_button_background, send_device_key_background,
     send_device_scroll_background, send_device_swipe_background, send_device_tap_background,
-    send_device_text_background, set_live_screen_frame, start_screen_mirror_background,
+    run_screen_reader, send_device_text_background, start_screen_mirror_background,
     start_wda_forward_background, stop_screen_mirror_background, tail_device_syslog_background,
     trigger_device_refresh, type_text_device_background, IPhoneAppInfo,
 };
+use crate::panels::live_frame::{painted, FrameRetainer};
 use crate::theme::Theme;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
 use gpui_kit::gpui::*;
@@ -42,9 +43,10 @@ pub struct DeviceWindowView {
     pub live_text_buffer: String,
     pub app_search_query: String,
     pub log_search_query: String,
+    stream_reader: Option<StreamReaderGuard>,
+    frames: FrameRetainer,
 }
 
-static DETACHED_STREAM_RUNNING: AtomicBool = AtomicBool::new(false);
 static DETACHED_SCREEN_BOUNDS: std::sync::OnceLock<std::sync::RwLock<Option<(f32, f32, f32, f32)>>> =
     std::sync::OnceLock::new();
 
@@ -59,9 +61,7 @@ impl DeviceWindowView {
             .and_then(|a| a.connected_devices.first().map(|d| d.udid.clone()))
             .unwrap_or_default();
 
-        if !udid.is_empty() && !DETACHED_STREAM_RUNNING.swap(true, Ordering::SeqCst) {
-            start_detached_stream_reader(udid);
-        }
+        let stream_reader = (!udid.is_empty()).then(|| start_detached_stream_reader(udid));
 
         Self {
             zoom_level: 1.15,
@@ -74,75 +74,31 @@ impl DeviceWindowView {
             live_text_buffer: String::new(),
             app_search_query: String::new(),
             log_search_query: String::new(),
+            stream_reader,
+            frames: FrameRetainer::default(),
         }
     }
 }
 
-fn start_detached_stream_reader(udid: String) {
-    let u_cap = udid.clone();
-    std::thread::spawn(move || {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(2000))
-            .build();
-        let Ok(client) = client else { return };
+/// Starts the live-screen reader; it stops when the returned guard drops, which
+/// happens when the window closes and its view is released.
+fn start_detached_stream_reader(udid: String) -> StreamReaderGuard {
+    let guard = StreamReaderGuard(Arc::new(AtomicBool::new(false)));
+    let cancel = guard.0.clone();
+    std::thread::spawn(move || run_screen_reader(&udid, &|| cancel.load(Ordering::SeqCst)));
+    guard
+}
 
-        loop {
-            let mut got_frame = false;
-            if let Ok(mut resp) = client.get("http://127.0.0.1:3333/").send() {
-                use std::io::Read;
-                let mut buf = Vec::with_capacity(1_048_576);
-                let mut chunk = [0u8; 65536];
+struct StreamReaderGuard(Arc<AtomicBool>);
 
-                while let Ok(n) = resp.read(&mut chunk) {
-                    if n == 0 {
-                        break;
-                    }
-                    buf.extend_from_slice(&chunk[..n]);
-
-                    let mut last_complete_frame: Option<(usize, usize)> = None;
-                    let mut search_idx = 0;
-                    while let Some(start) = buf[search_idx..].windows(2).position(|w| w == b"\xff\xd8") {
-                        let abs_start = search_idx + start;
-                        if let Some(end_offset) = buf[abs_start + 2..].windows(2).position(|w| w == b"\xff\xd9") {
-                            let abs_end = abs_start + 2 + end_offset + 2;
-                            last_complete_frame = Some((abs_start, abs_end));
-                            search_idx = abs_end;
-                        } else {
-                            break;
-                        }
-                    }
-
-                    if let Some((f_start, f_end)) = last_complete_frame {
-                        let frame_slice = &buf[f_start..f_end];
-                        if let Ok(dyn_img) = image::load_from_memory(frame_slice) {
-                            let rgba = dyn_img.into_rgba8();
-                            let render_img = Arc::new(RenderImage::new(
-                                smallvec::SmallVec::from_elem(image::Frame::new(rgba), 1),
-                            ));
-                            set_live_screen_frame(render_img);
-                            got_frame = true;
-                        }
-                        buf.drain(..f_end);
-                    }
-
-                    if buf.len() > 2_000_000 {
-                        buf.clear();
-                    }
-                }
-            }
-
-            if !got_frame {
-                capture_device_screenshot_background(u_cap.clone());
-                std::thread::sleep(std::time::Duration::from_millis(150));
-            } else {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-        }
-    });
+impl Drop for StreamReaderGuard {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 impl Render for DeviceWindowView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
         let zoom = self.zoom_level;
         let base_w = (300.0 * zoom).clamp(240.0, 480.0);
@@ -195,11 +151,11 @@ impl Render for DeviceWindowView {
         };
 
         // Ensure stream reader is active if device discovered
-        if !dev_udid.is_empty() && !DETACHED_STREAM_RUNNING.swap(true, Ordering::SeqCst) {
-            start_detached_stream_reader(dev_udid.clone());
+        if !dev_udid.is_empty() && self.stream_reader.is_none() {
+            self.stream_reader = Some(start_detached_stream_reader(dev_udid.clone()));
         }
 
-        div()
+        let root = div()
             .flex()
             .flex_col()
             .size_full()
@@ -799,7 +755,7 @@ impl Render for DeviceWindowView {
                                                             .relative()
                                                             .size_full()
                                                             .child(
-                                                                img(frame)
+                                                                img(painted(frame))
                                                                     .size_full()
                                                                     .object_fit(ObjectFit::Cover),
                                                             )
@@ -1363,7 +1319,10 @@ impl Render for DeviceWindowView {
                                     }),
                             ),
                     ),
-            )
+            );
+        // After the tree is built, so every `painted` call is in.
+        self.frames.sweep(window);
+        root
     }
 }
 

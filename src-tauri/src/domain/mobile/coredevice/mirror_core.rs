@@ -399,7 +399,9 @@ async fn receive_loop(
                             continue;
                         }
                         if mpv.is_none() {
-                            pending.extend_from_slice(&out);
+                            if buffer_until_sps(&mut pending, &out) {
+                                mlog(&log, "err", "no SPS in buffered video; discarded it, waiting for the next keyframe");
+                            }
                             if let Some(dims) = first_sps_dims(&pending) {
                                 mlog(&log, "meta", format!("stream is {}x{} — starting mpv", dims.0, dims.1));
                                 let ipc_path = mpv_ipc_path();
@@ -459,6 +461,23 @@ async fn receive_loop(
 /// `session: ScreenSession` parameter in scope here.
 fn session_slot() -> &'static Mutex<Option<MirrorHandle>> {
     session()
+}
+
+/// Most HEVC held while waiting for the first SPS. Past this it was lost or
+/// unparseable, and the buffer would otherwise grow at the stream bitrate.
+const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
+
+/// Append `chunk` to the pre-SPS buffer, first discarding the backlog if the
+/// result would exceed [`MAX_PENDING_BYTES`]. Returns true when it discarded.
+fn buffer_until_sps(pending: &mut Vec<u8>, chunk: &[u8]) -> bool {
+    let overflow = pending.len().saturating_add(chunk.len()) > MAX_PENDING_BYTES;
+    if overflow {
+        *pending = Vec::new();
+    }
+    if chunk.len() <= MAX_PENDING_BYTES {
+        pending.extend_from_slice(chunk);
+    }
+    overflow
 }
 
 /// Scan accumulated Annex-B bytes for the first SPS NAL (type 33) and parse
@@ -717,5 +736,25 @@ async fn run_mouse_bridge(log: LogSink, ipc_path: String, dims: (u32, u32), hid_
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pre_sps_buffer_never_exceeds_its_cap() {
+        let mut pending = Vec::new();
+        let chunk = vec![0u8; 1024 * 1024];
+        let mut discards = 0;
+        for _ in 0..20 {
+            discards += usize::from(buffer_until_sps(&mut pending, &chunk));
+            assert!(pending.len() <= MAX_PENDING_BYTES);
+        }
+        assert_eq!(discards, 4);
+
+        assert!(buffer_until_sps(&mut pending, &vec![0u8; MAX_PENDING_BYTES + 1]));
+        assert!(pending.is_empty());
     }
 }

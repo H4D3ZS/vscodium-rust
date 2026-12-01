@@ -313,6 +313,7 @@ pub(crate) use domain::vcs::patch_engine;
 pub(crate) use domain::vcs::semantic_firewall;
 pub(crate) use domain::vcs::shadow_workspace;
 pub mod kortex_bin;
+pub mod akashic;
 #[cfg(feature = "tauri")]
 pub mod kortex_gac;
 pub mod kortex_harness;
@@ -375,6 +376,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async {
                     let _ = crate::kortex_kvcache::kortex_kvcache_stop().await;
                 });
+                crate::akashic::stop();
             }
         })
         .setup(|app| {

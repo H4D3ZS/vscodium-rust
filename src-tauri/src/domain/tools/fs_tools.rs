@@ -833,10 +833,7 @@ impl AiTools {
                 if let Ok(mut b) = buf_out.lock() {
                     b.push_str(&line);
                     b.push('\n');
-                    if b.len() > safe_io::MAX_CMD_OUTPUT {
-                        let excess = b.len() - safe_io::MAX_CMD_OUTPUT;
-                        b.drain(0..excess);
-                    }
+                    safe_io::drain_front_to_cap(&mut b, safe_io::MAX_CMD_OUTPUT);
                 }
             }
         });
@@ -862,10 +859,7 @@ impl AiTools {
                 if let Ok(mut b) = buf_err.lock() {
                     b.push_str(&line);
                     b.push('\n');
-                    if b.len() > safe_io::MAX_CMD_OUTPUT {
-                        let excess = b.len() - safe_io::MAX_CMD_OUTPUT;
-                        b.drain(0..excess);
-                    }
+                    safe_io::drain_front_to_cap(&mut b, safe_io::MAX_CMD_OUTPUT);
                 }
             }
         });
@@ -1508,9 +1502,6 @@ impl AiTools {
 
                 // Use central safety module for all checks
                 if safe_io::should_skip_path(path) { continue; }
-                if let Ok(meta) = std::fs::metadata(path) {
-                    if meta.len() > safe_io::MAX_TEXT_FILE_SIZE { continue; }
-                } else { continue; }
 
                 // Match file pattern if provided
                 if pattern != "*" {
@@ -1526,7 +1517,8 @@ impl AiTools {
                     }
                 }
 
-                if let Ok(content) = fs::read_to_string(path) {
+                // Skips oversized and binary files.
+                if let Some(content) = safe_io::read_searchable_text(path) {
                     if content.contains(query) {
                         results.push(json!({
                             "path": path.strip_prefix(&root).unwrap_or(path).to_string_lossy(),

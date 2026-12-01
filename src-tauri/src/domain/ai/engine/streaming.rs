@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use super::types::*;
 use super::sentient::Sentient;
+use crate::domain::safe_io::drain_front_to_cap;
 
 /// Maximum bytes held in the live chat stream buffer. Matches the autonomous
 /// loop (`autonomous.rs`). The frontend drains this every ~200ms via
@@ -17,21 +18,13 @@ const MAX_CHAT_STREAM_BUF: usize = 512_000;
 
 /// Append `chunk` to the shared chat-stream buffer, keeping it capped to
 /// `MAX_CHAT_STREAM_BUF` bytes (ring buffer: drop oldest excess).
-fn push_chat_stream(buf: &Arc<std::sync::Mutex<String>>, chunk: &str) {
+pub(super) fn push_chat_stream(buf: &Arc<std::sync::Mutex<String>>, chunk: &str) {
     if chunk.is_empty() {
         return;
     }
     if let Ok(mut b) = buf.lock() {
-        let new_len = b.len() + chunk.len();
-        if new_len > MAX_CHAT_STREAM_BUF {
-            // Keep the most recent bytes; drop the oldest excess.
-            let keep = MAX_CHAT_STREAM_BUF.saturating_sub(chunk.len());
-            let cur_len = b.len();
-            if keep < cur_len {
-                b.drain(0..(cur_len - keep));
-            }
-        }
         b.push_str(chunk);
+        drain_front_to_cap(&mut b, MAX_CHAT_STREAM_BUF);
     }
 }
 

@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use super::types::*;
 use super::sentient::{Sentient, LOCAL_ESSENTIAL_TOOLS};
+use super::streaming::push_chat_stream;
+use crate::domain::safe_io::drain_front_to_cap;
 
 // Depth of nested `Sentient::autonomous_loop` calls started by the `task`
 // tool, per thread.
@@ -889,14 +891,10 @@ impl Sentient {
         };
 
         // Don't inject external MCP tools if the caller explicitly stripped all native tools
+        let mut mcp_tools = Vec::new();
         if !explicitly_empty_tools {
-            if let Ok(mcp_tools) = self.mcp_registry.list_tools().await {
-                for mcp_tool in mcp_tools {
-                    if !tools.iter().any(|t| t["name"] == mcp_tool["name"]) {
-                        tools.push(mcp_tool);
-                    }
-                }
-            }
+            mcp_tools = self.mcp_registry.list_tools().await.unwrap_or_default();
+            crate::domain::security::opencyber::preset::merge_mcp_tools(&mut tools, &mcp_tools);
         }
 
         // SECURITY TOOL AUGMENT. The frontend `req.tools` (Cursor-style schema list
@@ -988,6 +986,11 @@ impl Sentient {
                     domain.contains(&name)
                 });
             }
+        }
+
+        // Local-model trimming above must not hide the (guarded) OpenCyber entry points.
+        if !is_social_turn && !is_ultra_small {
+            crate::domain::security::opencyber::preset::promote_core_tools(&mut tools, &mcp_tools);
         }
 
         // 4. System Prompt Logic
@@ -3256,15 +3259,7 @@ impl Sentient {
                                     delta_to_emit = Some(content.to_string());
                                     tokens_count += content.chars().count() / 4;
 
-                                    if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                        const MAX_BUF: usize = 512_000;
-                                        let new_len = b.len() + content.len();
-                                        if new_len > MAX_BUF {
-                                            let excess = new_len - MAX_BUF;
-                                            b.drain(0..excess);
-                                        }
-                                        b.push_str(content);
-                                    }
+                                    push_chat_stream(&self.chat_stream_buf, content);
                                     if let Some(ref cb) = on_chunk {
                                         cb(content);
                                     }
@@ -3281,24 +3276,13 @@ impl Sentient {
                                 // hundreds of MB in one turn (backend RSS spike). Keep
                                 // the tail; only used for promotion when content empty.
                                 const MAX_REASONING_BUF: usize = 256_000;
-                                if reasoning_buf.len() > MAX_REASONING_BUF {
-                                    let excess = reasoning_buf.len() - MAX_REASONING_BUF;
-                                    reasoning_buf.drain(0..excess);
-                                }
+                                drain_front_to_cap(&mut reasoning_buf, MAX_REASONING_BUF);
                                 tokens_count += reasoning.chars().count() / 4;
 
                                 // Stream reasoning to the UI so the user sees live
                                 // progress instead of a frozen "Thinking..." state.
                                 // For thinking models the reasoning IS the visible content.
-                                if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                    const MAX_BUF: usize = 512_000;
-                                    let new_len = b.len() + reasoning.len();
-                                    if new_len > MAX_BUF {
-                                        let excess = new_len - MAX_BUF;
-                                        b.drain(0..excess);
-                                    }
-                                    b.push_str(reasoning);
-                                }
+                                push_chat_stream(&self.chat_stream_buf, reasoning);
                                 if let Some(ref cb) = on_chunk {
                                     cb(&format!("<think>{}</think>", reasoning));
                                 }
@@ -3356,22 +3340,11 @@ impl Sentient {
                                 self.emit_event("ai-thinking", json!({ "thought": thinking }));
                                 reasoning_buf.push_str(thinking);
                                 const MAX_REASONING_BUF: usize = 256_000;
-                                if reasoning_buf.len() > MAX_REASONING_BUF {
-                                    let excess = reasoning_buf.len() - MAX_REASONING_BUF;
-                                    reasoning_buf.drain(0..excess);
-                                }
+                                drain_front_to_cap(&mut reasoning_buf, MAX_REASONING_BUF);
                                 tokens_count += thinking.chars().count().max(1) / 4;
 
                                 // Stream thinking tokens to UI so user sees live progress
-                                if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                    const MAX_BUF: usize = 512_000;
-                                    let new_len = b.len() + thinking.len();
-                                    if new_len > MAX_BUF {
-                                        let excess = new_len - MAX_BUF;
-                                        b.drain(0..excess);
-                                    }
-                                    b.push_str(thinking);
-                                }
+                                push_chat_stream(&self.chat_stream_buf, thinking);
                                 if let Some(ref cb) = on_chunk {
                                     cb(&format!("<think>{}</think>", thinking));
                                 }
@@ -3400,15 +3373,7 @@ impl Sentient {
                             delta_to_emit = Some(content.to_string());
                             tokens_count += content.chars().count() / 4;
 
-                            if let Ok(mut b) = self.chat_stream_buf.lock() {
-                                const MAX_BUF: usize = 512_000;
-                                let new_len = b.len() + content.len();
-                                if new_len > MAX_BUF {
-                                    let excess = new_len - MAX_BUF;
-                                    b.drain(0..excess);
-                                }
-                                b.push_str(content);
-                            }
+                            push_chat_stream(&self.chat_stream_buf, content);
                             if let Some(ref cb) = on_chunk {
                                 cb(content);
                             }

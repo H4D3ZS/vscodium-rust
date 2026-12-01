@@ -1,9 +1,12 @@
 use crate::app_state::HadesNativeState;
+use crate::panels::capped_log::CappedLog;
+use crate::panels::live_frame::decode_frame;
+use crate::panels::proc_guard::{run_with_timeout, sleep_unless, Backoff, ProcessSession, SingleFlight};
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
 pub static ACTIVE_FRAME_SLOT: AtomicU8 = AtomicU8::new(0);
@@ -39,6 +42,7 @@ pub enum ApexSubTab {
     Fingerprint,
     Correlation,
     BundleIntel,
+    OpenCyber,
 }
 
 #[derive(Clone, Debug)]
@@ -111,6 +115,10 @@ pub struct CairnFinding {
 
 
 
+const JB_CONSOLE_LINES: usize = 1000;
+/// Console lines turned into elements per frame.
+pub const JB_CONSOLE_VISIBLE: usize = 200;
+
 pub struct ApexState {
     pub active_tab: ApexSubTab,
     pub findings: Vec<SecretFinding>,
@@ -118,7 +126,7 @@ pub struct ApexState {
     pub files_scanned: usize,
     pub intruder: IntruderTabState,
     pub oast: OastTabState,
-    pub jb_console: Vec<String>,
+    pub jb_console: CappedLog,
     // Live iOS hardware & bug bounty state
     pub connected_devices: Vec<IPhoneDeviceInfo>,
     pub selected_udid: Option<String>,
@@ -173,10 +181,13 @@ impl Default for ApexState {
             findings: vec![],
             is_scanning: false,
             files_scanned: 0,
-            jb_console: vec![
-                "[sentinel] Mobile Security Studio initialized.".to_string(),
-                "[sentinel] Connect an iOS device via USB or WiFi to begin device enumeration.".to_string(),
-            ],
+            jb_console: CappedLog::seeded(
+                JB_CONSOLE_LINES,
+                [
+                    "[sentinel] Mobile Security Studio initialized.".to_string(),
+                    "[sentinel] Connect an iOS device via USB or WiFi to begin device enumeration.".to_string(),
+                ],
+            ),
             connected_devices: vec![],
             selected_udid: None,
             device_apps: vec![],
@@ -572,151 +583,178 @@ pub fn run_frida_script_background(target: String, preset_name: String, script: 
     });
 }
 
+/// go-ios children and reader threads belonging to the current mirror cycle.
+static MIRROR_SESSION: ProcessSession = ProcessSession::new();
+
 pub fn start_screen_mirror_background(udid: String) {
-    let u_for_reader = udid.clone();
-    let u_for_wda = udid.clone();
+    // Ends any earlier cycle first, so a restart never doubles processes or readers.
+    let generation = MIRROR_SESSION.restart();
+    // 1. Ensure WDA port forwarding (8100) is ready in the background for instant native touch/buttons.
+    // Called on this thread so a following stop is ordered after it.
+    start_wda_forward_background(udid.clone());
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {
+            // Checked under the state lock so a concurrent stop cannot be undone.
+            if !MIRROR_SESSION.is_current(generation) {
+                return;
+            }
             a.mirror_active = true;
             a.mirror_stream_url = "http://127.0.0.1:3333".to_string();
             a.jb_console.push(format!("[ip-panel] starting real-time physical device mirror ({udid})..."));
         }
 
-        // 1. Ensure WDA port forwarding (8100) is ready in the background for instant native touch/buttons
-        start_wda_forward_background(u_for_wda);
-
         // 2. Start screen video pipeline
         if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
-            // First ensure userspace tunnel is active for iOS 18
-            let mut tun_cmd = std::process::Command::new(&go_ios);
-            tun_cmd.args(["tunnel", "start", "--userspace", "--udid", &udid]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                tun_cmd.creation_flags(0x08000000);
-            }
-            let _ = tun_cmd.spawn();
-            std::thread::sleep(std::time::Duration::from_millis(300));
-
-            // Clear any previous process holding port 3333 (cross-platform Windows & GNU/Linux)
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                let mut k = std::process::Command::new("cmd");
-                k.args(["/C", "for /f \"tokens=5\" %a in ('netstat -aon ^| findstr :3333 ^| findstr LISTENING') do taskkill /F /PID %a"]);
-                k.creation_flags(0x08000000);
-                let _ = k.output();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            #[cfg(not(windows))]
-            {
-                let mut k = std::process::Command::new("sh");
-                k.args(["-c", "fuser -k 3333/tcp 2>/dev/null || true"]);
-                let _ = k.output();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-
-            // Start screenshot stream
-            let mut stream_cmd = std::process::Command::new(&go_ios);
-            stream_cmd.args(["screenshot", "--stream", "--port=3333", "--udid", &udid, "--tunnel-info-port=60105"]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                stream_cmd.creation_flags(0x08000000);
-            }
-            let _ = stream_cmd.spawn();
-            std::thread::sleep(std::time::Duration::from_millis(350));
+            launch_mirror_processes(&go_ios, &udid, generation);
+        }
+        if !MIRROR_SESSION.is_current(generation) {
+            return;
         }
         if let Ok(mut a) = get_apex_state().lock() {
             a.jb_console.push("[ip-panel] ✓ Real-time native stream active on http://127.0.0.1:3333/ (zero-delay pump)".to_string());
         }
 
         // Spawn live real-time frame pump to continuously update screen
-        start_mjpeg_stream_reader(u_for_reader.clone());
+        start_mjpeg_stream_reader(udid.clone(), generation);
         // Also take initial frame immediately
-        capture_device_screenshot_background(u_for_reader);
+        capture_device_screenshot_background(udid);
     });
 }
 
-fn start_mjpeg_stream_reader(udid: String) {
-    let u_fallback = udid.clone();
+fn spawn_mirror_child(go_ios: &Path, args: &[&str], generation: u64) {
+    let mut cmd = std::process::Command::new(go_ios);
+    cmd.args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    if let Ok(child) = cmd.spawn() {
+        MIRROR_SESSION.adopt(generation, child);
+    }
+}
+
+fn launch_mirror_processes(go_ios: &Path, udid: &str, generation: u64) {
+    // First ensure userspace tunnel is active for iOS 18
+    spawn_mirror_child(go_ios, &["tunnel", "start", "--userspace", "--udid", udid], generation);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    // A stale cycle must not free port 3333: a newer cycle's stream may own it.
+    if !MIRROR_SESSION.is_current(generation) {
+        return;
+    }
+    free_mirror_stream_port();
+
+    // Start screenshot stream
+    let stream_args = ["screenshot", "--stream", "--port=3333", "--udid", udid, "--tunnel-info-port=60105"];
+    spawn_mirror_child(go_ios, &stream_args, generation);
+    std::thread::sleep(std::time::Duration::from_millis(350));
+}
+
+/// Clear any previous process holding port 3333 (cross-platform Windows & GNU/Linux)
+fn free_mirror_stream_port() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut k = std::process::Command::new("cmd");
+        k.args(["/C", "for /f \"tokens=5\" %a in ('netstat -aon ^| findstr :3333 ^| findstr LISTENING') do taskkill /F /PID %a"]);
+        k.creation_flags(0x08000000);
+        let _ = k.output();
+    }
+    #[cfg(not(windows))]
+    {
+        let mut k = std::process::Command::new("sh");
+        k.args(["-c", "fuser -k 3333/tcp 2>/dev/null || true"]);
+        let _ = k.output();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+}
+
+fn start_mjpeg_stream_reader(udid: String, generation: u64) {
     std::thread::spawn(move || {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(2000))
-            .build();
-        let Ok(client) = client else { return; };
-
-        while let Ok(a) = get_apex_state().lock() {
-            if !a.mirror_active {
-                break;
-            }
-            drop(a);
-
-            let mut stream_active = false;
-            if let Ok(mut resp) = client.get("http://127.0.0.1:3333/").send() {
-                use std::io::Read;
-                let mut buf = Vec::with_capacity(1_048_576);
-                let mut chunk = [0u8; 65536];
-
-                while let Ok(n) = resp.read(&mut chunk) {
-                    if n == 0 { break; }
-                    buf.extend_from_slice(&chunk[..n]);
-                    stream_active = true;
-
-                    // Match all complete JPEG frames and process ONLY the newest frame
-                    // Discard stale frames to guarantee zero latency and real-time responsiveness
-                    let mut last_complete_frame: Option<(usize, usize)> = None;
-                    let mut search_idx = 0;
-                    while let Some(start) = buf[search_idx..].windows(2).position(|w| w == b"\xff\xd8") {
-                        let abs_start = search_idx + start;
-                        if let Some(end_offset) = buf[abs_start + 2..].windows(2).position(|w| w == b"\xff\xd9") {
-                            let abs_end = abs_start + 2 + end_offset + 2;
-                            last_complete_frame = Some((abs_start, abs_end));
-                            search_idx = abs_end;
-                        } else {
-                            break;
-                        }
-                    }
-
-                    if let Some((f_start, f_end)) = last_complete_frame {
-                        let frame_slice = &buf[f_start..f_end];
-                        if let Ok(dyn_img) = image::load_from_memory(frame_slice) {
-                            let rgba = dyn_img.into_rgba8();
-                            let render_img = std::sync::Arc::new(RenderImage::new(
-                                smallvec::SmallVec::from_elem(image::Frame::new(rgba), 1),
-                            ));
-                            set_live_screen_frame(render_img);
-                            let cur_ver = SCREEN_FRAME_VERSION.fetch_add(1, Ordering::SeqCst);
-                            let next_slot = (cur_ver % 4) as u8;
-                            ACTIVE_FRAME_SLOT.store(next_slot, Ordering::Release);
-                        }
-                        buf.drain(..f_end);
-                    }
-
-                    if let Ok(a) = get_apex_state().lock() {
-                        if !a.mirror_active { break; }
-                    }
-
-                    if buf.len() > 2_000_000 {
-                        buf.clear();
-                    }
-                }
-            }
-
-            // If stream server is idle or restarting, take a direct screenshot fallback
-            if !stream_active {
-                capture_device_screenshot_background(u_fallback.clone());
-                std::thread::sleep(std::time::Duration::from_millis(150));
-            } else {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-        }
+        run_screen_reader(&udid, &|| !MIRROR_SESSION.is_current(generation));
     });
+}
+
+fn publish_screen_frame(frame: Arc<RenderImage>) {
+    set_live_screen_frame(frame);
+    let cur_ver = SCREEN_FRAME_VERSION.fetch_add(1, Ordering::SeqCst);
+    let next_slot = (cur_ver % 4) as u8;
+    ACTIVE_FRAME_SLOT.store(next_slot, Ordering::Release);
+}
+
+/// Pump the MJPEG server on :3333 until `cancelled`, falling back to single
+/// screenshots (with backoff while they keep failing). Blocks the caller.
+pub fn run_screen_reader(udid: &str, cancelled: &dyn Fn() -> bool) {
+    use std::time::Duration;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_millis(2000))
+        .build();
+    let Ok(client) = client else { return };
+    let mut backoff = Backoff::new(Duration::from_millis(150), Duration::from_secs(5));
+
+    while !cancelled() {
+        let streamed = client
+            .get("http://127.0.0.1:3333/")
+            .send()
+            .is_ok_and(|resp| pump_mjpeg(resp, cancelled));
+        // If stream server is idle or restarting, take a direct screenshot fallback
+        let delay = if streamed {
+            backoff.reset();
+            Duration::from_millis(10)
+        } else if capture_device_screenshot_blocking(udid, cancelled) {
+            backoff.reset();
+            Duration::from_millis(150)
+        } else {
+            backoff.next_delay()
+        };
+        sleep_unless(delay, cancelled);
+    }
+}
+
+/// Byte range of the newest complete JPEG in `buf`.
+fn last_complete_jpeg(buf: &[u8]) -> Option<(usize, usize)> {
+    let mut newest = None;
+    let mut search_idx = 0;
+    while let Some(start) = buf[search_idx..].windows(2).position(|w| w == b"\xff\xd8") {
+        let abs_start = search_idx + start;
+        let Some(end_offset) = buf[abs_start + 2..].windows(2).position(|w| w == b"\xff\xd9") else {
+            break;
+        };
+        search_idx = abs_start + 2 + end_offset + 2;
+        newest = Some((abs_start, search_idx));
+    }
+    newest
+}
+
+/// Publish only the newest frame of each read (stale ones add latency).
+/// Returns whether any frame was decoded.
+fn pump_mjpeg(mut resp: impl std::io::Read, cancelled: &dyn Fn() -> bool) -> bool {
+    let mut buf = Vec::with_capacity(1_048_576);
+    let mut chunk = [0u8; 65536];
+    let mut got_frame = false;
+    while !cancelled() {
+        let Ok(n @ 1..) = resp.read(&mut chunk) else { break };
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some((start, end)) = last_complete_jpeg(&buf) {
+            if let Some(frame) = decode_frame(&buf[start..end]) {
+                publish_screen_frame(frame);
+                got_frame = true;
+            }
+            buf.drain(..end);
+        }
+        if buf.len() > 2_000_000 {
+            buf.clear();
+        }
+    }
+    got_frame
 }
 
 pub fn stop_screen_mirror_background() {
+    MIRROR_SESSION.restart();
+    WDA_FORWARD.restart();
     if let Ok(mut a) = get_apex_state().lock() {
         a.mirror_active = false;
+        a.wda_forwarded = false;
         a.jb_console.push("[ip-panel] stream paused".to_string());
     }
 }
@@ -925,9 +963,16 @@ pub fn tail_device_syslog_background(udid: String) {
     });
 }
 
+/// The `go-ios forward` child; one at a time, ended by a new forward or mirror stop.
+static WDA_FORWARD: ProcessSession = ProcessSession::new();
+
 pub fn start_wda_forward_background(udid: String) {
+    let generation = WDA_FORWARD.restart();
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {
+            if !WDA_FORWARD.is_current(generation) {
+                return;
+            }
             a.wda_forwarded = true;
             a.jb_console.push(format!("[wda] forwarding 127.0.0.1:8100 -> :8100 for AppiumWebDriverAgent ({udid})..."));
         }
@@ -939,7 +984,9 @@ pub fn start_wda_forward_background(udid: String) {
                 use std::os::windows::process::CommandExt;
                 cmd.creation_flags(0x08000000);
             }
-            let _ = cmd.spawn();
+            if let Ok(child) = cmd.spawn() {
+                WDA_FORWARD.adopt(generation, child);
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(800));
         let client = reqwest::blocking::Client::builder()
@@ -2362,94 +2409,100 @@ fn lan_ip() -> Option<std::net::IpAddr> {
     })
 }
 
+static CAPTURE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+/// go-ios blocks indefinitely when the tunnel or device is wedged.
+const GO_IOS_CAPTURE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// One-shot refresh after a UI action. Skipped while another capture is running.
 pub fn capture_device_screenshot_background(udid: String) {
     if udid.trim().is_empty() {
         return;
     }
+    let Some(flight) = SingleFlight::acquire(&CAPTURE_IN_FLIGHT) else { return };
     std::thread::spawn(move || {
-        if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[screenshot] capturing frame from iOS device ({udid})..."));
-        }
-        let mut captured_in_memory = false;
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(800))
-            .build();
-        if let Ok(c) = client {
-            if let Ok(mut resp) = c.get("http://127.0.0.1:3333/").send() {
-                use std::io::Read;
-                let mut data = Vec::with_capacity(262144);
-                let mut chunk = [0u8; 4096];
-                while let Ok(n) = resp.read(&mut chunk) {
-                    if n == 0 { break; }
-                    data.extend_from_slice(&chunk[..n]);
-                    if let Some(start) = data.windows(2).position(|w| w == b"\xff\xd8") {
-                        if let Some(end) = data[start..].windows(2).position(|w| w == b"\xff\xd9") {
-                            let frame_bytes = &data[start..start + end + 2];
-                            if let Ok(dyn_img) = image::load_from_memory(frame_bytes) {
-                                let mut rgba = dyn_img.into_rgba8();
-                                for pixel in rgba.as_chunks_mut::<4>().0 {
-                                    pixel.swap(0, 2);
-                                }
-                                let render_img = std::sync::Arc::new(RenderImage::new(
-                                    smallvec::SmallVec::from_elem(image::Frame::new(rgba), 1),
-                                ));
-                                set_live_screen_frame(render_img);
-                                captured_in_memory = true;
-                                break;
-                            }
-                        }
-                    }
-                    if data.len() > 500_000 { break; }
-                }
-            }
-        }
-        if !captured_in_memory {
-            let tmp_path = std::env::temp_dir().join("xr_tmp_cap.png");
-            if let Some(go_ios) = vscode_rust_app::domain::sentinel::jbops::go_ios_path() {
-                let mut cmd = std::process::Command::new(go_ios);
-                cmd.args([
-                    "screenshot",
-                    "--udid",
-                    &udid,
-                    "--tunnel-info-port=60105",
-                    &format!("--output={}", tmp_path.display()),
-                ]);
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000);
-                }
-                let _ = cmd.output();
-                if let Ok(bytes) = std::fs::read(&tmp_path) {
-                    if let Ok(dyn_img) = image::load_from_memory(&bytes) {
-                        let mut rgba = dyn_img.into_rgba8();
-                        for pixel in rgba.as_chunks_mut::<4>().0 {
-                            pixel.swap(0, 2);
-                        }
-                        let render_img = std::sync::Arc::new(RenderImage::new(
-                            smallvec::SmallVec::from_elem(image::Frame::new(rgba), 1),
-                        ));
-                        set_live_screen_frame(render_img);
-                        captured_in_memory = true;
-                    }
-                    let _ = std::fs::remove_file(&tmp_path);
-                }
-            }
-        }
-        if captured_in_memory {
-            let cur_ver = SCREEN_FRAME_VERSION.fetch_add(1, Ordering::SeqCst);
-            let next_slot = (cur_ver % 4) as u8;
-            ACTIVE_FRAME_SLOT.store(next_slot, Ordering::Release);
-            if let Ok(mut a) = get_apex_state().lock() {
-                a.jb_console.push("[screenshot] frame captured into GPU memory".to_string());
-            }
-        } else if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(
-                "[screenshot] capture failed: no frame from go-ios or the tunnel — check the device session"
-                    .to_string(),
-            );
-        }
+        let _flight = flight;
+        capture_device_screenshot(&udid, &|| false);
     });
+}
+
+/// Capture on the calling thread. False if nothing was captured, including when
+/// another capture is already running.
+fn capture_device_screenshot_blocking(udid: &str, cancelled: &dyn Fn() -> bool) -> bool {
+    if udid.trim().is_empty() {
+        return false;
+    }
+    let Some(_flight) = SingleFlight::acquire(&CAPTURE_IN_FLIGHT) else { return false };
+    capture_device_screenshot(udid, cancelled)
+}
+
+fn capture_device_screenshot(udid: &str, cancelled: &dyn Fn() -> bool) -> bool {
+    if let Ok(mut a) = get_apex_state().lock() {
+        a.jb_console.push(format!("[screenshot] capturing frame from iOS device ({udid})..."));
+    }
+    let frame = frame_from_stream_server().or_else(|| frame_from_go_ios(udid, cancelled));
+    if cancelled() {
+        return false;
+    }
+    let captured = frame.is_some();
+    if let Some(frame) = frame {
+        publish_screen_frame(frame);
+    }
+    if let Ok(mut a) = get_apex_state().lock() {
+        a.jb_console.push(if captured {
+            "[screenshot] frame captured into GPU memory".to_string()
+        } else {
+            "[screenshot] capture failed: no frame from go-ios or the tunnel — check the device session"
+                .to_string()
+        });
+    }
+    captured
+}
+
+/// First complete JPEG from the :3333 server, if it answers quickly.
+fn frame_from_stream_server() -> Option<Arc<RenderImage>> {
+    use std::io::Read;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_millis(800))
+        .build()
+        .ok()?;
+    let mut resp = client.get("http://127.0.0.1:3333/").send().ok()?;
+    let mut data = Vec::with_capacity(262144);
+    let mut chunk = [0u8; 4096];
+    while data.len() <= 500_000 {
+        let Ok(n @ 1..) = resp.read(&mut chunk) else { break };
+        data.extend_from_slice(&chunk[..n]);
+        let Some(start) = data.windows(2).position(|w| w == b"\xff\xd8") else { continue };
+        if let Some(end) = data[start..].windows(2).position(|w| w == b"\xff\xd9") {
+            if let Some(frame) = decode_frame(&data[start..start + end + 2]) {
+                return Some(frame);
+            }
+        }
+    }
+    None
+}
+
+fn frame_from_go_ios(udid: &str, cancelled: &dyn Fn() -> bool) -> Option<Arc<RenderImage>> {
+    let go_ios = vscode_rust_app::domain::sentinel::jbops::go_ios_path()?;
+    // Per process: the device window runs alongside the IDE and captures too.
+    let tmp_path = std::env::temp_dir().join(format!("xr_tmp_cap_{}.png", std::process::id()));
+    let _ = std::fs::remove_file(&tmp_path);
+    let mut cmd = std::process::Command::new(go_ios);
+    cmd.args([
+        "screenshot",
+        "--udid",
+        udid,
+        "--tunnel-info-port=60105",
+        &format!("--output={}", tmp_path.display()),
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    run_with_timeout(cmd, GO_IOS_CAPTURE_TIMEOUT, cancelled);
+    let frame = std::fs::read(&tmp_path).ok().and_then(|bytes| decode_frame(&bytes));
+    let _ = std::fs::remove_file(&tmp_path);
+    frame
 }
 
 impl ApexState {
@@ -2940,6 +2993,7 @@ pub fn render_apex_panel(
                         .child(apex_tab_button("FINGERPRINT", ApexSubTab::Fingerprint, active_tab, theme, cx))
                         .child(apex_tab_button("CORRELATION", ApexSubTab::Correlation, active_tab, theme, cx))
                         .child(apex_tab_button("BUNDLE INTEL", ApexSubTab::BundleIntel, active_tab, theme, cx))
+                        .child(crate::panels::opencyber::tab_button(active_tab, theme, cx))
                         )
                 .child(
                     div()
@@ -2984,6 +3038,7 @@ pub fn render_apex_panel(
                     ApexSubTab::Fingerprint => render_fingerprint_tab(theme, cx).into_any_element(),
                     ApexSubTab::Correlation => render_correlation_tab(theme, cx).into_any_element(),
                     ApexSubTab::BundleIntel => render_bundle_intel_tab(state, &apex, theme, cx).into_any_element(),
+                    ApexSubTab::OpenCyber => crate::panels::opencyber::render_tab(state, cx),
                 }),
         )
 }
@@ -6283,7 +6338,7 @@ fn render_secops_advisories_section(
 fn render_jailbreak_tab(
     apex: &ApexState,
     theme: &crate::theme::Theme,
-    console: &[String],
+    console: &std::collections::VecDeque<String>,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let dev = apex.connected_devices.first().cloned();
@@ -6881,7 +6936,7 @@ fn render_jailbreak_tab(
                         .overflow_y_scroll()
                         .rounded(px(4.0))
                         .bg(theme.bg_sidebar)
-                        .children(console.iter().map(|line| {
+                        .children(console.iter().skip(console.len().saturating_sub(JB_CONSOLE_VISIBLE)).map(|line| {
                             let clr = if line.starts_with("[jb]") || line.starts_with("[tunnel]") {
                                 theme.text_subtle
                             } else if line.contains("vuln") || line.contains("risk") || line.contains("!") {

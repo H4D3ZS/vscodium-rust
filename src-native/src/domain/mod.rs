@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod capped;
 pub mod canvas;
 pub mod layout;
 pub mod terminal;

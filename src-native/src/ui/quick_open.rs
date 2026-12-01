@@ -21,6 +21,9 @@ pub struct QuickOpenState {
     pub filtered_commands: Vec<Command>,
     pub filtered_symbols: Vec<crate::editor::engine::lsp::DocumentSymbol>,
     pub filtered_workspace_symbols: Vec<WorkspaceSymbolMatch>,
+    /// Symbols of the sampled on-disk files, read once per time the overlay is
+    /// opened instead of on every keystroke.
+    disk_symbols: Option<Vec<WorkspaceSymbolMatch>>,
 }
 
 impl QuickOpenState {
@@ -42,6 +45,7 @@ impl QuickOpenState {
 
     pub fn open(&mut self, state: &HadesNativeState, commands: &CommandRegistry) {
         self.is_open = true;
+        self.disk_symbols = None;
         self.query.clear();
         self.selected_idx = 0;
         self.refresh_list(state, commands);
@@ -49,6 +53,7 @@ impl QuickOpenState {
 
     pub fn open_commands(&mut self, state: &HadesNativeState, commands: &CommandRegistry) {
         self.is_open = true;
+        self.disk_symbols = None;
         self.query = ">".to_string();
         self.selected_idx = 0;
         self.refresh_list(state, commands);
@@ -56,6 +61,7 @@ impl QuickOpenState {
 
     pub fn open_symbols(&mut self, state: &HadesNativeState, commands: &CommandRegistry) {
         self.is_open = true;
+        self.disk_symbols = None;
         self.query = "@".to_string();
         self.selected_idx = 0;
         self.refresh_list(state, commands);
@@ -63,6 +69,7 @@ impl QuickOpenState {
 
     pub fn open_workspace_symbols(&mut self, state: &HadesNativeState, commands: &CommandRegistry) {
         self.is_open = true;
+        self.disk_symbols = None;
         self.query = "#".to_string();
         self.selected_idx = 0;
         self.refresh_list(state, commands);
@@ -70,6 +77,7 @@ impl QuickOpenState {
 
     pub fn open_line(&mut self, state: &HadesNativeState, commands: &CommandRegistry) {
         self.is_open = true;
+        self.disk_symbols = None;
         self.query = ":".to_string();
         self.selected_idx = 0;
         self.refresh_list(state, commands);
@@ -77,8 +85,40 @@ impl QuickOpenState {
 
     pub fn close(&mut self) {
         self.is_open = false;
+        self.disk_symbols = None;
         self.query.clear();
         self.selected_idx = 0;
+    }
+
+    fn refresh_workspace_symbols(&mut self, state: &HadesNativeState) {
+        let sym_query = self.query.trim_start_matches('#').trim().to_lowercase();
+        let wanted = |name: &str| sym_query.is_empty() || name.to_lowercase().contains(&sym_query);
+
+        // 1. Collect from open tabs
+        let mut matches = Vec::new();
+        for tab in &state.tabs {
+            let path = std::path::PathBuf::from(&tab.path);
+            let found = file_symbols(state, &tab.lines, &path, &tab.path);
+            matches.extend(found.into_iter().filter(|m| wanted(&m.name)));
+        }
+
+        // 2. Also search top workspace code files
+        if matches.len() < 30 {
+            let disk = self
+                .disk_symbols
+                .get_or_insert_with(|| read_disk_symbols(state));
+            matches.extend(
+                disk.iter()
+                    .filter(|m| wanted(&m.name))
+                    .filter(|m| !state.tabs.iter().any(|t| t.path == m.file_path))
+                    .cloned(),
+            );
+        }
+
+        self.filtered_workspace_symbols = matches;
+        if self.selected_idx >= self.filtered_workspace_symbols.len() {
+            self.selected_idx = 0;
+        }
     }
 
     pub fn refresh_list(&mut self, state: &HadesNativeState, commands: &CommandRegistry) {
@@ -122,78 +162,7 @@ impl QuickOpenState {
         }
 
         if self.is_workspace_symbol_mode() {
-            let sym_query = self.query.trim_start_matches('#').trim().to_lowercase();
-            let mut matches = Vec::new();
-
-            // 1. Collect from open tabs
-            for tab in &state.tabs {
-                let symbols = state
-                    .vsx
-                    .language_services
-                    .get_document_symbols(&tab.lines, &std::path::PathBuf::from(&tab.path));
-                for sym in symbols {
-                    if sym_query.is_empty() || sym.name.to_lowercase().contains(&sym_query) {
-                        matches.push(WorkspaceSymbolMatch {
-                            name: sym.name,
-                            kind: sym.kind,
-                            file_path: tab.path.clone(),
-                            line: sym.range.start.line,
-                            preview: sym.detail.unwrap_or_default(),
-                        });
-                    }
-                }
-            }
-
-            // 2. Also search top workspace code files
-            if matches.len() < 30 {
-                let mut code_files = Vec::new();
-                fn collect_code(nodes: &[crate::app_state::FileNode], out: &mut Vec<String>) {
-                    for n in nodes {
-                        if n.is_dir {
-                            collect_code(&n.children, out);
-                        } else if n.path.ends_with(".rs")
-                            || n.path.ends_with(".ts")
-                            || n.path.ends_with(".js")
-                            || n.path.ends_with(".py")
-                        {
-                            out.push(n.path.clone());
-                        }
-                    }
-                }
-                collect_code(&state.file_tree, &mut code_files);
-
-                for f in code_files.into_iter().take(20) {
-                    if !state.tabs.iter().any(|t| t.path == f) {
-                        let full = state.workspace_root.join(&f);
-                        if let Ok(content) = std::fs::read_to_string(&full) {
-                            let lines: Vec<String> =
-                                content.lines().map(|s| s.to_string()).collect();
-                            let symbols = state
-                                .vsx
-                                .language_services
-                                .get_document_symbols(&lines, &full);
-                            for sym in symbols {
-                                if sym_query.is_empty()
-                                    || sym.name.to_lowercase().contains(&sym_query)
-                                {
-                                    matches.push(WorkspaceSymbolMatch {
-                                        name: sym.name,
-                                        kind: sym.kind,
-                                        file_path: f.clone(),
-                                        line: sym.range.start.line,
-                                        preview: sym.detail.unwrap_or_default(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            self.filtered_workspace_symbols = matches;
-            if self.selected_idx >= self.filtered_workspace_symbols.len() {
-                self.selected_idx = 0;
-            }
+            self.refresh_workspace_symbols(state);
             return;
         }
 
@@ -224,6 +193,53 @@ impl QuickOpenState {
             self.selected_idx = 0;
         }
     }
+}
+
+fn file_symbols(
+    state: &HadesNativeState,
+    lines: &[String],
+    path: &std::path::PathBuf,
+    shown_path: &str,
+) -> Vec<WorkspaceSymbolMatch> {
+    state
+        .vsx
+        .language_services
+        .get_document_symbols(lines, path)
+        .into_iter()
+        .map(|sym| WorkspaceSymbolMatch {
+            name: sym.name,
+            kind: sym.kind,
+            file_path: shown_path.to_string(),
+            line: sym.range.start.line,
+            preview: sym.detail.unwrap_or_default(),
+        })
+        .collect()
+}
+
+fn collect_code_files(nodes: &[crate::app_state::FileNode], out: &mut Vec<String>) {
+    for n in nodes {
+        if n.is_dir {
+            collect_code_files(&n.children, out);
+        } else if [".rs", ".ts", ".js", ".py"].iter().any(|ext| n.path.ends_with(ext)) {
+            out.push(n.path.clone());
+        }
+    }
+}
+
+/// Parse the first 20 workspace code files, skipping oversized and binary ones.
+fn read_disk_symbols(state: &HadesNativeState) -> Vec<WorkspaceSymbolMatch> {
+    let mut code_files = Vec::new();
+    collect_code_files(&state.file_tree, &mut code_files);
+    let mut symbols = Vec::new();
+    for f in code_files.into_iter().take(20) {
+        let full = state.workspace_root.join(&f);
+        let Some(content) = vscode_rust_app::domain::safe_io::read_searchable_text(&full) else {
+            continue;
+        };
+        let lines: Vec<String> = content.lines().map(str::to_string).collect();
+        symbols.extend(file_symbols(state, &lines, &full, &f));
+    }
+    symbols
 }
 
 pub fn render_quick_open_overlay(

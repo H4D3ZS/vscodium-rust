@@ -5,6 +5,9 @@ use gpui_kit::gpui::*;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Most bytes of a matched line kept for display.
+const MAX_MATCH_LINE_BYTES: usize = 500;
+
 #[derive(Clone, Debug)]
 pub struct SearchMatch {
     pub file_path: String,
@@ -154,7 +157,7 @@ impl SearchState {
                     continue;
                 }
 
-                if let Ok(content) = std::fs::read_to_string(path) {
+                if let Some(content) = vscode_rust_app::domain::safe_io::read_searchable_text(path) {
                     for (line_idx, line) in content.lines().enumerate() {
                         let is_match = if let Some(ref re) = compiled_re {
                             re.is_match(line)
@@ -178,7 +181,12 @@ impl SearchState {
                                 file_path: path.to_string_lossy().to_string(),
                                 relative_path: rel.clone(),
                                 line_number: line_idx + 1,
-                                line_content: line.trim().to_string(),
+                                // Minified files have enormous lines.
+                                line_content: crate::domain::capped::clip(
+                                    line.trim(),
+                                    MAX_MATCH_LINE_BYTES,
+                                )
+                                .to_string(),
                             });
                             if results.len() >= 500 {
                                 break;

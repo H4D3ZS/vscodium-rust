@@ -1,9 +1,17 @@
 use crate::app_state::HadesNativeState;
+use crate::domain::capped::clip;
 use crate::panels::debug::DebugSessionStatus;
 use crate::panels::traits::BottomPanelTab;
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
+
+/// Caps on the retained console log and input history.
+const MAX_ENTRIES: usize = 2000;
+const MAX_ENTRY_BYTES: usize = 4 * 1024;
+const MAX_INPUT_HISTORY: usize = 200;
+/// Newest entries drawn; the list is not virtualized.
+const VISIBLE_ENTRIES: usize = 500;
 
 /// The category of a debug console entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,18 +41,22 @@ pub struct DebugConsoleState {
 
 
 impl DebugConsoleState {
+    /// Append an entry, clipping its text and evicting the oldest past the cap.
+    fn push_entry(&mut self, kind: ConsoleEntryKind, mut content: String) {
+        if content.len() > MAX_ENTRY_BYTES {
+            content = format!("{}…", clip(&content, MAX_ENTRY_BYTES));
+        }
+        self.entries.push(DebugConsoleEntry { kind, content });
+        let excess = self.entries.len().saturating_sub(MAX_ENTRIES);
+        self.entries.drain(..excess);
+    }
+
     pub fn log(&mut self, content: impl Into<String>) {
-        self.entries.push(DebugConsoleEntry {
-            kind: ConsoleEntryKind::Output,
-            content: content.into(),
-        });
+        self.push_entry(ConsoleEntryKind::Output, content.into());
     }
 
     pub fn log_err(&mut self, content: impl Into<String>) {
-        self.entries.push(DebugConsoleEntry {
-            kind: ConsoleEntryKind::Error,
-            content: content.into(),
-        });
+        self.push_entry(ConsoleEntryKind::Error, content.into());
     }
 
     pub fn clear(&mut self) {
@@ -58,12 +70,11 @@ impl DebugConsoleState {
         }
 
         // Add to input history
-        self.entries.push(DebugConsoleEntry {
-            kind: ConsoleEntryKind::Input,
-            content: trimmed.to_string(),
-        });
-        if !self.history.contains(&trimmed.to_string()) {
-            self.history.push(trimmed.to_string());
+        self.push_entry(ConsoleEntryKind::Input, trimmed.to_string());
+        if !self.history.iter().any(|h| h == trimmed) {
+            self.history.push(clip(trimmed, MAX_ENTRY_BYTES).to_string());
+            let excess = self.history.len().saturating_sub(MAX_INPUT_HISTORY);
+            self.history.drain(..excess);
         }
         self.history_cursor = None;
         self.input.clear();
@@ -84,10 +95,7 @@ impl DebugConsoleState {
             format!("(no debug adapter attached) cannot evaluate `{trimmed}`")
         };
 
-        self.entries.push(DebugConsoleEntry {
-            kind: ConsoleEntryKind::Output,
-            content: result,
-        });
+        self.push_entry(ConsoleEntryKind::Output, result);
     }
 }
 
@@ -195,7 +203,9 @@ impl BottomPanelTab for DebugConsolePanel {
                     .overflow_y_scroll()
                     .p_3()
                     .gap_1()
-                    .children(console_state.entries.iter().map(|entry| {
+                    .children(console_state.entries.iter().skip(
+                        console_state.entries.len().saturating_sub(VISIBLE_ENTRIES),
+                    ).map(|entry| {
                         let text_color = match entry.kind {
                             ConsoleEntryKind::Input => theme.accent,
                             ConsoleEntryKind::Output => theme.text_primary,
@@ -298,3 +308,19 @@ impl BottomPanelTab for DebugConsolePanel {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{DebugConsoleState, MAX_ENTRIES, MAX_ENTRY_BYTES};
+
+    #[test]
+    fn console_entries_are_capped_in_count_and_size() {
+        let mut console = DebugConsoleState::default();
+        for i in 0..MAX_ENTRIES + 10 {
+            console.log(format!("line {i}"));
+        }
+        console.log_err("é".repeat(MAX_ENTRY_BYTES));
+        assert_eq!(console.entries.len(), MAX_ENTRIES);
+        assert_eq!(console.entries[0].content, "line 11");
+        assert!(console.entries.last().unwrap().content.len() <= MAX_ENTRY_BYTES + "…".len());
+    }
+}

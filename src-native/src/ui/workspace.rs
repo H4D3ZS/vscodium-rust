@@ -841,7 +841,7 @@ fn render_file_preview(
                         // Contain, so a large image is scaled down rather than
                         // clipped, and a small one is not blown up.
                         .child(
-                            img(frame.clone())
+                            img(crate::panels::live_frame::painted(frame.clone()))
                                 .max_w_full()
                                 .max_h_full()
                                 .object_fit(ObjectFit::Contain),

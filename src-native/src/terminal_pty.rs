@@ -1,11 +1,54 @@
-use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, PtySize};
+use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use vscode_rust_app::domain::terminal::vt::Color;
-use vscode_rust_app::domain::terminal::{WarpEvent, WARP_EVENT_QUEUE};
+use crate::domain::capped::CappedLines;
+use crate::domain::terminal::{
+    WarpEvent, MAX_BLOCK_BYTES, MAX_BLOCK_LINES, MAX_BLOCK_LINE_BYTES, WARP_EVENT_QUEUE,
+};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
+
+/// Source of screen revisions. Global, so a revision also identifies which
+/// session it came from.
+static NEXT_REVISION: AtomicU64 = AtomicU64::new(1);
+
+fn next_revision() -> u64 {
+    NEXT_REVISION.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The shell process and PTY master, kept so closing a terminal can end them.
+struct PtyChild {
+    child: Box<dyn Child + Send + Sync>,
+    master: Box<dyn MasterPty + Send>,
+}
+
+impl PtyChild {
+    /// Hang up, then force-kill the shell and its foreground job, and reap the
+    /// shell. Blocks briefly, so run it off the UI thread.
+    fn shutdown(mut self) {
+        #[cfg(unix)]
+        let foreground = self.master.process_group_leader();
+        #[cfg(unix)]
+        signal_group(foreground, libc::SIGHUP);
+        let _ = self.child.kill();
+        #[cfg(unix)]
+        signal_group(foreground, libc::SIGKILL);
+        let _ = self.child.wait();
+        drop(self.master);
+    }
+}
+
+#[cfg(unix)]
+fn signal_group(pgrp: Option<i32>, signal: i32) {
+    // `killpg(0)` and `killpg(1)` would hit our own group or everything.
+    if let Some(pgrp) = pgrp.filter(|p| *p > 1) {
+        unsafe { libc::killpg(pgrp, signal) };
+    }
+}
 
 /// A run of text sharing one style, as the renderer wants it.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +77,56 @@ pub struct NativePtySession {
     pub session: Arc<Mutex<vscode_rust_app::domain::terminal::session::Session>>,
     /// The line being typed, kept for the callers that read it directly.
     pub active_prompt: Arc<Mutex<String>>,
+    /// Changes whenever the screen does, so the UI can skip copying it.
+    revision: Arc<AtomicU64>,
+    process: Option<PtyChild>,
+}
+
+impl Drop for NativePtySession {
+    fn drop(&mut self) {
+        if let Some(process) = self.process.take() {
+            let _ = thread::Builder::new()
+                .name("pty-reaper".to_string())
+                .spawn(move || process.shutdown());
+        }
+    }
+}
+
+/// Feed the classic session from its PTY until the shell goes away.
+fn spawn_pty_reader(
+    title: &str,
+    mut reader: Box<dyn Read + Send>,
+    session: Arc<Mutex<vscode_rust_app::domain::terminal::session::Session>>,
+    active_prompt: Arc<Mutex<String>>,
+    revision: Arc<AtomicU64>,
+) -> Result<(), String> {
+    thread::Builder::new()
+        .name(format!("pty-reader-{title}"))
+        .spawn(move || {
+            let mut buf = [0u8; 8192];
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(n) if n > 0 => {
+                        // One lock and one parse per read, not per
+                        // character. The emulator carries an incomplete
+                        // UTF-8 sequence or a half-finished escape across
+                        // chunk boundaries itself.
+                        if let Ok(mut t) = session.lock() {
+                            t.feed(&buf[..n]);
+                            let (row, _) = t.term.cursor();
+                            let line = t.term.row_text(row);
+                            if let Ok(mut p) = active_prompt.lock() {
+                                *p = line;
+                            }
+                            revision.store(next_revision(), Ordering::Release);
+                        }
+                    }
+                    _ => break,
+                }
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| format!("Failed to spawn reader thread: {e}"))
 }
 
 impl NativePtySession {
@@ -88,7 +181,7 @@ impl NativePtySession {
             cmd.env("PATH", path);
         }
 
-        let _child = pair
+        let child = pair
             .slave
             .spawn_command(cmd)
             .map_err(|e| format!("Failed to spawn shell '{shell_cmd}': {e}"))?;
@@ -97,7 +190,7 @@ impl NativePtySession {
             .master
             .take_writer()
             .map_err(|e| format!("Failed to take writer: {e}"))?;
-        let mut reader = pair
+        let reader = pair
             .master
             .try_clone_reader()
             .map_err(|e| format!("Failed to clone reader: {e}"))?;
@@ -114,36 +207,15 @@ impl NativePtySession {
             ),
         ));
         let active_prompt = Arc::new(Mutex::new(String::new()));
+        let revision = Arc::new(AtomicU64::new(next_revision()));
 
-        let term_clone = session.clone();
-        let prompt_clone = active_prompt.clone();
-
-        // Dedicated PTY reader thread.
-        thread::Builder::new()
-            .name(format!("pty-reader-{title}"))
-            .spawn(move || {
-                let mut buf = [0u8; 8192];
-                loop {
-                    match reader.read(&mut buf) {
-                        Ok(n) if n > 0 => {
-                            // One lock and one parse per read, not per
-                            // character. The emulator carries an incomplete
-                            // UTF-8 sequence or a half-finished escape across
-                            // chunk boundaries itself.
-                            if let Ok(mut t) = term_clone.lock() {
-                                t.feed(&buf[..n]);
-                                let (row, _) = t.term.cursor();
-                                let line = t.term.row_text(row);
-                                if let Ok(mut p) = prompt_clone.lock() {
-                                    *p = line;
-                                }
-                            }
-                        }
-                        _ => break,
-                    }
-                }
-            })
-            .map_err(|e| format!("Failed to spawn reader thread: {e}"))?;
+        spawn_pty_reader(
+            title,
+            reader,
+            session.clone(),
+            active_prompt.clone(),
+            revision.clone(),
+        )?;
 
         Ok(Self {
             id: title.to_string(),
@@ -151,7 +223,20 @@ impl NativePtySession {
             writer: Arc::new(Mutex::new(writer)),
             session,
             active_prompt,
+            revision,
+            process: Some(PtyChild {
+                child,
+                master: pair.master,
+            }),
         })
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Acquire)
+    }
+
+    fn touch(&self) {
+        self.revision.store(next_revision(), Ordering::Release);
     }
 
     /// Write raw bytes directly to the PTY stream (for interactive keystrokes)
@@ -194,24 +279,27 @@ impl NativePtySession {
         if let Ok(mut ap) = self.active_prompt.lock() {
             ap.clear();
         }
+        self.touch();
     }
 
     /// Everything the user can scroll through: history then the live screen.
     ///
     /// Blank trailing rows are dropped, or an 80x24 screen would always report
     /// 24 lines with the prompt buried in the middle.
-    pub fn poll_lines(&self) -> Vec<String> {
+    /// At most the last `max` of those lines are copied.
+    pub fn poll_tail(&self, max: usize) -> Vec<String> {
         let Ok(t) = self.session.lock() else {
             return Vec::new();
         };
-        let mut out = t.term.scrollback_text();
         let screen = t.term.screen_text();
         let last = screen
             .iter()
             .rposition(|l| !l.is_empty())
             .map(|i| i + 1)
             .unwrap_or(0);
+        let mut out = t.term.scrollback_tail_text(max.saturating_sub(last));
         out.extend(screen.into_iter().take(last));
+        out.drain(..out.len().saturating_sub(max));
         out
     }
 
@@ -269,6 +357,7 @@ impl NativePtySession {
         if let Ok(mut t) = self.session.lock() {
             t.resize(rows, cols);
         }
+        self.touch();
     }
 
     pub fn cursor(&self) -> (usize, usize) {
@@ -300,14 +389,128 @@ impl NativePtySession {
 // renderer; carriage-return rewrites collapsed so progress bars and CRLF do not
 // leave garbage) and streamed to the UI through `WARP_EVENT_QUEUE`.
 
-/// Cap on a single block's retained output lines, so a runaway `yes` does not
-/// grow the block without bound.
-const WARP_MAX_LINES: usize = 5000;
+/// Minimum spacing between live snapshots of one block.
+const WARP_SNAPSHOT_INTERVAL: Duration = Duration::from_millis(33);
 
-/// Live handles for a running Warp block: its PTY stdin writer and a killer.
+/// Turns a block's raw PTY bytes into capped logical lines.
+///
+/// A bare `\r` rewrites the current line as the bytes arrive: the content after
+/// the last one wins. This turns a progress bar (`10%\r20%\r30%`) into its
+/// final state and strips the `\r` of a CRLF, while leaving SGR colour escapes
+/// untouched for `parse_ansi_line`.
+struct WarpOutput {
+    /// An incomplete trailing UTF-8 sequence, at most three bytes between reads.
+    tail: Vec<u8>,
+    current: String,
+    rewrite: bool,
+    lines: CappedLines,
+    dirty: bool,
+    snapshot_at: Option<Instant>,
+}
+
+impl Default for WarpOutput {
+    fn default() -> Self {
+        Self {
+            tail: Vec::new(),
+            current: String::new(),
+            rewrite: false,
+            lines: CappedLines::new(MAX_BLOCK_LINES, MAX_BLOCK_BYTES, MAX_BLOCK_LINE_BYTES),
+            dirty: false,
+            snapshot_at: None,
+        }
+    }
+}
+
+impl WarpOutput {
+    fn feed(&mut self, bytes: &[u8]) {
+        let mut data = std::mem::take(&mut self.tail);
+        data.extend_from_slice(bytes);
+        let mut rest = data.as_slice();
+        loop {
+            let error = match std::str::from_utf8(rest) {
+                Ok(text) => {
+                    self.push_text(text);
+                    break;
+                }
+                Err(error) => error,
+            };
+            let (valid, invalid) = rest.split_at(error.valid_up_to());
+            self.push_text(&String::from_utf8_lossy(valid));
+            let Some(bad) = error.error_len() else {
+                // Incomplete: the rest of the sequence is in the next read.
+                self.tail = invalid.to_vec();
+                break;
+            };
+            self.push_text("\u{FFFD}");
+            rest = &invalid[bad..];
+        }
+        self.dirty = true;
+    }
+
+    fn push_text(&mut self, text: &str) {
+        for ch in text.chars() {
+            match ch {
+                '\n' => self.end_line(),
+                '\r' => self.rewrite = true,
+                _ => {
+                    if std::mem::take(&mut self.rewrite) {
+                        self.current.clear();
+                    }
+                    if self.current.len() + ch.len_utf8() > MAX_BLOCK_LINE_BYTES {
+                        self.end_line();
+                    }
+                    self.current.push(ch);
+                }
+            }
+        }
+    }
+
+    fn end_line(&mut self) {
+        // Cloned, so each stored line is exactly sized and `current` keeps its
+        // allocation.
+        self.lines.push(self.current.clone());
+        self.current.clear();
+        self.rewrite = false;
+    }
+
+    /// The output so far, if it changed and the last snapshot is old enough.
+    fn take_snapshot(&mut self, now: Instant) -> Option<Vec<String>> {
+        let too_soon = self
+            .snapshot_at
+            .is_some_and(|at| now.duration_since(at) < WARP_SNAPSHOT_INTERVAL);
+        if !self.dirty || too_soon {
+            return None;
+        }
+        self.dirty = false;
+        self.snapshot_at = Some(now);
+        let mut snapshot: Vec<String> = self.lines.iter().cloned().collect();
+        if !self.current.is_empty() {
+            snapshot.push(self.current.clone());
+        }
+        Some(snapshot)
+    }
+
+    /// The complete output; leaves this empty and clean.
+    fn finish(&mut self) -> Vec<String> {
+        if !std::mem::take(&mut self.tail).is_empty() {
+            self.push_text("\u{FFFD}");
+        }
+        if !self.current.is_empty() {
+            self.end_line();
+        }
+        self.dirty = false;
+        let empty = CappedLines::new(0, 0, 0);
+        std::mem::replace(&mut self.lines, empty).into_vec()
+    }
+}
+
+/// Live handles for a running Warp block: its PTY stdin writer, a killer and
+/// the output collected so far.
 pub struct WarpProc {
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    pid: Option<u32>,
+    output: Arc<Mutex<WarpOutput>>,
 }
 
 /// Running Warp blocks, keyed by block id. Entries are inserted when a block
@@ -315,21 +518,6 @@ pub struct WarpProc {
 /// explicit kill).
 pub static WARP_PROCS: LazyLock<Mutex<HashMap<String, Arc<WarpProc>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-
-/// Collapse carriage-return rewrites within one logical line: the content after
-/// the last bare `\r` wins. This turns a progress bar (`10%\r20%\r30%`) into its
-/// final state and strips the trailing `\r` of a CRLF, while leaving SGR colour
-/// escapes untouched for `parse_ansi_line`.
-fn cook_line(line: &str) -> String {
-    if !line.contains('\r') {
-        return line.to_string();
-    }
-    line.split('\r')
-        .filter(|s| !s.is_empty())
-        .next_back()
-        .unwrap_or("")
-        .to_string()
-}
 
 fn push_output(id: &str, lines: Vec<String>) {
     WARP_EVENT_QUEUE
@@ -343,6 +531,60 @@ fn push_finish(id: &str, duration_ms: u64, exit_code: i32) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push(WarpEvent::Finish { id: id.to_string(), duration_ms, exit_code });
+}
+
+/// Everything the UI should apply now: at most one live snapshot per running
+/// block, followed by the queued final output and finish notices.
+pub fn drain_warp_events() -> Vec<WarpEvent> {
+    let running: Vec<(String, Arc<WarpProc>)> = WARP_PROCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|(id, proc)| (id.clone(), proc.clone()))
+        .collect();
+    let now = Instant::now();
+    // Live snapshots come first, so a final output queued meanwhile wins.
+    let mut events: Vec<WarpEvent> = running
+        .into_iter()
+        .filter_map(|(id, proc)| {
+            let lines = proc
+                .output
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take_snapshot(now)?;
+            Some(WarpEvent::Output { id, lines })
+        })
+        .collect();
+    events.append(&mut WARP_EVENT_QUEUE.lock().unwrap_or_else(|e| e.into_inner()));
+    events
+}
+
+/// Collect a block's output until the PTY closes, then reap the child.
+fn read_warp_block(
+    block_id: &str,
+    mut reader: Box<dyn Read + Send>,
+    mut child: Box<dyn Child + Send + Sync>,
+    output: &Mutex<WarpOutput>,
+    started: Instant,
+) {
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => output
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .feed(&buf[..n]),
+        }
+    }
+    let exit_code = child.wait().map(|s| s.exit_code() as i32).unwrap_or(-1);
+    let lines = output.lock().unwrap_or_else(|e| e.into_inner()).finish();
+    push_output(block_id, lines);
+    push_finish(block_id, started.elapsed().as_millis() as u64, exit_code);
+    WARP_PROCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(block_id);
 }
 
 /// Spawn `exec_path exec_args` in `cwd` under a dedicated PTY for the given
@@ -394,7 +636,7 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
             return;
         }
     };
-    let mut reader = match pair.master.try_clone_reader() {
+    let reader = match pair.master.try_clone_reader() {
         Ok(r) => r,
         Err(e) => {
             push_output(&block_id, vec![format!("\x1b[31mFailed to clone PTY reader: {e}\x1b[0m")]);
@@ -407,6 +649,7 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     // (same pattern the classic session relies on).
     drop(pair.slave);
 
+    let output = Arc::new(Mutex::new(WarpOutput::default()));
     WARP_PROCS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -415,71 +658,14 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
             Arc::new(WarpProc {
                 writer: Mutex::new(writer),
                 killer: Mutex::new(killer),
+                pid: child.process_id(),
+                output: output.clone(),
             }),
         );
 
     let _ = thread::Builder::new()
         .name(format!("warp-block-{block_id}"))
-        .spawn(move || {
-            let mut child = child;
-            let mut tail: Vec<u8> = Vec::new();
-            let mut lines: Vec<String> = Vec::new();
-            let mut cur = String::new();
-            let mut buf = [0u8; 8192];
-
-            loop {
-                match reader.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        tail.extend_from_slice(&buf[..n]);
-                        // Decode the valid UTF-8 prefix; keep any partial
-                        // trailing sequence for the next read.
-                        let decoded = match std::str::from_utf8(&tail) {
-                            Ok(s) => {
-                                let s = s.to_string();
-                                tail.clear();
-                                s
-                            }
-                            Err(e) => {
-                                let up = e.valid_up_to();
-                                let s = String::from_utf8_lossy(&tail[..up]).into_owned();
-                                tail.drain(0..up);
-                                s
-                            }
-                        };
-                        for ch in decoded.chars() {
-                            if ch == '\n' {
-                                lines.push(cook_line(&cur));
-                                cur.clear();
-                            } else {
-                                cur.push(ch);
-                            }
-                        }
-                        if lines.len() > WARP_MAX_LINES {
-                            let excess = lines.len() - WARP_MAX_LINES;
-                            lines.drain(0..excess);
-                        }
-                        let mut snap = lines.clone();
-                        if !cur.is_empty() {
-                            snap.push(cook_line(&cur));
-                        }
-                        push_output(&block_id, snap);
-                    }
-                    Err(_) => break,
-                }
-            }
-
-            if !cur.is_empty() {
-                lines.push(cook_line(&cur));
-            }
-            let exit_code = child.wait().map(|s| s.exit_code() as i32).unwrap_or(-1);
-            push_output(&block_id, lines);
-            push_finish(&block_id, t0.elapsed().as_millis() as u64, exit_code);
-            WARP_PROCS
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&block_id);
-        });
+        .spawn(move || read_warp_block(&block_id, reader, child, &output, t0));
 }
 
 /// Write bytes to a running block's stdin (e.g. an answer to a prompt).
@@ -513,7 +699,29 @@ pub fn warp_kill(id: &str) {
         if let Ok(mut k) = p.killer.lock() {
             let _ = k.kill();
         }
+        escalate_kill(id.to_string(), p);
     }
+}
+
+/// `ChildKiller` only hangs up on Unix; force-kill the block's process group if
+/// it is still registered after a grace period.
+fn escalate_kill(id: String, proc: Arc<WarpProc>) {
+    #[cfg(unix)]
+    let _ = thread::Builder::new()
+        .name("warp-kill".to_string())
+        .spawn(move || {
+            thread::sleep(Duration::from_millis(500));
+            let still_running = WARP_PROCS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&id)
+                .is_some_and(|live| Arc::ptr_eq(live, &proc));
+            if still_running {
+                signal_group(proc.pid.map(|pid| pid as i32), libc::SIGKILL);
+            }
+        });
+    #[cfg(not(unix))]
+    let _ = (id, proc);
 }
 
 /// Whether a block's process is still registered as running.
@@ -543,4 +751,95 @@ fn strip_ansi_codes(s: &str) -> String {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WarpOutput, MAX_BLOCK_BYTES, MAX_BLOCK_LINE_BYTES, WARP_SNAPSHOT_INTERVAL};
+    use std::time::Instant;
+
+    #[test]
+    fn invalid_utf8_does_not_stall_output() {
+        let mut out = WarpOutput::default();
+        out.feed(&[b'a', 0xFF, b'\n', b'b', b'\n']);
+        assert!(out.tail.is_empty());
+        assert_eq!(out.finish(), vec!["a\u{FFFD}", "b"]);
+    }
+
+    #[test]
+    fn utf8_split_across_reads_is_reassembled() {
+        let mut out = WarpOutput::default();
+        let bytes = "é€\n".as_bytes();
+        for b in bytes {
+            out.feed(std::slice::from_ref(b));
+        }
+        assert_eq!(out.finish(), vec!["é€"]);
+    }
+
+    #[test]
+    fn carriage_return_rewrites_and_crlf_are_collapsed() {
+        let mut out = WarpOutput::default();
+        out.feed(b"10%\r20%\r30%\r\ndone\r\n");
+        assert_eq!(out.finish(), vec!["30%", "done"]);
+    }
+
+    #[test]
+    fn newline_free_output_stays_bounded() {
+        let mut out = WarpOutput::default();
+        let chunk = [0u8; 8192];
+        for _ in 0..1024 {
+            out.feed(&chunk);
+        }
+        assert!(out.current.len() <= MAX_BLOCK_LINE_BYTES);
+        let kept: usize = out.finish().iter().map(String::len).sum();
+        assert!(kept <= MAX_BLOCK_BYTES, "kept {kept}");
+    }
+
+    #[test]
+    fn snapshots_are_coalesced_and_throttled() {
+        let mut out = WarpOutput::default();
+        let t0 = Instant::now();
+        out.feed(b"one\n");
+        out.feed(b"two\n");
+        assert_eq!(out.take_snapshot(t0).unwrap(), vec!["one", "two"]);
+        assert!(out.take_snapshot(t0 + WARP_SNAPSHOT_INTERVAL).is_none(), "unchanged");
+        out.feed(b"three");
+        assert!(out.take_snapshot(t0).is_none(), "too soon");
+        let later = out.take_snapshot(t0 + WARP_SNAPSHOT_INTERVAL).unwrap();
+        assert_eq!(later, vec!["one", "two", "three"]);
+        assert_eq!(out.finish().len(), 3);
+        assert!(out.take_snapshot(t0 + WARP_SNAPSHOT_INTERVAL * 3).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_a_session_kills_and_reaps_the_shell() {
+        let session = super::NativePtySession::spawn_with_shell(
+            &std::env::temp_dir(),
+            "/bin/sh",
+            "test",
+        )
+        .unwrap();
+        let pid = session.process.as_ref().unwrap().child.process_id().unwrap() as i32;
+        // A foreground job that ignores hangup, as a dev server might.
+        session.send_line("trap '' HUP; sleep 60").unwrap();
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(50));
+        let master = &session.process.as_ref().unwrap().master;
+        let job = (0..100)
+            .find_map(|_| {
+                pause();
+                master.process_group_leader().filter(|group| *group != pid)
+            })
+            .expect("the job never reached the foreground");
+        drop(session);
+        // An unreaped zombie would still accept signal 0.
+        let gone = |target: i32| {
+            (0..100).any(|_| {
+                pause();
+                unsafe { libc::kill(target, 0) != 0 }
+            })
+        };
+        assert!(gone(pid), "shell {pid} survived");
+        assert!(gone(-job), "foreground job group {job} survived");
+    }
 }
