@@ -3,13 +3,6 @@
 
 [advisories]
 ignore = [
-    # tracing-subscriber 0.2.25 — pinned by ark-relations 0.5.1 (Arkworks zk-SNARK
-    # crate chain consumed by kortex/daemon). Advisory is about ANSI-escape
-    # injection through logged user input; ark-relations only logs constraint-
-    # system math (no untrusted strings). Bumping ark-relations to 0.6 requires
-    # a full Arkworks generic-parameter rewrite. Re-evaluate when Arkworks 0.6
-    # is integrated.
-    "RUSTSEC-2025-0055",
 
     # Other unmaintained-only warnings (no known vulnerability, no upstream
     # replacement adopted by our deps yet).

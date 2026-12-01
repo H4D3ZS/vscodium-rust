@@ -4,7 +4,7 @@
 # bumps land deliberately on chore/deps-* branches and `cargo audit` in CI
 # gates known vulnerabilities. Security alerts still show in the Security tab.
 #
-# Why: this monorepo vendors entire upstream projects (airi/, kortex/ROCmFPX/,
+# Why: this monorepo vendors entire upstream projects (airi/,
 # …) which carry hundreds of their own package.json / Cargo.toml files.
 # Dependabot's default behavior is to scan every manifest it finds, producing
 # >250 alerts that mostly point to dependencies WE DO NOT OWN and which

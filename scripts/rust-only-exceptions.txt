@@ -11,7 +11,6 @@ mobile/                         # Flutter app
 
 # --- vendored / external trees ---
 third_party/                    # pinned upstream submodules
-kortex/                         # owner's kortex workspace (incl. neuraldrive; owner decides)
 tgrep/                          # tgrep fork
 turbovec/                       # turbovec fork
 src-native/vendor/              # vendored gpui patches

@@ -39,6 +39,11 @@ jobs:
         run: cargo xtask setup --only hermes-skills
       - name: test
         run: cargo test --manifest-path ${{ matrix.crate }}/Cargo.toml ${{ matrix.crate == 'crates/engine' && '--lib' || '' }}
+      - name: engine binaries + ACP server test
+        if: matrix.crate == 'crates/engine'
+        run: |
+          cargo build --manifest-path crates/engine/Cargo.toml --bins
+          cargo test --manifest-path crates/engine/Cargo.toml --test acp_server
       - name: memory soak (release, hard gate)
         if: matrix.crate == 'src-native'
         working-directory: src-native

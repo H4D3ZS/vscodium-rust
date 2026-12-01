@@ -141,7 +141,6 @@ cmder
 airi/docs/
 airi/packages/font-cjkfonts-allseto/
 airi/packages/font-xiaolai/
-kortex/llama.cpp/models/*.gguf
 src/public/models/airi.vrm
 
 # Separate repo (Community AI portfolio/website) — has its own git, never embed here
@@ -243,9 +242,6 @@ LICENSE.rtf
 .reference/
 
 # Vendored-submodule build/binary artifacts (not source)
-kortex/ROCmFPX/
-kortex/prism-*
-kortex/**/target/
 turbovec/**/target/
 tgrep/**/target/
 *.dll
