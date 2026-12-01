@@ -34,6 +34,9 @@ jobs:
         run: scripts/clippy-ratchet.sh ${{ matrix.crate }}
       - name: function length (no new functions over 100 lines)
         run: scripts/check-fn-length.sh ${{ matrix.crate }}
+      - name: fetch pinned hermes skills (engine tests need them)
+        if: matrix.crate == 'crates/engine'
+        run: cargo xtask setup --only hermes-skills
       - name: test
         run: cargo test --manifest-path ${{ matrix.crate }}/Cargo.toml ${{ matrix.crate == 'crates/engine' && '--lib' || '' }}
 

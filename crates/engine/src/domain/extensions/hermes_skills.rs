@@ -342,30 +342,26 @@ mod tests {
         assert!(body.contains("still going"));
     }
 
-    /// The bundled skills ship *in this repo*, so losing them is a real
-    /// regression — unlike a test that demands a tool be installed on the host.
-    /// If someone moves `bundles/hermes-skills/`, the catalog silently drops
-    /// them and the agent stops being able to load them by name.
+    /// The bundled skills come from the pinned `third_party/hermes-agent`
+    /// submodule (fetched by `cargo xtask setup --only hermes-skills`). If the
+    /// pin or the root list breaks, the catalog silently drops them and the
+    /// agent can no longer load them by name.
     #[test]
     fn the_repo_bundled_skills_are_discoverable() {
         let roots = hermes_skills_roots();
         let bundled = roots.iter().any(|(p, tag)| {
-            *tag == "bundled" && p.ends_with("bundles/hermes-skills/skills")
+            *tag == "hermes-bundled" && p.ends_with("third_party/hermes-agent/skills")
         });
-        assert!(bundled, "bundled skills root not found among {roots:?}");
+        assert!(
+            bundled,
+            "hermes skills not found among {roots:?}; run `cargo xtask setup --only hermes-skills`"
+        );
 
         let names: Vec<String> = scan_integrated_skills()
             .into_iter()
             .map(|s| s.name)
             .collect();
-        // Note `corporate`: that skill's frontmatter declares a name that
-        // differs from its directory, and the catalog follows the frontmatter.
-        for expected in [
-            "app-builder",
-            "architecture-patterns",
-            "corporate",
-            "flutter-expert",
-        ] {
+        for expected in ["codex", "pdf", "computer-use"] {
             assert!(
                 names.iter().any(|n| n == expected),
                 "{expected} missing from {names:?}"
