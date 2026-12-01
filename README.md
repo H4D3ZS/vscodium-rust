@@ -14,11 +14,10 @@ llama.cpp directly, no Ollama wrapper in the path.
 > generated line is reviewed and tested against real hardware before it lands,
 > feature by feature.
 
-> **Product note:** the shipping IDE is the native gpui shell in **`src-native/`**
-> (binary `vscodium-rust`). It consumes the Rust engine in `src-tauri/` as a
-> library (`--no-default-features`) — the `domain/` layer without Tauri or a
-> WebView. The older Tauri v2 + React shell (`src/`, `src-tauri/.../commands/`)
-> is on a maintenance path; new work targets `src-native`.
+> **Layout:** the IDE is pure Rust. The native gpui shell lives in
+> **`src-native/`** (binary `vscodium-rust`) and links the engine crate in
+> **`crates/engine/`** (package `engine`: `domain/`, `infrastructure/`, the
+> Kortex services). There is no Tauri, WebView, or Node/Vite toolchain.
 
 ## What's open, what's not
 
@@ -67,8 +66,8 @@ llama.cpp directly, no Ollama wrapper in the path.
 
 ## Cross-platform mobile development
 
-A pure-Rust mobile toolchain lives in `src-tauri/src/domain/mobile/` (Tauri-
-independent, so the gpui IDE calls it directly). The focus is cross-platform
+A pure-Rust mobile toolchain lives in `crates/engine/src/domain/mobile/`
+(the gpui IDE calls it directly). The focus is cross-platform
 mobile dev — **priority Flutter and React Native**, with Kotlin Multiplatform,
 Xamarin/.NET MAUI, and Cordova supported:
 
@@ -121,9 +120,9 @@ cargo clippy --lib -p vscodium-rust    # must be clean
 cargo test --lib                        # 161 tests
 
 # the engine/domain lib, in the config the IDE consumes
-cd ../src-tauri
-cargo clippy --lib --no-default-features
-cargo test --lib --no-default-features
+cd ../crates/engine
+cargo clippy --lib
+cargo test --lib
 ```
 
 The UI thread must never block on I/O — git/process/network/filesystem/LSP work
@@ -131,9 +130,9 @@ runs on a background thread (see the patterns in [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Architecture
 
-Clean/DDD layering: `domain → application → infrastructure`. The `domain/` engine
-is shell-agnostic and compiles into both the gpui and (legacy) Tauri shells; only
-the `#[tauri::command]` layer is Tauri-specific. Full map and conventions:
+Clean/DDD layering: `domain → infrastructure`, with the gpui shell on top. The
+`crates/engine` crate is renderer-agnostic (UI events go through the `EventSink`
+trait). Full map and conventions:
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Contributing

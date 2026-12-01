@@ -11,12 +11,9 @@ repo — contribute there for that code.)
 ## The product: `src-native` (gpui)
 
 The shipping IDE is **`src-native/`** — a pure-Rust, GPU-accelerated shell built
-on `gpui-kit`, binary `vscodium-rust`. It consumes the engine in `src-tauri/` as
-a **library** (`default-features = false`): the Rust `domain/` layer without
-Tauri, WebView2, or the command layer. gpui panels call `domain::*` directly.
-
-The older Tauri/React shell (`src/`, `src-tauri/src/application/commands/`) is on
-a maintenance path; new feature work should target `src-native`.
+on `gpui-kit`, binary `vscodium-rust`. It consumes the engine crate in
+`crates/engine/` (package `engine`) as a **library**: the Rust `domain/` layer,
+with no Tauri, WebView, or JS toolchain. gpui panels call `domain::*` directly.
 
 ## Build & run
 
@@ -47,14 +44,14 @@ cargo test --lib           # unit tests (currently 161, all green)
 The domain lib must also stay clippy-clean in the configuration the product uses:
 
 ```bash
-cd src-tauri
-cargo clippy --lib --no-default-features
+cd crates/engine
+cargo clippy --lib
 ```
 
 **Both crates are warning-clean today — keep them that way.** Fix correctness and
 performance lints in code; only `#[allow]` a lint when it's genuinely idiomatic
 (see the documented allow blocks in `src-native/src/lib.rs` and
-`src-tauri/src/lib.rs`), with a one-line rationale.
+`crates/engine/src/lib.rs`), with a one-line rationale.
 
 ## Responsiveness rules (hard requirement for a UI)
 
