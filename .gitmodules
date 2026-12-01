@@ -44,3 +44,51 @@
 	url = https://github.com/zyphr-labs/bounty-harness.git
 	shallow = true
 	update = none
+# Cybersecurity skill packs (docs/third-party.md): text-only, UNTRUSTED, never executed. Each is
+# pinned, fetched sparse (*.md only, excludes negated) by `cargo xtask setup --only cyber-skills`,
+# re-scanned for injection/invisible-char/curl|sh/base64/webhook hits, and hash-locked in third_party/skills.lock.
+[submodule "third_party/secskills"]
+	path = third_party/secskills
+	url = https://github.com/trilwu/secskills.git
+	shallow = true
+	update = none
+[submodule "third_party/umbra-blue"]
+	path = third_party/umbra-blue
+	url = https://github.com/umbrasec-labs/umbra-blue.git
+	shallow = true
+	update = none
+[submodule "third_party/trailofbits-skills"]
+	path = third_party/trailofbits-skills
+	url = https://github.com/trailofbits/skills.git
+	shallow = true
+	update = none
+[submodule "third_party/briiirussell-skills"]
+	path = third_party/briiirussell-skills
+	url = https://github.com/briiirussell/cybersecurity-skills.git
+	shallow = true
+	update = none
+[submodule "third_party/unitone-skills"]
+	path = third_party/unitone-skills
+	url = https://github.com/UnitOneAI/SecuritySkills.git
+	shallow = true
+	update = none
+[submodule "third_party/bug-hunting"]
+	path = third_party/bug-hunting
+	url = https://github.com/m4vic/bug-hunting.git
+	shallow = true
+	update = none
+[submodule "third_party/threat-modeling-skills"]
+	path = third_party/threat-modeling-skills
+	url = https://github.com/ivan-sincek/threat-modeling-agent-skills.git
+	shallow = true
+	update = none
+[submodule "third_party/claude-red"]
+	path = third_party/claude-red
+	url = https://github.com/SnailSploit/claude-red.git
+	shallow = true
+	update = none
+[submodule "third_party/mukul975-skills"]
+	path = third_party/mukul975-skills
+	url = https://github.com/mukul975/Anthropic-Cybersecurity-Skills.git
+	shallow = true
+	update = none
