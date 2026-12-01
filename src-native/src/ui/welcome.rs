@@ -220,11 +220,8 @@ pub fn render_branded_welcome_screen(
                                         "Ctrl+N",
                                         theme,
                                         cx.listener(|this, _event, window, cx| {
-                                            let id = chrono::Local::now().timestamp_subsec_millis();
-                                            let filename = format!("untitled_{id}.rs");
-                                            this.state.create_new_file(&filename);
-                                            let full = this.state.workspace.root.join(&filename);
-                                            this.open_file(&full.to_string_lossy(), window, cx);
+                                            this.state.open_untitled();
+                                            this.editor.update(cx, |ed, cx| ed.set_value("", window, cx));
                                             cx.notify();
                                         })
                                     )

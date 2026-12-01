@@ -200,3 +200,42 @@ fn test_close_workspace_and_reload_lifecycle() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn untitled_buffer_is_in_memory_and_extensionless_until_saved() {
+    let mut state = HadesNativeState::new();
+    state.open_untitled();
+    let tab = state.active_tab().expect("untitled tab open");
+    assert_eq!(tab.title, "untitled-1");
+    assert!(tab.is_untitled());
+    assert!(tab.path.starts_with("untitled://"));
+    assert!(!std::path::Path::new(&tab.path).exists());
+    state.open_untitled();
+    assert_eq!(state.active_tab().unwrap().title, "untitled-2");
+}
+
+#[test]
+fn saving_untitled_repoints_to_real_file_with_chosen_extension() {
+    let base = std::env::temp_dir().join(format!(
+        "vscodium_untitled_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = std::fs::create_dir_all(&base);
+    let mut state = HadesNativeState::new();
+    state.open_workspace(base.clone());
+    state.open_untitled();
+    state.active_tab_mut().unwrap().model.insert_text("hello");
+    let target = base.join("notes.md");
+    let body = state.active_tab_mut().unwrap().model.content();
+    std::fs::write(&target, &body).unwrap();
+    state.repoint_active_tab(&target.to_string_lossy(), "notes.md");
+    let tab = state.active_tab().unwrap();
+    assert!(!tab.is_untitled());
+    assert_eq!(tab.title, "notes.md");
+    assert_eq!(tab.language(), "markdown");
+    let _ = std::fs::remove_dir_all(&base);
+}

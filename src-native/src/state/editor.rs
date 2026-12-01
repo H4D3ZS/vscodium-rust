@@ -67,6 +67,22 @@ impl OpenTab {
         tab.is_settings = true;
         tab
     }
+    /// In-memory buffer with no file on disk yet; the extension is chosen at
+    /// Save-As time. Path uses the `untitled://` scheme like `hades://settings`.
+    pub fn new_untitled(name: &str) -> Self {
+        let mut tab = Self::new(
+            format!("untitled://{name}"),
+            name.to_string(),
+            String::new(),
+        );
+        tab.dirty = true;
+        tab
+    }
+
+    /// True while this buffer has never been written to disk.
+    pub fn is_untitled(&self) -> bool {
+        self.path.starts_with("untitled://")
+    }
 
     pub fn new(path: String, title: String, content: String) -> Self {
         let lower = path.to_lowercase();

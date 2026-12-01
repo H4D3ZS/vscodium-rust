@@ -9,6 +9,7 @@ pub enum InputBoxMode {
     NewFile,
     NewFolder,
     Rename,
+    SaveAs,
     Custom,
 }
 
@@ -49,6 +50,20 @@ impl InputBoxState {
         self.prompt = "Enter file name or relative path:".to_string();
         self.placeholder = "e.g. src/utils.rs or component.rs".to_string();
         self.value.clear();
+        self.target_dir = target_dir;
+        self.target_path = None;
+        self.error = None;
+    }
+
+    /// Save-As prompt for an untitled buffer: the name the user types (with its
+    /// extension) becomes the real file.
+    pub fn open_save_as(&mut self, suggested: &str, target_dir: Option<PathBuf>) {
+        self.is_open = true;
+        self.mode = InputBoxMode::SaveAs;
+        self.title = "Save As".to_string();
+        self.prompt = "File name (include the extension)".to_string();
+        self.placeholder = "example.rs".to_string();
+        self.value = suggested.to_string();
         self.target_dir = target_dir;
         self.target_path = None;
         self.error = None;
@@ -134,6 +149,7 @@ pub fn render_input_box_overlay(
     let theme = &state.theme;
     let mode_icon = match input.mode {
         InputBoxMode::NewFile => IconName::FilePlus,
+        InputBoxMode::SaveAs => IconName::Save,
         InputBoxMode::NewFolder => IconName::FolderPlus,
         InputBoxMode::Rename => IconName::FileCode,
         InputBoxMode::Custom => IconName::Sparkles,

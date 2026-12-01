@@ -262,11 +262,9 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+N"),
         icon: IconName::FilePlus,
         handler: Arc::new(|view, window, cx| {
-            let id = chrono::Local::now().timestamp_subsec_millis();
-            let name = format!("untitled_{id}.rs");
-            view.state.create_new_file(&name);
-            let full_path = view.state.workspace_or_home().join(&name);
-            view.open_file(&full_path.to_string_lossy(), window, cx);
+            view.state.open_untitled();
+            view.editor
+                .update(cx, |ed, cx| ed.set_value("", window, cx));
             cx.notify();
         }),
     });
