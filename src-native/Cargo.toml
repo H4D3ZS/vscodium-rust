@@ -26,7 +26,7 @@ urlencoding = "2.1"
 regex = "1.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 smallvec = "1"
-rfd = "0.17.2"
+rfd = "0.18.0"
 gpui-pre-windows = "0.3.4"
 
 [package.metadata.cargo-machete]
