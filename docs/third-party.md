@@ -144,7 +144,7 @@ built-in agent searches with `search_bounty_kb`. No cloud, no model needed to se
 | llama.cpp (`llama-server`) | https://github.com/ggml-org/llama.cpp | MIT | local AI | Optional |
 | semgrep | https://github.com/semgrep/semgrep | LGPL-2.1 | security scans | Optional |
 | radare2 (`r2`) | https://github.com/radareorg/radare2 | LGPL-3.0 ? | binary analysis | Optional |
-| tgrep | in-repo (`tgrep/`, `cargo xtask tgrep`) | repo license | trigram search | Optional |
+| tgrep | in-repo (`third_party/tgrep/`, `cargo xtask tgrep`) | repo license | trigram search | Optional |
 | Ghidra (`analyzeHeadless`) | https://github.com/NationalSecurityAgency/ghidra | Apache-2.0 | `re_decompile` / RE panel decompiler (default fallback); ephemeral read-only project per call, script generated at run time | Optional (`ANALYZEHEADLESS_PATH`, `GHIDRA_INSTALL_DIR`, or PATH). Never bundled |
 | IDA Pro 9 (idalib) | https://hex-rays.com/ida-pro | proprietary (user's licence) | Preferred decompiler backend when built with `--features ida` | Optional (`IDADIR`). Never bundled; see "Reverse engineering" below |
 

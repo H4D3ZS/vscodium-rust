@@ -1,6 +1,6 @@
 //! Compute-trace sink — turns the KV cache's prefill savings into a receipt.
 //!
-//! `docs/kortex-context-engine-plan.md` *predicts* how much prefill compute the stack saves. This writes what
+//! `docs/kortex-compute-cost.md` *predicts* how much prefill compute the stack saves. This writes what
 //! actually happened: one JSON line per intercepted request to the file named
 //! by `KORTEX_COMPUTE_TRACE`, then `cargo xtask reduce-trace <file>`
 //! folds a run into a before/after prefill table.
