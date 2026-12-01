@@ -29,6 +29,7 @@ mod devices;
 mod engine_events;
 mod find;
 mod inference;
+mod kortex_launch;
 mod init;
 mod layout;
 mod local_models;
