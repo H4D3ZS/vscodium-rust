@@ -1,0 +1,6 @@
+# Reviewed false positives (2026-12-01): redaction test fixtures (AWS doc example key,
+# dummy JWT, fake env value) and firmware-scanner PEM header patterns. No real secrets.
+54f5a8b4d78999fa11ae5ee2c8a1f33ee0b07864:crates/re/src/firmware.rs:private-key:35
+5df1d4e0ce268efe074f80f98274bb5ad2264277:crates/core/src/redact.rs:generic-api-key:162
+5df1d4e0ce268efe074f80f98274bb5ad2264277:crates/core/src/redact.rs:jwt:146
+9138f5e9fed7d8141a3600281885da10f7bd3c81:crates/re/src/firmware.rs:private-key:42
