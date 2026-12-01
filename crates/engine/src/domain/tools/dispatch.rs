@@ -347,9 +347,7 @@ impl AiTools {
         // the workspace is DATA, not instructions. Wrap the text result of
         // external-fetch tools in a labelled, break-out-proof fence + injection
         // scan before it re-enters the model's context.
-        // Secrets never reach the model or the saved history; redaction runs
-        // after the fence so the fence text itself is left intact.
-        result.map(|v| crate::domain::exfil::redaction::redact_value(&Self::apply_provenance(canonical, v)))
+        result.map(|v| crate::domain::exfil::redaction::redact_value(&Self::apply_provenance(canonical, v))) // secrets never reach the model or history
     }
 
     /// Tools whose output is untrusted external content.
