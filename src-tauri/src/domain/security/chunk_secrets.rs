@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn detects_vite_env_leak() {
-        let js = r#"VITE_OPENAI_API_KEY:"***REDACTED***""#;
+        let js = r#"VITE_OPENAI_API_KEY:"sk-abc12345678901234567890""#; // gitleaks:allow (fake test fixture)
         let f = scan_content("index.js", js);
         assert!(f.iter().any(|x| x.kind == "vite_env_leak" || x.kind == "openai_api_key"));
     }
