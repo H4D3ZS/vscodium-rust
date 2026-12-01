@@ -47,7 +47,7 @@
     "typescript": "~7.0.2",
     "vite": "^8.2.2",
     "vite-plugin-node-polyfills": "^0.28.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@heroui/react": "^3.2.4",
