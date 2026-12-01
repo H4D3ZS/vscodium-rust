@@ -81,6 +81,8 @@ pub enum RightSidebarTab {
     VectorSearch,
     /// What the model actually did, step by step.
     Trajectory,
+    /// Study a website and have an agent build your own version.
+    Craft,
 }
 
 impl RightSidebarTab {
@@ -95,6 +97,7 @@ impl RightSidebarTab {
             RightSidebarTab::History => "history",
             RightSidebarTab::VectorSearch => "vector_search",
             RightSidebarTab::Trajectory => "trajectory",
+            RightSidebarTab::Craft => "craft",
         }
     }
 }
@@ -128,6 +131,7 @@ impl RightSidebarTab {
             RightSidebarTab::History => "History",
             RightSidebarTab::VectorSearch => "Vector Search",
             RightSidebarTab::Trajectory => "Trajectory",
+            RightSidebarTab::Craft => "Craft",
         }
     }
 }

@@ -155,6 +155,8 @@ pub struct HadesNativeState {
     /// Remote-over-SSH connection fields (results live in the panel's slot).
     pub remote: crate::panels::remote::RemoteState,
     pub trajectory: TrajectoryState,
+    /// Craft panel inputs (see `panels::craft`).
+    pub craft: crate::panels::craft::CraftUi,
     pub workspace: WorkspaceState,
 
     // SCM and Search

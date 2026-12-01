@@ -92,3 +92,14 @@
 	url = https://github.com/mukul975/Anthropic-Cybersecurity-Skills.git
 	shallow = true
 	update = none
+# craft-anything (storytold, MIT OR Apache-2.0, early alpha), upstream tag v0.6.1 plus one commit on our
+# fork branch vscodium/rsa-0.10 (rsa 0.10, p256/p384 0.14: clears RUSTSEC-2023-0071 and -2026-0387).
+# The fork H4D3ZS/craft-anything and that branch must be pushed before others can clone. Only its library
+# crates (engine, platform, evidence + their deps) are used, as path deps behind the off-by-default
+# `craft` feature of crates/engine; its egui app, CLI and MCP server are never built (docs/craft.md).
+# Cargo needs the checkout present to resolve the optional path deps, even with the feature off.
+[submodule "third_party/craft-anything"]
+	path = third_party/craft-anything
+	url = https://github.com/H4D3ZS/craft-anything.git
+	branch = vscodium/rsa-0.10
+	shallow = true

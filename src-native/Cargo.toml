@@ -35,6 +35,8 @@ gpui-pre-windows = "0.3.4"
 [features]
 # IDA Pro (idalib) decompiler backend; needs the IDA SDK + LLVM + your own IDA 9 licence.
 ida = ["engine/ida"]
+# Craft panel + agent tools backed by craft-anything's engine (off by default, see docs/craft.md).
+craft = ["engine/craft"]
 
 [package.metadata.cargo-machete]
 # Never imported: declared so the [patch.crates-io] to vendor/gpui-pre-windows below applies.
@@ -69,9 +71,6 @@ assets = [
 ]
 
 [patch.crates-io]
-rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
-rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
-rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
 # candle-core 0.7.1 with zip 1.x -> 9 (zip advisories); see third_party/candle-core/Cargo.toml.
 candle-core = { path = "../third_party/candle-core" }
 # candle-core 0.7.1 (via kortex-proxy) needs half <=2.4 (rand_distr 0.4) but naga needs

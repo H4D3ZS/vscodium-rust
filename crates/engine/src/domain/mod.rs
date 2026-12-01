@@ -5,6 +5,7 @@ pub mod acp;
 pub mod ai;
 pub mod compat;
 pub mod correlation;
+pub mod craft;
 pub mod cua;
 pub mod editor;
 pub mod exfil;

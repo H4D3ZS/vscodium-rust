@@ -55,7 +55,7 @@ fn arr_prop(item_schema: serde_json::Value) -> serde_json::Value {
 impl AiTools {
     pub fn list_tools(&self) -> Vec<ToolDefinition> { Self::tool_definitions() }
     pub fn tool_definitions() -> Vec<ToolDefinition> {
-        vec![
+        let mut tools = vec![
             // ── Harness ──
             td("expand", "Restore the full JSON schema for a tool whose signature was compacted by the Kortex harness. Call this before using a tool if you're unsure of its exact arguments.",
                obj_schema(&["tool"], json!({ "tool": str_prop("The tool name to expand") }))),
@@ -673,14 +673,12 @@ impl AiTools {
                obj_schema(&[], json!({}))),
             td("ag_mark_task_done", "Mark a task as done.",
                obj_schema(&["task_id"], json!({ "task_id": str_prop("Task ID") }))),
-            td("ag_phase_wrap", "Wrap the current phase.",
-               obj_schema(&[], json!({}))),
-            td("ag_list_tasks", "List all tasks.",
-               obj_schema(&[], json!({}))),
-        ]
-        .into_iter()
-        .chain(super::re_schemas::defs())
-        .collect()
+            td("ag_phase_wrap", "Wrap the current phase.", obj_schema(&[], json!({}))),
+            td("ag_list_tasks", "List all tasks.", obj_schema(&[], json!({}))),
+        ];
+        tools.extend(super::re_schemas::defs());
+        #[cfg(feature = "craft")] tools.extend(crate::domain::craft::tools::definitions());
+        tools
     }
 
     /// Canonical tool name mapping (aliases → canonical name).

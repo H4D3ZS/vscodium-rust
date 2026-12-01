@@ -56,6 +56,7 @@ pub mod trajectory;
 pub mod vector_search;
 pub mod automations;
 pub mod computer_use;
+pub mod craft;
 pub mod whiteboard;
 pub mod vision;
 pub mod re;

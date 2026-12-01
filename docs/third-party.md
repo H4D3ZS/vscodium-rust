@@ -67,6 +67,7 @@ Upstream content is untrusted:
 |---|---|---|---|---|---|
 | ios-builder | https://github.com/MobAI-App/ios-builder | commit `780aa3f` (the old gitlink) | MIT | 15 MB | Reference only: the Rust mobile build flow reimplements its ideas, no code used at runtime |
 | omarchy-iphone-mirror | https://github.com/daniellemky/omarchy-iphone-mirror | commit `cd076dc` (the old gitlink) | MIT | 0.4 MB | Reference only (credited in `mobile_bridge.rs`, MCP store text) |
+| craft-anything | https://github.com/storytold/craft-anything | submodule, tag `v0.6.1` (`48a9c5a`), shallow | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`; ArtCraft name and logos are excluded, not used here) | 23 MB | Library only, behind the off-by-default `craft` cargo feature of `crates/engine`: path deps on its `engine`, `platform`, `evidence` crates (plus their workspace deps). Its egui app, CLI, MCP server, `ai` and `ui-egui` crates are never built. Needs Chromium at runtime for website study. See `docs/craft.md`. Cargo needs the checkout present to resolve the optional path deps, even with the feature off |
 | Cairn | none found | removed | n/a | n/a | Stale gitlink with no `.gitmodules` entry and no discoverable public upstream. `apex.rs` still spawns a "Cairn" server from a local workspace folder, so that stays a user-provided tool |
 
 ## Resolved from the host (not built or fetched here)
