@@ -4,7 +4,7 @@
 //! edits and shell output do not taint. Fetched web content, files outside the
 //! workspace, MCP results and skill bodies do.
 use serde_json::Value;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 const ARG_KEYS: &[&str] = &[
     "path",
@@ -39,31 +39,10 @@ fn external_tool(canonical: &str) -> bool {
     )
 }
 
-/// Lexically normalises `p` (no filesystem access, so it also works for new files).
-fn clean(p: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
+/// Outside the workspace once `..` and symlinks are resolved; anything that
+/// cannot be resolved counts as outside (it taints, which only adds prompts).
 fn outside(root: &Path, raw: &str) -> bool {
-    let p = Path::new(raw);
-    let full = if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        root.join(p)
-    };
-    let full = full.canonicalize().unwrap_or_else(|_| clean(&full));
-    let root = root.canonicalize().unwrap_or_else(|_| clean(root));
-    !full.starts_with(root)
+    core_kit::resolve_within(root, Path::new(raw)).is_err()
 }
 
 fn paths_outside(root: &Path, args: &Value) -> bool {
@@ -94,7 +73,8 @@ mod tests {
 
     #[test]
     fn workspace_reads_do_not_taint_but_outside_files_web_mcp_skills_do() {
-        let root = Path::new("/tmp/ws");
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
         assert!(!taints_context(
             root,
             "view_file",
@@ -103,7 +83,7 @@ mod tests {
         assert!(!taints_context(
             root,
             "view_file",
-            &json!({"path": "/tmp/ws/src/a.rs"})
+            &json!({"path": root.join("src/a.rs")})
         ));
         assert!(!taints_context(
             root,
@@ -133,5 +113,30 @@ mod tests {
         ));
         assert!(taints_context(root, "mcp__srv__t", &json!({})));
         assert!(taints_context(root, "some_unlisted_tool", &json!({})));
+    }
+
+    /// A workspace reached through a symlinked root (macOS `/var`) is still
+    /// "inside" for new files; a link pointing outside is outside.
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_are_resolved_before_deciding_inside() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (ws, other) = (tmp.path().join("ws"), tmp.path().join("other"));
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("notes.txt"), "x").unwrap();
+        std::os::unix::fs::symlink(&ws, tmp.path().join("alias")).unwrap();
+        std::os::unix::fs::symlink(&other, ws.join("link")).unwrap();
+        let alias = tmp.path().join("alias");
+        assert!(!taints_context(
+            &alias,
+            "view_file",
+            &json!({"path": "src/new.rs"})
+        ));
+        assert!(taints_context(
+            &ws,
+            "view_file",
+            &json!({"path": "link/notes.txt"})
+        ));
     }
 }
