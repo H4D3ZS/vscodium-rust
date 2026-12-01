@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-01
+Updated: 2026-12-02
 
 ## State
 - `main` = verified `unified`. Engine 1338 tests / 0 failed; native + 100 s soak green; 0 vulnerabilities in all lockfiles.
@@ -33,3 +33,9 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 - New `crates/openvsx` (Open VSX search/metadata, platform `.vsix` with sha256 + size cap, safe extract, `contributes` + language-configuration parser, known-server registry `data/known-servers.json`, heuristics, approval store). Engine: `lsp/ext_servers.rs` feeds approved servers into `LspManager` (same `NativeLspClient`); editor comment toggling uses the extension's language configuration. UI: `src-native/src/panels/openvsx/` (one hook in extensions.rs).
 - Real demo (ignored, network): rust-analyzer + sumneko.lua from Open VSX through `LspManager` (`cargo test --test openvsx_lsp -- --ignored --nocapture`).
 - Gaps: TextMate grammars parsed but not rendered (no TextMate engine; tree-sitter stays primary); brackets/autoclose parsed, not wired (no editor consumer); clangd not auto-downloaded (PATH only); no signature (.sigzip) verification; snippets/configuration defaults parsed, not applied.
+
+## chore/build-speed (baseline, 2026-12-02)
+- Native LS: json/yaml/css/html all staged by `cargo xtask build-ls` (6 s warm). Old 30-min "timeout" was css-ls ignoring `--version` and blocking on stdin; fixed + check runs with stdin closed. html-ls verified over LSP (initialize, 138 completions, hover).
+- huacnlee cargo fork: now fails `xtask` (E0463, rlib present in its own layout but not on rustc's search path). Stock cargo 1.100 works; this session uses it via a PATH shim + `CARGO_TARGET_DIR=~/Documents/vscodium-build/target-stock`.
+- Baseline (stock cargo, empty target): push-main (engine lib + acp_server + src-native tests + gates) 415 s, target 7.3 GB. Fork cache: 55 GB. 27 Cargo.lock files.
+- Next: owner OK to uninstall fork + delete its 55 GB cache; then one root workspace, kache, crate split, linker/Cranelift, build-doctor budget.
