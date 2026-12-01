@@ -1,6 +1,7 @@
 //! Characterization tests: drive `Sentient::autonomous_loop` against a scripted
 //! OpenAI-compatible SSE server (provider `vllm`, keyless, non-local).
 use super::types::*;
+use super::sentient::Sentient;
 use crate::services::AppServices;
 use axum::{extract::State, response::IntoResponse, routing::post, Json, Router};
 use serde_json::{json, Value};
@@ -40,7 +41,7 @@ async fn handle(State(s): State<Script>, Json(body): Json<Value>) -> axum::respo
 /// Starts the fake server on its own thread; returns its base URL and the script.
 fn serve(replies: Vec<String>) -> (String, Script) {
     let script: Script = Arc::new(Mutex::new((replies, Vec::new())));
-    let app = Router::new().route("/v1/chat/completions", post(handle)).with_state(script.clone());
+    let app = Router::new().fallback(post(handle)).with_state(script.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -78,8 +79,26 @@ fn request(url: &str, mode: &str, prompt: &str) -> AiRequest {
     }
 }
 
-/// Runs one loop; returns the result and the engine's mirrored activity log.
-fn run_logged(req: AiRequest) -> (anyhow::Result<String>, String) {
+/// Everything a test may want to look at after one `autonomous_loop` run.
+struct Out {
+    res: anyhow::Result<String>,
+    log: String,
+    events: Vec<(String, Value)>,
+    chunks: Vec<String>,
+    engine: Arc<Sentient>,
+    slot_tags: Vec<String>,
+}
+
+struct Recorder(Arc<Mutex<Vec<(String, Value)>>>);
+impl crate::event_sink::EventSink for Recorder {
+    fn emit(&self, event: &str, payload: Value) {
+        self.0.lock().unwrap().push((event.to_string(), payload));
+    }
+}
+
+type Hook = Box<dyn FnOnce(Arc<Sentient>) -> Option<Arc<dyn Fn(&str) + Send + Sync>>>;
+
+fn run_with(req: AiRequest, hook: Option<Hook>) -> Out {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("hello.txt"), "marker-contents-42\n").unwrap();
     // `new_headless` roots the engine at the cwd; point it at the tempdir for
@@ -94,10 +113,33 @@ fn run_logged(req: AiRequest) -> (anyhow::Result<String>, String) {
         svc
     };
     let engine = svc.ai.engine.clone();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    *svc.event_sink.write().unwrap() = Some(Arc::new(Recorder(events.clone())));
+    let chunks = Arc::new(Mutex::new(Vec::<String>::new()));
+    let user_cb = hook.and_then(|h| h(engine.clone()));
+    let sink = chunks.clone();
+    let cb: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |c: &str| {
+        sink.lock().unwrap().push(c.to_string());
+        if let Some(f) = &user_cb {
+            f(c);
+        }
+    });
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let res = rt.block_on(engine.clone().autonomous_loop(req, None));
+    let res = rt.block_on(engine.clone().autonomous_loop(req, Some(cb)));
+    let slot_tags = rt
+        .block_on(engine.memory_store.get_all_slots())
+        .into_iter()
+        .flat_map(|s| s.tags)
+        .collect();
     let log = engine.activity_log.lock().unwrap().join("\n");
-    (res, log)
+    let events = events.lock().unwrap().clone();
+    let chunks = chunks.lock().unwrap().clone();
+    Out { res, log, events, chunks, engine, slot_tags }
+}
+
+fn run_logged(req: AiRequest) -> (anyhow::Result<String>, String) {
+    let o = run_with(req, None);
+    (o.res, o.log)
 }
 
 fn run(req: AiRequest) -> anyhow::Result<String> {
@@ -155,4 +197,150 @@ fn iteration_budget_stops_a_model_that_never_stops_calling_tools() {
     let n = script.lock().unwrap().1.len();
     assert!(n <= 3, "model called {n} times with a budget of 3");
     assert!(n >= 1);
+}
+
+/// One Anthropic-style SSE reply: a text block streamed in several deltas.
+fn sse_anthropic_text(parts: &[&str]) -> String {
+    let ev = |v: Value| format!("data: {v}\n\n");
+    let mut out = ev(json!({"type":"message_start","message":{"usage":{"input_tokens":5}}}));
+    out += &ev(json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}));
+    for p in parts {
+        out += &ev(json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":p}}));
+    }
+    out += &ev(json!({"type":"content_block_stop","index":0}));
+    out + &ev(json!({"type":"message_stop"}))
+}
+
+#[test]
+fn anthropic_text_deltas_are_appended_once() {
+    static ENV: Mutex<()> = Mutex::new(());
+    let _g = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let (url, _script) = serve(vec![sse_anthropic_text(&["Hello ", "world"])]);
+    std::env::set_var("ANTHROPIC_BASE_URL", format!("{url}/v1/messages"));
+    std::env::set_var("ANTHROPIC_API_KEY", "test-key");
+    let mut req = request(&url, "Agent", "Say hello.");
+    req.provider = "anthropic".into();
+    let o = run_with(req, None);
+    assert_eq!(o.chunks.concat(), "Hello world", "streamed text was duplicated");
+    assert_eq!(o.res.unwrap(), "Hello world");
+}
+
+#[test]
+fn reasoning_deltas_emit_one_thinking_event_each() {
+    let chunk = |d: Value| format!("data: {}\n\n", json!({"choices":[{"index":0,"delta":d}]}));
+    let reply = chunk(json!({"reasoning_content":"pondering-xyz"}))
+        + &chunk(json!({"content":"Done."}))
+        + "data: [DONE]\n\n";
+    let (url, _s) = serve(vec![reply]);
+    let o = run_with(request(&url, "Agent", "Say hi."), None);
+    let n = o
+        .events
+        .iter()
+        .filter(|(e, p)| e == "ai-thinking" && p["thought"] == "pondering-xyz")
+        .count();
+    assert_eq!(n, 1, "ai-thinking emitted {n} times for one reasoning delta");
+}
+
+#[test]
+fn conversational_answer_completes_normally() {
+    let (url, _s) = serve(vec![sse_text("Plain reply.")]);
+    let o = run_with(request(&url, "Agent", "What is two plus two?"), None);
+    assert!(o.res.unwrap().contains("Plain reply."));
+    // The normal completion path persists the outcome; the old
+    // "max iterations reached" exit did not.
+    assert!(o.slot_tags.iter().any(|t| t == "continuous_dev"), "{:?}", o.slot_tags);
+}
+
+#[test]
+fn answer_after_tools_without_keyword_completes() {
+    let (url, script) = serve(vec![
+        sse_tool("view_file", json!({"path": "hello.txt"})),
+        sse_text("The file holds marker-contents-42."),
+    ]);
+    // "analyze" is an action verb: this used to demand a completion keyword.
+    let out = run(request(&url, "Agent", "Analyze hello.txt for me.")).unwrap();
+    assert!(out.contains("marker-contents-42"), "{out}");
+    let n = script.lock().unwrap().1.len();
+    assert_eq!(n, 2, "expected tool turn + answer turn, got {n} model calls");
+}
+
+#[test]
+fn completion_claim_without_any_tool_is_nudged_at_most_a_few_times() {
+    let (url, script) = serve(vec![sse_text("All done. MISSION_ACCOMPLISHED")]);
+    let _ = run(request(&url, "Agent", "Please build the project."));
+    let n = script.lock().unwrap().1.len();
+    assert!(n <= 4, "model was called {n} times for an answer that never uses tools");
+}
+
+/// Text of every message the fake server saw in its first streamed request.
+fn first_request_text(script: &Script) -> String {
+    let g = script.lock().unwrap();
+    g.1[0]["messages"].as_array().unwrap().iter().map(|m| m["content"].to_string()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn latest_user_message_survives_an_oversized_system_prompt() {
+    let (url, script) = serve(vec![sse_text("ok")]);
+    let _ = run(request(&url, "Agent", "UNIQUE-USER-MARKER-1234 what is two plus two?"));
+    assert!(first_request_text(&script).contains("UNIQUE-USER-MARKER-1234"));
+}
+
+#[test]
+fn huge_user_message_is_cut_in_the_middle_with_a_visible_marker() {
+    let (url, script) = serve(vec![sse_text("ok")]);
+    let prompt = format!("HEAD-AAA {} TAIL-ZZZ", "x".repeat(60_000));
+    let _ = run(request(&url, "Agent", &prompt));
+    let sent = first_request_text(&script);
+    assert!(sent.contains("HEAD-AAA") && sent.contains("TAIL-ZZZ"), "ends of the message were lost");
+    assert!(sent.contains("omitted from the middle"), "no visible truncation marker");
+    assert!(sent.len() < 60_000, "user message was not shortened");
+}
+
+fn stop_after_first_tool() -> Hook {
+    Box::new(|engine| {
+        let cb: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |c: &str| {
+            if c.starts_with("[TOOL_START") {
+                engine.stop();
+            }
+        });
+        Some(cb)
+    })
+}
+
+/// The three ways a run can end: success, provider error, early `Done` (stop signal).
+fn three_exits() -> Vec<(&'static str, Out)> {
+    let (url, _s) = serve(vec![sse_text("Plain reply.")]);
+    let ok = run_with(request(&url, "Agent", "What is two plus two?"), None);
+    let err = run_with(request("http://127.0.0.1:1", "Agent", "What is two plus two?"), None);
+    let (url, _s) = serve(vec![sse_tool("view_file", json!({"path": "hello.txt"}))]);
+    let early = run_with(request(&url, "Agent", "Analyze hello.txt."), Some(stop_after_first_tool()));
+    assert_eq!(early.res.as_ref().unwrap(), "Execution stopped by user.");
+    assert!(err.res.is_err());
+    vec![("success", ok), ("error", err), ("early done", early)]
+}
+
+#[test]
+fn yolo_is_restored_after_every_exit() {
+    for (name, o) in three_exits() {
+        assert!(!o.engine.is_yolo_mode(), "YOLO left on after {name}");
+    }
+}
+
+#[test]
+fn yolo_that_was_already_on_stays_on() {
+    let (url, _s) = serve(vec![sse_text("Plain reply.")]);
+    let hook: Hook = Box::new(|e| {
+        e.set_yolo_mode(true);
+        None
+    });
+    let o = run_with(request(&url, "Agent", "What is two plus two?"), Some(hook));
+    assert!(o.engine.is_yolo_mode(), "a pre-existing YOLO setting must not be cleared");
+}
+
+#[test]
+fn memory_is_flushed_after_every_exit() {
+    for (name, o) in three_exits() {
+        let dirty = o.engine.memory_store.is_dirty.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(!dirty, "memory left unflushed after {name}");
+    }
 }

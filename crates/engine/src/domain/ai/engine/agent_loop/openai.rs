@@ -1,7 +1,7 @@
 use super::LoopState;
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 impl Sentient {
     pub(crate) async fn openai_body(&self, st: &mut LoopState) -> Value {
@@ -77,29 +77,14 @@ impl Sentient {
                 }
                 // Prevent repetition loops (model stuck printing the same character).
                 // ONLY apply in Agent/persistent modes — Chat mode must not use
-                // these penalties because they force models toward unfamiliar
-                // tokens (like /) to avoid repetition, corrupting normal output.
                 if is_local_inference && !st.is_chat_mode {
                     base["frequency_penalty"] = json!(0.3);
                     base["presence_penalty"] = json!(0.2);
                     // Gates: OpenAI-compat server layers that wrap llama-server
                     // (Lemonade, Kortex, llama-server, Prism) validate native
-                    // llama.cpp sampler fields strictly. dry_penalty_last_n=-1
-                    // ("whole context window") was rejected with HTTP 400 on
-                    // those endpoints, killing EVERY non-chat mode call.
-                    // The DRY + repeat stack also distorts strict tool-call JSON
-                    // (it penalises the repeated structure any JSON shares), the
-                    // exact "broken tool JSON" seen on agentic turns. Only keep
-                    // the native sampler stack on the true native pathway; the
-                    // OpenAI-compat path gets OpenAI-standard penalties only.
                     if !st.openai_compat {
                         // llama.cpp's DRY sampler + a real repeat penalty; the
                         // ROCmFPX server reads these straight off the request
-                        // body (server-task.cpp) and native /api forwards them
-                        // unchanged. DRY targets exact repetition without the
-                        // "pushes toward '/'" damage a high repeat_penalty does
-                        // on its own. Servers that don't know these fields
-                        // ignore them.
                         base["repeat_penalty"] = json!(1.15);
                         base["repeat_last_n"] = json!(320);
                         base["dry_multiplier"] = json!(0.8);
@@ -185,8 +170,6 @@ impl Sentient {
                 let is_small_model = Self::is_small_model_name(&st.active_model);
                 // Headless web-chat (claude.ai / deepseek) can't use the API `tools`
                 // array — it only sees prose. Force the text JSON tool protocol so the
-                // model emits ```json {"name","arguments"}``` blocks that
-                // `try_parse_markdown_tool_calls` extracts.
                 let is_webchat = st.active_provider.to_lowercase().starts_with("webchat");
                 let supports_native_tools = !st.force_text_tool_protocol && !is_small_model && !is_webchat && {
                     let m = st.active_model.to_lowercase();
@@ -209,9 +192,6 @@ impl Sentient {
 
                 // Local / OpenAI-compat self-hosted servers (llama.cpp, Lemonade, HF
                 // router, vLLM, LM Studio, LiteLLM) may serve small models that lack
-                // reliable native function-calling. Inject the agent-mode + text-JSON
-                // tool protocol for them too, gated by `supports_native_tools` below,
-                // so e.g. LMX-Omni-5.5B-Lite on Lemonade still drives the tool loop.
                 let is_local_openai_compat = matches!(
                     st.active_provider.to_lowercase().as_str(),
                     "antigravity" | "lemonade" | "huggingface"
@@ -278,6 +258,5 @@ impl Sentient {
                         - **Affiliation:** Official Qwen Ambassador Verified Analysis\n"
                     );
                 }
-
     }
 }

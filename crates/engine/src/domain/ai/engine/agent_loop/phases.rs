@@ -1,6 +1,6 @@
 //! Aggregate phases: each runs a fixed sequence of the step functions in the
 //! sibling modules, so `autonomous_loop` reads as the list of phases.
-use super::{sub, Flow, LoopState, PromptParts};
+use super::{Flow, LoopState, PromptParts, sub};
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
 use anyhow::Result;
@@ -62,8 +62,6 @@ impl Sentient {
         self.recall_context(st).await;
         // IMPORTANT: project_memory is NOT arbitrarily truncated here.
         // The Kortex gist (build_compact_gist) is already ~100 tokens.
-        // Raw file dumps above are capped per-source to prevent prompt-eval lag.
-        // All together this should stay well under 4K tokens for local models.
         self.explore_context(st).await;
         self.init_counters(st).await;
         sub!(self.merge_history(st).await?);
@@ -90,8 +88,6 @@ impl Sentient {
         self.plan_run(st).await;
         // ── Refusal recovery state ───────────────────────────────────────────
         // On a moralizing decline of an authorized action, reframe the
-        // authorization and retry on the SAME model (bounded). We never switch
-        // the user's chosen model.
         st.refusal_reframes = 0;
         Ok(Flow::Next)
     }
@@ -138,8 +134,8 @@ impl Sentient {
         st: &mut LoopState,
         iteration: usize,
     ) -> Result<reqwest::RequestBuilder> {
-        self.build_system_blocks(st, iteration).await;
         self.fit_context(st, iteration).await;
+        self.build_system_blocks(st, iteration).await;
         st.payload = if st.active_provider.to_lowercase() == "anthropic" {
             self.anthropic_payload(st).await
         } else {
@@ -219,7 +215,6 @@ impl Sentient {
             };
             self.memory_store.store_message(&assistant_msg).await;
         }
-        self.memory_store.flush_to_disk().await;
         Ok(self.ground_final_answer(return_res, st.is_local_provider))
     }
 }

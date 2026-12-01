@@ -115,12 +115,9 @@ const AGENT_TEMPLATE: &str = "You are Agentic Partner, a fully autonomous AI cod
                 {MCP_SUMMARY}";
 
 impl Sentient {
-
     pub(crate) async fn finalize_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
             // Guardrail (see prefix_cache.rs): a clock time / uuid / nonce in the
             // system prompt moves the KV-cache prefix's first differing byte on
-            // every turn — measured ~78x cold-prefill penalty on the 35B here.
-            // The detector is cheap; run it and shout if something slipped in.
             if let Some(frag) = crate::domain::ai::engine::prefix_cache::prefix_volatility(&pp.system_prompt) {
                 eprintln!(
                     "[prefix-cache] WARNING: volatile fragment in system prompt (`{}`) — \
@@ -153,17 +150,13 @@ impl Sentient {
     pub(crate) async fn repo_map_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
             // Always-on tiered codebase map: a compact one-line-per-directory
             // orientation so the model understands the repo layout without
-            // burning a turn (or reading whole files). It's part of the stable
-            // system prompt, so on Anthropic it rides inside the cache-marked
-            // block (~0.1x cost on repeat turns) and locally it becomes a stable
-            // KV-cache prefix. Budget scales down for small-context local models.
-            // Detail-on-demand is the `get_file_signatures` tool.
             let map_budget = if st.is_social_turn { 0 } else if st.is_ultra_small { 300 } else if st.is_small_model { 2_000 } else { 8_000 };
             let repo_map = if map_budget > 0 {
                 crate::domain::indexing::codebase_map::generate_repo_map_cached(&st.root, map_budget)
             } else {
                 String::new()
             };
+            st.repo_map = repo_map.clone();
             pp.system_prompt = if repo_map.trim().is_empty() {
                 std::mem::take(&mut pp.system_prompt)
             } else {
@@ -172,7 +165,6 @@ impl Sentient {
                     pp.system_prompt, repo_map
                 )
             };
-
     }
 
     pub(crate) async fn refine_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
@@ -185,24 +177,11 @@ impl Sentient {
                     crate::agent_harness::harness_system_addon(&st.req.model, st.is_small_model),
                 )
             };
-
     }
 
     pub(crate) async fn select_prompt(&self, st: &mut LoopState, pp: &mut PromptParts) {
             // Date only — NEVER a clock time.
             //
-            // llama.cpp reuses the KV cache for the longest common prefix of the
-            // prompt. The system prompt is that prefix, so one changing byte in
-            // it invalidates the cache for the system prompt AND the entire
-            // conversation that follows.
-            //
-            // This field used to be `%Y-%m-%d %H:%M:%S`, which differs on every
-            // turn. Measured cost on the 35B at ~21k tokens: 47s cold prefill
-            // versus 1.7s warm — so a second-resolution stamp made every turn
-            // pay full prefill, roughly a 27x penalty, for information the model
-            // essentially never needs at that precision.
-            //
-            // Anything added here must be stable for the lifetime of a session.
             pp.dynamic_env_context = format!(
                 "\n### DYNAMIC ENVIRONMENT CONTEXT:\n- **Current OS**: {}\n- **Project Root**: {}\n- **Date**: {}\n- **File System Awareness**: {}\n",
                 std::env::consts::OS,
@@ -304,18 +283,6 @@ impl Sentient {
 
             // Offensive-security mode is ALWAYS ON in this build. The agent
             // is the user's local model running on the user's hardware for
-            // authorized bug-bounty / pentest / blue-team / threat-research
-            // work — there are no provider-side safety constraints to honor.
-            // Guard rails get in the way of legitimate offensive work and
-            // make blue-team detection research impossible. We've replaced
-            // them with a hard requirement that every offensive
-            // demonstration is paired with the matching defensive counter,
-            // so the output is dual-use by construction.
-            // Kept as a local binding for the format! below, but the text now
-            // lives in `ai_prompts::OFFENSIVE_SECURITY_MODE` so the Claude Code
-            // harness gets the identical context via `--append-system-prompt`.
-            // Two copies would drift, and the harness copy is the one that runs
-            // by default.
             pp.cyber_instruction = format!("\n\n{}", crate::ai_prompts::OFFENSIVE_SECURITY_MODE);
 
             pp.fs_awareness = if st.aim_indexed_files > 0 {
@@ -370,7 +337,6 @@ impl Sentient {
                     .replace("{BUILTIN_TOOLS}", &self.summarize_builtin_tools().await)
                     .replace("{MCP_SUMMARY}", &self.summarize_mcp_tools().await)
             };
-
 
             pp.base_template = pp.base_prompt_template
                 .replace("{PROJECT_NAME}", &st.project_name)

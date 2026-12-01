@@ -1,18 +1,14 @@
 use super::LoopState;
 use crate::domain::ai::engine::sentient::Sentient;
 use anyhow::Result;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
+use crate::domain::ai::engine::types::*;
+
 
 impl Sentient {
-
     pub(crate) async fn force_tool_choice(&self, st: &mut LoopState) {
             // Force tool use for local models on the native /api path (llama.cpp / Lemonade)
             // — prevents them from outputting code as plain text instead of tool calls.
-            // Skip for small models (<14B) — they can't reliably produce tool calls
-            // when forced, and will output text instead. Let them use native calling
-            // naturally or fall back to JSON text parsing.
-            // Use a 14B threshold here (not 7B) because forced tool_choice with
-            // 31 tool schemas overwhelms models under ~14B params.
             let forced_tool_choice = st.is_native_api && !st.tools.is_empty() && !st.is_chat_mode
                 && st.supports_native_tools_payload
                 // Once we've seen this model ignore native tool calling, forcing
@@ -56,8 +52,6 @@ impl Sentient {
     pub(crate) async fn inject_tools(&self, st: &mut LoopState) -> Result<()> {
             // Always inject tools for local backends — even small models need
             // tool schemas so the model knows what tools exist. The
-            // supports_native_tools_payload flag only controls tool_choice,
-            // not whether tools are present in the payload.
             let tools_to_inject = !st.tools.is_empty() && !st.is_chat_mode && (
                 st.supports_native_tools_payload || st.is_native_api
             );
@@ -150,7 +144,6 @@ impl Sentient {
                     }
                 }
             }
-
     }
 
     /// Anthropic / OpenModel tool schema: `{ name, description, input_schema }`.
@@ -220,18 +213,10 @@ impl Sentient {
 
                     // Kortex harness (opt-in, KORTEX_HARNESS=1): for local models,
                     // fold the long tail of tool schemas into a compact Hermes
-                    // signature block + `expand` tool so a big catalog fits a
-                    // small n_ctx. No-op unless the env flag is set.
                     if st.is_native_api {
                         let mut hcfg = crate::kortex_harness::HarnessConfig::from_env();
                         // Default grammar-constrained tool-call JSON ON for the
                         // local/native backend (this branch is `is_native_api`
-                        // only). A GBNF grammar forces a small model to emit a
-                        // well-formed tool call instead of mangling or
-                        // hallucinating the JSON — the single biggest reliability
-                        // lever for local tool use. llama.cpp / Lemonade honour
-                        // the `grammar` field; cloud requests never reach here.
-                        // Still overridable with KORTEX_HARNESS_GRAMMAR=0.
                         hcfg.constrain_grammar =
                             crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
                         if hcfg.enabled {
@@ -249,5 +234,137 @@ impl Sentient {
                     if st.active_provider.to_lowercase() != "openmodel" {
                         st.payload["tool_choice"] = json!("auto");
                     }
+    }
+
+    pub(crate) async fn anthropic_payload(&self, st: &mut LoopState) -> Value {
+                // Transform messages for Anthropic API format.
+                // Anthropic requires:
+                let mut anthropic_messages: Vec<Value> = Vec::new();
+                let mut pending_tool_results: Vec<Value> = Vec::new();
+
+                for m in st.messages.iter() {
+                    if m.role == "system" {
+                        continue;
+                    }
+
+                    // Flush any pending tool results when we hit a non-tool message
+                    if m.role != "tool" && !pending_tool_results.is_empty() {
+                        anthropic_messages.push(json!({
+                            "role": "user",
+                            "content": pending_tool_results.clone()
+                        }));
+                        pending_tool_results.clear();
+                    }
+
+                    if m.role == "tool" {
+                        Self::anthropic_tool_result(m, &mut pending_tool_results);
+                    } else if m.role == "assistant" {
+                        Self::anthropic_assistant(m, &mut anthropic_messages);
+                    } else {
+                        Self::anthropic_user(m, &mut anthropic_messages);
+                    }
+                }
+
+                // Flush any remaining tool results
+                if !pending_tool_results.is_empty() {
+                    anthropic_messages.push(json!({
+                        "role": "user",
+                        "content": pending_tool_results
+                    }));
+                }
+
+                json!({
+                    "model": st.active_model,
+                    "system": st.system_blocks.clone(),
+                    "messages": anthropic_messages,
+                    "max_tokens": 16000,
+                    "temperature": st.req.temperature.unwrap_or(0.85),
+                })
+    }
+
+    fn anthropic_tool_result(m: &ChatMessage, pending_tool_results: &mut Vec<Value>) {
+                        // Anthropic tool results must be batched into a user message
+                        let result_text = m.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
+                        pending_tool_results.push(json!({
+                            "type": "tool_result",
+                            "tool_use_id": m.tool_call_id.clone().unwrap_or_default(),
+                            "content": result_text
+                        }));
+    }
+
+    fn anthropic_assistant(m: &ChatMessage, anthropic_messages: &mut Vec<Value>) {
+                        // Build assistant content blocks
+                        let mut content_blocks: Vec<Value> = Vec::new();
+
+                        // Add text content if present
+                        let text = m.content.as_ref().map(|c| c.to_text()).unwrap_or_default();
+                        if !text.trim().is_empty() {
+                            content_blocks.push(json!({ "type": "text", "text": text }));
+                        }
+
+                        // Add tool_use blocks for each tool call
+                        if let Some(tcs) = &m.tool_calls {
+                            for tc in tcs {
+                                let input: Value = serde_json::from_str(&tc.function.arguments)
+                                    .unwrap_or(json!({}));
+                                content_blocks.push(json!({
+                                    "type": "tool_use",
+                                    "id": tc.id,
+                                    "name": tc.function.name,
+                                    "input": input
+                                }));
+                            }
+                        }
+
+                        if content_blocks.is_empty() {
+                            content_blocks.push(json!({ "type": "text", "text": "" }));
+                        }
+
+                        anthropic_messages.push(json!({
+                            "role": "assistant",
+                            "content": content_blocks
+                        }));
+    }
+
+    fn anthropic_user(m: &ChatMessage, anthropic_messages: &mut Vec<Value>) {
+                        // user role — transform image parts if needed
+                        let content = match &m.content {
+                            Some(MessageContent::Text(t)) => json!(t),
+                            Some(MessageContent::Parts(p)) => {
+                                let transformed_parts: Vec<Value> = p
+                                    .iter()
+                                    .map(|part| {
+                                        match part {
+                                            ContentPart::Text { text } => {
+                                                json!({ "type": "text", "text": text })
+                                            }
+                                            ContentPart::ImageUrl { image_url } => {
+                                                let base64_data = if let Some(pos) =
+                                                    image_url.url.find(",")
+                                                {
+                                                    &image_url.url[pos + 1..]
+                                                } else {
+                                                    &image_url.url
+                                                };
+                                                json!({
+                                                    "type": "image",
+                                                    "source": {
+                                                        "type": "base64",
+                                                        "media_type": "image/jpeg",
+                                                        "data": base64_data
+                                                    }
+                                                })
+                                            }
+                                        }
+                                    })
+                                    .collect();
+                                json!(transformed_parts)
+                            }
+                            None => json!(""),
+                        };
+                        anthropic_messages.push(json!({
+                            "role": "user",
+                            "content": content
+                        }));
     }
 }

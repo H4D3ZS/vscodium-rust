@@ -5,27 +5,21 @@ mod tools;
 mod stream;
 mod prompt_parts;
 pub(crate) mod slash;
-mod parse;
 mod phases;
 mod call;
 mod payload;
 mod route;
 mod prompt;
-mod toolset;
 mod context;
 mod aim;
 mod setup;
 mod openai;
-mod anthropic;
-mod fit;
 mod parse_stream;
-mod finish_stream;
 mod turn;
-mod plan;
 mod tool_exec;
 mod state;
 
-pub use state::{LoopState, StreamStats, ToolRun};
+pub use state::{LoopState, StreamStats, ToolRun, YoloGuard};
 pub use prompt_parts::PromptParts;
 
 /// Cold-start (model load + prefill) and warm inter-token budgets of a stream.
@@ -33,6 +27,8 @@ pub(crate) const COLD_START_SECS: u64 = 120;
 pub(crate) const WARM_TOKEN_SECS: u64 = 180;
 /// Verify-gate retries before completion is allowed with a warning.
 pub(crate) const MAX_VERIFY_FIX_ATTEMPTS: u32 = 3;
+/// Corrective nudges for text-only turns before the loop accepts the answer.
+pub(crate) const MAX_NUDGES: u32 = 3;
 /// Same-model authorization reframes after a refusal.
 pub(crate) const MAX_REFUSAL_REFRAMES: u32 = 5;
 

@@ -1,12 +1,13 @@
-use super::{lstep, sub, Flow, LoopState, COLD_START_SECS, WARM_TOKEN_SECS};
+use super::{COLD_START_SECS, Flow, LoopState, WARM_TOKEN_SECS, lstep, sub};
 use futures::StreamExt;
 use crate::domain::ai::engine::guards::*;
 use crate::domain::ai::engine::sentient::Sentient;
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
+use crate::domain::ai::engine::types::*;
+
 
 impl Sentient {
-
     pub(crate) async fn ingest_lines(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
                 while let Some(pos) = st.stream.line_buffer.find('\n') {
                     if let Some(msg) = self.stopped_message() {
@@ -33,7 +34,7 @@ impl Sentient {
                         self.parse_openai_delta(st, &val, &mut delta_to_emit).await;
                         self.emit_stream_progress(st, &val, &mut delta_to_emit).await;
                         self.parse_native_chat(st, &val, &mut delta_to_emit).await;
-                        self.parse_anthropic_text(st, &val, &mut delta_to_emit).await;
+                        self.log_anthropic_usage(&val);
                         self.parse_stream_tool_calls(st, &val, &mut delta_to_emit, iteration).await;
                         self.parse_anthropic_blocks(st, &val, &mut delta_to_emit).await;
                         if let Some(delta) = delta_to_emit {
@@ -44,10 +45,6 @@ impl Sentient {
 
                         // Extract thoughts/reasoning if available (Gemini/OpenAI o1/etc.)
                         if let Some(thought) = val["choices"][0]["delta"]["thought"].as_str() {
-                            self.emit_event("ai-thinking", json!({ "thought": thought }));
-                        } else if let Some(thought) =
-                            val["choices"][0]["delta"]["reasoning_content"].as_str()
-                        {
                             self.emit_event("ai-thinking", json!({ "thought": thought }));
                         } else if let Some(thought) = val["message"]["thought"].as_str() {
                             self.emit_event("ai-thinking", json!({ "thought": thought }));
@@ -84,10 +81,6 @@ impl Sentient {
     pub(crate) async fn degenerate_check(&self, st: &mut LoopState) -> Result<Flow> {
                 // Catch a degenerate stream before it burns the whole
                 // max_tokens budget: a verbatim repetition lock, OR a collapse
-                // into punctuation / line-noise (the "morse code" failure on a
-                // low-bit quant). Scan whichever buffer is carrying the
-                // generation; on a hit, drop the bad tail (keep the clean
-                // prefix) and salvage the turn via the stall path.
                 let combined_len = st.full_content.len() + st.reasoning_buf.len();
                 if combined_len >= 400 && combined_len - st.stream.last_loop_scan_len >= 600 {
                     st.stream.last_loop_scan_len = combined_len;
@@ -155,12 +148,6 @@ impl Sentient {
 
             // Empty-stream detection: if the provider returned a 2xx response but
             // ZERO data lines (no content, no reasoning, no tool calls), the model
-            // is effectively unreachable in its current form — most commonly the
-            // named model is not actually loaded on the local server (the local backend/
-            // Lemonade/lmstudio), or the request shape is rejected silently. Rather
-            // than render a blank "(no response)" turn that looks like the agent is
-            // broken, fail loudly with an actionable message. This is the single
-            // most common "agent isn't working" symptom for local-model setups.
             if st.stream.sse_lines_seen == 0
                 && st.full_content.trim().is_empty()
                 && st.reasoning_buf.trim().is_empty()
@@ -202,11 +189,6 @@ impl Sentient {
             st.stream_stalled = false;
             // Token-level inter-token watchdog. The deadline is extended ONLY when
             // real output tokens arrive (content / reasoning / tool-call args) — never
-            // by SSE keepalive frames or other transport bytes. Two phases: a long
-            // cold-start budget (120s) covers model load + prompt prefill on local
-            // servers, then a tight warm budget (180s) once tokens are flowing, since
-            // a healthy stream never goes that long silent. On expiry we salvage what
-            // streamed so far instead of blocking the whole turn.
             st.stream.token_deadline =
                 std::time::Instant::now() + std::time::Duration::from_secs(COLD_START_SECS);
             // Monotonic fingerprint of everything that grows with generated tokens.
@@ -229,9 +211,6 @@ impl Sentient {
                     Err(_) => {
                         // Timed out waiting for the next chunk within the remaining
                         // token budget. Loop back: real tokens (if any) were already
-                        // counted above; otherwise the deadline check fires next pass
-                        // and salvages. Keepalive-only traffic can never get here
-                        // because it doesn't advance `activity`.
                         continue;
                     }
                 };
@@ -309,5 +288,152 @@ impl Sentient {
             // error after data already arrived). The partial turn is salvaged and
             // the model is asked to re-emit — the run is NOT killed.
         Ok(Flow::Next)
+    }
+
+    pub(crate) async fn parse_fallback_tools(&self, st: &mut LoopState) {
+            // Fallback for tool calling if not using native tool_calls (supports MD-JSON and raw NDJSON)
+            // Also runs when native_tool_calls is empty but content has JSON tool calls.
+            let has_json_tools = !st.tools.is_empty() && st.chat_message.content.as_ref()
+                .map(|c| c.as_str().contains("\"name\"") && c.as_str().contains("\"arguments\""))
+                .unwrap_or(false);
+            if !st.tools.is_empty() && (st.chat_message.tool_calls.is_none() || has_json_tools) {
+                if let Some(ref content) = st.chat_message.content {
+                    let content_str = content.as_str();
+                    let parsed_tools = self.try_parse_markdown_tool_calls(content_str);
+                    println!("[AI] Fallback parser: found {} tools in text content (native_was_none={})", parsed_tools.len(), st.chat_message.tool_calls.is_none());
+                    if !parsed_tools.is_empty() {
+                        if let Some(last_msg) = st.messages.last_mut() {
+                            last_msg.tool_calls = Some(parsed_tools.clone());
+                        }
+                        st.chat_message.tool_calls = Some(parsed_tools);
+                    } else {
+                        // Cursor-style Apply: scan for annotated code blocks and auto-write them
+                        let file_writes = self.try_extract_file_writes_from_text(content_str);
+                        if !file_writes.is_empty() {
+                            println!("[AutoApply] Extracted {} file write(s) from AI text response", file_writes.len());
+                            if let Some(last_msg) = st.messages.last_mut() {
+                                last_msg.tool_calls = Some(file_writes.clone());
+                            }
+                            st.chat_message.tool_calls = Some(file_writes);
+                        }
+                    }
+
+                    // Phase 4: Detect and Set Task Plan
+                    if let Some(steps) = self.try_parse_task_plan(content_str) {
+                        println!("[AI] Detected new task plan with {} steps", steps.len());
+                        self.task_planner.set_plan(steps).await;
+                        self.emit_event("ai-task-plan-updated", self.task_planner.current_task_metadata().await);
+                    }
+                }
+            }
+    }
+
+    pub(crate) async fn record_assistant(&self, st: &mut LoopState) {
+            st.chat_message = ChatMessage {
+                role: "assistant".to_string(),
+                content: Some(MessageContent::Text(st.full_content.clone())),
+                tool_calls: if st.native_tool_calls.is_empty() {
+                    None
+                } else {
+                    Some(std::mem::take(&mut st.native_tool_calls))
+                },
+                tool_call_id: None,
+                metadata: None,
+            };
+
+            st.messages.push(st.chat_message.clone());
+            self.memory_store.store_message(&st.chat_message).await;
+
+            // HARD CAP: same as tool result cap — keep messages bounded
+            st.cap_messages();
+
+            {
+                let mut state = self.conversation_state.lock().await;
+                *state = st.messages.clone();
+            }
+    }
+
+    pub(crate) async fn promote_reasoning(&self, st: &mut LoopState) {
+            // Thinking-model fallback: if the model streamed everything into
+            // `reasoning_content` and produced no real content, promote the
+            if st.full_content.trim().is_empty()
+                && !st.reasoning_buf.trim().is_empty()
+            {
+                println!(
+                    "[AI] Empty content but {} chars of reasoning — promoting reasoning to answer.",
+                    st.reasoning_buf.len()
+                );
+                st.full_content = st.reasoning_buf.clone();
+            }
+
+            for tc in &mut st.native_tool_calls {
+                tc.function.arguments = Self::sanitize_tool_arguments(&tc.function.arguments);
+            }
+    }
+
+    pub(crate) async fn emit_final_progress(&self, st: &mut LoopState) {
+            // Emit completion event with final stats for all local providers.
+            if st.stream.emit_progress {
+                let total_elapsed = st.stream.start_time.elapsed().as_secs();
+                let final_tokens_per_sec = if total_elapsed > 0 { st.stream.tokens_count as f64 / total_elapsed as f64 } else { 0.0 };
+                
+                {
+                    self.emit_event("inference-progress", serde_json::json!({
+                        "progress": 100,
+                        "tokens_per_sec": final_tokens_per_sec.round(),
+                        "elapsed_secs": total_elapsed,
+                        "remaining_secs": 0,
+                        "status": "complete",
+                        "total_tokens": st.stream.tokens_count
+                    }));
+                }
+            }
+    }
+
+    pub(crate) async fn clean_thinking(&self, st: &mut LoopState) {
+            // Unified thinking model handler — detect format from content, not model names.
+            // This replaces all the ad-hoc per-model-family stripping logic.
+            {
+                let thinking_result = crate::domain::ai::thinking_handler::extract_thinking(
+                    &st.full_content, &st.reasoning_buf
+                );
+                match thinking_result.format {
+                    crate::domain::ai::thinking_handler::ThinkingFormat::None => {
+                        // No thinking detected — content is plain
+                    }
+                    _ => {
+                        // Thinking was extracted — emit as ai-thinking event
+                        if !thinking_result.thinking.is_empty() {
+                            self.emit_event("ai-thinking", json!({
+                                "thought": &thinking_result.thinking
+                            }));
+                        }
+                        // If clean content is empty, promote thinking as the answer
+                        if thinking_result.clean_content.trim().is_empty()
+                            && !thinking_result.thinking.trim().is_empty()
+                        {
+                            st.full_content = thinking_result.thinking;
+                        } else {
+                            st.full_content = thinking_result.clean_content;
+                        }
+                    }
+                }
+            }
+
+            // Final safety net: if think/channel stripping (or an all-reasoning turn)
+            // left content empty, promote the raw reasoning buffer as the assistant
+            if st.full_content.trim().is_empty()
+                && !st.reasoning_buf.trim().is_empty()
+            {
+                st.full_content = st.reasoning_buf.trim().to_string();
+            }
+
+            // Remember the best non-empty answer this run (survives later empty turns).
+            if !st.full_content.trim().is_empty() {
+                st.best_response = st.full_content.clone();
+            }
+
+            // Emit final full content for integrity and to stop thinking state
+            self.emit_event("ai-content", json!({ "content": st.full_content.trim() }));
     }
 }

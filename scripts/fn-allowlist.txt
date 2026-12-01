@@ -1,4 +1,3 @@
-crates/engine/src/domain/ai/engine/autonomous.rs:autonomous_loop
 crates/engine/src/domain/ai/engine/prompt.rs:get_endpoint
 crates/engine/src/domain/ai/engine/providers.rs:list_models
 crates/engine/src/domain/ai/engine/streaming.rs:single_shot_completion

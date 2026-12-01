@@ -6,7 +6,6 @@ use anyhow::Result;
 use serde_json::json;
 
 impl Sentient {
-
     pub(crate) async fn merge_history(&self, st: &mut LoopState) -> Result<Flow> {
         // 1. Handle Slash Commands
         if let Some(msg) = st.messages.last() {
@@ -68,14 +67,10 @@ impl Sentient {
     }
 
     pub(crate) async fn explore_context(&self, st: &mut LoopState) {
-        
         st.messages = st.req.messages.clone();
 
         // ── Auto-delegate exploration (FastContext two-agent, Cursor-style) ──
         // Before the solver's first turn, a dedicated explorer subagent locates
-        // relevant code; we inject compact citations so the main agent reasons on
-        // clean evidence instead of burning tokens on its own read/grep sweeps.
-        // Best-effort — any failure is swallowed and the run proceeds normally.
         {
             let mode_l = st.req.mode.as_deref().unwrap_or("").to_lowercase();
             let agentic = matches!(
@@ -136,7 +131,6 @@ impl Sentient {
                 }
             }
         }
-
     }
 
     pub(crate) async fn recall_context(&self, st: &mut LoopState) {
@@ -158,7 +152,6 @@ impl Sentient {
                 }
             }
         }
-
     }
 
     pub(crate) async fn knowledge_briefs(&self, st: &mut LoopState) {
@@ -179,7 +172,6 @@ impl Sentient {
                 }
             }
         }
-
     }
 
     pub(crate) async fn brain_memory(&self, st: &mut LoopState) {
@@ -212,7 +204,6 @@ impl Sentient {
                 st.project_memory.push_str(&brain_mem);
             }
         }
-
     }
 
     pub(crate) async fn memory_files(&self, st: &mut LoopState) {
@@ -255,7 +246,6 @@ impl Sentient {
                 mem
             }
         };
-
     }
 
     pub(crate) async fn project_listing(&self, st: &mut LoopState) {
@@ -287,6 +277,5 @@ impl Sentient {
         (path, name, list)
         };
         st.root = self.ai_tools.get_root_path();
-
     }
 }

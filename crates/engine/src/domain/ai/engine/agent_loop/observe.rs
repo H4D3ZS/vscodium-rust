@@ -1,4 +1,4 @@
-use super::{sub, Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS};
+use super::{Flow, LoopState, MAX_REFUSAL_REFRAMES, MAX_VERIFY_FIX_ATTEMPTS, sub};
 use crate::domain::ai::engine::guards::*;
 use crate::domain::ai::engine::sentient::Sentient;
 use crate::domain::ai::engine::types::*;
@@ -7,7 +7,6 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 
 impl Sentient {
-
     pub(crate) async fn finalize_answer(&self, st: &mut LoopState) -> Result<Flow> {
                 // If we reach here and there are no tool calls, and we aren't explicitly continuing
                 // in Sentient/Yolo mode, we are done with the autonomous loop.
@@ -47,8 +46,6 @@ impl Sentient {
                     }).await;
                 }
 
-                // Synchronous flush: guarantees memory is safely on disk even if AI is unloaded immediately
-                self.memory_store.flush_to_disk().await;
                 return Ok(Flow::Done(self.ground_final_answer(final_res, st.is_local_provider)));
     }
 
@@ -92,11 +89,7 @@ impl Sentient {
 
     pub(crate) async fn verify_gate(&self, st: &mut LoopState, iteration: usize) -> Result<Flow> {
                     st.verify_blocked_completion = false;
-                    if st.raw_completion_keyword
-                        && st.tools_run_this_turn > 0
-                        && !st.bailed_without_action
-                        && st.unverified_edits
-                    {
+                    if st.tools_run_this_turn > 0 && st.unverified_edits {
                         if st.verify_fix_attempts < MAX_VERIFY_FIX_ATTEMPTS {
                             let (verify_tool, verify_args, verify_label) = if st.any_rust_edit {
                                 ("dev_cargo_diagnostics", "{}".to_string(), "cargo check")
@@ -194,10 +187,6 @@ impl Sentient {
     pub(crate) async fn refusal_recovery(&self, st: &mut LoopState) -> Result<Flow> {
                 // ── Refusal recovery ─────────────────────────────────────────
                 // If the model returned a moralizing decline on an authorized
-                // action, reframe the authorization and retry on the SAME model.
-                // We deliberately do NOT switch the user's chosen model — the
-                // operator picked it on purpose; silently swapping to a local
-                // local model is surprising and unwanted. Same model, just nudged.
                 if (st.prompt_demands_action || st.is_offensive_engagement)
                     && Self::is_refusal(&st.final_text, st.is_offensive_engagement)
                     && st.refusal_reframes < MAX_REFUSAL_REFRAMES
