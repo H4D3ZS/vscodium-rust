@@ -734,7 +734,7 @@ pub fn render_run_configs_section(
                                                 };
                                                 let full_cmd = build_task_command(&task_clone, &ctx);
                                                 this.execute_terminal_command(&full_cmd);
-                                                this.state.bottom_panel_open = true;
+                                                this.state.layout.bottom_open = true;
                                                 this.state.run_configs.last_status = Some((
                                                     task_label_click.clone(),
                                                     true,

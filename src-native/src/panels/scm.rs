@@ -894,7 +894,7 @@ fn render_changes_tab(
                                             cx.listener(move |this, _event, _window, cx| {
                                                 let root = this.state.workspace_root.clone();
                                                 this.diff_viewer.open_diff(&root, &p_str);
-                                                this.state.focused_panel = FocusedPanel::Editor;
+                                                this.state.layout.focused = FocusedPanel::Editor;
                                                 cx.notify();
                                             }),
                                         )

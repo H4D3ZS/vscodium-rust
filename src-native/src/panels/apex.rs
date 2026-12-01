@@ -6833,7 +6833,7 @@ fn render_jailbreak_tab(
                                                             if let Ok(mut a) = get_apex_state().lock() {
                                                                 a.active_tab = ApexSubTab::Scanner;
                                                             }
-                                                            this.state.active_activity = crate::domain::layout::ActivityTab::ApexSecurity;
+                                                            this.state.layout.activity = crate::domain::layout::ActivityTab::ApexSecurity;
                                                             this.state
                                                                 .toast_manager
                                                                 .push_success(&format!("Audited {pkg_for_audit}: imported {count} findings into APEX Scanner"));

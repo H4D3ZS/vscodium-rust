@@ -146,8 +146,8 @@ impl HadesNativeState {
     /// appending drained lines was how the same output arrived twice whenever a
     /// program redrew a line in place.
     pub(crate) fn sync_classic_screen(&mut self) {
-        let visible = self.bottom_panel_open
-            && self.active_bottom_tab == crate::domain::layout::BottomPanelTab::Terminal;
+        let visible = self.layout.bottom_open
+            && self.layout.bottom_tab == crate::domain::layout::BottomPanelTab::Terminal;
         let Some(pty) = self.terminal.active_pty().filter(|_| visible) else {
             return;
         };
@@ -224,9 +224,9 @@ impl HadesNativeState {
                         collapsed: false,
                     };
                     self.terminal.push_block(new_block);
-                    self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
-                    self.bottom_panel_open = true;
-                    self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+                    self.layout.bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
+                    self.layout.bottom_open = true;
+                    self.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
                     self.terminal.set_input(String::new());
                     return;
                 }
@@ -264,9 +264,9 @@ impl HadesNativeState {
             }
         }
 
-        self.active_bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
-        self.bottom_panel_open = true;
-        self.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+        self.layout.bottom_tab = crate::domain::layout::BottomPanelTab::Terminal;
+        self.layout.bottom_open = true;
+        self.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
         self.terminal.set_input(String::new());
     }
 

@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use layout::LayoutState;
 pub use find::FindState;
 pub use terminal::TerminalState;
 mod ai_prompt;
@@ -94,20 +95,8 @@ pub struct HadesNativeState {
     /// workspaces). Defaults to `~/.vscodium-rust`; tests point this at a
     /// temp dir so they never touch real user state.
     pub session_dir: Option<std::path::PathBuf>,
-
-    // Layout visibility toggles
-    pub left_sidebar_open: bool,
-    pub right_sidebar_open: bool,
-    pub iphone_preview_open: bool,
-    pub bottom_panel_open: bool,
-
-    // Active tab selectors
-    pub active_activity: ActivityTab,
-    pub active_right_tab: RightSidebarTab,
-    pub active_bottom_tab: BottomPanelTab,
-    pub active_emulator_subtab: EmulatorSubTab,
+    pub layout: LayoutState,
     pub mobile_build: MobileBuildState,
-    pub focused_panel: FocusedPanel,
 
     // Editor tabs & buffer state
     pub tabs: Vec<OpenTab>,
@@ -332,16 +321,6 @@ pub struct HadesNativeState {
     pub agent_auto_approve_terminal: bool,
     pub agent_auto_approve_file_write: bool,
     pub agent_reasoning_effort: String,
-
-    // Panel Dimensions & Splitter Resizing
-    pub sidebar_width: f32,
-    pub right_sidebar_width: f32,
-    pub iphone_preview_width: f32,
-    pub bottom_panel_height: f32,
-    pub is_resizing_sidebar: bool,
-    pub is_resizing_right_sidebar: bool,
-    pub is_resizing_iphone_preview: bool,
-    pub is_resizing_bottom_panel: bool,
     pub minimap_hover: Option<(usize, f32)>,
 
     // On-Demand Vision for Chat

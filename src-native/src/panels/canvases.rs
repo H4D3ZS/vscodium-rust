@@ -218,7 +218,7 @@ fn canvas_list_item(
             MouseButton::Left,
             cx.listener(move |this, _event, _window, cx| {
                 this.state.open_canvas(&id_for_open);
-                this.state.focused_panel = crate::app_state::FocusedPanel::Editor;
+                this.state.layout.focused = crate::app_state::FocusedPanel::Editor;
                 cx.notify();
             }),
         )

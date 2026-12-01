@@ -15,7 +15,7 @@ pub fn render_agent_chat_body(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let is_focused = state.focused_panel == FocusedPanel::Composer;
+    let is_focused = state.layout.focused == FocusedPanel::Composer;
     let streaming_text = state.current_streaming_text();
     let streaming_thoughts = state.current_streaming_thoughts();
 
@@ -327,7 +327,7 @@ pub fn render_agent_chat_body(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, window, cx| {
-                                this.state.focused_panel = FocusedPanel::Composer;
+                                this.state.layout.focused = FocusedPanel::Composer;
                                 window.focus(&this.focus_handle, cx);
                                 cx.notify();
                             }),
@@ -363,7 +363,7 @@ pub fn render_agent_chat_body(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
                                                 this.state.composer_input.push_str("@Codebase ");
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -394,7 +394,7 @@ pub fn render_agent_chat_body(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
                                                 this.state.composer_input.push_str("@Docs ");
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -425,7 +425,7 @@ pub fn render_agent_chat_body(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
                                                 this.state.composer_input.push_str("@Web ");
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -456,7 +456,7 @@ pub fn render_agent_chat_body(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, window, cx| {
                                                 this.state.composer_input.push('@');
-                                                this.state.focused_panel = FocusedPanel::Composer;
+                                                this.state.layout.focused = FocusedPanel::Composer;
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.notify();
                                             }),
@@ -474,7 +474,7 @@ pub fn render_agent_chat_body(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
-                                        this.state.focused_panel = FocusedPanel::Composer;
+                                        this.state.layout.focused = FocusedPanel::Composer;
                                         window.focus(&this.focus_handle, cx);
                                         cx.notify();
                                     }),
@@ -544,7 +544,7 @@ pub fn render_agent_chat_body(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, window, cx| {
                                                         this.state.composer_input.push_str("@Files ");
-                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
                                                     }),
@@ -564,7 +564,7 @@ pub fn render_agent_chat_body(
                                                     MouseButton::Left,
                                                     cx.listener(|this, _event, window, cx| {
                                                         this.state.composer_input.push_str("@Web ");
-                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
                                                     }),
@@ -597,7 +597,7 @@ pub fn render_agent_chat_body(
                                                         } else {
                                                             this.state.toast_manager.push_info("Vision disabled for chat");
                                                         }
-                                                        this.state.focused_panel = FocusedPanel::Composer;
+                                                        this.state.layout.focused = FocusedPanel::Composer;
                                                         window.focus(&this.focus_handle, cx);
                                                         cx.notify();
                                                     }),
@@ -2235,7 +2235,7 @@ fn render_chat_message(
                                         .hover(|s| s.bg(theme.bg_hover))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                             this.state.start_edit_message(idx);
-                                            this.state.focused_panel = FocusedPanel::Composer;
+                                            this.state.layout.focused = FocusedPanel::Composer;
                                             cx.notify();
                                         }))
                                         .child(ui_icon(IconName::Replace, 10.0, theme.text_subtle))

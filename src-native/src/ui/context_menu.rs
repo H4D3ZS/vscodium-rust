@@ -216,7 +216,7 @@ pub fn execute_context_menu_action(
                 name: String::new(),
                 parent_dir: parent,
             });
-            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
             window.focus(&view.focus_handle, cx);
             cx.notify();
         }
@@ -308,7 +308,7 @@ pub fn execute_context_menu_action(
                 if let Some(t) = title {
                     view.state
                         .set_activity(crate::app_state::ActivityTab::Explorer);
-                    view.state.left_sidebar_open = true;
+                    view.state.layout.left_open = true;
                     view.state
                         .toast_manager
                         .push_info(&format!("Revealed: {t}"));
@@ -372,18 +372,18 @@ pub fn execute_context_menu_action(
             view.state.toggle_left_sidebar();
         }
         "Toggle Bottom Terminal" | "Toggle Terminal" => {
-            if !view.state.bottom_panel_open || view.state.active_bottom_tab != crate::domain::layout::BottomPanelTab::Terminal {
-                view.state.bottom_panel_open = true;
+            if !view.state.layout.bottom_open || view.state.layout.bottom_tab != crate::domain::layout::BottomPanelTab::Terminal {
+                view.state.layout.bottom_open = true;
                 view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
-                view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+                view.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
                 view.state.ensure_pty();
             } else {
-                view.state.bottom_panel_open = false;
+                view.state.layout.bottom_open = false;
             }
             cx.notify();
         }
         "Toggle Agent Studio" => {
-            view.state.right_sidebar_open = !view.state.right_sidebar_open;
+            view.state.layout.right_open = !view.state.layout.right_open;
         }
         "Zoom In" => {
             view.state.editor_font_size = (view.state.editor_font_size + 1).min(36);
@@ -398,9 +398,9 @@ pub fn execute_context_menu_action(
             view.state.toast_manager.push_info("Reset Zoom (Font: 14px)");
         }
         "New Terminal" => {
-            view.state.bottom_panel_open = true;
+            view.state.layout.bottom_open = true;
             view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
-            view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+            view.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
             view.state.spawn_terminal(None);
             cx.notify();
         }
@@ -408,9 +408,9 @@ pub fn execute_context_menu_action(
             view.state.terminal.clear();
         }
         "Split Terminal" => {
-            view.state.bottom_panel_open = true;
+            view.state.layout.bottom_open = true;
             view.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Terminal);
-            view.state.focused_panel = crate::domain::layout::FocusedPanel::Terminal;
+            view.state.layout.focused = crate::domain::layout::FocusedPanel::Terminal;
             view.state.spawn_terminal(None);
             view.state.toast_manager.push_info("Spawned new split terminal session");
             cx.notify();
@@ -452,7 +452,7 @@ pub fn execute_context_menu_action(
                 name: String::new(),
                 parent_dir: parent,
             });
-            view.state.focused_panel = crate::app_state::FocusedPanel::Explorer;
+            view.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
             window.focus(&view.focus_handle, cx);
             cx.notify();
         }
@@ -554,8 +554,8 @@ pub fn execute_context_menu_action(
             }
         }
         "Open in Integrated Terminal" => {
-            view.state.bottom_panel_open = true;
-            view.state.active_bottom_tab = crate::app_state::BottomPanelTab::Terminal;
+            view.state.layout.bottom_open = true;
+            view.state.layout.bottom_tab = crate::app_state::BottomPanelTab::Terminal;
             view.state.spawn_terminal(None);
             cx.notify();
         }

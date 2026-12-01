@@ -359,49 +359,49 @@ fn test_state_hooks() {
 fn test_state_activity_and_sidebars() {
     let mut state = HadesNativeState::new();
     state.set_activity(ActivityTab::Search);
-    assert_eq!(state.active_activity, ActivityTab::Search);
-    assert!(state.left_sidebar_open);
+    assert_eq!(state.layout.activity, ActivityTab::Search);
+    assert!(state.layout.left_open);
 
     // Setting same activity toggles sidebar closed
     state.set_activity(ActivityTab::Search);
-    assert!(!state.left_sidebar_open);
+    assert!(!state.layout.left_open);
 
     // Setting different activity opens it again
     state.set_activity(ActivityTab::Explorer);
-    assert!(state.left_sidebar_open);
-    assert_eq!(state.active_activity, ActivityTab::Explorer);
+    assert!(state.layout.left_open);
+    assert_eq!(state.layout.activity, ActivityTab::Explorer);
 }
 
 #[test]
 fn test_state_resizing() {
     let mut state = HadesNativeState::new();
-    state.sidebar_width = 260.0;
-    state.right_sidebar_width = 360.0;
-    state.bottom_panel_height = 240.0;
+    state.layout.sidebar_width = 260.0;
+    state.layout.right_sidebar_width = 360.0;
+    state.layout.bottom_height = 240.0;
 
     // Sidebar resizing
     state.resize_sidebar(50.0);
-    assert_eq!(state.sidebar_width, 310.0);
+    assert_eq!(state.layout.sidebar_width, 310.0);
     state.resize_sidebar(-300.0); // clamped to min 160.0
-    assert_eq!(state.sidebar_width, 160.0);
+    assert_eq!(state.layout.sidebar_width, 160.0);
     state.resize_sidebar(1000.0); // clamped to max 600.0
-    assert_eq!(state.sidebar_width, 600.0);
+    assert_eq!(state.layout.sidebar_width, 600.0);
 
     // Right sidebar resizing
     state.resize_right_sidebar(100.0);
-    assert_eq!(state.right_sidebar_width, 460.0);
+    assert_eq!(state.layout.right_sidebar_width, 460.0);
     state.resize_right_sidebar(-500.0); // clamped to min 220.0
-    assert_eq!(state.right_sidebar_width, 220.0);
+    assert_eq!(state.layout.right_sidebar_width, 220.0);
     state.resize_right_sidebar(1000.0); // clamped to max 700.0
-    assert_eq!(state.right_sidebar_width, 700.0);
+    assert_eq!(state.layout.right_sidebar_width, 700.0);
 
     // Bottom panel resizing
     state.resize_bottom_panel(60.0);
-    assert_eq!(state.bottom_panel_height, 300.0);
+    assert_eq!(state.layout.bottom_height, 300.0);
     state.resize_bottom_panel(-400.0); // clamped to min 100.0
-    assert_eq!(state.bottom_panel_height, 100.0);
+    assert_eq!(state.layout.bottom_height, 100.0);
     state.resize_bottom_panel(900.0); // clamped to max 600.0
-    assert_eq!(state.bottom_panel_height, 600.0);
+    assert_eq!(state.layout.bottom_height, 600.0);
 }
 
 #[test]

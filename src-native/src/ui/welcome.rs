@@ -103,9 +103,9 @@ pub fn render_branded_welcome_screen(
                                 .text_color(rgb(0x38bdf8))
                                 .hover(|s| s.underline())
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.right_sidebar_open = true;
-                                    this.state.active_right_tab = crate::app_state::RightSidebarTab::AgentChat;
-                                    this.state.focused_panel = crate::app_state::FocusedPanel::Composer;
+                                    this.state.layout.right_open = true;
+                                    this.state.layout.right_tab = crate::app_state::RightSidebarTab::AgentChat;
+                                    this.state.layout.focused = crate::app_state::FocusedPanel::Composer;
                                     cx.notify();
                                 }))
                                 .child("Code with Agent · Ctrl+L")
@@ -264,8 +264,8 @@ pub fn render_branded_welcome_screen(
                                         "Specs",
                                         theme,
                                         cx.listener(|this, _event, _window, cx| {
-                                            this.state.active_right_tab = crate::app_state::RightSidebarTab::Specs;
-                                            this.state.right_sidebar_open = true;
+                                            this.state.layout.right_tab = crate::app_state::RightSidebarTab::Specs;
+                                            this.state.layout.right_open = true;
                                             cx.notify();
                                         })
                                     )
@@ -281,7 +281,7 @@ pub fn render_branded_welcome_screen(
                                         cx.listener(|this, _event, _window, cx| {
                                             this.state
                                                 .set_activity(crate::app_state::ActivityTab::PyTorchStudio);
-                                            this.state.left_sidebar_open = true;
+                                            this.state.layout.left_open = true;
                                             cx.notify();
                                         })
                                     )
@@ -295,9 +295,9 @@ pub fn render_branded_welcome_screen(
                                         "Ctrl+L",
                                         theme,
                                         cx.listener(|this, _event, _window, cx| {
-                                            this.state.right_sidebar_open = true;
-                                            this.state.active_right_tab = crate::app_state::RightSidebarTab::AgentChat;
-                                            this.state.focused_panel = FocusedPanel::Composer;
+                                            this.state.layout.right_open = true;
+                                            this.state.layout.right_tab = crate::app_state::RightSidebarTab::AgentChat;
+                                            this.state.layout.focused = FocusedPanel::Composer;
                                             cx.notify();
                                         })
                                     )

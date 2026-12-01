@@ -362,7 +362,7 @@ fn render_symbol_tree_node(
                             tab.scroll_to(target_row.saturating_sub(10));
                             tab.model.set_cursor(target_row, target_col);
                         }
-                        this.state.focused_panel = FocusedPanel::Editor;
+                        this.state.layout.focused = FocusedPanel::Editor;
                         this.state.status_message = format!(
                             "Outline: jump to {} (line {})",
                             sym_name_clone,

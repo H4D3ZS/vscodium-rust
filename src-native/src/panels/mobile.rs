@@ -82,7 +82,7 @@ pub fn render_mobile_panel(
     // TEMP-DEMO: `VSCODIUM_AUTO_PAIRING` attaches before the window opens and
     // stashes the desired sub-tab in the vphone slot. Consume it here so the
     // live screen is what renders first, without the user navigating.
-    let mut active_subtab = state.active_emulator_subtab;
+    let mut active_subtab = state.layout.emulator_subtab;
     if let Some(sub) = crate::panels::vphone::take_pending_subtab() {
         active_subtab = sub;
     }
@@ -155,7 +155,7 @@ pub fn render_mobile_panel(
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _event, _window, cx| {
-                                    this.state.active_emulator_subtab = tab;
+                                    this.state.layout.emulator_subtab = tab;
                                     cx.notify();
                                 }),
                             )
@@ -484,7 +484,7 @@ fn render_physical_iphone_xr_chassis(
     let udid_up = dev_udid.to_string();
     let udid_scroll = dev_udid.to_string();
     let udid_home = dev_udid.to_string();
-    let is_device_mirror_focused = state.focused_panel == crate::domain::layout::FocusedPanel::DeviceMirror;
+    let is_device_mirror_focused = state.layout.focused == crate::domain::layout::FocusedPanel::DeviceMirror;
 
     div()
         .relative()
@@ -506,7 +506,7 @@ fn render_physical_iphone_xr_chassis(
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, cx.listener({
             move |this, event: &MouseDownEvent, window, cx| {
-                this.state.focused_panel = crate::domain::layout::FocusedPanel::DeviceMirror;
+                this.state.layout.focused = crate::domain::layout::FocusedPanel::DeviceMirror;
                 window.focus(&this.focus_handle, cx);
                 if !has_device || !mirror_active {
                     cx.notify();
@@ -1041,7 +1041,7 @@ pub fn render_physical_device_mirror(
         ),
     };
 
-    let is_device_mirror_focused = state.focused_panel == crate::domain::layout::FocusedPanel::DeviceMirror;
+    let is_device_mirror_focused = state.layout.focused == crate::domain::layout::FocusedPanel::DeviceMirror;
     let udid_home = dev_udid.clone();
     let udid_switcher = dev_udid.clone();
     let udid_lock = dev_udid.clone();
@@ -1519,7 +1519,7 @@ pub fn render_physical_device_mirror(
                                 .border_color(if is_device_mirror_focused { rgb(0x166534) } else { rgb(0x23293a) })
                                 .cursor_pointer()
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, window, cx| {
-                                    this.state.focused_panel = crate::domain::layout::FocusedPanel::DeviceMirror;
+                                    this.state.layout.focused = crate::domain::layout::FocusedPanel::DeviceMirror;
                                     window.focus(&this.focus_handle, cx);
                                     cx.notify();
                                 }))
@@ -1969,7 +1969,7 @@ fn render_mobile_toolchain(
                             cx.listener(|this, _e, _w, cx| {
                                 if std::path::Path::new("scripts/vphone-doctor.sh").exists() {
                                     this.execute_terminal_command("bash ./scripts/vphone-doctor.sh");
-                                    this.state.bottom_panel_open = true;
+                                    this.state.layout.bottom_open = true;
                                 } else {
                                     this.state.toast_manager.push_warning(
                                         "scripts/vphone-doctor.sh not found in this workspace",
@@ -2220,7 +2220,7 @@ fn render_gradle_tools(
                                             "./gradlew {}",
                                             task_clone
                                         ));
-                                        this.state.bottom_panel_open = true;
+                                        this.state.layout.bottom_open = true;
                                         cx.notify();
                                     }),
                                 )
@@ -2914,8 +2914,8 @@ fn render_security_suite(
                                     .hover(|s| s.bg(theme.bg_hover).border_color(theme.accent))
                                     .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, _w, cx| {
                                         this.state.set_agent_mode("Security");
-                                        this.state.right_sidebar_open = true;
-                                        this.state.active_right_tab = crate::state::RightSidebarTab::AgentChat;
+                                        this.state.layout.right_open = true;
+                                        this.state.layout.right_tab = crate::state::RightSidebarTab::AgentChat;
                                         this.state.composer_input = prompt_msg.clone();
                                         this.state.toast_manager.push_info(&format!("Routing finding '{}' to Security Agent", rule_title));
                                         cx.notify();

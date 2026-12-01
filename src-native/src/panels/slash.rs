@@ -68,10 +68,10 @@ impl HadesNativeState {
                 self.toast_manager.push_info("Agent mode");
             }
             SlashAction::Trajectory => {
-                self.active_right_tab = RightSidebarTab::Trajectory;
+                self.layout.right_tab = RightSidebarTab::Trajectory;
             }
             SlashAction::Review => {
-                self.bottom_panel_open = true;
+                self.layout.bottom_open = true;
                 self.set_bottom_tab(crate::domain::layout::BottomPanelTab::Proposals);
             }
             SlashAction::Settings => {
@@ -100,8 +100,8 @@ impl HadesNativeState {
             SlashAction::Test => {
                 // The Test Explorer owns discovery and running; this is the
                 // shortcut to it rather than a second runner.
-                self.active_activity = crate::domain::layout::ActivityTab::Tests;
-                self.left_sidebar_open = true;
+                self.layout.activity = crate::domain::layout::ActivityTab::Tests;
+                self.layout.left_open = true;
             }
         }
         self.composer_input.clear();

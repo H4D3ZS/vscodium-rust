@@ -374,7 +374,7 @@ impl HadesNativeState {
             "Use the run_workflow tool with workflow=\"{name}\". Report each step's result."
         );
         if self.send_ai_prompt(&prompt) {
-            self.active_right_tab = RightSidebarTab::AgentChat;
+            self.layout.right_tab = RightSidebarTab::AgentChat;
             self.toast_manager
                 .push_info(&format!("Running workflow \"{name}\""));
         }

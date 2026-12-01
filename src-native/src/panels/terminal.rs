@@ -8,7 +8,7 @@ pub fn render_terminal_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let is_focused = state.focused_panel == FocusedPanel::Terminal;
+    let is_focused = state.layout.focused == FocusedPanel::Terminal;
     let is_warp = state.terminal.warp_mode;
 
     div()
@@ -19,7 +19,7 @@ pub fn render_terminal_panel(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _event, _window, cx| {
-                this.state.focused_panel = FocusedPanel::Terminal;
+                this.state.layout.focused = FocusedPanel::Terminal;
                 cx.notify();
             }),
         )
@@ -956,9 +956,9 @@ fn render_warp_block(
                                         };
                                         let sent = this.state.send_ai_prompt(&prompt);
                                         if sent {
-                                            this.state.active_right_tab =
+                                            this.state.layout.right_tab =
                                                 crate::domain::layout::RightSidebarTab::AgentChat;
-                                            this.state.right_sidebar_open = true;
+                                            this.state.layout.right_open = true;
                                             this.state.toast_manager.push_info("Sent to AI Assistant");
                                         } else {
                                             this.state.toast_manager.push_warning(
@@ -1233,7 +1233,7 @@ fn render_classic_stream_container(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _event, _window, cx| {
-                this.state.focused_panel = FocusedPanel::Terminal;
+                this.state.layout.focused = FocusedPanel::Terminal;
                 cx.notify();
             }),
         )
@@ -1473,7 +1473,7 @@ fn render_warp_prompt_dock(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
-                        this.state.focused_panel = FocusedPanel::Terminal;
+                        this.state.layout.focused = FocusedPanel::Terminal;
                         cx.notify();
                     }),
                 )

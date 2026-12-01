@@ -904,8 +904,8 @@ fn render_ai_models_section(
                     "Primary model used for multi-file editing and agentic workflows (click to open the live model picker)",
                     "Routing",
                     pill_button(state.agent_model.as_str(), true, theme, |this, _w, cx| {
-                        this.state.right_sidebar_open = true;
-                        this.state.active_right_tab =
+                        this.state.layout.right_open = true;
+                        this.state.layout.right_tab =
                             crate::domain::layout::RightSidebarTab::AgentChat;
                         this.state.model_picker_open = true;
                         cx.notify();
@@ -1776,8 +1776,8 @@ fn render_agent_section(
                             MouseButton::Left,
                             cx.listener(move |this, _e, _w, cx| {
                                 this.state.composer_input = format!("/{name_for_click} ");
-                                this.state.right_sidebar_open = true;
-                                this.state.active_right_tab =
+                                this.state.layout.right_open = true;
+                                this.state.layout.right_tab =
                                     crate::domain::layout::RightSidebarTab::AgentChat;
                                 this.state.toast_manager.push_info(&format!(
                                     "Workflow /{name_for_click} queued in agent chat"
@@ -2858,7 +2858,7 @@ fn render_advanced_section(
                         .text_color(rgb(0xffffff))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
                             this.state.set_activity(crate::domain::layout::ActivityTab::PyTorchStudio);
-                            this.state.left_sidebar_open = true;
+                            this.state.layout.left_open = true;
                             cx.notify();
                         }))
                         .child("Open ML Studio")

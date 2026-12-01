@@ -9,7 +9,7 @@ pub fn render_activity_bar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let active = state.active_activity;
+    let active = state.layout.activity;
 
     let tabs = [
         (
@@ -129,7 +129,7 @@ pub fn render_activity_bar(
                 .w_full()
 
                 .children(tabs.into_iter().map(|(tab, icon_name, _tooltip)| {
-                    let is_selected = active == tab && state.left_sidebar_open;
+                    let is_selected = active == tab && state.layout.left_open;
                     let icon_color = if is_selected {
                         theme.text_primary
                     } else {
@@ -180,12 +180,12 @@ pub fn render_activity_bar(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _event, _window, cx| {
-                                if this.state.active_activity == tab && this.state.left_sidebar_open
+                                if this.state.layout.activity == tab && this.state.layout.left_open
                                 {
-                                    this.state.left_sidebar_open = false;
+                                    this.state.layout.left_open = false;
                                 } else {
                                     this.state.set_activity(tab);
-                                    this.state.left_sidebar_open = true;
+                                    this.state.layout.left_open = true;
                                 }
                                 cx.notify();
                             }),

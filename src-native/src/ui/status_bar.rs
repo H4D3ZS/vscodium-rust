@@ -96,7 +96,7 @@ pub fn render_status_bar(
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                             this.state.set_activity(crate::app_state::ActivityTab::SourceControl);
-                            this.state.left_sidebar_open = true;
+                            this.state.layout.left_open = true;
                             cx.notify();
                         }))
                         .child(icon_12(IconName::GitBranch, theme.text_muted))
@@ -182,7 +182,7 @@ pub fn render_status_bar(
                         .border_color(rgba(0x22c55e30))
                         .hover(|s| s.bg(rgba(0x22c55e24)))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.right_sidebar_open = !this.state.right_sidebar_open;
+                            this.state.layout.right_open = !this.state.layout.right_open;
                             cx.notify();
                         }))
                         .child(
@@ -363,9 +363,9 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.active_right_tab =
+                            this.state.layout.right_tab =
                                 crate::domain::layout::RightSidebarTab::VectorSearch;
-                            this.state.right_sidebar_open = true;
+                            this.state.layout.right_open = true;
                             cx.notify();
                         }))
                         .child(ui_icon(

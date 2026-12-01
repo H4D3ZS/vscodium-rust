@@ -56,8 +56,8 @@ impl HadesAppView {
                     format!("take_auto_pairing returned Some(code). Length: {}\n", code.len()),
                 );
                 crate::panels::vphone::attach_from_code(&code);
-                state.active_emulator_subtab = crate::domain::layout::EmulatorSubTab::Vphone;
-                state.focused_panel = crate::domain::layout::FocusedPanel::DeviceMirror;
+                state.layout.emulator_subtab = crate::domain::layout::EmulatorSubTab::Vphone;
+                state.layout.focused = crate::domain::layout::FocusedPanel::DeviceMirror;
             }
             None => {
                 let _ = std::fs::write(
@@ -947,7 +947,7 @@ impl HadesAppView {
             tab.scroll_row = row.saturating_sub(10);
             self.state.status_message = format!("Jumped to {}:{}:{}", path, row + 1, col + 1);
         }
-        self.state.focused_panel = crate::app_state::FocusedPanel::Editor;
+        self.state.layout.focused = crate::app_state::FocusedPanel::Editor;
         cx.notify();
     }
 
@@ -1598,57 +1598,57 @@ impl Render for HadesAppView {
                 let window_w: f32 = window.viewport_size().width.into();
                 let window_h: f32 = window.viewport_size().height.into();
 
-                if this.state.is_resizing_sidebar {
+                if this.state.layout.resizing_sidebar {
                     // Activity bar width is 48.0
                     let new_w = (pos_x - 48.0).clamp(160.0, 700.0);
-                    if (this.state.sidebar_width - new_w).abs() > 0.5 {
-                        this.state.sidebar_width = new_w;
+                    if (this.state.layout.sidebar_width - new_w).abs() > 0.5 {
+                        this.state.layout.sidebar_width = new_w;
                         changed = true;
                     }
                 }
-                if this.state.is_resizing_right_sidebar {
-                    let preview_extra = if this.state.iphone_preview_open {
-                        this.state.iphone_preview_width + 5.0
+                if this.state.layout.resizing_right {
+                    let preview_extra = if this.state.layout.iphone_open {
+                        this.state.layout.iphone_width + 5.0
                     } else {
                         0.0
                     };
                     let new_w = (window_w - pos_x - preview_extra).clamp(240.0, 800.0);
-                    if (this.state.right_sidebar_width - new_w).abs() > 0.5 {
-                        this.state.right_sidebar_width = new_w;
+                    if (this.state.layout.right_sidebar_width - new_w).abs() > 0.5 {
+                        this.state.layout.right_sidebar_width = new_w;
                         changed = true;
                     }
                 }
-                if this.state.is_resizing_iphone_preview {
+                if this.state.layout.resizing_iphone {
                     let new_w = (window_w - pos_x).clamp(280.0, 700.0);
-                    if (this.state.iphone_preview_width - new_w).abs() > 0.5 {
-                        this.state.iphone_preview_width = new_w;
+                    if (this.state.layout.iphone_width - new_w).abs() > 0.5 {
+                        this.state.layout.iphone_width = new_w;
                         changed = true;
                     }
                 }
-                if this.state.is_resizing_bottom_panel {
+                if this.state.layout.resizing_bottom {
                     // Status bar is 24.0 at the bottom
                     let new_h =
                         (window_h - 24.0 - pos_y).clamp(100.0, (window_h * 0.75).max(300.0));
-                    if (this.state.bottom_panel_height - new_h).abs() > 0.5 {
-                        this.state.bottom_panel_height = new_h;
+                    if (this.state.layout.bottom_height - new_h).abs() > 0.5 {
+                        this.state.layout.bottom_height = new_h;
                         changed = true;
                     }
                 }
                 if this.state.markdown_preview.is_resizing {
                     let editor_start_x = 48.0
-                        + if this.state.left_sidebar_open {
-                            this.state.sidebar_width
+                        + if this.state.layout.left_open {
+                            this.state.layout.sidebar_width
                         } else {
                             0.0
                         };
                     let editor_end_x = window_w
-                        - (if this.state.right_sidebar_open {
-                            this.state.right_sidebar_width
+                        - (if this.state.layout.right_open {
+                            this.state.layout.right_sidebar_width
                         } else {
                             0.0
                         })
-                        - (if this.state.iphone_preview_open {
-                            this.state.iphone_preview_width
+                        - (if this.state.layout.iphone_open {
+                            this.state.layout.iphone_width
                         } else {
                             0.0
                         });
@@ -1667,16 +1667,16 @@ impl Render for HadesAppView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _event: &MouseUpEvent, _window, cx| {
-                    if this.state.is_resizing_sidebar
-                        || this.state.is_resizing_right_sidebar
-                        || this.state.is_resizing_iphone_preview
-                        || this.state.is_resizing_bottom_panel
+                    if this.state.layout.resizing_sidebar
+                        || this.state.layout.resizing_right
+                        || this.state.layout.resizing_iphone
+                        || this.state.layout.resizing_bottom
                         || this.state.markdown_preview.is_resizing
                     {
-                        this.state.is_resizing_sidebar = false;
-                        this.state.is_resizing_right_sidebar = false;
-                        this.state.is_resizing_iphone_preview = false;
-                        this.state.is_resizing_bottom_panel = false;
+                        this.state.layout.resizing_sidebar = false;
+                        this.state.layout.resizing_right = false;
+                        this.state.layout.resizing_iphone = false;
+                        this.state.layout.resizing_bottom = false;
                         this.state.markdown_preview.is_resizing = false;
                         cx.notify();
                     }
@@ -1738,7 +1738,7 @@ impl HadesAppView {
         // F5: Start Debugging / Continue
         if key == "f5" && !alt && !shift {
             self.state.set_activity(app_state::ActivityTab::Debug);
-            self.state.left_sidebar_open = true;
+            self.state.layout.left_open = true;
             if self.state.debug.is_debugging() {
                 if self.state.debug.adapter_attached {
                     self.state.debug.session_status = crate::panels::debug::DebugSessionStatus::Running;
@@ -2028,7 +2028,7 @@ impl HadesAppView {
                                 }
                                 let target_str = target.to_string_lossy().to_string();
                                 self.open_file(&target_str, window, cx);
-                                self.state.focused_panel = app_state::FocusedPanel::Editor;
+                                self.state.layout.focused = app_state::FocusedPanel::Editor;
                                 self.state.toast_manager.push_success(&format!("Created file: {trimmed}"));
                             }
                         }
@@ -2295,7 +2295,7 @@ impl HadesAppView {
                 }
                 "b" if shift => {
                     self.state.set_activity(app_state::ActivityTab::Debug);
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     if let Some(task) = self.state.run_configs.tasks.first().cloned() {
                         let ctx = crate::panels::run_configs::VarContext {
                             workspace_folder: Some(
@@ -2310,7 +2310,7 @@ impl HadesAppView {
                         };
                         let cmd = crate::panels::run_configs::build_task_command(&task, &ctx);
                         self.execute_terminal_command(&cmd);
-                        self.state.bottom_panel_open = true;
+                        self.state.layout.bottom_open = true;
                         self.state
                             .toast_manager
                             .push_info(&format!("Running task: {}", task.label));
@@ -2325,33 +2325,33 @@ impl HadesAppView {
                 "m" if shift => {
                     self.state
                         .set_bottom_tab(crate::domain::layout::BottomPanelTab::Problems);
-                    self.state.bottom_panel_open = true;
+                    self.state.layout.bottom_open = true;
                     cx.notify();
                     return;
                 }
                 "u" if shift => {
-                    self.state.active_activity =
+                    self.state.layout.activity =
                         crate::domain::layout::ActivityTab::ExternalBrowser;
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     cx.notify();
                     return;
                 }
                 "y" if shift => {
                     self.state
                         .set_bottom_tab(crate::domain::layout::BottomPanelTab::DebugConsole);
-                    self.state.bottom_panel_open = true;
+                    self.state.layout.bottom_open = true;
                     cx.notify();
                     return;
                 }
                 "," => {
                     self.state.set_activity(app_state::ActivityTab::Settings);
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     cx.notify();
                     return;
                 }
                 "i" => {
-                    self.state.focused_panel = app_state::FocusedPanel::Composer;
-                    self.state.right_sidebar_open = true;
+                    self.state.layout.focused = app_state::FocusedPanel::Composer;
+                    self.state.layout.right_open = true;
                     cx.notify();
                     return;
                 }
@@ -2446,13 +2446,13 @@ impl HadesAppView {
                 }
                 "n" => {
                     self.state.set_activity(app_state::ActivityTab::Explorer);
-                    self.state.left_sidebar_open = true;
+                    self.state.layout.left_open = true;
                     self.state.explorer_create = Some(crate::app_state::ExplorerCreateState {
                         is_dir: false,
                         name: String::new(),
                         parent_dir: None,
                     });
-                    self.state.focused_panel = app_state::FocusedPanel::Explorer;
+                    self.state.layout.focused = app_state::FocusedPanel::Explorer;
                     window.focus(&self.focus_handle, cx);
                     cx.notify();
                     return;
@@ -2488,8 +2488,8 @@ impl HadesAppView {
                     return;
                 }
                 "l" if !shift => {
-                    self.state.focused_panel = app_state::FocusedPanel::Composer;
-                    self.state.right_sidebar_open = true;
+                    self.state.layout.focused = app_state::FocusedPanel::Composer;
+                    self.state.layout.right_open = true;
                     cx.notify();
                     return;
                 }
@@ -2647,8 +2647,8 @@ impl HadesAppView {
         }
 
         // Search panel typing
-        if self.state.left_sidebar_open
-            && self.state.active_activity == app_state::ActivityTab::Search
+        if self.state.layout.left_open
+            && self.state.layout.activity == app_state::ActivityTab::Search
         {
             match key {
                 "tab" => {
@@ -2708,7 +2708,7 @@ impl HadesAppView {
                         self.search.query.clear();
                         self.search.matches.clear();
                     } else {
-                        self.state.focused_panel = app_state::FocusedPanel::Editor;
+                        self.state.layout.focused = app_state::FocusedPanel::Editor;
                     }
                     self.state.search = self.search.clone();
                     cx.notify();
@@ -2769,8 +2769,8 @@ impl HadesAppView {
         }
 
         // Vector search query typing (right sidebar)
-        if self.state.right_sidebar_open
-            && self.state.active_right_tab == crate::domain::layout::RightSidebarTab::VectorSearch
+        if self.state.layout.right_open
+            && self.state.layout.right_tab == crate::domain::layout::RightSidebarTab::VectorSearch
         {
             match key {
                 "enter" => {
@@ -2805,8 +2805,8 @@ impl HadesAppView {
         }
 
         // SCM panel commit message typing
-        if self.state.left_sidebar_open
-            && self.state.active_activity == app_state::ActivityTab::SourceControl
+        if self.state.layout.left_open
+            && self.state.layout.activity == app_state::ActivityTab::SourceControl
         {
             match key {
                 "enter" if ctrl => {
@@ -2843,8 +2843,8 @@ impl HadesAppView {
         }
 
         // Extensions panel marketplace search typing
-        if self.state.left_sidebar_open
-            && self.state.active_activity == app_state::ActivityTab::Extensions
+        if self.state.layout.left_open
+            && self.state.layout.activity == app_state::ActivityTab::Extensions
         {
             match key {
                 "enter" => {
@@ -2897,8 +2897,8 @@ impl HadesAppView {
         }
 
         // Specs panel feature-prompt typing
-        if self.state.right_sidebar_open
-            && self.state.active_right_tab == app_state::RightSidebarTab::Specs
+        if self.state.layout.right_open
+            && self.state.layout.right_tab == app_state::RightSidebarTab::Specs
         {
             match key {
                 "enter" => {
@@ -2933,7 +2933,7 @@ impl HadesAppView {
         }
 
         // Panel-specific dispatch
-        match self.state.focused_panel {
+        match self.state.layout.focused {
             app_state::FocusedPanel::Editor => {
                 // F2 Rename Symbol
                 if key == "f2" {
@@ -3532,7 +3532,7 @@ impl HadesAppView {
                             if self.state.is_agent_thinking {
                                 self.state.cancel_ai_turn();
                             } else {
-                                self.state.focused_panel = app_state::FocusedPanel::Editor;
+                                self.state.layout.focused = app_state::FocusedPanel::Editor;
                             }
                             cx.notify();
                         }

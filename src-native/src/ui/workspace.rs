@@ -54,11 +54,11 @@ pub fn render_workspace(
                 .child(render_activity_bar(state, registry, cx))
                 // Collapsible Left Sidebar Panel (Polymorphic Registry Dispatch)
                 .children(
-                    (state.left_sidebar_open).then(|| render_left_sidebar(state, registry, cx)),
+                    (state.layout.left_open).then(|| render_left_sidebar(state, registry, cx)),
                 )
                 // Left Sidebar Draggable Splitter
-                .children((state.left_sidebar_open).then(|| {
-                    let is_resizing = state.is_resizing_sidebar;
+                .children((state.layout.left_open).then(|| {
+                    let is_resizing = state.layout.resizing_sidebar;
                     div()
                         .w(px(5.0))
                         .h_full()
@@ -72,7 +72,7 @@ pub fn render_workspace(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.is_resizing_sidebar = true;
+                                this.state.layout.resizing_sidebar = true;
                                 cx.notify();
                             }),
                         )
@@ -80,8 +80,8 @@ pub fn render_workspace(
                 // Center Editor Canvas & Bottom Terminal
                 .child(render_center_area(state, editor, diff, registry, cx))
                 // Right Col 1 Draggable Splitter (Agent Chat)
-                .children((state.right_sidebar_open).then(|| {
-                    let is_resizing = state.is_resizing_right_sidebar;
+                .children((state.layout.right_open).then(|| {
+                    let is_resizing = state.layout.resizing_right;
                     div()
                         .w(px(5.0))
                         .h_full()
@@ -95,16 +95,16 @@ pub fn render_workspace(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.is_resizing_right_sidebar = true;
+                                this.state.layout.resizing_right = true;
                                 cx.notify();
                             }),
                         )
                 }))
                 // Right Col 1: Cursor AI Agent Studio (Chat, Studio, Specs, AIM, Rules)
-                .children((state.right_sidebar_open).then(|| render_right_sidebar(state, cx)))
+                .children((state.layout.right_open).then(|| render_right_sidebar(state, cx)))
                 // Right Col 2 Draggable Splitter (iPhone Live Preview)
-                .children((state.iphone_preview_open).then(|| {
-                    let is_resizing = state.is_resizing_iphone_preview;
+                .children((state.layout.iphone_open).then(|| {
+                    let is_resizing = state.layout.resizing_iphone;
                     div()
                         .w(px(5.0))
                         .h_full()
@@ -118,13 +118,13 @@ pub fn render_workspace(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.is_resizing_iphone_preview = true;
+                                this.state.layout.resizing_iphone = true;
                                 cx.notify();
                             }),
                         )
                 }))
                 // Right Col 2: Physical iPhone Device Mirror & Simulator Preview
-                .children((state.iphone_preview_open).then(|| render_iphone_preview_sidebar(state, cx))),
+                .children((state.layout.iphone_open).then(|| render_iphone_preview_sidebar(state, cx))),
         )
         // Bottom: Status Bar
         .child(render_status_bar(state, cx))
@@ -225,12 +225,12 @@ fn render_left_sidebar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let panel_id = state.active_activity.id();
+    let panel_id = state.layout.activity.id();
 
     div()
         .flex()
         .flex_col()
-        .w(px(state.sidebar_width))
+        .w(px(state.layout.sidebar_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_r_1()
@@ -264,7 +264,7 @@ fn render_center_area(
             .bg(theme.bg_editor)
             .overflow_hidden()
             .child(render_branded_welcome_screen(state, cx))
-            .children((state.bottom_panel_open).then(|| render_bottom_panel(state, registry, cx)));
+            .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)));
     }
 
     div()
@@ -341,7 +341,7 @@ fn render_center_area(
                             cx.listener(move |this, _event, window, cx| {
                                 this.diff_viewer.close();
                                 this.select_tab(idx, window, cx);
-                                this.state.focused_panel = FocusedPanel::Editor;
+                                this.state.layout.focused = FocusedPanel::Editor;
                                 cx.notify();
                             }),
                         )
@@ -788,7 +788,7 @@ fn render_center_area(
                 .children((state.find.open).then(|| render_in_editor_find_bar(state, cx))),
         )
         // Collapsible Bottom Panel (Interactive Terminal, Diagnostics, Problems, Output)
-        .children((state.bottom_panel_open).then(|| render_bottom_panel(state, registry, cx)))
+        .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)))
 }
 
 
@@ -1442,13 +1442,13 @@ fn render_bottom_panel(
         .flex()
         .flex_col()
         .w_full()
-        .h(px(state.bottom_panel_height))
+        .h(px(state.layout.bottom_height))
         .bg(theme.bg_sidebar)
         .border_t_1()
         .border_color(theme.border_subtle)
         // Horizontal Resize Splitter
         .child({
-            let is_resizing = state.is_resizing_bottom_panel;
+            let is_resizing = state.layout.resizing_bottom;
             div()
                 .w_full()
                 .h(px(5.0))
@@ -1462,7 +1462,7 @@ fn render_bottom_panel(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
-                        this.state.is_resizing_bottom_panel = true;
+                        this.state.layout.resizing_bottom = true;
                         cx.notify();
                     }),
                 )
@@ -1481,7 +1481,7 @@ fn render_bottom_panel(
                 .bg(theme.bg_titlebar)
                 .child(div().flex().flex_row().items_center().gap_3().children(
                     registry.bottom_tabs.iter().map(|tab| {
-                        let is_active = state.active_bottom_tab.id() == tab.id();
+                        let is_active = state.layout.bottom_tab.id() == tab.id();
                         let tab_id = tab.id();
                         let tab_title = tab.title();
 
@@ -1519,7 +1519,7 @@ fn render_bottom_panel(
                                             this.state.set_bottom_tab(
                                                 crate::domain::layout::BottomPanelTab::Terminal,
                                             );
-                                            this.state.focused_panel =
+                                            this.state.layout.focused =
                                                 crate::domain::layout::FocusedPanel::Terminal;
                                             this.state.ensure_pty();
                                         }
@@ -1650,7 +1650,7 @@ fn render_bottom_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.bottom_panel_open = false;
+                                        this.state.layout.bottom_open = false;
                                         cx.notify();
                                     }),
                                 )
@@ -1660,7 +1660,7 @@ fn render_bottom_panel(
         )
         // Bottom Panel Content
         .child(div().flex().flex_1().w_full().overflow_hidden().child(
-            if let Some(tab) = registry.find_bottom(state.active_bottom_tab.id()) {
+            if let Some(tab) = registry.find_bottom(state.layout.bottom_tab.id()) {
                 tab.render(state, cx)
             } else {
                 crate::panels::render_terminal_panel(state, cx).into_any_element()
@@ -1677,7 +1677,7 @@ fn render_right_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.right_sidebar_width))
+        .w(px(state.layout.right_sidebar_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_l_1()
@@ -1694,7 +1694,7 @@ fn render_iphone_preview_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.iphone_preview_width))
+        .w(px(state.layout.iphone_width))
         .h_full()
         .bg(theme.bg_sidebar)
         .border_l_1()
@@ -1752,7 +1752,7 @@ fn render_iphone_preview_sidebar(
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.iphone_preview_open = false;
+                                    this.state.layout.iphone_open = false;
                                     cx.notify();
                                 }))
                                 .child(icon_12(IconName::X, theme.text_subtle))

@@ -57,7 +57,7 @@ pub fn render_explorer_panel(
                                                 None
                                             },
                                         });
-                                        this.state.focused_panel = FocusedPanel::Explorer;
+                                        this.state.layout.focused = FocusedPanel::Explorer;
                                         window.focus(&this.focus_handle, cx);
                                         cx.notify();
                                     }),
@@ -83,7 +83,7 @@ pub fn render_explorer_panel(
                                                 None
                                             },
                                         });
-                                        this.state.focused_panel = FocusedPanel::Explorer;
+                                        this.state.layout.focused = FocusedPanel::Explorer;
                                         window.focus(&this.focus_handle, cx);
                                         cx.notify();
                                     }),
@@ -303,7 +303,7 @@ pub fn render_explorer_panel(
                                                         name: String::new(),
                                                         parent_dir: Some(this.state.workspace_root.clone()),
                                                     });
-                                                    this.state.focused_panel = FocusedPanel::Explorer;
+                                                    this.state.layout.focused = FocusedPanel::Explorer;
                                                     window.focus(&this.focus_handle, cx);
                                                     cx.notify();
                                                 }))
@@ -332,7 +332,7 @@ pub fn render_explorer_panel(
                                                         name: String::new(),
                                                         parent_dir: Some(this.state.workspace_root.clone()),
                                                     });
-                                                    this.state.focused_panel = FocusedPanel::Explorer;
+                                                    this.state.layout.focused = FocusedPanel::Explorer;
                                                     window.focus(&this.focus_handle, cx);
                                                     cx.notify();
                                                 }))
@@ -359,9 +359,9 @@ pub fn render_explorer_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _event, _window, cx| {
-                                this.state.active_right_tab =
+                                this.state.layout.right_tab =
                                     crate::app_state::RightSidebarTab::Specs;
-                                this.state.right_sidebar_open = true;
+                                this.state.layout.right_open = true;
                                 cx.notify();
                             }),
                         )
@@ -441,7 +441,7 @@ fn render_file_node(
                     toggle_expand(&mut this.state.file_tree, &click_path);
                 } else {
                     this.open_file(&click_path, window, cx);
-                    this.state.focused_panel = FocusedPanel::Editor;
+                    this.state.layout.focused = FocusedPanel::Editor;
                 }
                 cx.notify();
             }),

@@ -71,9 +71,9 @@ fn test_workspace_session_save_and_load_roundtrip() {
     let session_file = temp_dir.join("test_session.json");
 
     let mut state = HadesNativeState::new();
-    state.sidebar_width = 310.0;
-    state.right_sidebar_width = 390.0;
-    state.bottom_panel_height = 275.0;
+    state.layout.sidebar_width = 310.0;
+    state.layout.right_sidebar_width = 390.0;
+    state.layout.bottom_height = 275.0;
     state.set_activity(ActivityTab::SourceControl);
     state.set_bottom_tab(BottomPanelTab::Output);
 
@@ -85,11 +85,11 @@ fn test_workspace_session_save_and_load_roundtrip() {
     let mut fresh = HadesNativeState::new();
     let restored = fresh.load_session_from(&session_file);
     assert!(restored);
-    assert_eq!(fresh.sidebar_width, 310.0);
-    assert_eq!(fresh.right_sidebar_width, 390.0);
-    assert_eq!(fresh.bottom_panel_height, 275.0);
-    assert_eq!(fresh.active_activity, ActivityTab::SourceControl);
-    assert_eq!(fresh.active_bottom_tab, BottomPanelTab::Output);
+    assert_eq!(fresh.layout.sidebar_width, 310.0);
+    assert_eq!(fresh.layout.right_sidebar_width, 390.0);
+    assert_eq!(fresh.layout.bottom_height, 275.0);
+    assert_eq!(fresh.layout.activity, ActivityTab::SourceControl);
+    assert_eq!(fresh.layout.bottom_tab, BottomPanelTab::Output);
 
     let _ = std::fs::remove_file(&session_file);
     let _ = std::fs::remove_dir(&temp_dir);

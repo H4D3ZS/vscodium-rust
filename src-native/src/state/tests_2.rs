@@ -308,8 +308,8 @@ fn test_ports_state_and_bottom_tab_lifecycle() {
 
     // Switch bottom tab to Ports
     state.set_bottom_tab(BottomPanelTab::Ports);
-    assert_eq!(state.active_bottom_tab, BottomPanelTab::Ports);
-    assert_eq!(state.active_bottom_tab.id(), "ports");
+    assert_eq!(state.layout.bottom_tab, BottomPanelTab::Ports);
+    assert_eq!(state.layout.bottom_tab.id(), "ports");
 
     // Remove forward
     state.ports.unforward_port(9999);
@@ -329,8 +329,8 @@ fn test_jobs_state_and_bottom_tab_lifecycle() {
 
     // Switch bottom tab to Jobs
     state.set_bottom_tab(BottomPanelTab::Jobs);
-    assert_eq!(state.active_bottom_tab, BottomPanelTab::Jobs);
-    assert_eq!(state.active_bottom_tab.id(), "jobs");
+    assert_eq!(state.layout.bottom_tab, BottomPanelTab::Jobs);
+    assert_eq!(state.layout.bottom_tab.id(), "jobs");
 
     // Cancel job
     state.jobs.cancel(&id);
@@ -341,8 +341,8 @@ fn test_jobs_state_and_bottom_tab_lifecycle() {
 fn test_debug_console_state_and_bottom_tab_lifecycle() {
     let mut state = HadesNativeState::new();
     state.set_bottom_tab(BottomPanelTab::DebugConsole);
-    assert_eq!(state.active_bottom_tab, BottomPanelTab::DebugConsole);
-    assert_eq!(state.active_bottom_tab.id(), "debug_console");
+    assert_eq!(state.layout.bottom_tab, BottomPanelTab::DebugConsole);
+    assert_eq!(state.layout.bottom_tab.id(), "debug_console");
 
     let status = state.debug.session_status.clone();
     state.debug_console.evaluate("40 + 2", &status);

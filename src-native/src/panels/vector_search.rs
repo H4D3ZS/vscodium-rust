@@ -505,7 +505,7 @@ pub fn render_vector_search_panel(
                                         tab.scroll_to(jump_line.saturating_sub(5));
                                         tab.model.set_cursor(jump_line, 0);
                                     }
-                                    this.state.focused_panel = crate::app_state::FocusedPanel::Editor;
+                                    this.state.layout.focused = crate::app_state::FocusedPanel::Editor;
                                     this.state.status_message =
                                         format!("Vector search: {open_path}:{}", jump_line + 1);
                                     cx.notify();

@@ -79,7 +79,7 @@ pub fn render_right_sidebar_panel(
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let theme = &state.theme;
-    let active_tab = state.active_right_tab;
+    let active_tab = state.layout.right_tab;
 
     div()
         .flex()
@@ -124,7 +124,7 @@ pub fn render_right_sidebar_panel(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
                                     this.state.select_agent_thread(idx);
-                                    this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                    this.state.layout.right_tab = RightSidebarTab::AgentChat;
                                     cx.notify();
                                 }))
                                 .child(div().child(title))
@@ -151,7 +151,7 @@ pub fn render_right_sidebar_panel(
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                                     this.state.create_agent_thread();
-                                    this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                    this.state.layout.right_tab = RightSidebarTab::AgentChat;
                                     cx.notify();
                                 }))
                                 .child(icon_14(IconName::Plus, theme.text_subtle))
@@ -170,7 +170,7 @@ pub fn render_right_sidebar_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.active_right_tab = RightSidebarTab::History;
+                                    this.state.layout.right_tab = RightSidebarTab::History;
                                     cx.notify();
                                 }))
                                 .child(icon_14(IconName::RefreshCw, theme.text_subtle))
@@ -182,7 +182,7 @@ pub fn render_right_sidebar_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.right_sidebar_open = false;
+                                    this.state.layout.right_open = false;
                                     cx.notify();
                                 }))
                                 .child(icon_12(IconName::X, theme.text_subtle))
@@ -232,8 +232,8 @@ pub fn render_right_sidebar_panel(
                                     // which showed the stripped USB-mirror preview and left
                                     // the real DEVICES panel — the one carrying the
                                     // vPhone (VM) sub-tab — unreachable from the UI.
-                                    this.state.active_right_tab = tab;
-                                    this.state.right_sidebar_open = true;
+                                    this.state.layout.right_tab = tab;
+                                    this.state.layout.right_open = true;
                                     cx.notify();
                                 }))
                                 .child(label)
@@ -284,7 +284,7 @@ pub fn render_right_sidebar_panel(
                                 .hover(|s| s.text_color(theme.text_primary))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                                     this.state.set_activity(crate::app_state::ActivityTab::Settings);
-                                    this.state.left_sidebar_open = true;
+                                    this.state.layout.left_open = true;
                                     cx.notify();
                                 }))
                                 .child(ui_icon(IconName::Settings, 12.0, theme.text_subtle))
@@ -306,13 +306,13 @@ pub fn render_right_sidebar_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.iphone_preview_open = !this.state.iphone_preview_open;
+                                    this.state.layout.iphone_open = !this.state.layout.iphone_open;
                                     cx.notify();
                                 }))
                                 .child(ui_icon(
                                     IconName::Smartphone,
                                     12.0,
-                                    if state.iphone_preview_open {
+                                    if state.layout.iphone_open {
                                         theme.accent
                                     } else {
                                         theme.text_subtle
@@ -325,7 +325,7 @@ pub fn render_right_sidebar_panel(
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme.text_primary))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.right_sidebar_open = false;
+                                    this.state.layout.right_open = false;
                                     cx.notify();
                                 }))
                                 .child(ui_icon(IconName::X, 12.0, theme.text_subtle))
@@ -456,7 +456,7 @@ fn render_history_panel(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
                                         this.state.create_agent_thread();
-                                        this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                        this.state.layout.right_tab = RightSidebarTab::AgentChat;
                                         cx.notify();
                                     }),
                                 )
@@ -564,7 +564,7 @@ fn render_history_panel(
                                 MouseButton::Left,
                                 cx.listener(move |this, _e, _w, cx| {
                                     if this.state.select_agent_thread_by_id(&id) {
-                                        this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                        this.state.layout.right_tab = RightSidebarTab::AgentChat;
                                     }
                                     cx.notify();
                                 }),
@@ -680,7 +680,7 @@ fn render_history_panel(
                             MouseButton::Left,
                             cx.listener(move |this, _event, _window, cx| {
                                 this.state.select_agent_thread(idx);
-                                this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                this.state.layout.right_tab = RightSidebarTab::AgentChat;
                                 cx.notify();
                             }),
                         )
@@ -1261,7 +1261,7 @@ fn render_studio_agents(
                             MouseButton::Left,
                             cx.listener(move |this, _event, _window, cx| {
                                 this.state.select_agent_thread(idx);
-                                this.state.active_right_tab = RightSidebarTab::AgentChat;
+                                this.state.layout.right_tab = RightSidebarTab::AgentChat;
                                 cx.notify();
                             }),
                         )

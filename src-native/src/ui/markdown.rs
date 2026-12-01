@@ -319,7 +319,7 @@ fn render_link(
             this.state.browser.navigate(&target);
             this.state
                 .set_activity(crate::app_state::ActivityTab::ExternalBrowser);
-            this.state.left_sidebar_open = true;
+            this.state.layout.left_open = true;
             this.state
                 .toast_manager
                 .push_info(&format!("Opening in in-app browser: {target}"));

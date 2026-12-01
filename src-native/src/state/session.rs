@@ -105,18 +105,18 @@ impl HadesNativeState {
             secondary_active_tab_idx: self.active_secondary_tab_idx,
             is_split_editor: self.is_split_editor,
             split_horizontal: self.split_horizontal,
-            left_sidebar_open: self.left_sidebar_open,
-            right_sidebar_open: self.right_sidebar_open,
-            iphone_preview_open: self.iphone_preview_open,
-            bottom_panel_open: self.bottom_panel_open,
-            sidebar_width: self.sidebar_width,
-            right_sidebar_width: self.right_sidebar_width,
-            iphone_preview_width: self.iphone_preview_width,
-            bottom_panel_height: self.bottom_panel_height,
+            left_sidebar_open: self.layout.left_open,
+            right_sidebar_open: self.layout.right_open,
+            iphone_preview_open: self.layout.iphone_open,
+            bottom_panel_open: self.layout.bottom_open,
+            sidebar_width: self.layout.sidebar_width,
+            right_sidebar_width: self.layout.right_sidebar_width,
+            iphone_preview_width: self.layout.iphone_width,
+            bottom_panel_height: self.layout.bottom_height,
             vision_chat_enabled: self.vision_chat_enabled,
-            active_activity: self.active_activity,
-            active_right_tab: self.active_right_tab,
-            active_bottom_tab: self.active_bottom_tab,
+            active_activity: self.layout.activity,
+            active_right_tab: self.layout.right_tab,
+            active_bottom_tab: self.layout.bottom_tab,
         };
         if let Ok(json) = serde_json::to_string_pretty(&session) {
             let _ = std::fs::write(file, json);
@@ -255,22 +255,22 @@ impl HadesNativeState {
                 }
 
 
-                self.left_sidebar_open = session.left_sidebar_open;
-                self.right_sidebar_open = session.right_sidebar_open;
-                self.iphone_preview_open = session.iphone_preview_open;
-                self.bottom_panel_open = session.bottom_panel_open;
-                self.sidebar_width = session.sidebar_width;
-                self.right_sidebar_width = session.right_sidebar_width.max(360.0);
-                self.iphone_preview_width = session.iphone_preview_width.max(320.0);
-                self.bottom_panel_height = session.bottom_panel_height;
+                self.layout.left_open = session.left_sidebar_open;
+                self.layout.right_open = session.right_sidebar_open;
+                self.layout.iphone_open = session.iphone_preview_open;
+                self.layout.bottom_open = session.bottom_panel_open;
+                self.layout.sidebar_width = session.sidebar_width;
+                self.layout.right_sidebar_width = session.right_sidebar_width.max(360.0);
+                self.layout.iphone_width = session.iphone_preview_width.max(320.0);
+                self.layout.bottom_height = session.bottom_panel_height;
                 self.vision_chat_enabled = session.vision_chat_enabled;
-                self.active_activity = if session.active_activity == ActivityTab::Settings {
+                self.layout.activity = if session.active_activity == ActivityTab::Settings {
                     ActivityTab::Explorer
                 } else {
                     session.active_activity
                 };
-                self.active_right_tab = session.active_right_tab;
-                self.active_bottom_tab = session.active_bottom_tab;
+                self.layout.right_tab = session.active_right_tab;
+                self.layout.bottom_tab = session.active_bottom_tab;
 
                 self.sync_lsp_for_active_tab();
                 return true;

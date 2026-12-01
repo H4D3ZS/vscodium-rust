@@ -22,7 +22,7 @@ pub fn render_editor_pane(
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let theme = &state.theme;
-    let is_focused = state.focused_panel == FocusedPanel::Editor && state.active_pane == pane_idx;
+    let is_focused = state.layout.focused == FocusedPanel::Editor && state.active_pane == pane_idx;
 
     let target_tab = if pane_idx == 0 {
         state.active_tab_idx.and_then(|idx| state.tabs.get(idx))
@@ -38,7 +38,7 @@ pub fn render_editor_pane(
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _event, _window, cx| {
-                    this.state.focused_panel = FocusedPanel::Editor;
+                    this.state.layout.focused = FocusedPanel::Editor;
                     this.state.focus_pane(pane_idx);
                     cx.notify();
                 }),
@@ -70,7 +70,7 @@ pub fn render_editor_pane(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _event, _window, cx| {
-                this.state.focused_panel = FocusedPanel::Editor;
+                this.state.layout.focused = FocusedPanel::Editor;
                 this.state.focus_pane(pane_idx);
                 cx.notify();
             }),
@@ -126,7 +126,7 @@ fn render_active_editor_tab(
         .bg(theme.bg_editor)
         .cursor_text()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-            this.state.focused_panel = FocusedPanel::Editor;
+            this.state.layout.focused = FocusedPanel::Editor;
             cx.notify();
         }))
         // Breadcrumbs Bar
@@ -550,7 +550,7 @@ fn render_active_editor_tab(
                         }))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
                             this.state.minimap_hover = None;
-                            this.state.focused_panel = FocusedPanel::Editor;
+                            this.state.layout.focused = FocusedPanel::Editor;
                             cx.notify();
                         }))
                         // Line Numbers Gutter with Folding toggles
@@ -666,7 +666,7 @@ fn render_active_editor_tab(
                                                                     tab.model.set_cursor(tab.cursor_row, tab.cursor_col);
                                                                 }
                                                             }
-                                                            this.state.focused_panel = FocusedPanel::Editor;
+                                                            this.state.layout.focused = FocusedPanel::Editor;
                                                             cx.notify();
                                                         }))
                                                         .children(diag.map(|d| {
@@ -832,7 +832,7 @@ fn render_active_editor_tab(
                                                             tab.model.set_cursor(tab.cursor_row, tab.cursor_col);
                                                         }
                                                     }
-                                                    this.state.focused_panel = FocusedPanel::Editor;
+                                                    this.state.layout.focused = FocusedPanel::Editor;
                                                     cx.notify();
                                                 }))
                                                 // Indent Guide Vertical Lines (Subtle Monochrome VS Code Parity)
@@ -1044,7 +1044,7 @@ fn render_active_editor_tab(
                                 tab.cursor_row = target_line;
                                 tab.cursor_col = tab.current_line().chars().count().min(tab.cursor_col);
                                 tab.scroll_to(target_line.saturating_sub(15));
-                                this.state.focused_panel = FocusedPanel::Editor;
+                                this.state.layout.focused = FocusedPanel::Editor;
                                 cx.notify();
                             }
                         }))
@@ -1107,7 +1107,7 @@ fn render_active_editor_tab(
                                         tab.cursor_col = tab.current_line().chars().count().min(tab.cursor_col);
                                         tab.scroll_to(line_idx.saturating_sub(25));
                                     }
-                                    this.state.focused_panel = FocusedPanel::Editor;
+                                    this.state.layout.focused = FocusedPanel::Editor;
                                     cx.notify();
                                 }))
                                 .child(
@@ -2155,7 +2155,7 @@ fn render_minimap_magnifier(
             if let Some(tab) = this.state.active_tab_mut() {
                 tab.cursor_row = hover_line;
                 tab.scroll_to(hover_line.saturating_sub(15));
-                this.state.focused_panel = FocusedPanel::Editor;
+                this.state.layout.focused = FocusedPanel::Editor;
             }
             this.state.minimap_hover = None;
             cx.notify();
