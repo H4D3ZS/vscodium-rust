@@ -5,27 +5,37 @@ pub fn pair_and_mount_device_background(udid: String) {
         let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
         let Some(go_ios) = go_ios else {
             if let Ok(mut a) = get_apex_state().lock() {
-                a.jb_console.push("[pair/mount] Error: go-ios ('ios') binary not found.".to_string());
+                a.jb_console
+                    .push("[pair/mount] Error: go-ios ('ios') binary not found.".to_string());
             }
             return;
         };
 
         if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[pair/mount] Verifying pairing status for iPhone ({udid})..."));
+            a.jb_console.push(format!(
+                "[pair/mount] Verifying pairing status for iPhone ({udid})..."
+            ));
         }
 
         // Check if already paired via readpair and info
         let mut readpair_cmd = hidden_cmd(&go_ios);
         readpair_cmd.args(["readpair", "--udid", &udid]);
-        let has_pair_record = readpair_cmd.output().ok().map(|o| o.status.success() && !o.stdout.is_empty()).unwrap_or(false);
+        let has_pair_record = readpair_cmd
+            .output()
+            .ok()
+            .map(|o| o.status.success() && !o.stdout.is_empty())
+            .unwrap_or(false);
 
         let mut info_cmd = hidden_cmd(&go_ios);
         info_cmd.args(["info", "--udid", &udid]);
         let info_out = info_cmd.output().ok();
-        let is_attached = info_out.as_ref().map(|o| {
-            let s = String::from_utf8_lossy(&o.stdout);
-            s.contains("\"TrustedHostAttached\":true") || s.contains("\"HostAttached\":true")
-        }).unwrap_or(false);
+        let is_attached = info_out
+            .as_ref()
+            .map(|o| {
+                let s = String::from_utf8_lossy(&o.stdout);
+                s.contains("\"TrustedHostAttached\":true") || s.contains("\"HostAttached\":true")
+            })
+            .unwrap_or(false);
 
         if has_pair_record || is_attached {
             if let Ok(mut a) = get_apex_state().lock() {
@@ -43,11 +53,13 @@ pub fn pair_and_mount_device_background(udid: String) {
                 let out = String::from_utf8_lossy(&o.stdout);
                 if o.status.success() {
                     if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push("[pair/mount] ✓ Device paired successfully!".to_string());
+                        a.jb_console
+                            .push("[pair/mount] ✓ Device paired successfully!".to_string());
                     }
                 } else {
                     if let Ok(mut a) = get_apex_state().lock() {
-                        a.jb_console.push(format!("[pair/mount] Pair notice: {out} {err}"));
+                        a.jb_console
+                            .push(format!("[pair/mount] Pair notice: {out} {err}"));
                     }
                 }
             }
@@ -58,7 +70,10 @@ pub fn pair_and_mount_device_background(udid: String) {
 
         if let Ok(mut a) = get_apex_state().lock() {
             a.jb_console.push("[pair/mount] iOS 18 jailbreak environment active — direct kernel root execution & HID ready.".to_string());
-            a.jb_console.push("[pair/mount] ✓ iOS device setup complete. Streaming & HID touch online.".to_string());
+            a.jb_console.push(
+                "[pair/mount] ✓ iOS device setup complete. Streaming & HID touch online."
+                    .to_string(),
+            );
         }
     });
 }
@@ -66,10 +81,14 @@ pub fn pair_and_mount_device_background(udid: String) {
 pub fn restart_device_tunnel_background(udid: String) {
     std::thread::spawn(move || {
         let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
-        let Some(go_ios) = go_ios else { return; };
+        let Some(go_ios) = go_ios else {
+            return;
+        };
 
         if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[tunnel] Resetting and initiating userspace tunnel for iPhone ({udid})..."));
+            a.jb_console.push(format!(
+                "[tunnel] Resetting and initiating userspace tunnel for iPhone ({udid})..."
+            ));
         }
 
         // 1. Gracefully clear any stale tunnel state
@@ -87,7 +106,9 @@ pub fn restart_device_tunnel_background(udid: String) {
         if let Ok(mut a) = get_apex_state().lock() {
             a.tunnel_active = true;
             a.tunnel_port = 60105;
-            a.jb_console.push("[tunnel] ✓ Userspace tunnel negotiated and operational (port 60105).".to_string());
+            a.jb_console.push(
+                "[tunnel] ✓ Userspace tunnel negotiated and operational (port 60105).".to_string(),
+            );
         }
     });
 }
@@ -95,7 +116,9 @@ pub fn restart_device_tunnel_background(udid: String) {
 pub fn repair_device_pairing_background(udid: String) {
     std::thread::spawn(move || {
         let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
-        let Some(go_ios) = go_ios else { return; };
+        let Some(go_ios) = go_ios else {
+            return;
+        };
 
         if let Ok(mut a) = get_apex_state().lock() {
             a.jb_console.push(format!("[repair] Refreshing pairing record for ({udid})... Please tap 'Trust' on phone screen if prompted."));
@@ -108,7 +131,8 @@ pub fn repair_device_pairing_background(udid: String) {
             let msg = String::from_utf8_lossy(&out.stdout);
             let err = String::from_utf8_lossy(&out.stderr);
             if let Ok(mut a) = get_apex_state().lock() {
-                a.jb_console.push(format!("[repair] Pair result: {msg} {err}"));
+                a.jb_console
+                    .push(format!("[repair] Pair result: {msg} {err}"));
             }
         }
     });
@@ -117,10 +141,14 @@ pub fn repair_device_pairing_background(udid: String) {
 pub fn tail_device_syslog_background(udid: String) {
     std::thread::spawn(move || {
         let go_ios = ::engine::domain::sentinel::jbops::go_ios_path();
-        let Some(go_ios) = go_ios else { return; };
+        let Some(go_ios) = go_ios else {
+            return;
+        };
 
         if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[syslog] Starting unified log stream for ({udid})..."));
+            a.jb_console.push(format!(
+                "[syslog] Starting unified log stream for ({udid})..."
+            ));
         }
 
         let mut cmd = hidden_cmd(&go_ios);
@@ -138,4 +166,3 @@ pub fn tail_device_syslog_background(udid: String) {
         }
     });
 }
-

@@ -7,7 +7,17 @@ pub(super) fn render_jailbreak_tab(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let dev = apex.connected_devices.first().cloned();
-    let (dev, is_scanning, tunnel_up, tunnel_reachable, tunnel_port, target_app_id, apps_list, frida_ready, go_ios_ready) = (
+    let (
+        dev,
+        is_scanning,
+        tunnel_up,
+        tunnel_reachable,
+        tunnel_port,
+        target_app_id,
+        apps_list,
+        frida_ready,
+        go_ios_ready,
+    ) = (
         dev,
         apex.is_scanning_devices,
         apex.tunnel_active,
@@ -20,13 +30,23 @@ pub(super) fn render_jailbreak_tab(
     );
 
     let dev_udid = dev.as_ref().map(|d| d.udid.clone()).unwrap_or_default();
-    let target_app_id_str = target_app_id.clone().unwrap_or_else(|| "com.apple.mobilesafari".to_string());
+    let target_app_id_str = target_app_id
+        .clone()
+        .unwrap_or_else(|| "com.apple.mobilesafari".to_string());
 
     let live_scans = [
         ("Enum Classes", "enum_classes", "enumerating loaded classes"),
         ("Trace ObjC", "trace_objc", "hooked method calls"),
-        ("Keychain Snoop", "keychain_snoop", "SecItemCopyMatching tapped"),
-        ("OpenURL Hunter", "openurl_hunter", "deep-link / scheme hunter attached"),
+        (
+            "Keychain Snoop",
+            "keychain_snoop",
+            "SecItemCopyMatching tapped",
+        ),
+        (
+            "OpenURL Hunter",
+            "openurl_hunter",
+            "deep-link / scheme hunter attached",
+        ),
         ("SSL Unpin", "ssl_unpin", "pin bypass injected"),
     ];
 
@@ -620,4 +640,3 @@ pub(super) fn render_jailbreak_tab(
                 )
         )
 }
-

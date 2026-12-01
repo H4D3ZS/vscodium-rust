@@ -17,7 +17,9 @@ pub fn start_screen_mirror_background(udid: String) {
             }
             a.mirror_active = true;
             a.mirror_stream_url = "http://127.0.0.1:3333".to_string();
-            a.jb_console.push(format!("[ip-panel] starting real-time physical device mirror ({udid})..."));
+            a.jb_console.push(format!(
+                "[ip-panel] starting real-time physical device mirror ({udid})..."
+            ));
         }
 
         // 2. Start screen video pipeline
@@ -48,7 +50,11 @@ pub(super) fn spawn_mirror_child(go_ios: &Path, args: &[&str], generation: u64) 
 
 pub(super) fn launch_mirror_processes(go_ios: &Path, udid: &str, generation: u64) {
     // First ensure userspace tunnel is active for iOS 18
-    spawn_mirror_child(go_ios, &["tunnel", "start", "--userspace", "--udid", udid], generation);
+    spawn_mirror_child(
+        go_ios,
+        &["tunnel", "start", "--userspace", "--udid", udid],
+        generation,
+    );
     std::thread::sleep(std::time::Duration::from_millis(300));
     // A stale cycle must not free port 3333: a newer cycle's stream may own it.
     if !MIRROR_SESSION.is_current(generation) {
@@ -57,7 +63,14 @@ pub(super) fn launch_mirror_processes(go_ios: &Path, udid: &str, generation: u64
     free_mirror_stream_port();
 
     // Start screenshot stream
-    let stream_args = ["screenshot", "--stream", "--port=3333", "--udid", udid, "--tunnel-info-port=60105"];
+    let stream_args = [
+        "screenshot",
+        "--stream",
+        "--port=3333",
+        "--udid",
+        udid,
+        "--tunnel-info-port=60105",
+    ];
     spawn_mirror_child(go_ios, &stream_args, generation);
     std::thread::sleep(std::time::Duration::from_millis(350));
 }
@@ -124,7 +137,10 @@ pub(super) fn last_complete_jpeg(buf: &[u8]) -> Option<(usize, usize)> {
     let mut search_idx = 0;
     while let Some(start) = buf[search_idx..].windows(2).position(|w| w == b"\xff\xd8") {
         let abs_start = search_idx + start;
-        let Some(end_offset) = buf[abs_start + 2..].windows(2).position(|w| w == b"\xff\xd9") else {
+        let Some(end_offset) = buf[abs_start + 2..]
+            .windows(2)
+            .position(|w| w == b"\xff\xd9")
+        else {
             break;
         };
         search_idx = abs_start + 2 + end_offset + 2;
@@ -140,7 +156,9 @@ pub(super) fn pump_mjpeg(mut resp: impl std::io::Read, cancelled: &dyn Fn() -> b
     let mut chunk = [0u8; 65536];
     let mut got_frame = false;
     while !cancelled() {
-        let Ok(n @ 1..) = resp.read(&mut chunk) else { break };
+        let Ok(n @ 1..) = resp.read(&mut chunk) else {
+            break;
+        };
         buf.extend_from_slice(&chunk[..n]);
         if let Some((start, end)) = last_complete_jpeg(&buf) {
             if let Some(frame) = decode_frame(&buf[start..end]) {
@@ -195,4 +213,3 @@ pub fn stop_coredevice_mirror_background() {
         }
     }
 }
-

@@ -5,7 +5,16 @@ pub(super) fn render_sentinel_tab(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let (scan_report, selected_idx, active_poc, active_h1, is_scanning, target_pkg, secops_advisories, selected_adv_idx) = (
+    let (
+        scan_report,
+        selected_idx,
+        active_poc,
+        active_h1,
+        is_scanning,
+        target_pkg,
+        secops_advisories,
+        selected_adv_idx,
+    ) = (
         apex.last_scan_report.clone(),
         apex.selected_mobhunt_finding,
         apex.active_generated_poc.clone(),
@@ -17,9 +26,18 @@ pub(super) fn render_sentinel_tab(
     );
 
     let total_findings = scan_report.as_ref().map(|r| r.total_findings).unwrap_or(0);
-    let gate_passed = scan_report.as_ref().map(|r| r.gate_passed_count).unwrap_or(0);
-    let crit_high = scan_report.as_ref().map(|r| r.critical_count + r.high_count).unwrap_or(0);
-    let endpoints_count = scan_report.as_ref().map(|r| r.api_endpoints.len()).unwrap_or(0);
+    let gate_passed = scan_report
+        .as_ref()
+        .map(|r| r.gate_passed_count)
+        .unwrap_or(0);
+    let crit_high = scan_report
+        .as_ref()
+        .map(|r| r.critical_count + r.high_count)
+        .unwrap_or(0);
+    let endpoints_count = scan_report
+        .as_ref()
+        .map(|r| r.api_endpoints.len())
+        .unwrap_or(0);
     let duration_ms = scan_report.as_ref().map(|r| r.duration_ms).unwrap_or(0);
 
     div()
@@ -27,8 +45,211 @@ pub(super) fn render_sentinel_tab(
         .flex_col()
         .gap_2p5()
         // ── 1. MobHunt Engine Header & Trigger Card ──
+        .child(sentinel_header(
+            is_scanning,
+            total_findings,
+            gate_passed,
+            crit_high,
+            endpoints_count,
+            duration_ms,
+            theme,
+            cx,
+        ))
+        // ── 2. Findings Feed with 7-Question Gate Status ──
+        .child(sentinel_findings_feed(
+            scan_report.clone(),
+            selected_idx,
+            total_findings,
+            theme,
+            cx,
+        ))
+        // ── 3. Selected Finding Inspector, PoC Generator & H1 Export ──
+        .child(sentinel_inspector(
+            scan_report.clone(),
+            selected_idx,
+            active_poc,
+            active_h1,
+            target_pkg.clone(),
+            theme,
+            cx,
+        ))
+        // ── 4. Frida Dynamic Instrumentation Presets ──
+        .child(sentinel_frida_presets(target_pkg.clone(), theme, cx))
+        // ── 5. SecKnowledge 2.0 & Google PageBreak Verified Advisories ──
+        .child(render_secops_advisories_section(
+            theme,
+            &secops_advisories,
+            selected_adv_idx,
+            cx,
+        ))
+}
+
+fn sentinel_frida_presets(
+    target_pkg: Option<String>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .p_2p5()
+        .rounded(px(6.0))
+        .bg(theme.bg_card)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .gap_2()
         .child(
             div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(ui_icon(IconName::Zap, 13.0, theme.status_yellow))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child("Frida Dynamic Hook Dispatcher"),
+                ),
+        )
+        .child(frida_preset_grid(target_pkg, theme, cx))
+}
+
+fn sentinel_inspector(
+    scan_report: Option<::engine::domain::mobhunt::models::ScanReport>,
+    selected_idx: Option<usize>,
+    active_poc: Option<::engine::domain::mobhunt::validation::poc_generator::ExploitPoc>,
+    active_h1: Option<String>,
+    target_pkg: Option<String>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    if let (Some(report), Some(idx)) = (scan_report.as_ref(), selected_idx) {
+        if let Some(f) = report.findings.get(idx) {
+            div()
+                .flex()
+                .flex_col()
+                .p_2p5()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.accent)
+                .gap_2()
+                .child(inspector_actions(f, report, &target_pkg, theme, cx))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(f.description.clone()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .p_2()
+                        .rounded(px(4.0))
+                        .bg(rgb(0x0e131f))
+                        .border_1()
+                        .border_color(rgb(0x1a2438))
+                        .child(
+                            div()
+                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_xs()
+                                .text_color(rgb(0xa5b4fc))
+                                .child(if f.snippet.is_empty() {
+                                    "No source snippet available".to_string()
+                                } else {
+                                    f.snippet.clone()
+                                }),
+                        ),
+                )
+                .child(inspector_poc(active_poc, theme))
+                .child(inspector_h1(active_h1, theme))
+                .into_any_element()
+        } else {
+            div().into_any_element()
+        }
+    } else {
+        div().into_any_element()
+    }
+}
+
+fn sentinel_findings_feed(
+    scan_report: Option<::engine::domain::mobhunt::models::ScanReport>,
+    selected_idx: Option<usize>,
+    total_findings: usize,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
+                .flex()
+                .flex_col()
+                .p_2p5()
+                .rounded(px(6.0))
+                .bg(theme.bg_card)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Vulnerability Triage (7-Question Gate Filtered)"),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(format!("{total_findings} items cataloged")),
+                        ),
+                )
+                .child(match scan_report {
+                    None => div()
+                        .p_3()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_raised)
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child("No static scan executed yet. Click 'Run Full SAST Audit' above to inspect the repository or decompiled bundle.")
+                        .into_any_element(),
+                    Some(ref report) if report.findings.is_empty() => div()
+                        .p_3()
+                        .rounded(px(4.0))
+                        .bg(theme.bg_raised)
+                        .text_xs()
+                        .text_color(theme.status_green)
+                        .child("✓ 0 High/Critical findings detected. Clean security posture.")
+                        .into_any_element(),
+                    Some(ref report) => {
+                        let findings_view = div()
+                            .flex()
+                            .flex_col()
+                            .gap_1p5()
+                            .children(report.findings.iter().enumerate().take(25).map(|(idx, f)| finding_item(idx, f, selected_idx, theme, cx)));
+                        findings_view.into_any_element()
+                    }
+                })
+}
+
+fn sentinel_header(
+    is_scanning: bool,
+    total_findings: usize,
+    gate_passed: usize,
+    crit_high: usize,
+    endpoints_count: usize,
+    duration_ms: u64,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
                 .flex()
                 .flex_col()
                 .p_2p5()
@@ -114,185 +335,23 @@ pub(super) fn render_sentinel_tab(
                                 .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(col).child(val))
                                 .child(div().text_xs().text_color(theme.text_subtle).child(note))
                         }))
-                ),
-        )
-        // ── 2. Findings Feed with 7-Question Gate Status ──
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .p_2p5()
-                .rounded(px(6.0))
-                .bg(theme.bg_card)
-                .border_1()
-                .border_color(theme.border_subtle)
-                .gap_2()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child("Vulnerability Triage (7-Question Gate Filtered)"),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .child(format!("{total_findings} items cataloged")),
-                        ),
                 )
-                .child(match scan_report {
-                    None => div()
-                        .p_3()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_raised)
-                        .text_xs()
-                        .text_color(theme.text_muted)
-                        .child("No static scan executed yet. Click 'Run Full SAST Audit' above to inspect the repository or decompiled bundle.")
-                        .into_any_element(),
-                    Some(ref report) if report.findings.is_empty() => div()
-                        .p_3()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_raised)
-                        .text_xs()
-                        .text_color(theme.status_green)
-                        .child("✓ 0 High/Critical findings detected. Clean security posture.")
-                        .into_any_element(),
-                    Some(ref report) => {
-                        let findings_view = div()
-                            .flex()
-                            .flex_col()
-                            .gap_1p5()
-                            .children(report.findings.iter().enumerate().take(25).map(|(idx, f)| {
-                                let is_sel = selected_idx == Some(idx);
-                                let (gate_text, gate_color) = match f.gate.status {
-                                    ::engine::domain::mobhunt::models::GateStatus::Passed => ("✓ PASSED", theme.status_green),
-                                    ::engine::domain::mobhunt::models::GateStatus::NeedsManualPoc => ("⚠️ NEEDS POC", theme.status_yellow),
-                                    ::engine::domain::mobhunt::models::GateStatus::KilledNeverSubmit(_) => ("✕ NEVER SUBMIT", theme.status_red),
-                                    _ => ("FLAGGED", theme.text_muted),
-                                };
-                                let sev_color = match f.severity {
-                                    ::engine::domain::mobhunt::models::Severity::Critical => theme.status_red,
-                                    ::engine::domain::mobhunt::models::Severity::High => theme.status_yellow,
-                                    ::engine::domain::mobhunt::models::Severity::Medium => theme.accent,
-                                    _ => theme.text_muted,
-                                };
+}
 
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .p_2()
-                                    .rounded(px(4.0))
-                                    .cursor_pointer()
-                                    .bg(if is_sel { rgb(0x1a2638) } else { theme.bg_raised })
-                                    .border_1()
-                                    .border_color(if is_sel { theme.accent } else { rgba(0x00000000) })
-                                    .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(move |_this, _event, _window, cx| {
-                                        if let Ok(mut a) = get_apex_state().lock() {
-                                            a.selected_mobhunt_finding = Some(idx);
-                                            a.active_generated_poc = None;
-                                            a.active_h1_report = None;
-                                        }
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .gap_0p5()
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_row()
-                                                    .items_center()
-                                                    .gap_1p5()
-                                                    .child(
-                                                        div()
-                                                            .text_xs()
-                                                            .font_weight(FontWeight::BOLD)
-                                                            .text_color(theme.text_primary)
-                                                            .child(f.title.clone()),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .font_family("Cascadia Code, Consolas, monospace")
-                                                            .text_xs()
-                                                            .text_color(theme.text_subtle)
-                                                            .child(format!("[{}]", f.rule_id)),
-                                                    ),
-                                            )
-                                            .child(
-                                                div()
-                                                    .font_family("Cascadia Code, Consolas, monospace")
-                                                    .text_xs()
-                                                    .text_color(theme.text_muted)
-                                                    .child(format!("{}:{}", f.file_path, f.line)),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_row()
-                                            .items_center()
-                                            .gap_1()
-                                            .child(
-                                                div()
-                                                    .px_1p5()
-                                                    .py_0p5()
-                                                    .rounded(px(3.0))
-                                                    .bg(theme.bg_card)
-                                                    .text_xs()
-                                                    .font_weight(FontWeight::BOLD)
-                                                    .text_color(gate_color)
-                                                    .child(gate_text),
-                                            )
-                                            .child(
-                                                div()
-                                                    .px_1p5()
-                                                    .py_0p5()
-                                                    .rounded(px(3.0))
-                                                    .bg(theme.bg_card)
-                                                    .text_xs()
-                                                    .font_weight(FontWeight::BOLD)
-                                                    .text_color(sev_color)
-                                                    .child(f.severity.as_str()),
-                                            ),
-                                    )
-                            }));
-                        findings_view.into_any_element()
-                    }
-                }),
-        )
-        // ── 3. Selected Finding Inspector, PoC Generator & H1 Export ──
-        .child(
-            if let (Some(report), Some(idx)) = (scan_report.as_ref(), selected_idx) {
-                if let Some(f) = report.findings.get(idx) {
-                    let finding_clone = f.clone();
-                    let finding_clone_for_h1 = f.clone();
-                    let target_app_clone = report.target_app.clone();
-                    let target_pkg_str = target_pkg.clone().unwrap_or_else(|| report.target_app.identifier.clone());
-
-
-                    div()
-                        .flex()
-                        .flex_col()
-                        .p_2p5()
-                        .rounded(px(6.0))
-                        .bg(theme.bg_card)
-                        .border_1()
-                        .border_color(theme.accent)
-                        .gap_2()
-                        .child(
-                            div()
+fn inspector_actions(
+    f: &::engine::domain::mobhunt::models::Finding,
+    report: &::engine::domain::mobhunt::models::ScanReport,
+    target_pkg: &Option<String>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let finding_clone = f.clone();
+    let finding_clone_for_h1 = f.clone();
+    let target_app_clone = report.target_app.clone();
+    let target_pkg_str = target_pkg
+        .clone()
+        .unwrap_or_else(|| report.target_app.identifier.clone());
+    div()
                                 .flex()
                                 .flex_row()
                                 .items_center()
@@ -386,119 +445,15 @@ pub(super) fn render_sentinel_tab(
                                                 }))
                                                 .child("Save H1 Report"),
                                         ),
-                                ),
-                        )
+                                )
+}
 
-                        .child(div().text_xs().text_color(theme.text_muted).child(f.description.clone()))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .p_2()
-                                .rounded(px(4.0))
-                                .bg(rgb(0x0e131f))
-                                .border_1()
-                                .border_color(rgb(0x1a2438))
-                                .child(
-                                    div()
-                                        .font_family("Cascadia Code, Consolas, monospace")
-                                        .text_xs()
-                                        .text_color(rgb(0xa5b4fc))
-                                        .child(if f.snippet.is_empty() { "No source snippet available".to_string() } else { f.snippet.clone() }),
-
-                                ),
-                        )
-                        .child(
-                            if let Some(ref poc) = active_poc {
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .p_2()
-                                    .rounded(px(4.0))
-                                    .bg(rgb(0x131f1a))
-                                    .border_1()
-                                    .border_color(theme.status_green)
-                                    .gap_1()
-                                    .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.status_green).child(poc.title.clone()))
-                                    .child(div().text_xs().text_color(theme.text_muted).child(poc.execution_instructions.clone()))
-                                    .child(
-                                        div()
-                                            .p_1p5()
-                                            .rounded(px(3.0))
-                                            .bg(rgb(0x0a110e))
-                                            .font_family("Cascadia Code, Consolas, monospace")
-                                            .text_xs()
-                                            .text_color(rgb(0x86efac))
-                                            .child(poc.payload_or_command.clone()),
-                                    )
-                                    .into_any_element()
-                            } else {
-                                div().into_any_element()
-                            }
-                        )
-                        .child(
-                            if let Some(ref h1) = active_h1 {
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .p_2()
-                                    .rounded(px(4.0))
-                                    .bg(rgb(0x181e2b))
-                                    .border_1()
-                                    .border_color(theme.accent)
-                                    .gap_1()
-                                    .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.accent).child("Generated HackerOne Markdown"))
-                                    .child(
-                                        div()
-                                            .p_1p5()
-                                            .rounded(px(3.0))
-                                            .bg(rgb(0x0b0e14))
-                                            .font_family("Cascadia Code, Consolas, monospace")
-                                            .text_xs()
-                                            .text_color(rgb(0xe2e8f0))
-                                            .child(h1.lines().take(12).collect::<Vec<_>>().join("\n")),
-                                    )
-                                    .into_any_element()
-                            } else {
-                                div().into_any_element()
-                            }
-                        )
-                        .into_any_element()
-                } else {
-                    div().into_any_element()
-                }
-            } else {
-                div().into_any_element()
-            }
-        )
-        // ── 4. Frida Dynamic Instrumentation Presets ──
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .p_2p5()
-                .rounded(px(6.0))
-                .bg(theme.bg_card)
-                .border_1()
-                .border_color(theme.border_subtle)
-                .gap_2()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(ui_icon(IconName::Zap, 13.0, theme.status_yellow))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child("Frida Dynamic Hook Dispatcher"),
-                        )
-                )
-                .child(
-                    div()
+fn frida_preset_grid(
+    target_pkg: Option<String>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
                         .flex()
                         .flex_col()
                         .gap_1p5()
@@ -569,10 +524,202 @@ pub(super) fn render_sentinel_tab(
                                         )
                                 )
                         }))
-
-                ),
-        )
-        // ── 5. SecKnowledge 2.0 & Google PageBreak Verified Advisories ──
-        .child(render_secops_advisories_section(theme, &secops_advisories, selected_adv_idx, cx))
 }
 
+fn inspector_h1(active_h1: Option<String>, theme: &Th) -> impl IntoElement {
+    if let Some(ref h1) = active_h1 {
+        div()
+            .flex()
+            .flex_col()
+            .p_2()
+            .rounded(px(4.0))
+            .bg(rgb(0x181e2b))
+            .border_1()
+            .border_color(theme.accent)
+            .gap_1()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme.accent)
+                    .child("Generated HackerOne Markdown"),
+            )
+            .child(
+                div()
+                    .p_1p5()
+                    .rounded(px(3.0))
+                    .bg(rgb(0x0b0e14))
+                    .font_family("Cascadia Code, Consolas, monospace")
+                    .text_xs()
+                    .text_color(rgb(0xe2e8f0))
+                    .child(h1.lines().take(12).collect::<Vec<_>>().join("\n")),
+            )
+            .into_any_element()
+    } else {
+        div().into_any_element()
+    }
+}
+
+fn inspector_poc(
+    active_poc: Option<::engine::domain::mobhunt::validation::poc_generator::ExploitPoc>,
+    theme: &Th,
+) -> impl IntoElement {
+    if let Some(ref poc) = active_poc {
+        div()
+            .flex()
+            .flex_col()
+            .p_2()
+            .rounded(px(4.0))
+            .bg(rgb(0x131f1a))
+            .border_1()
+            .border_color(theme.status_green)
+            .gap_1()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme.status_green)
+                    .child(poc.title.clone()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .child(poc.execution_instructions.clone()),
+            )
+            .child(
+                div()
+                    .p_1p5()
+                    .rounded(px(3.0))
+                    .bg(rgb(0x0a110e))
+                    .font_family("Cascadia Code, Consolas, monospace")
+                    .text_xs()
+                    .text_color(rgb(0x86efac))
+                    .child(poc.payload_or_command.clone()),
+            )
+            .into_any_element()
+    } else {
+        div().into_any_element()
+    }
+}
+
+fn finding_item(
+    idx: usize,
+    f: &::engine::domain::mobhunt::models::Finding,
+    selected_idx: Option<usize>,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let is_sel = selected_idx == Some(idx);
+    let (gate_text, gate_color) = match f.gate.status {
+        ::engine::domain::mobhunt::models::GateStatus::Passed => ("✓ PASSED", theme.status_green),
+        ::engine::domain::mobhunt::models::GateStatus::NeedsManualPoc => {
+            ("⚠️ NEEDS POC", theme.status_yellow)
+        }
+        ::engine::domain::mobhunt::models::GateStatus::KilledNeverSubmit(_) => {
+            ("✕ NEVER SUBMIT", theme.status_red)
+        }
+        _ => ("FLAGGED", theme.text_muted),
+    };
+    let sev_color = match f.severity {
+        ::engine::domain::mobhunt::models::Severity::Critical => theme.status_red,
+        ::engine::domain::mobhunt::models::Severity::High => theme.status_yellow,
+        ::engine::domain::mobhunt::models::Severity::Medium => theme.accent,
+        _ => theme.text_muted,
+    };
+
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .p_2()
+        .rounded(px(4.0))
+        .cursor_pointer()
+        .bg(if is_sel {
+            rgb(0x1a2638)
+        } else {
+            theme.bg_raised
+        })
+        .border_1()
+        .border_color(if is_sel {
+            theme.accent
+        } else {
+            rgba(0x00000000)
+        })
+        .hover(|s| s.bg(theme.bg_hover))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |_this, _event, _window, cx| {
+                if let Ok(mut a) = get_apex_state().lock() {
+                    a.selected_mobhunt_finding = Some(idx);
+                    a.active_generated_poc = None;
+                    a.active_h1_report = None;
+                }
+                cx.notify();
+            }),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child(f.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .child(format!("[{}]", f.rule_id)),
+                        ),
+                )
+                .child(
+                    div()
+                        .font_family("Cascadia Code, Consolas, monospace")
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(format!("{}:{}", f.file_path, f.line)),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(theme.bg_card)
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(gate_color)
+                        .child(gate_text),
+                )
+                .child(
+                    div()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(theme.bg_card)
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(sev_color)
+                        .child(f.severity.as_str()),
+                ),
+        )
+}

@@ -1,6 +1,8 @@
 use super::*;
+use crate::engine::tartarus::{
+    DeterministicProofArtifact, DifferentialStatus, PageBreakProofType, SecOpsAdvisory,
+};
 use ::engine::domain::mobhunt::models::{ScanReport, Severity};
-use crate::engine::tartarus::{DeterministicProofArtifact, DifferentialStatus, PageBreakProofType, SecOpsAdvisory};
 
 impl ApexState {
     /// Publishes a MobHunt report: findings, console summary, and an advisory per Critical/High hit.
@@ -22,7 +24,11 @@ impl ApexState {
             report.total_findings, report.critical_count, report.high_count, report.gate_passed_count,
             report.files_scanned, report.duration_ms
         ));
-        for f in report.findings.iter().filter(|f| matches!(f.severity, Severity::Critical | Severity::High)) {
+        for f in report
+            .findings
+            .iter()
+            .filter(|f| matches!(f.severity, Severity::Critical | Severity::High))
+        {
             let proof = DeterministicProofArtifact::new_verified(
                 &format!("{}:{}", f.file_path, f.line),
                 PageBreakProofType::DeterministicWebInvariant {
@@ -50,7 +56,10 @@ pub fn trigger_workspace_scan(root: std::path::PathBuf) {
             return;
         }
         a.is_scanning = true;
-        a.jb_console.push(format!("[mobhunt] Initiating parallel static security audit across: {}", root.display()));
+        a.jb_console.push(format!(
+            "[mobhunt] Initiating parallel static security audit across: {}",
+            root.display()
+        ));
     }
     std::thread::Builder::new()
         .name("mobhunt-scan".to_string())
@@ -60,7 +69,9 @@ pub fn trigger_workspace_scan(root: std::path::PathBuf) {
                 a.is_scanning = false;
                 match res {
                     Ok(report) => a.apply_scan_report(report),
-                    Err(e) => a.jb_console.push(format!("[mobhunt] ✗ Engine scan failure: {e}")),
+                    Err(e) => a
+                        .jb_console
+                        .push(format!("[mobhunt] ✗ Engine scan failure: {e}")),
                 }
             }
         })

@@ -140,4 +140,3 @@ pub(super) fn render_bundle_intel_tab(
             vec![div().p_3().rounded(px(6.0)).bg(theme.bg_card).text_xs().text_color(theme.text_muted).child("No scan yet. Press \"Scan Workspace\" to check shipped bundle output for leaked secrets.").into_any_element()]
         })
 }
-

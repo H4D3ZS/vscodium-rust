@@ -1,6 +1,5 @@
 use super::*;
 
-
 // ─────────────────────────────────────────────────────────────────────────────
 // FINGERPRINT NETWORK & CORRELATION ENGINE
 //
@@ -12,17 +11,20 @@ use super::*;
 // command layer's own lazy-init pattern directly against the domain types.
 // ─────────────────────────────────────────────────────────────────────────────
 
-
-
-pub(super) fn fingerprint_store() -> Result<&'static ::engine::domain::fingerprint::FingerprintStore, String> {
-    use std::sync::OnceLock;
+pub(super) fn fingerprint_store(
+) -> Result<&'static ::engine::domain::fingerprint::FingerprintStore, String> {
     use ::engine::domain::fingerprint::FingerprintStore;
+    use std::sync::OnceLock;
     static STORE: OnceLock<Result<FingerprintStore, String>> = OnceLock::new();
     STORE
         .get_or_init(|| {
             let path = std::env::var("USERPROFILE")
                 .or_else(|_| std::env::var("HOME"))
-                .map(|h| std::path::PathBuf::from(h).join(".cyber-ifrit").join("fingerprint.sqlite3"))
+                .map(|h| {
+                    std::path::PathBuf::from(h)
+                        .join(".cyber-ifrit")
+                        .join("fingerprint.sqlite3")
+                })
                 .map_err(|_| "no home directory — cannot locate fingerprint.sqlite3".to_string())?;
             FingerprintStore::open(&path).map_err(|e| e.to_string())
         })
@@ -30,7 +32,10 @@ pub(super) fn fingerprint_store() -> Result<&'static ::engine::domain::fingerpri
         .map_err(|e| e.clone())
 }
 
-pub(super) fn render_fingerprint_tab(theme: &crate::theme::Theme, _cx: &mut Context<HadesAppView>) -> impl IntoElement {
+pub(super) fn render_fingerprint_tab(
+    theme: &crate::theme::Theme,
+    _cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
     let (components, vulns, payout_stats, err) = match fingerprint_store() {
         Ok(s) => (
             s.list_components().unwrap_or_default(),
@@ -110,7 +115,11 @@ pub(super) fn render_fingerprint_tab(theme: &crate::theme::Theme, _cx: &mut Cont
         )
 }
 
-pub(super) fn fingerprint_stat_card(label: &'static str, count: usize, theme: &crate::theme::Theme) -> impl IntoElement {
+pub(super) fn fingerprint_stat_card(
+    label: &'static str,
+    count: usize,
+    theme: &crate::theme::Theme,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -121,7 +130,12 @@ pub(super) fn fingerprint_stat_card(label: &'static str, count: usize, theme: &c
         .border_1()
         .border_color(theme.border_subtle)
         .flex_1()
-        .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(theme.text_primary).child(count.to_string()))
+        .child(
+            div()
+                .text_lg()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.text_primary)
+                .child(count.to_string()),
+        )
         .child(div().text_xs().text_color(theme.text_muted).child(label))
 }
-

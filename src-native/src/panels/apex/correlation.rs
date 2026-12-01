@@ -1,8 +1,9 @@
 use super::*;
 
-pub(super) fn correlation_engine() -> &'static std::sync::Mutex<::engine::domain::correlation::CorrelationEngine> {
-    use std::sync::{Mutex, OnceLock};
+pub(super) fn correlation_engine(
+) -> &'static std::sync::Mutex<::engine::domain::correlation::CorrelationEngine> {
     use ::engine::domain::correlation::CorrelationEngine;
+    use std::sync::{Mutex, OnceLock};
     static E: OnceLock<Mutex<CorrelationEngine>> = OnceLock::new();
     E.get_or_init(|| Mutex::new(CorrelationEngine::new()))
 }
@@ -15,16 +16,25 @@ pub(super) fn correlation_engine() -> &'static std::sync::Mutex<::engine::domain
 pub(super) fn sync_correlation_from_sources() -> usize {
     use ::engine::domain::correlation::{NetworkEvent, StaticFinding, StaticKind};
 
-    let mut engine = correlation_engine().lock().unwrap_or_else(|e| e.into_inner());
+    let mut engine = correlation_engine()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let before = engine.findings().len();
 
     if let Ok(apex) = get_apex_state().lock() {
         if let Some(report) = &apex.last_scan_report {
             for f in &report.findings {
                 let haystack = format!("{} {}", f.title, f.vuln_class).to_lowercase();
-                let looks_secret = ["secret", "credential", "token", "api key", "apikey", "private key"]
-                    .iter()
-                    .any(|k| haystack.contains(k));
+                let looks_secret = [
+                    "secret",
+                    "credential",
+                    "token",
+                    "api key",
+                    "apikey",
+                    "private key",
+                ]
+                .iter()
+                .any(|k| haystack.contains(k));
                 let value = f.snippet.trim();
                 if looks_secret && value.len() >= 6 {
                     engine.ingest_static(StaticFinding {
@@ -52,8 +62,14 @@ pub(super) fn sync_correlation_from_sources() -> usize {
     engine.findings().len().saturating_sub(before)
 }
 
-pub(super) fn render_correlation_tab(theme: &crate::theme::Theme, cx: &mut Context<HadesAppView>) -> impl IntoElement {
-    let findings = correlation_engine().lock().unwrap_or_else(|e| e.into_inner()).findings();
+pub(super) fn render_correlation_tab(
+    theme: &crate::theme::Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let findings = correlation_engine()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .findings();
 
     div()
         .flex()
@@ -143,4 +159,3 @@ pub(super) fn render_correlation_tab(theme: &crate::theme::Theme, cx: &mut Conte
                 .collect()
         })
 }
-

@@ -18,4 +18,3 @@ pub(super) fn fmt_bytes(n: u64) -> String {
         format!("{n}B")
     }
 }
-

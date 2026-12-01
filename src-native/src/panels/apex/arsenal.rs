@@ -1,8 +1,9 @@
 use super::*;
 
 pub(super) fn check_cli_tool(name: &str) -> (&'static str, bool) {
-    static TOOL_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (&'static str, bool)>>> =
-        std::sync::OnceLock::new();
+    static TOOL_CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, (&'static str, bool)>>,
+    > = std::sync::OnceLock::new();
     let cache = TOOL_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
     if let Ok(guard) = cache.lock() {
         if let Some(&res) = guard.get(name) {
@@ -46,7 +47,6 @@ pub(super) fn render_arsenal_tab(theme: &crate::theme::Theme) -> impl IntoElemen
             check_cli_tool("ios")
         }
     };
-
 
     let tools = [
         (
@@ -124,7 +124,6 @@ pub(super) fn render_arsenal_tab(theme: &crate::theme::Theme) -> impl IntoElemen
         }))
 }
 
-
 pub(super) fn render_audit_card(
     title: &str,
     badge: &str,
@@ -174,4 +173,3 @@ pub(super) fn render_audit_card(
         )
         .into_any_element()
 }
-

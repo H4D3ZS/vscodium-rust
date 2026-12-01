@@ -11,7 +11,9 @@ pub fn start_wda_forward_background(udid: String) {
                 return;
             }
             a.wda_forwarded = true;
-            a.jb_console.push(format!("[wda] forwarding 127.0.0.1:8100 -> :8100 for AppiumWebDriverAgent ({udid})..."));
+            a.jb_console.push(format!(
+                "[wda] forwarding 127.0.0.1:8100 -> :8100 for AppiumWebDriverAgent ({udid})..."
+            ));
         }
         if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
             let mut cmd = hidden_cmd(go_ios);
@@ -31,7 +33,10 @@ pub fn start_wda_forward_background(udid: String) {
                         let sess = json["sessionId"].as_str().map(|s| s.to_string());
                         if let Ok(mut a) = get_apex_state().lock() {
                             a.wda_session_id = sess.clone();
-                            a.jb_console.push(format!("[wda] ✓ AppiumWebDriverAgent active: session {:?}", sess));
+                            a.jb_console.push(format!(
+                                "[wda] ✓ AppiumWebDriverAgent active: session {:?}",
+                                sess
+                            ));
                         }
                     }
                 }
@@ -48,7 +53,9 @@ pub fn install_wda_to_device_background(udid: String) {
     let u = udid.clone();
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[wda-install] Deploying WebDriverAgent to physical device ({u})..."));
+            a.jb_console.push(format!(
+                "[wda-install] Deploying WebDriverAgent to physical device ({u})..."
+            ));
         }
 
         // Look for common WDA ipa locations
@@ -62,7 +69,13 @@ pub fn install_wda_to_device_background(udid: String) {
         if let Some(ipa_path) = wda_ipa {
             if let Some(go_ios) = ::engine::domain::sentinel::jbops::go_ios_path() {
                 let mut cmd = hidden_cmd(go_ios);
-                cmd.args(["install", "--path", &ipa_path.to_string_lossy(), "--udid", &u]);
+                cmd.args([
+                    "install",
+                    "--path",
+                    &ipa_path.to_string_lossy(),
+                    "--udid",
+                    &u,
+                ]);
                 let out = cmd.output();
                 if let Ok(o) = out {
                     if o.status.success() {
@@ -72,7 +85,8 @@ pub fn install_wda_to_device_background(udid: String) {
                     } else {
                         let err = String::from_utf8_lossy(&o.stderr);
                         if let Ok(mut a) = get_apex_state().lock() {
-                            a.jb_console.push(format!("[wda-install] ✗ Install returned non-zero: {err}"));
+                            a.jb_console
+                                .push(format!("[wda-install] ✗ Install returned non-zero: {err}"));
                         }
                     }
                 }
@@ -89,7 +103,9 @@ pub fn install_wda_to_device_background(udid: String) {
 pub fn inspect_wda_ui_hierarchy_background(udid: String) {
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {
-            a.jb_console.push(format!("[wda] querying UI accessibility hierarchy from AppiumWebDriverAgent ({udid})..."));
+            a.jb_console.push(format!(
+                "[wda] querying UI accessibility hierarchy from AppiumWebDriverAgent ({udid})..."
+            ));
         }
         let client = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(3))
@@ -102,12 +118,18 @@ pub fn inspect_wda_ui_hierarchy_background(udid: String) {
                         dumped = true;
                         if let Ok(mut a) = get_apex_state().lock() {
                             a.wda_last_ui_dump = Some(text.clone());
-                            a.jb_console.push(format!("[wda] ✓ UI tree captured: {} bytes JSON from AppiumWebDriverAgent", text.len()));
+                            a.jb_console.push(format!(
+                                "[wda] ✓ UI tree captured: {} bytes JSON from AppiumWebDriverAgent",
+                                text.len()
+                            ));
                             a.findings.push(SecretFinding {
                                 file: "wda_ui_tree.json".to_string(),
                                 line: 1,
                                 rule: "Appium WDA Accessibility Hierarchy".to_string(),
-                                snippet: format!("Extracted {} bytes UI tree with visible & hidden elements", text.len()),
+                                snippet: format!(
+                                    "Extracted {} bytes UI tree with visible & hidden elements",
+                                    text.len()
+                                ),
                                 severity: "Info",
                             });
                         }
@@ -122,4 +144,3 @@ pub fn inspect_wda_ui_hierarchy_background(udid: String) {
         }
     });
 }
-

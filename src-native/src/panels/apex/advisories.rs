@@ -405,4 +405,3 @@ pub(super) fn render_secops_advisories_section(
                 )
         }))
 }
-

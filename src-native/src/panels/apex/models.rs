@@ -1,5 +1,3 @@
-
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApexSubTab {
     Overview,
@@ -47,15 +45,13 @@ impl Default for IntruderTabState {
     }
 }
 
-#[derive(Clone, Debug)]
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct OastTabState {
     pub payloads: Vec<::engine::oast::OastPayload>,
     pub expanded: Option<u64>,
     pub copied: String,
     pub error: String,
 }
-
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct IPhoneDeviceInfo {
@@ -84,8 +80,6 @@ pub struct CairnFinding {
     pub kind: String, // "fact", "intent", "finding"
     pub created_at: Option<String>,
 }
-
-
 
 pub(super) const JB_CONSOLE_LINES: usize = 1000;
 /// Console lines turned into elements per frame.
@@ -132,7 +126,8 @@ pub struct ApexState {
     // Real MobHunt SAST & Validation Engine State
     pub last_scan_report: Option<::engine::domain::mobhunt::models::ScanReport>,
     pub selected_mobhunt_finding: Option<usize>,
-    pub active_generated_poc: Option<::engine::domain::mobhunt::validation::poc_generator::ExploitPoc>,
+    pub active_generated_poc:
+        Option<::engine::domain::mobhunt::validation::poc_generator::ExploitPoc>,
     pub active_h1_report: Option<String>,
     // Burp-style API interception proxy (Intercept tab)
     pub intercept_running: bool,
@@ -249,4 +244,3 @@ pub fn clear_jb_console() {
         a.jb_console.clear();
     }
 }
-

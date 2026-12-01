@@ -4,7 +4,9 @@ use ::engine::domain::sentinel::{jbops, report};
 type Rt = tokio::runtime::Runtime;
 
 fn work_dir() -> std::path::PathBuf {
-    std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).join("work_dir")
+    std::env::current_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."))
+        .join("work_dir")
 }
 
 /// One-click "Full Hunt" for a target app: chains the existing pipeline —
@@ -14,7 +16,10 @@ fn work_dir() -> std::path::PathBuf {
 /// the hunt still completes and a triage report is still written.
 pub fn full_hunt_background(bid: String) {
     std::thread::spawn(move || {
-        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
             Ok(r) => r,
             Err(e) => return log(format!("[full-hunt] runtime error: {e}")),
         };
@@ -22,8 +27,10 @@ pub fn full_hunt_background(bid: String) {
             a.bounty_audit_running = true;
             a.target_app = Some(bid.clone());
             a.bounty_status_line = format!("Full Hunt: static → frida → dump → report ({bid})");
-            a.jb_console.push(format!("[full-hunt] ▶ Full Hunt started on '{bid}'"));
-            a.jb_console.push("[full-hunt] Stage 1/4 — static security audit...".to_string());
+            a.jb_console
+                .push(format!("[full-hunt] ▶ Full Hunt started on '{bid}'"));
+            a.jb_console
+                .push("[full-hunt] Stage 1/4 — static security audit...".to_string());
         });
         stage_audit(&bid);
         stage_frida(&rt, &bid);
@@ -38,7 +45,11 @@ pub fn full_hunt_background(bid: String) {
 fn stage_audit(bid: &str) {
     audit_target_app_background(bid.to_string());
     for _ in 0..180 {
-        if !get_apex_state().lock().map(|a| a.bounty_audit_running).unwrap_or(false) {
+        if !get_apex_state()
+            .lock()
+            .map(|a| a.bounty_audit_running)
+            .unwrap_or(false)
+        {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
@@ -49,20 +60,32 @@ fn stage_audit(bid: &str) {
 fn stage_frida(rt: &Rt, bid: &str) {
     log("[full-hunt] Stage 2/4 — Frida SSL unpin + keychain snoop...");
     for kind in ["ssl_unpin", "keychain_snoop"] {
-        let Some(kind_enum) = jbops::LiveScriptKind::from_label(kind) else { continue };
+        let Some(kind_enum) = jbops::LiveScriptKind::from_label(kind) else {
+            continue;
+        };
         match rt.block_on(jbops::frida_run(bid, kind_enum, ".*")) {
             Ok(res) => {
-                let ev = res.get("events").and_then(|e| e.as_array()).map_or(0, |x| x.len());
+                let ev = res
+                    .get("events")
+                    .and_then(|e| e.as_array())
+                    .map_or(0, |x| x.len());
                 log(format!("[full-hunt]   frida-{kind} ✓ ({ev} events)"));
             }
-            Err(e) => log(format!("[full-hunt]   frida-{kind} skipped: {}", short_err(&e.to_string()))),
+            Err(e) => log(format!(
+                "[full-hunt]   frida-{kind} skipped: {}",
+                short_err(&e.to_string())
+            )),
         }
     }
 }
 
 /// Dumps the installed bundle to an `.ipa` for static re-analysis.
 fn stage_dump(rt: &Rt, bid: &str) {
-    let udid = get_apex_state().lock().unwrap_or_else(|p| p.into_inner()).selected_udid.clone();
+    let udid = get_apex_state()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .selected_udid
+        .clone();
     let Some(udid) = udid else {
         return log("[full-hunt] Stage 3/4 — no device selected, skipping bundle dump");
     };
@@ -71,7 +94,10 @@ fn stage_dump(rt: &Rt, bid: &str) {
     let _ = std::fs::create_dir_all(&out_dir);
     match rt.block_on(jbops::dump_to_ipa(&udid, bid, 2222, &out_dir)) {
         Ok(p) => log(format!("[full-hunt]   ✓ ipa at {}", p.display())),
-        Err(e) => log(format!("[full-hunt]   dump skipped: {}", short_err(&e.to_string()))),
+        Err(e) => log(format!(
+            "[full-hunt]   dump skipped: {}",
+            short_err(&e.to_string())
+        )),
     }
 }
 
@@ -94,7 +120,15 @@ fn severity_counts() -> (u32, u32, u32, u32) {
 fn stage_report(bid: &str) {
     let (crit, high, med, low) = severity_counts();
     let total = crit + high + med + low;
-    let severity = if crit > 0 { "high" } else if high > 0 { "medium" } else if total > 0 { "low" } else { "info" };
+    let severity = if crit > 0 {
+        "high"
+    } else if high > 0 {
+        "medium"
+    } else if total > 0 {
+        "low"
+    } else {
+        "info"
+    };
     let mut input = report::ReportInput::new(&format!("Full Hunt — {bid}"), bid, severity);
     input.description = format!(
         "Automated full-hunt triage for `{bid}`: static security audit + Frida live scans \
@@ -108,11 +142,16 @@ fn stage_report(bid: &str) {
         .to_string();
     match report::write_report(&work_dir(), report::ReportPlatform::HackerOne, &input) {
         Ok(p) => with_state(|a| {
-            a.jb_console.push(format!("[full-hunt] Stage 4/4 ✓ triage report: {}", p.display()));
-            a.bounty_status_line = format!("Full Hunt complete ({total} findings) — report written");
+            a.jb_console.push(format!(
+                "[full-hunt] Stage 4/4 ✓ triage report: {}",
+                p.display()
+            ));
+            a.bounty_status_line =
+                format!("Full Hunt complete ({total} findings) — report written");
         }),
         Err(e) => with_state(|a| {
-            a.jb_console.push(format!("[full-hunt] report write failed: {e}"));
+            a.jb_console
+                .push(format!("[full-hunt] report write failed: {e}"));
             a.bounty_status_line = format!("Full Hunt complete ({total} findings) — no report");
         }),
     }

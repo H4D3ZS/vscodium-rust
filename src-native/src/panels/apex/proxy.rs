@@ -74,7 +74,10 @@ pub fn proxy_clear() {
 pub fn proxy_replay(id: u64) {
     use ::engine::domain::security::intercept_proxy;
     std::thread::spawn(move || {
-        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
             Ok(r) => r,
             Err(e) => {
                 proxy_push(format!("[proxy] runtime error: {e}"));
@@ -85,13 +88,19 @@ pub fn proxy_replay(id: u64) {
             Ok(res) => {
                 let status = res.get("status").and_then(|s| s.as_u64()).unwrap_or(0);
                 let ms = res.get("duration_ms").and_then(|d| d.as_u64()).unwrap_or(0);
-                let body = res.get("body_preview").and_then(|b| b.as_str()).unwrap_or("");
+                let body = res
+                    .get("body_preview")
+                    .and_then(|b| b.as_str())
+                    .unwrap_or("");
                 proxy_push(format!(
                     "[proxy] replay flow #{id}: HTTP {status} in {ms}ms, response: {}",
                     short_body(body)
                 ));
             }
-            Err(e) => proxy_push(format!("[proxy] replay flow #{id} failed: {}", short_err(&e))),
+            Err(e) => proxy_push(format!(
+                "[proxy] replay flow #{id} failed: {}",
+                short_err(&e)
+            )),
         }
     });
 }
@@ -103,11 +112,11 @@ pub(super) fn short_body(s: &str) -> String {
 /// Best-effort LAN IP for the "point your device at the proxy" pairing hint.
 /// Uses a UDP connect (routing-table only, no packets are sent). Cached to prevent per-frame overhead.
 pub(super) fn lan_ip() -> Option<std::net::IpAddr> {
-    static CACHED_LAN_IP: std::sync::OnceLock<Option<std::net::IpAddr>> = std::sync::OnceLock::new();
+    static CACHED_LAN_IP: std::sync::OnceLock<Option<std::net::IpAddr>> =
+        std::sync::OnceLock::new();
     *CACHED_LAN_IP.get_or_init(|| {
         let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
         sock.connect("8.8.8.8:80").ok()?;
         sock.local_addr().ok().map(|a| a.ip())
     })
 }
-

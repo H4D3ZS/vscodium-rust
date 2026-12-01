@@ -39,9 +39,16 @@ impl IPhoneAppInfo {
             schemes: a
                 .get("schemes")
                 .and_then(Value::as_array)
-                .map(|s| s.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .map(|s| {
+                    s.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect()
+                })
                 .unwrap_or_default(),
-            allows_arbitrary_loads: a.get("allows_arbitrary_loads").and_then(Value::as_bool).unwrap_or(false),
+            allows_arbitrary_loads: a
+                .get("allows_arbitrary_loads")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             bundle_id,
         })
     }
@@ -86,11 +93,14 @@ impl ApexState {
         self.go_ios_available = p.go_ios.is_some();
         self.jb_console.push(match &p.go_ios {
             Some(gp) => format!("[toolchain] ✓ go-ios toolchain ready: {}", gp.display()),
-            None => "[toolchain] [!] go-ios binary missing (place ios.exe in workspace root)".to_string(),
+            None => "[toolchain] [!] go-ios binary missing (place ios.exe in workspace root)"
+                .to_string(),
         });
         self.jb_console.push(match &p.frida {
             Some(fp) => format!("[toolchain] ✓ Frida CLI ready: {fp}"),
-            None => "[toolchain] [!] Frida Tools Missing (Run: pip install frida-tools)".to_string(),
+            None => {
+                "[toolchain] [!] Frida Tools Missing (Run: pip install frida-tools)".to_string()
+            }
         });
         let t_port = self.tunnel_port;
         self.jb_console.push(if p.tunnel_reachable {
@@ -100,7 +110,10 @@ impl ApexState {
         });
         self.apply_devices(p.devices);
         if !p.apps.is_empty() {
-            self.jb_console.push(format!("[scan] enumerated {} on-device applications", p.apps.len()));
+            self.jb_console.push(format!(
+                "[scan] enumerated {} on-device applications",
+                p.apps.len()
+            ));
             if self.target_app.is_none() {
                 self.target_app = Some(p.apps[0].bundle_id.clone());
             }
@@ -114,12 +127,15 @@ impl ApexState {
             self.selected_udid = None;
             self.device_apps.clear();
             self.jb_console.push("[scan] [-] No iOS devices detected over USB mux (USB unplugged / Trust dialog pending)".to_string());
-            self.bounty_status_line = "iPhone Disconnected (USB Unplugged / Trust Dialog Pending)".to_string();
+            self.bounty_status_line =
+                "iPhone Disconnected (USB Unplugged / Trust Dialog Pending)".to_string();
             return;
         }
-        self.jb_console.push(format!("[scan] detected {} iOS device(s)", devices.len()));
+        self.jb_console
+            .push(format!("[scan] detected {} iOS device(s)", devices.len()));
         for d in &devices {
-            self.jb_console.push(format!("[device] {} — {} ({})", d.name, d.model, d.udid));
+            self.jb_console
+                .push(format!("[device] {} — {} ({})", d.name, d.model, d.udid));
         }
         if self.selected_udid.is_none() {
             self.selected_udid = Some(devices[0].udid.clone());
@@ -133,14 +149,19 @@ pub fn trigger_device_refresh() {
     std::thread::spawn(move || {
         if let Ok(mut a) = get_apex_state().lock() {
             a.is_scanning_devices = true;
-            a.jb_console.push("[scan] probing USB mux and go-ios for connected devices...".to_string());
+            a.jb_console
+                .push("[scan] probing USB mux and go-ios for connected devices...".to_string());
         }
-        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
             Ok(r) => r,
             Err(e) => {
                 if let Ok(mut a) = get_apex_state().lock() {
                     a.is_scanning_devices = false;
-                    a.jb_console.push(format!("[scan] error creating runtime: {e}"));
+                    a.jb_console
+                        .push(format!("[scan] error creating runtime: {e}"));
                 }
                 return;
             }
@@ -156,9 +177,16 @@ pub fn analyze_app_in_apex(bundle_id: &str) -> usize {
     let mut added_count = 0;
     if let Ok(mut a) = get_apex_state().lock() {
         a.target_app = Some(bundle_id.to_string());
-        a.jb_console.push(format!("[bounty] initiating automated security audit on {bundle_id}..."));
+        a.jb_console.push(format!(
+            "[bounty] initiating automated security audit on {bundle_id}..."
+        ));
 
-        if let Some(app) = a.device_apps.iter().find(|it| it.bundle_id == bundle_id).cloned() {
+        if let Some(app) = a
+            .device_apps
+            .iter()
+            .find(|it| it.bundle_id == bundle_id)
+            .cloned()
+        {
             if app.allows_arbitrary_loads {
                 a.findings.push(SecretFinding {
                     file: format!("{bundle_id}/Info.plist"),
@@ -167,7 +195,9 @@ pub fn analyze_app_in_apex(bundle_id: &str) -> usize {
                     snippet: "<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>".to_string(),
                     severity: "High",
                 });
-                a.jb_console.push(format!("[vuln-high] {bundle_id}: NSAllowsArbitraryLoads=true (MitM cleartext risk)"));
+                a.jb_console.push(format!(
+                    "[vuln-high] {bundle_id}: NSAllowsArbitraryLoads=true (MitM cleartext risk)"
+                ));
                 added_count += 1;
             }
 
@@ -179,12 +209,16 @@ pub fn analyze_app_in_apex(bundle_id: &str) -> usize {
                     snippet: format!("CFBundleURLSchemes: [{}]", app.schemes.join(", ")),
                     severity: "Medium",
                 });
-                a.jb_console.push(format!("[vuln-medium] {bundle_id}: {} registered custom schemes exposed", app.schemes.len()));
+                a.jb_console.push(format!(
+                    "[vuln-medium] {bundle_id}: {} registered custom schemes exposed",
+                    app.schemes.len()
+                ));
                 added_count += 1;
             }
 
             if !app.path.is_empty() {
-                a.jb_console.push(format!("[bounty] installed bundle path: {}", app.path));
+                a.jb_console
+                    .push(format!("[bounty] installed bundle path: {}", app.path));
             }
 
             a.jb_console.push(format!("[bounty] audit complete: {added_count} security findings forwarded to APEX Scanner"));

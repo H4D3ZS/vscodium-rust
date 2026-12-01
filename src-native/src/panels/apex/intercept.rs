@@ -32,13 +32,7 @@ pub(super) fn render_intercept_tab(
         .flex_col()
         .gap_3()
         // Control bar
-        .child(control_bar(
-            &st,
-            status_color,
-            &status_label,
-            theme,
-            cx,
-        ))
+        .child(control_bar(&st, status_color, &status_label, theme, cx))
         // Notice line (start/stop/replay results)
         .child(notice_bar(&notice_line, theme))
         // Device pairing hint
@@ -187,88 +181,7 @@ fn control_bar(
                         ))),
                 ),
         )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .cursor_pointer()
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.text_muted)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|_this, _e, _w, cx| {
-                                proxy_clear();
-                                cx.notify();
-                            }),
-                        )
-                        .child("Clear"),
-                )
-                .child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .cursor_pointer()
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.text_muted)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|_this, _e, _w, cx| cx.notify()),
-                        )
-                        .child("Refresh"),
-                )
-                .child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(3.0))
-                        .cursor_pointer()
-                        .bg(if st.running {
-                            rgb(0x7f1d1d)
-                        } else {
-                            theme.accent
-                        })
-                        .hover(|s| {
-                            s.bg(if st.running {
-                                rgb(0x991b1b)
-                            } else {
-                                theme.accent_hover
-                            })
-                        })
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0xffffff))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|_this, _e, _w, cx| {
-                                if intercept_proxy::status().running {
-                                    proxy_stop();
-                                } else {
-                                    proxy_start(8080);
-                                }
-                                cx.notify();
-                            }),
-                        )
-                        .child(if st.running { "Stop" } else { "Start" }),
-                ),
-        )
+        .child(control_buttons(st, theme, cx))
 }
 
 fn flow_row(
@@ -276,23 +189,6 @@ fn flow_row(
     theme: &Th,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let m_color = match f.method.as_str() {
-        "POST" | "PUT" | "PATCH" => rgb(0x60a5fa),
-        "GET" | "HEAD" => theme.status_green,
-        "DELETE" => rgb(0xef4444),
-        _ => theme.status_yellow,
-    };
-    let s_color = match f.status {
-        200..=299 => theme.status_green,
-        300..=399 => theme.status_yellow,
-        400..=599 => rgb(0xef4444),
-        _ => theme.text_muted,
-    };
-    let url_short: String = if f.url.chars().count() > 88 {
-        f.url.chars().take(88).collect::<String>() + "…"
-    } else {
-        f.url.clone()
-    };
     div()
         .flex()
         .flex_col()
@@ -302,45 +198,7 @@ fn flow_row(
         .border_1()
         .border_color(theme.border_subtle)
         .gap_1()
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.bg_card)
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(m_color)
-                                .child(f.method.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text_primary)
-                                .child(url_short),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(s_color)
-                        .child(f.status.to_string()),
-                ),
-        )
+        .child(flow_summary(&f, theme))
         .child(
             div()
                 .flex()
@@ -416,5 +274,150 @@ fn flow_row(
                             div().into_any_element()
                         }),
                 ),
+        )
+}
+
+/// Method chip, shortened URL and status code shared by the Intercept and Repeater rows.
+pub(super) fn flow_summary(f: &intercept_proxy::Flow, theme: &Th) -> impl IntoElement {
+    let m_color = match f.method.as_str() {
+        "POST" | "PUT" | "PATCH" => rgb(0x60a5fa),
+        "GET" | "HEAD" => theme.status_green,
+        "DELETE" => rgb(0xef4444),
+        _ => theme.status_yellow,
+    };
+    let s_color = match f.status {
+        200..=299 => theme.status_green,
+        300..=399 => theme.status_yellow,
+        400..=599 => rgb(0xef4444),
+        _ => theme.text_muted,
+    };
+    let url_short: String = if f.url.chars().count() > 88 {
+        f.url.chars().take(88).collect::<String>() + "…"
+    } else {
+        f.url.clone()
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    div()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded(px(3.0))
+                        .bg(theme.bg_card)
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(m_color)
+                        .child(f.method.clone()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.text_primary)
+                        .child(url_short),
+                ),
+        )
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(s_color)
+                .child(f.status.to_string()),
+        )
+}
+
+fn control_buttons(
+    st: &intercept_proxy::ProxyStatus,
+    theme: &Th,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(3.0))
+                .cursor_pointer()
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .hover(|s| s.bg(theme.bg_hover))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text_muted)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_this, _e, _w, cx| {
+                        proxy_clear();
+                        cx.notify();
+                    }),
+                )
+                .child("Clear"),
+        )
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(3.0))
+                .cursor_pointer()
+                .bg(theme.bg_raised)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .hover(|s| s.bg(theme.bg_hover))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text_muted)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_this, _e, _w, cx| cx.notify()),
+                )
+                .child("Refresh"),
+        )
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(3.0))
+                .cursor_pointer()
+                .bg(if st.running {
+                    rgb(0x7f1d1d)
+                } else {
+                    theme.accent
+                })
+                .hover(|s| {
+                    s.bg(if st.running {
+                        rgb(0x991b1b)
+                    } else {
+                        theme.accent_hover
+                    })
+                })
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(0xffffff))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|_this, _e, _w, cx| {
+                        if intercept_proxy::status().running {
+                            proxy_stop();
+                        } else {
+                            proxy_start(8080);
+                        }
+                        cx.notify();
+                    }),
+                )
+                .child(if st.running { "Stop" } else { "Start" }),
         )
 }

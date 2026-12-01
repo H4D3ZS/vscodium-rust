@@ -1,6 +1,9 @@
 use super::*;
 
-pub(super) fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) -> impl IntoElement {
+pub(super) fn render_overview_tab(
+    state: &HadesNativeState,
+    theme: &crate::theme::Theme,
+) -> impl IntoElement {
     let workspace_open = state.workspace.is_open;
     let kortex_up = state.inference.server_running;
     let gate_summary = format!(
@@ -15,7 +18,11 @@ pub(super) fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme
         } else {
             "ask"
         },
-        if state.settings.require_plan_approval { "on" } else { "off" }
+        if state.settings.require_plan_approval {
+            "on"
+        } else {
+            "off"
+        }
     );
 
     div()
@@ -63,4 +70,3 @@ pub(super) fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme
             theme,
         ))
 }
-
