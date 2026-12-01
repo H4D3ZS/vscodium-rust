@@ -62,7 +62,10 @@ const ALLOWED_KEYS: &[&str] = &[
 ];
 
 pub fn tier_of(tool: &str) -> Option<Tier> {
-    TOOLS.iter().find(|(name, _)| *name == tool).map(|(_, tier)| *tier)
+    TOOLS
+        .iter()
+        .find(|(name, _)| *name == tool)
+        .map(|(_, tier)| *tier)
 }
 
 /// True if any string in `value` names a credential attack.
@@ -70,7 +73,9 @@ fn mentions_credential_attack(value: &Value) -> bool {
     match value {
         Value::String(s) => is_credential_attack(s),
         Value::Array(items) => items.iter().any(mentions_credential_attack),
-        Value::Object(map) => map.iter().any(|(k, v)| is_credential_attack(k) || mentions_credential_attack(v)),
+        Value::Object(map) => map
+            .iter()
+            .any(|(k, v)| is_credential_attack(k) || mentions_credential_attack(v)),
         _ => false,
     }
 }
@@ -93,29 +98,55 @@ fn clean_path(path: &str) -> bool {
 
 fn domains_of(loaded: &LoadedEngagement) -> Vec<Value> {
     let plain = |e: &&String| !e.contains("://") && !e.contains('/');
-    loaded.engagement.in_scope.iter().filter(plain).map(|e| Value::String(e.clone())).collect()
+    loaded
+        .engagement
+        .in_scope
+        .iter()
+        .filter(plain)
+        .map(|e| Value::String(e.clone()))
+        .collect()
 }
 
-fn review_args(loaded: &LoadedEngagement, tool: &str, tier: Tier, args: Value) -> Result<Reviewed, String> {
+fn review_args(
+    loaded: &LoadedEngagement,
+    tool: &str,
+    tier: Tier,
+    args: Value,
+) -> Result<Reviewed, String> {
     let mut map = match args {
         Value::Object(m) => m,
         Value::Null => Map::new(),
         _ => return Err("arguments must be a JSON object".into()),
     };
     if let Some(key) = map.keys().find(|k| !ALLOWED_KEYS.contains(&k.as_str())) {
-        return Err(format!("argument '{key}' is not allowed by the scope guard"));
+        return Err(format!(
+            "argument '{key}' is not allowed by the scope guard"
+        ));
     }
-    let attack = is_credential_attack(tool) || mentions_credential_attack(&Value::Object(map.clone()));
-    let tier = if attack { Tier::DestructiveManual } else { tier };
+    let attack =
+        is_credential_attack(tool) || mentions_credential_attack(&Value::Object(map.clone()));
+    let tier = if attack {
+        Tier::DestructiveManual
+    } else {
+        tier
+    };
     let mut targets = Vec::new();
-    if let Some(target) = map.get("target").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+    if let Some(target) = map
+        .get("target")
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+    {
         loaded.scope.check(target)?;
         targets.push(target.to_string());
     }
     if tier > Tier::Passive {
         check_exclusions(loaded, tool)?;
     }
-    if map.get("path").and_then(Value::as_str).is_some_and(|p| !clean_path(p)) {
+    if map
+        .get("path")
+        .and_then(Value::as_str)
+        .is_some_and(|p| !clean_path(p))
+    {
         return Err("`path` must be relative and stay inside the findings folder".into());
     }
     // The server's own scope and approval flags are set by us, never the model.
@@ -126,7 +157,11 @@ fn review_args(loaded: &LoadedEngagement, tool: &str, tier: Tier, args: Value) -
     if tier > Tier::Passive {
         map.insert("approve".into(), Value::Bool(true));
     }
-    Ok(Reviewed { args: Value::Object(map), tier, targets })
+    Ok(Reviewed {
+        args: Value::Object(map),
+        tier,
+        targets,
+    })
 }
 
 pub struct BugBountyPolicy;
@@ -140,13 +175,20 @@ impl HarnessPolicy for BugBountyPolicy {
         "claude-bug-bounty"
     }
 
-    fn review(&self, loaded: &LoadedEngagement, tool: &str, args: Value) -> Result<Reviewed, String> {
+    fn review(
+        &self,
+        loaded: &LoadedEngagement,
+        tool: &str,
+        args: Value,
+    ) -> Result<Reviewed, String> {
         // A credential-attack tool name is refused-until-approved even if unlisted.
         let tier = match (tier_of(tool), is_credential_attack(tool)) {
             (Some(tier), _) => tier,
             (None, true) => Tier::DestructiveManual,
             (None, false) => {
-                return Err(format!("'{tool}' is blocked: the scope guard has no rules for it"));
+                return Err(format!(
+                    "'{tool}' is blocked: the scope guard has no rules for it"
+                ));
             }
         };
         review_args(loaded, tool, tier, args)

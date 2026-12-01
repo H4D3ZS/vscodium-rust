@@ -40,7 +40,10 @@ fn expand_climbs_word_brackets_line_and_document() {
     assert_eq!(seen[1], "a, bar");
     assert_eq!(seen[2], "(a, bar)");
     assert!(seen.contains(&"let x = foo(a, bar);".to_string()));
-    assert_eq!(seen.last().unwrap(), "fn main() {\n    let x = foo(a, bar);\n}");
+    assert_eq!(
+        seen.last().unwrap(),
+        "fn main() {\n    let x = foo(a, bar);\n}"
+    );
     // Strictly growing: no step repeats.
     let mut unique = seen.clone();
     unique.dedup();
@@ -104,7 +107,11 @@ fn utf16_columns_round_trip_around_astral_chars() {
 }
 
 fn entry(path: &str, row: usize) -> NavEntry {
-    NavEntry { path: path.into(), row, col: 0 }
+    NavEntry {
+        path: path.into(),
+        row,
+        col: 0,
+    }
 }
 
 #[test]
@@ -167,7 +174,13 @@ fn forget_drops_entries_for_a_deleted_file() {
 
 #[test]
 fn closed_tabs_reopen_newest_first_without_duplicates_and_are_bounded() {
-    let tab = |p: &str| ClosedTab { path: p.into(), row: 0, col: 0, index: 0, pinned: false };
+    let tab = |p: &str| ClosedTab {
+        path: p.into(),
+        row: 0,
+        col: 0,
+        index: 0,
+        pinned: false,
+    };
     let mut c = ClosedTabs::default();
     c.push(tab("a"));
     c.push(tab("b"));

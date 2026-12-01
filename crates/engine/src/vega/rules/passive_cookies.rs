@@ -5,8 +5,16 @@ use super::{uri_path, Finding, FnRule, ResponseRule};
 use crate::vega::model::{HttpRequest, HttpResponse};
 
 pub fn register(v: &mut Vec<Box<dyn ResponseRule>>) {
-    v.push(Box::new(FnRule { id: "vinfo-cookie", name: "Cookie Security Module", f: cookie_flags }));
-    v.push(Box::new(FnRule { id: "vinfo-cookie-scope", name: "Cookie Scope Detection", f: cookie_scope }));
+    v.push(Box::new(FnRule {
+        id: "vinfo-cookie",
+        name: "Cookie Security Module",
+        f: cookie_flags,
+    }));
+    v.push(Box::new(FnRule {
+        id: "vinfo-cookie-scope",
+        name: "Cookie Scope Detection",
+        f: cookie_scope,
+    }));
 }
 
 struct Cookie {
@@ -23,8 +31,21 @@ fn parse_cookies(res: &HttpResponse) -> Vec<Cookie> {
         .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
         .map(|(_, raw)| {
             let mut parts = raw.split(';');
-            let name = parts.next().unwrap_or("").split('=').next().unwrap_or("").trim().to_string();
-            let mut c = Cookie { header: raw.clone(), name, domain: None, path: String::new(), secure: false };
+            let name = parts
+                .next()
+                .unwrap_or("")
+                .split('=')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let mut c = Cookie {
+                header: raw.clone(),
+                name,
+                domain: None,
+                path: String::new(),
+                secure: false,
+            };
             for attr in parts {
                 let (k, v) = attr.split_once('=').unwrap_or((attr, ""));
                 match k.trim().to_ascii_lowercase().as_str() {
@@ -40,9 +61,23 @@ fn parse_cookies(res: &HttpResponse) -> Vec<Cookie> {
 }
 
 const SESSION_MARKERS: [&str; 17] = [
-    "ASP.NET_SessionId", "ASPSESSIONID", "sessionid", "_session", "JSESSIONID", "PHPSESSID", "symfony",
-    "PD-H-SESSION-ID", "PD-S-SESSION-ID", "SITESERVER", "cfid", "cftoken", "jsessionid", "sessid", "sid",
-    "viewstate", "zenid",
+    "ASP.NET_SessionId",
+    "ASPSESSIONID",
+    "sessionid",
+    "_session",
+    "JSESSIONID",
+    "PHPSESSID",
+    "symfony",
+    "PD-H-SESSION-ID",
+    "PD-S-SESSION-ID",
+    "SITESERVER",
+    "cfid",
+    "cftoken",
+    "jsessionid",
+    "sessid",
+    "sid",
+    "viewstate",
+    "zenid",
 ];
 
 fn cookie_flags(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
@@ -55,7 +90,10 @@ fn cookie_flags(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
             let key = format!("{t}:{host}{}{}", c.name, c.path);
             Finding::new(t, &p, key, c.header.clone())
         };
-        let session_hits = SESSION_MARKERS.iter().filter(|m| c.header.contains(**m)).count();
+        let session_hits = SESSION_MARKERS
+            .iter()
+            .filter(|m| c.header.contains(**m))
+            .count();
         if !c.secure {
             (0..session_hits).for_each(|_| out.push(mk("vinfo-sessioncookie-secure")));
             if ssl && session_hits == 0 {
@@ -89,10 +127,17 @@ fn cookie_scope(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     }
     let p = uri_path(&req.uri);
     for c in parse_cookies(res) {
-        let Some(domain) = c.domain.as_deref().filter(|d| !d.is_empty()) else { continue };
+        let Some(domain) = c.domain.as_deref().filter(|d| !d.is_empty()) else {
+            continue;
+        };
         if too_liberal(&host, domain) {
             let key = format!("vinfo-cookie-scope{host}{}{domain}{}", c.name, c.path);
-            out.push(Finding::new("vinfo-cookie-scope", &p, key, c.header.clone()));
+            out.push(Finding::new(
+                "vinfo-cookie-scope",
+                &p,
+                key,
+                c.header.clone(),
+            ));
         }
     }
 }

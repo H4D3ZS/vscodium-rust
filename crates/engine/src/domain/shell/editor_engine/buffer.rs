@@ -155,7 +155,12 @@ impl PieceTable {
         self.pieces = if text.is_empty() {
             Vec::new()
         } else {
-            vec![Piece { source: BufferSource::Original, start: 0, length: text.len(), line_feeds }]
+            vec![Piece {
+                source: BufferSource::Original,
+                start: 0,
+                length: text.len(),
+                line_feeds,
+            }]
         };
         self.original = text;
         self.add = String::new();
@@ -372,7 +377,7 @@ mod tests {
         assert!(pt.original.len() + pt.add.len() <= doc.len() * 2 + 64 * 1024);
     }
 
-    use super::{PieceTable};
+    use super::PieceTable;
 
     #[test]
     fn test_piecetable_basic_insert_delete() {

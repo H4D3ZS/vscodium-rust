@@ -42,20 +42,22 @@ pub enum McpServerConfig {
     },
 }
 
-fn default_enabled() -> bool { true }
+fn default_enabled() -> bool {
+    true
+}
 
 impl McpServerConfig {
     pub fn enabled(&self) -> bool {
         match self {
             McpServerConfig::Stdio { enabled, .. } => *enabled,
-            McpServerConfig::Http  { enabled, .. } => *enabled,
+            McpServerConfig::Http { enabled, .. } => *enabled,
         }
     }
 
     pub fn set_enabled(&mut self, value: bool) {
         match self {
             McpServerConfig::Stdio { enabled, .. } => *enabled = value,
-            McpServerConfig::Http  { enabled, .. } => *enabled = value,
+            McpServerConfig::Http { enabled, .. } => *enabled = value,
         }
     }
 }
@@ -122,7 +124,11 @@ impl McpRegistry {
         Ok(())
     }
 
-    async fn add_server_internal(&self, name: &str, config: McpServerConfig) -> Result<McpServerConfig> {
+    async fn add_server_internal(
+        &self,
+        name: &str,
+        config: McpServerConfig,
+    ) -> Result<McpServerConfig> {
         if !config.enabled() {
             return Ok(config);
         }
@@ -148,7 +154,8 @@ impl McpRegistry {
                     .flatten()
                     .map(|p| p.to_string_lossy().into_owned());
                 let program = docker_path.as_deref().unwrap_or(command);
-                McpClient::spawn_with_env(program, args_refs, env, cwd_path).await
+                McpClient::spawn_with_env(program, args_refs, env, cwd_path)
+                    .await
                     .map_err(|e| {
                         anyhow::anyhow!(
                             "MCP server '{name}' failed to start ({command}): {e}. \
@@ -156,13 +163,14 @@ impl McpRegistry {
                         )
                     })?
             }
-            McpServerConfig::Http { server_url, .. } => McpClient::connect_http(server_url.clone())?,
+            McpServerConfig::Http { server_url, .. } => {
+                McpClient::connect_http(server_url.clone())?
+            }
         };
 
-        client
-            .list_all_tools()
-            .await
-            .map_err(|e| anyhow::anyhow!("MCP server '{name}' started but tools/list failed: {e}"))?;
+        client.list_all_tools().await.map_err(|e| {
+            anyhow::anyhow!("MCP server '{name}' started but tools/list failed: {e}")
+        })?;
 
         let mut servers = self.servers.write().await;
         servers.insert(name.to_string(), client);
@@ -199,12 +207,21 @@ impl McpRegistry {
     /// Connected servers, without holding the lock across slow requests.
     async fn connected(&self) -> Vec<(String, Arc<McpClient>)> {
         let servers = self.servers.read().await;
-        servers.iter().map(|(n, c)| (n.clone(), c.clone())).collect()
+        servers
+            .iter()
+            .map(|(n, c)| (n.clone(), c.clone()))
+            .collect()
     }
 
     /// `(enabled in config, connected)` for one server.
     pub async fn server_state(&self, name: &str) -> (bool, bool) {
-        let enabled = self.config.read().await.mcp_servers.get(name).is_some_and(|c| c.enabled());
+        let enabled = self
+            .config
+            .read()
+            .await
+            .mcp_servers
+            .get(name)
+            .is_some_and(|c| c.enabled());
         (enabled, self.servers.read().await.contains_key(name))
     }
 
@@ -240,23 +257,43 @@ impl McpRegistry {
         workspace: Option<&std::path::Path>,
     ) -> Result<Value> {
         for (server_name, server) in self.connected().await {
-            let Ok(tools) = server.list_all_tools().await else { continue };
+            let Ok(tools) = server.list_all_tools().await else {
+                continue;
+            };
             if !tools.iter().any(|t| t["name"].as_str() == Some(name)) {
                 continue;
             }
             let guarded = preset::advertises_opencyber(&tools)
-                || self.config.read().await.mcp_servers.get(&server_name)
+                || self
+                    .config
+                    .read()
+                    .await
+                    .mcp_servers
+                    .get(&server_name)
                     .is_some_and(|c| preset::is_opencyber_config(&server_name, c));
             if guarded {
                 let send = |cleared| async move { server.call_tool(name, cleared).await };
                 return self.guard.run(workspace, name, arguments, send).await;
             }
             let bounty = bounty_preset::advertises_bug_bounty(&tools)
-                || self.config.read().await.mcp_servers.get(&server_name)
+                || self
+                    .config
+                    .read()
+                    .await
+                    .mcp_servers
+                    .get(&server_name)
                     .is_some_and(|c| bounty_preset::is_bug_bounty_config(&server_name, c));
             if bounty {
                 let send = |cleared| async move { server.call_tool(name, cleared).await };
-                return Guard::run(&self.guard, &BugBountyPolicy, workspace, name, arguments, send).await;
+                return Guard::run(
+                    &self.guard,
+                    &BugBountyPolicy,
+                    workspace,
+                    name,
+                    arguments,
+                    send,
+                )
+                .await;
             }
             return server.call_tool(name, arguments).await;
         }
@@ -353,8 +390,8 @@ impl McpRegistry {
 
     /// Parse, persist, and reload running MCP clients from edited JSON.
     pub async fn write_config_text(&self, text: &str) -> Result<()> {
-        let parsed: McpConfig = serde_json::from_str(text)
-            .map_err(|e| anyhow::anyhow!("Invalid MCP JSON: {}", e))?;
+        let parsed: McpConfig =
+            serde_json::from_str(text).map_err(|e| anyhow::anyhow!("Invalid MCP JSON: {}", e))?;
         self.ensure_config_file()?;
         let pretty = serde_json::to_string_pretty(&parsed)?;
         std::fs::write(&self.config_path, &pretty)?;
@@ -362,7 +399,10 @@ impl McpRegistry {
         {
             let mut servers = self.servers.write().await;
             servers.clear();
-            self.ws.lock().unwrap_or_else(|e| e.into_inner()).forget_running();
+            self.ws
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .forget_running();
         }
         {
             let mut cfg = self.config.write().await;

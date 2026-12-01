@@ -8,7 +8,10 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 fn store_path(root: &Path) -> Option<PathBuf> {
     let dir = dirs::config_dir()?.join("vscodium-rust").join("debug");
-    Some(dir.join(format!("breakpoints-{}.json", dap::trust::workspace_id(root))))
+    Some(dir.join(format!(
+        "breakpoints-{}.json",
+        dap::trust::workspace_id(root)
+    )))
 }
 
 impl DebugState {
@@ -27,11 +30,15 @@ impl DebugState {
     }
 
     pub(super) fn persist(&self) {
-        let Some(path) = self.workspace.as_deref().and_then(store_path) else { return };
+        let Some(path) = self.workspace.as_deref().and_then(store_path) else {
+            return;
+        };
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let Ok(bytes) = serde_json::to_vec_pretty(&self.breakpoints) else { return };
+        let Ok(bytes) = serde_json::to_vec_pretty(&self.breakpoints) else {
+            return;
+        };
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, bytes).is_ok() {
             let _ = std::fs::rename(&tmp, &path);
@@ -58,6 +65,13 @@ mod tests {
         d.breakpoints[0].log_message = Some("hi {x}".into());
         let text = serde_json::to_string(&d.breakpoints).unwrap();
         let back: Vec<Breakpoint> = serde_json::from_str(&text).unwrap();
-        assert_eq!((back[0].line, back[0].condition.as_deref(), back[0].log_message.as_deref()), (3, Some("x > 1"), Some("hi {x}")));
+        assert_eq!(
+            (
+                back[0].line,
+                back[0].condition.as_deref(),
+                back[0].log_message.as_deref()
+            ),
+            (3, Some("x > 1"), Some("hi {x}"))
+        );
     }
 }

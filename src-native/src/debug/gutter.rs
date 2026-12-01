@@ -8,13 +8,25 @@ use gpui_kit::gpui::*;
 use std::sync::Arc;
 
 /// `path` is shared per frame, so each visible line costs one refcount bump.
-pub fn marker(theme: &Theme, has_bp: bool, stopped: bool, path: &Arc<str>, line: usize, cx: &mut Context<HadesAppView>) -> AnyElement {
+pub fn marker(
+    theme: &Theme,
+    has_bp: bool,
+    stopped: bool,
+    path: &Arc<str>,
+    line: usize,
+    cx: &mut Context<HadesAppView>,
+) -> AnyElement {
     let (p_click, p_right) = (path.clone(), path.clone());
     let glyph = if stopped {
         icon_12(IconName::ChevronRight, theme.status_yellow).into_any_element()
     } else {
         let dot = div().w(px(8.0)).h(px(8.0)).rounded_full();
-        if has_bp { dot.bg(theme.status_red) } else { dot.hover(|s| s.bg(theme.status_red.opacity(0.35))) }.into_any_element()
+        if has_bp {
+            dot.bg(theme.status_red)
+        } else {
+            dot.hover(|s| s.bg(theme.status_red.opacity(0.35)))
+        }
+        .into_any_element()
     };
     div()
         .w(px(12.0))
@@ -28,7 +40,9 @@ pub fn marker(theme: &Theme, has_bp: bool, stopped: bool, path: &Arc<str>, line:
             cx.listener(move |this, _e, _w, cx| {
                 let added = this.state.debug.toggle_breakpoint(&p_click, line);
                 let verb = if added { "added at" } else { "removed from" };
-                this.state.toast_manager.push_info(&format!("Breakpoint {verb} line {line}"));
+                this.state
+                    .toast_manager
+                    .push_info(&format!("Breakpoint {verb} line {line}"));
                 cx.notify();
             }),
         )

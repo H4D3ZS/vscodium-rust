@@ -69,11 +69,17 @@ impl Session {
     }
 
     pub fn param_name(&self) -> String {
-        self.ps.fuzzable_parameter().map(|p| p.name.clone()).unwrap_or_default()
+        self.ps
+            .fuzzable_parameter()
+            .map(|p| p.name.clone())
+            .unwrap_or_default()
     }
 
     pub fn param_value(&self) -> String {
-        self.ps.fuzzable_parameter().map(|p| p.value.clone()).unwrap_or_default()
+        self.ps
+            .fuzzable_parameter()
+            .map(|p| p.value.clone())
+            .unwrap_or_default()
     }
 
     pub fn req(&self, idx: u32) -> &HttpRequest {
@@ -141,8 +147,17 @@ impl Session {
 
     /// Dedupe key base shared by the SQL rules: `vinfo-sql-inject:<path>?<get|post>?<param>`.
     pub fn sql_key(&self) -> String {
-        let how = if self.ps.is_post_target { "post" } else { "get" };
-        format!("vinfo-sql-inject:{}?{}?{}", uri_path(&self.ps.uri), how, self.param_name())
+        let how = if self.ps.is_post_target {
+            "post"
+        } else {
+            "get"
+        };
+        format!(
+            "vinfo-sql-inject:{}?{}?{}",
+            uri_path(&self.ps.uri),
+            how,
+            self.param_name()
+        )
     }
 
     /// Request fuzzing the active parameter (value replaced, or appended to).
@@ -157,24 +172,48 @@ impl Session {
         self.build_altered(payload, append, encode_component)
     }
 
-    fn build_altered(&self, payload: &str, append: bool, enc: impl Fn(&str) -> String) -> HttpRequest {
+    fn build_altered(
+        &self,
+        payload: &str,
+        append: bool,
+        enc: impl Fn(&str) -> String,
+    ) -> HttpRequest {
         let idx = self.ps.fuzz_index.unwrap_or(0);
-        let fuzz = if append { format!("{}{}", self.param_value(), payload) } else { payload.to_string() };
+        let fuzz = if append {
+            format!("{}{}", self.param_value(), payload)
+        } else {
+            payload.to_string()
+        };
         let body = self
             .ps
             .params
             .iter()
             .enumerate()
-            .map(|(i, p)| format!("{}={}", enc(&p.name), enc(if i == idx { &fuzz } else { &p.value })))
+            .map(|(i, p)| {
+                format!(
+                    "{}={}",
+                    enc(&p.name),
+                    enc(if i == idx { &fuzz } else { &p.value })
+                )
+            })
             .collect::<Vec<_>>()
             .join("&");
         let base = self.ps.uri.split('?').next().unwrap_or("").to_string();
         if self.ps.is_post_target {
-            let mut r = HttpRequest { method: "POST".into(), uri: base, body, ..Default::default() };
+            let mut r = HttpRequest {
+                method: "POST".into(),
+                uri: base,
+                body,
+                ..Default::default()
+            };
             r.add_header("Content-Type", "application/x-www-form-urlencoded");
             r
         } else {
-            HttpRequest { method: "GET".into(), uri: format!("{base}?{body}"), ..Default::default() }
+            HttpRequest {
+                method: "GET".into(),
+                uri: format!("{base}?{body}"),
+                ..Default::default()
+            }
         }
     }
 
@@ -185,7 +224,11 @@ impl Session {
             (_, Some(p)) => format!("{}{}", origin(&self.ps.uri), p),
             _ => self.ps.uri.clone(),
         };
-        HttpRequest { method: method.into(), uri, ..Default::default() }
+        HttpRequest {
+            method: method.into(),
+            uri,
+            ..Default::default()
+        }
     }
 
     /// Path plus query of the path-state URI (`/` when absent), fragment dropped.

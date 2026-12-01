@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
-pub(crate) type Senders = Arc<Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>>;
+pub(crate) type Senders =
+    Arc<Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>>;
 
 /// Emit one `tool_permission_request` and wait up to 60 s; timeout = deny.
 pub(crate) async fn prompt_user(
@@ -23,9 +24,19 @@ pub(crate) async fn prompt_user(
     reason: &str,
     forced: bool,
 ) -> bool {
-    let tool_id = format!("{tool}-{}", uuid::Uuid::new_v4().to_string().chars().take(8).collect::<String>());
+    let tool_id = format!(
+        "{tool}-{}",
+        uuid::Uuid::new_v4()
+            .to_string()
+            .chars()
+            .take(8)
+            .collect::<String>()
+    );
     let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
-    senders.lock().unwrap_or_else(|e| e.into_inner()).insert(tool_id.clone(), tx);
+    senders
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(tool_id.clone(), tx);
     emit(
         "tool_permission_request",
         json!({
@@ -34,7 +45,10 @@ pub(crate) async fn prompt_user(
             "force_prompt": forced, "group": tool,
         }),
     );
-    tokio::time::timeout(std::time::Duration::from_secs(60), rx).await.unwrap_or(Ok(false)).unwrap_or(false)
+    tokio::time::timeout(std::time::Duration::from_secs(60), rx)
+        .await
+        .unwrap_or(Ok(false))
+        .unwrap_or(false)
 }
 
 /// Where prompts go: the shell's event sink. `attached` is false when no UI
@@ -49,7 +63,9 @@ pub struct StateChannel(pub Weak<EditorState>);
 
 impl UiChannel for StateChannel {
     fn attached(&self) -> bool {
-        self.0.upgrade().is_some_and(|s| s.event_sink.read().map(|g| g.is_some()).unwrap_or(false))
+        self.0
+            .upgrade()
+            .is_some_and(|s| s.event_sink.read().map(|g| g.is_some()).unwrap_or(false))
     }
     fn emit(&self, event: &str, payload: Value) {
         if let Some(s) = self.0.upgrade() {
@@ -66,7 +82,11 @@ pub struct UiApprovalHook {
 
 impl UiApprovalHook {
     pub fn new(ui: Arc<dyn UiChannel>, senders: Senders, auto_mode: Arc<AtomicBool>) -> Self {
-        Self { ui, senders, auto_mode }
+        Self {
+            ui,
+            senders,
+            auto_mode,
+        }
     }
 }
 
@@ -93,7 +113,16 @@ impl ApprovalHook for UiApprovalHook {
             ApprovalKind::WorkspaceSkill => ("load_workspace_skill", "dangerous", true),
         };
         let args = json!({ "subject": subject });
-        prompt_user(|e, p| self.ui.emit(e, p), &self.senders, tool, &args, level, detail, forced).await
+        prompt_user(
+            |e, p| self.ui.emit(e, p),
+            &self.senders,
+            tool,
+            &args,
+            level,
+            detail,
+            forced,
+        )
+        .await
     }
 }
 

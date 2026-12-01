@@ -59,7 +59,10 @@ impl HadesNativeState {
     /// Pushes the taint-guard switch to the engine right away.
     pub fn sync_taint_guard(&mut self) {
         if let Some(svc) = self.services.as_ref() {
-            svc.state.ai.engine.set_taint_guard(self.settings.auto_mode_taint_guard);
+            svc.state
+                .ai
+                .engine
+                .set_taint_guard(self.settings.auto_mode_taint_guard);
         }
     }
 
@@ -122,7 +125,9 @@ impl HadesNativeState {
     fn referenced_files_block(&self, trimmed: &str) -> String {
         let mut out = String::new();
         for word in trimmed.split_whitespace() {
-            let Some(rest) = word.strip_prefix('@') else { continue };
+            let Some(rest) = word.strip_prefix('@') else {
+                continue;
+            };
             if ["Web", "Perplexity", "Wiki", "Search", "Codebase", "Docs"].contains(&rest) {
                 continue;
             }
@@ -188,7 +193,10 @@ impl HadesNativeState {
             && self.models.agent_mode != "Chat"
             && self.models.agent_mode != "Ask"
         {
-            engine_messages.insert(0, engine_message("system", PLAN_APPROVAL_DIRECTIVE.to_string()));
+            engine_messages.insert(
+                0,
+                engine_message("system", PLAN_APPROVAL_DIRECTIVE.to_string()),
+            );
         }
         engine_messages
     }
@@ -236,7 +244,9 @@ impl HadesNativeState {
 
     pub fn api_keys_file_path() -> PathBuf {
         let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-        PathBuf::from(appdata).join("vscodium-rust").join("api_keys.json")
+        PathBuf::from(appdata)
+            .join("vscodium-rust")
+            .join("api_keys.json")
     }
 
     pub fn read_initial_api_key(json_key: &str, env_var: &str) -> String {
@@ -321,19 +331,27 @@ impl HadesNativeState {
         }
 
         let p = Self::api_keys_file_path();
-        let mut json_obj = if let Ok(content) = ::engine::domain::exfil::api_keys::read_to_string(&p) {
-            serde_json::from_str::<serde_json::Value>(&content).unwrap_or_else(|_| serde_json::json!({}))
-        } else {
-            serde_json::json!({})
-        };
+        let mut json_obj =
+            if let Ok(content) = ::engine::domain::exfil::api_keys::read_to_string(&p) {
+                serde_json::from_str::<serde_json::Value>(&content)
+                    .unwrap_or_else(|_| serde_json::json!({}))
+            } else {
+                serde_json::json!({})
+            };
 
         if let Some(map) = json_obj.as_object_mut() {
             map.insert(json_key.to_string(), serde_json::Value::String(trimmed));
             if json_key == "google" {
-                map.insert("gemini".to_string(), serde_json::Value::String(self.models.gemini_key.clone()));
+                map.insert(
+                    "gemini".to_string(),
+                    serde_json::Value::String(self.models.gemini_key.clone()),
+                );
             }
             if json_key == "modelscope" {
-                map.insert("modelscope_api_key".to_string(), serde_json::Value::String(self.models.modelscope_key.clone()));
+                map.insert(
+                    "modelscope_api_key".to_string(),
+                    serde_json::Value::String(self.models.modelscope_key.clone()),
+                );
             }
         }
 

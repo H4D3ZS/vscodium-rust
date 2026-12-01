@@ -30,7 +30,9 @@ pub(crate) fn write(ws: &Path, guard: &Guard, extra: &str) {
     let text = engagement_text(extra);
     std::fs::create_dir_all(ws.join(".opencyber")).unwrap();
     std::fs::write(ws.join(ENGAGEMENT_FILE), &text).unwrap();
-    guard.approve(ws, &engagement::parse(&text).unwrap().digest).unwrap();
+    guard
+        .approve(ws, &engagement::parse(&text).unwrap().digest)
+        .unwrap();
 }
 
 /// Tier chosen by the tool name; the target comes from `args.target`.
@@ -45,7 +47,12 @@ impl HarnessPolicy for Fake {
         "Fake"
     }
 
-    fn review(&self, loaded: &LoadedEngagement, tool: &str, args: Value) -> Result<Reviewed, String> {
+    fn review(
+        &self,
+        loaded: &LoadedEngagement,
+        tool: &str,
+        args: Value,
+    ) -> Result<Reviewed, String> {
         let tier = match tool {
             "passive" => Tier::Passive,
             "active" => Tier::Active,
@@ -57,7 +64,11 @@ impl HarnessPolicy for Fake {
         if let Some(t) = &target {
             loaded.scope.check(t)?;
         }
-        Ok(Reviewed { args, tier, targets: target.into_iter().collect() })
+        Ok(Reviewed {
+            args,
+            tier,
+            targets: target.into_iter().collect(),
+        })
     }
 }
 
@@ -80,16 +91,30 @@ fn old_engagement_files_still_parse_with_the_default_cap() {
 fn tiers_order_from_passive_to_destructive_and_only_that_needs_approval() {
     assert!(Tier::Passive < Tier::Active && Tier::Active < Tier::Intrusive);
     assert!(Tier::Intrusive < Tier::DestructiveManual);
-    assert!(Tier::DestructiveManual.needs_call_approval() && !Tier::Intrusive.needs_call_approval());
+    assert!(
+        Tier::DestructiveManual.needs_call_approval() && !Tier::Intrusive.needs_call_approval()
+    );
     assert_eq!(Tier::DestructiveManual.default_rate_per_min(), 10);
 }
 
 #[test]
 fn editing_the_engagement_file_invalidates_the_approval() {
     let (ws, guard) = approved("");
-    assert!(call(&guard, ws.path(), "active", json!({ "target": "a.example.com" })).is_ok());
+    assert!(call(
+        &guard,
+        ws.path(),
+        "active",
+        json!({ "target": "a.example.com" })
+    )
+    .is_ok());
     std::fs::write(ws.path().join(ENGAGEMENT_FILE), engagement_text("# edited")).unwrap();
-    let err = call(&guard, ws.path(), "active", json!({ "target": "a.example.com" })).unwrap_err();
+    let err = call(
+        &guard,
+        ws.path(),
+        "active",
+        json!({ "target": "a.example.com" }),
+    )
+    .unwrap_err();
     assert!(err.contains("not approved"), "{err}");
 }
 
@@ -97,7 +122,10 @@ fn editing_the_engagement_file_invalidates_the_approval() {
 fn scope_is_enforced_and_exclusions_win() {
     let (ws, guard) = approved("");
     for target in ["admin.example.com", "evil.net", "example.com", "10.0.1.5"] {
-        assert!(call(&guard, ws.path(), "active", json!({ "target": target })).is_err(), "{target}");
+        assert!(
+            call(&guard, ws.path(), "active", json!({ "target": target })).is_err(),
+            "{target}"
+        );
     }
     assert!(call(&guard, ws.path(), "active", json!({ "target": "10.0.0.5" })).is_ok());
 }
@@ -122,17 +150,35 @@ fn destructive_calls_queue_and_are_allowed_once_per_approval() {
     assert!(call(&guard, ws.path(), "destructive", args.clone()).is_err());
     let pending = guard.pending();
     assert_eq!(pending.len(), 1, "an identical call is queued once");
-    assert!(!pending[0].summary.contains("hunter2"), "{}", pending[0].summary);
+    assert!(
+        !pending[0].summary.contains("hunter2"),
+        "{}",
+        pending[0].summary
+    );
 
     assert!(guard.decide(pending[0].id, true));
     let other = json!({ "target": "b.example.com" });
-    assert!(call(&guard, ws.path(), "destructive", other).is_err(), "a grant covers one exact call");
+    assert!(
+        call(&guard, ws.path(), "destructive", other).is_err(),
+        "a grant covers one exact call"
+    );
     assert!(call(&guard, ws.path(), "destructive", args.clone()).is_ok());
-    assert!(call(&guard, ws.path(), "destructive", args.clone()).is_err(), "single use");
+    assert!(
+        call(&guard, ws.path(), "destructive", args.clone()).is_err(),
+        "single use"
+    );
 
-    let id = guard.pending().iter().find(|p| p.summary.contains("a.example.com")).unwrap().id;
+    let id = guard
+        .pending()
+        .iter()
+        .find(|p| p.summary.contains("a.example.com"))
+        .unwrap()
+        .id;
     assert!(guard.decide(id, false));
-    assert!(call(&guard, ws.path(), "destructive", args).is_err(), "a denied call stays blocked");
+    assert!(
+        call(&guard, ws.path(), "destructive", args).is_err(),
+        "a denied call stays blocked"
+    );
 }
 
 #[test]
@@ -169,9 +215,13 @@ fn the_breaker_stops_a_failing_harness_before_it_sends() {
             sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(json!({ "isError": true, "content": [] }))
         };
-        guard.run(&Fake, Some(ws.path()), "active", json!({}), send).await
+        guard
+            .run(&Fake, Some(ws.path()), "active", json!({}), send)
+            .await
     };
-    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
     for _ in 0..2 {
         assert!(rt.block_on(run()).is_ok());
     }
@@ -187,22 +237,46 @@ fn the_breaker_stops_a_failing_harness_before_it_sends() {
 fn evidence_is_redacted_and_names_the_harness() {
     let ws = tempfile::tempdir().unwrap();
     let args = json!({ "target": "a.example.com", "password": "hunter2", "note": "Bearer tok123" });
-    assert!(evidence::record_as("fake", ws.path(), ID, "active", "ok", &args, &json!({})));
+    assert!(evidence::record_as(
+        "fake",
+        ws.path(),
+        ID,
+        "active",
+        "ok",
+        &args,
+        &json!({})
+    ));
     let saved = &evidence::recent(ws.path(), ID, 1)[0];
     assert_eq!(saved["harness"], "fake");
     let text = saved.to_string();
-    assert!(!text.contains("hunter2") && !text.contains("tok123"), "{text}");
+    assert!(
+        !text.contains("hunter2") && !text.contains("tok123"),
+        "{text}"
+    );
 }
 
 #[test]
 fn the_shared_matcher_handles_hosts_wildcards_cidrs_and_urls() {
     let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let inc = strings(&["*.example.com", "198.51.100.0/24", "https://api.test.io/v1/"]);
+    let inc = strings(&[
+        "*.example.com",
+        "198.51.100.0/24",
+        "https://api.test.io/v1/",
+    ]);
     let scope = Scope::new(&inc, &strings(&["dev.example.com", "198.51.100.9"])).unwrap();
-    for ok in ["a.example.com", "198.51.100.8", "https://api.test.io/v1/users"] {
+    for ok in [
+        "a.example.com",
+        "198.51.100.8",
+        "https://api.test.io/v1/users",
+    ] {
         assert!(scope.check(ok).is_ok(), "{ok}");
     }
-    for bad in ["example.com", "dev.example.com", "198.51.100.9", "https://api.test.io/v2/"] {
+    for bad in [
+        "example.com",
+        "dev.example.com",
+        "198.51.100.9",
+        "https://api.test.io/v2/",
+    ] {
         assert!(scope.check(bad).is_err(), "{bad}");
     }
     assert!(Scope::new(&strings(&["0.0.0.0/0"]), &[]).is_err());

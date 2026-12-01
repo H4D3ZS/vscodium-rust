@@ -4,12 +4,17 @@ use std::path::Path;
 
 pub fn extract(archive: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    let name = archive.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let name = archive
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
     let file = std::fs::File::open(archive).map_err(|e| e.to_string())?;
     if name.ends_with(".zip") {
         extract_zip(file, dest)
     } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
-        tar::Archive::new(flate2::read::GzDecoder::new(file)).unpack(dest).map_err(|e| e.to_string())
+        tar::Archive::new(flate2::read::GzDecoder::new(file))
+            .unpack(dest)
+            .map_err(|e| e.to_string())
     } else {
         Err(format!("unsupported archive: {name}"))
     }
@@ -20,7 +25,9 @@ fn extract_zip(file: std::fs::File, dest: &Path) -> Result<(), String> {
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         // `enclosed_name` rejects `..` and absolute paths (zip-slip).
-        let Some(rel) = entry.enclosed_name() else { continue };
+        let Some(rel) = entry.enclosed_name() else {
+            continue;
+        };
         // Never materialise symlinks: a link entry could point outside `dest` and a later
         // entry would then write through it.
         if entry.is_symlink() {
@@ -69,7 +76,10 @@ mod tests {
     fn tar_gz_round_trip_keeps_exec_bit() {
         let dir = tempfile::tempdir().unwrap();
         let arc = dir.path().join("x.tar.gz");
-        let gz = flate2::write::GzEncoder::new(std::fs::File::create(&arc).unwrap(), flate2::Compression::fast());
+        let gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(&arc).unwrap(),
+            flate2::Compression::fast(),
+        );
         let mut b = tar::Builder::new(gz);
         let body = b"#!/bin/sh\n";
         let mut h = tar::Header::new_gnu();
@@ -86,7 +96,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&found).unwrap().permissions().mode() & 0o111, 0o111);
+            assert_eq!(
+                std::fs::metadata(&found).unwrap().permissions().mode() & 0o111,
+                0o111
+            );
         }
     }
 
@@ -137,7 +150,8 @@ mod tests {
         let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
         let opts = zip::write::SimpleFileOptions::default();
         // A symlink pointing out of the destination, then a file written "through" it.
-        w.add_symlink("link", outside.to_str().unwrap(), opts).unwrap();
+        w.add_symlink("link", outside.to_str().unwrap(), opts)
+            .unwrap();
         w.start_file("link/pwn.txt", opts).unwrap();
         w.write_all(b"x").unwrap();
         w.finish().unwrap();
@@ -147,7 +161,9 @@ mod tests {
         assert!(!outside.join("pwn.txt").exists(), "wrote through symlink");
         let link = out.join("link");
         assert!(
-            std::fs::symlink_metadata(&link).map(|m| !m.file_type().is_symlink()).unwrap_or(true),
+            std::fs::symlink_metadata(&link)
+                .map(|m| !m.file_type().is_symlink())
+                .unwrap_or(true),
             "symlink was created"
         );
     }
@@ -159,13 +175,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let arc = dir.path().join("x.zip");
         let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
-        w.start_file("tool", zip::write::SimpleFileOptions::default().unix_permissions(0o6755)).unwrap();
+        w.start_file(
+            "tool",
+            zip::write::SimpleFileOptions::default().unix_permissions(0o6755),
+        )
+        .unwrap();
         w.write_all(b"x").unwrap();
         w.finish().unwrap();
 
         let out = dir.path().join("out");
         extract(&arc, &out).unwrap();
-        let mode = std::fs::metadata(out.join("tool")).unwrap().permissions().mode();
+        let mode = std::fs::metadata(out.join("tool"))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o7000, 0, "special bits survived: {mode:o}");
         assert_eq!(mode & 0o111, 0o111, "exec bit kept");
     }
@@ -175,12 +198,16 @@ mod tests {
     /// local-header name decide where bytes land.
     #[test]
     fn zip_cloaking_local_header_name_mismatch_is_not_honoured() {
-        for (central, local) in [("benign.txt", "payload.sh"), ("aaaaaaaaaaaaa", "../escape.txt")] {
+        for (central, local) in [
+            ("benign.txt", "payload.sh"),
+            ("aaaaaaaaaaaaa", "../escape.txt"),
+        ] {
             assert_eq!(central.len(), local.len());
             let dir = tempfile::tempdir().unwrap();
             let arc = dir.path().join("x.zip");
             let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
-            w.start_file(central, zip::write::SimpleFileOptions::default()).unwrap();
+            w.start_file(central, zip::write::SimpleFileOptions::default())
+                .unwrap();
             w.write_all(b"data").unwrap();
             w.finish().unwrap();
 
@@ -194,10 +221,16 @@ mod tests {
             let res = extract(&arc, &out);
             let leaf = local.rsplit('/').next().unwrap();
             assert!(!dir.path().join(leaf).exists(), "escaped to {leaf}");
-            assert!(find_file(&out, leaf).is_none(), "extracted under local-header name {local}");
+            assert!(
+                find_file(&out, leaf).is_none(),
+                "extracted under local-header name {local}"
+            );
             // Either rejected outright, or extracted under the central-directory name only.
             if res.is_ok() {
-                assert!(find_file(&out, central).is_some(), "central-directory name not used");
+                assert!(
+                    find_file(&out, central).is_some(),
+                    "central-directory name not used"
+                );
             }
         }
     }

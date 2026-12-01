@@ -23,7 +23,12 @@ impl HarnessPolicy for OpenCyberPolicy {
         "OpenCyber"
     }
 
-    fn review(&self, loaded: &LoadedEngagement, tool: &str, args: Value) -> Result<Reviewed, String> {
+    fn review(
+        &self,
+        loaded: &LoadedEngagement,
+        tool: &str,
+        args: Value,
+    ) -> Result<Reviewed, String> {
         let args = policy::apply(loaded, tool, args)?;
         Ok(Reviewed {
             tier: policy::tier_of(tool, &args),
@@ -54,7 +59,9 @@ impl ScopeGuard {
         tool: &str,
         args: Value,
     ) -> Result<Value, String> {
-        let reviewed = self.0.authorize(&OpenCyberPolicy, loaded, workspace, tool, args);
+        let reviewed = self
+            .0
+            .authorize(&OpenCyberPolicy, loaded, workspace, tool, args);
         reviewed.map(|r| r.args)
     }
 
@@ -69,6 +76,8 @@ impl ScopeGuard {
         F: FnOnce(Value) -> Fut,
         Fut: Future<Output = anyhow::Result<Value>>,
     {
-        self.0.run(&OpenCyberPolicy, workspace, tool, args, send).await
+        self.0
+            .run(&OpenCyberPolicy, workspace, tool, args, send)
+            .await
     }
 }

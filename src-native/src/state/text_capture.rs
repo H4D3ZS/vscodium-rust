@@ -66,14 +66,14 @@ fn edit_text(text: &mut String, target: TextFieldCapture, key: &str, mods: (bool
         "space" | "Space" => text.push(' '),
         _ => {
             let is_named = key.len() > 1
-                && key.chars().all(|c| c.is_ascii_alphabetic() || c == '-' || c == '+' || c == '.');
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphabetic() || c == '-' || c == '+' || c == '.');
             match target {
                 TextFieldCapture::BrowserUrl
                 | TextFieldCapture::TerminalFilter
                 | TextFieldCapture::CraftUrl
-                | TextFieldCapture::CraftGoal => {
-                    edit_plain(text, key, is_named, mods)
-                }
+                | TextFieldCapture::CraftGoal => edit_plain(text, key, is_named, mods),
                 _ => edit_chord(text, key, is_named, mods),
             }
         }

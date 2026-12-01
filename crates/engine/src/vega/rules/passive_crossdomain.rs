@@ -5,7 +5,11 @@ use super::{uri_path, Finding, FnRule, ResponseRule};
 use crate::vega::model::{HttpRequest, HttpResponse};
 
 pub fn register(v: &mut Vec<Box<dyn ResponseRule>>) {
-    v.push(Box::new(FnRule { id: "vinfo-crossdomain", name: "Insecure Cross-Domain Policy", f: crossdomain }));
+    v.push(Box::new(FnRule {
+        id: "vinfo-crossdomain",
+        name: "Insecure Cross-Domain Policy",
+        f: crossdomain,
+    }));
 }
 
 fn crossdomain(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
@@ -16,7 +20,12 @@ fn crossdomain(req: &HttpRequest, res: &HttpResponse, out: &mut Vec<Finding>) {
     let tld = re!(r"^\*.[0-9A-Za-z_]{2,6}$");
     let mut raise = |kind: &str| {
         let key = format!("vinfo-crossdomain-{kind}{p}");
-        out.push(Finding::new(&format!("vinfo-crossdomain-{kind}"), &p, key, res.body.clone()));
+        out.push(Finding::new(
+            &format!("vinfo-crossdomain-{kind}"),
+            &p,
+            key,
+            res.body.clone(),
+        ));
     };
     let body = &res.body;
     for t in elements(body, "site-control") {

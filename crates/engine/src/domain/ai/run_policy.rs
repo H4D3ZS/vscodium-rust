@@ -24,12 +24,22 @@ pub struct BudgetLimits {
 
 impl Default for BudgetLimits {
     fn default() -> Self {
-        Self { max_tokens: 4_000_000, max_cost_usd: 10.0, max_secs: 3 * 60 * 60, max_subagents: 24 }
+        Self {
+            max_tokens: 4_000_000,
+            max_cost_usd: 10.0,
+            max_secs: 3 * 60 * 60,
+            max_subagents: 24,
+        }
     }
 }
 
 fn env_num<T: std::str::FromStr + PartialOrd + Default>(key: &str) -> Option<T> {
-    std::env::var(key).ok()?.trim().parse::<T>().ok().filter(|n| *n > T::default())
+    std::env::var(key)
+        .ok()?
+        .trim()
+        .parse::<T>()
+        .ok()
+        .filter(|n| *n > T::default())
 }
 
 impl BudgetLimits {
@@ -59,7 +69,10 @@ impl Default for RunPolicy {
     fn default() -> Self {
         Self {
             auto_mode: AtomicBool::new(true),
-            taint_guard: AtomicBool::new(crate::domain::ai::env_flag::on("KORTEX_AUTO_TAINT_GUARD", true)),
+            taint_guard: AtomicBool::new(crate::domain::ai::env_flag::on(
+                "KORTEX_AUTO_TAINT_GUARD",
+                true,
+            )),
             limits: RwLock::new(BudgetLimits::from_env()),
             subagents_this_run: AtomicUsize::new(0),
         }
@@ -111,9 +124,15 @@ mod tests {
     fn auto_mode_defaults_on_and_subagents_are_capped() {
         let p = RunPolicy::default();
         assert!(p.auto_mode() && p.taint_guard());
-        p.set_limits(BudgetLimits { max_subagents: 3, ..BudgetLimits::default() });
+        p.set_limits(BudgetLimits {
+            max_subagents: 3,
+            ..BudgetLimits::default()
+        });
         assert!(p.charge_subagents(2).is_ok());
-        assert!(p.charge_subagents(2).is_err(), "fan-out past the cap must be refused");
+        assert!(
+            p.charge_subagents(2).is_err(),
+            "fan-out past the cap must be refused"
+        );
         assert!(p.charge_subagents(1).is_ok());
         p.reset_run();
         assert!(p.charge_subagents(3).is_ok());

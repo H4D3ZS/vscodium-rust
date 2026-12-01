@@ -5,9 +5,7 @@ impl TerminalState {
         if self.input_caret > self.input.len() {
             self.input_caret = self.input.len();
         }
-        while self.input_caret > 0
-            && !self.input.is_char_boundary(self.input_caret)
-        {
+        while self.input_caret > 0 && !self.input.is_char_boundary(self.input_caret) {
             self.input_caret -= 1;
         }
     }

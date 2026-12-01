@@ -20,7 +20,10 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
         }
         let ft = entry.file_type()?;
         if ft.is_symlink() {
-            return Err(io::Error::other(format!("symlink in skill tree: {}", entry.path().display())));
+            return Err(io::Error::other(format!(
+                "symlink in skill tree: {}",
+                entry.path().display()
+            )));
         }
         if ft.is_dir() {
             collect(&entry.path(), out)?;
@@ -44,7 +47,11 @@ pub fn hash_roots(base: &Path, roots: &[&str]) -> io::Result<String> {
     let mut named: Vec<(String, PathBuf)> = files
         .into_iter()
         .map(|p| {
-            let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+            let rel = p
+                .strip_prefix(base)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .replace('\\', "/");
             (rel, p)
         })
         .collect();
@@ -71,7 +78,8 @@ mod tests {
     use super::*;
 
     /// Same vector as the xtask test: pins the algorithm across both crates.
-    pub const FIXTURE_HASH: &str = "5315fecbd501d7b2ad9922e2b1561c229aa6f0752c331fd6127bce26c89f7b7a";
+    pub const FIXTURE_HASH: &str =
+        "5315fecbd501d7b2ad9922e2b1561c229aa6f0752c331fd6127bce26c89f7b7a";
 
     pub fn fixture(dir: &Path) {
         std::fs::create_dir_all(dir.join("skills/a")).unwrap();
@@ -88,7 +96,10 @@ mod tests {
         let h = hash_roots(tmp.path(), &["skills", "optional-skills"]).unwrap();
         assert_eq!(h, FIXTURE_HASH);
         std::fs::write(tmp.path().join("skills/a/SKILL.md"), "alpha!").unwrap();
-        assert_ne!(hash_roots(tmp.path(), &["skills", "optional-skills"]).unwrap(), h);
+        assert_ne!(
+            hash_roots(tmp.path(), &["skills", "optional-skills"]).unwrap(),
+            h
+        );
     }
 
     #[cfg(unix)]

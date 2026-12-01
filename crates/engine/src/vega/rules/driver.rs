@@ -28,7 +28,12 @@ impl<'a> Driver<'a> {
     pub fn new(rule: &'a dyn InjectionRule, ps: &PathState, baseline: HttpResponse) -> Self {
         let mut session = Session::new(ps, baseline);
         let queue = rule.start(&mut session);
-        Self { rule, session, queue, fetched: 0 }
+        Self {
+            rule,
+            session,
+            queue,
+            fetched: 0,
+        }
     }
 
     /// Probes not yet sent (same slot never goes out twice), capped by `MAX_FETCHES`.
@@ -58,7 +63,12 @@ impl<'a> Driver<'a> {
     }
 
     pub fn finish(self) -> Outcome {
-        let saved = self.session.saved().iter().map(|(i, s)| (*i, s.req.clone(), s.res.clone())).collect();
+        let saved = self
+            .session
+            .saved()
+            .iter()
+            .map(|(i, s)| (*i, s.req.clone(), s.res.clone()))
+            .collect();
         Outcome {
             findings: self.session.findings,
             checks: self.session.checks,

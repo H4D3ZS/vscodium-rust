@@ -11,7 +11,8 @@ fn builtin_syntax(language: &str) -> Option<Option<(&'static str, &'static str)>
         "html" | "xml" | "markdown" => ("<!--", "-->"),
         "css" | "scss" => ("/*", "*/"),
         "json" => return Some(None),
-        "rust" | "c" | "cpp" | "java" | "javascript" | "typescript" | "go" | "swift" | "kotlin" | "zig" | "csharp" => ("//", ""),
+        "rust" | "c" | "cpp" | "java" | "javascript" | "typescript" | "go" | "swift" | "kotlin"
+        | "zig" | "csharp" => ("//", ""),
         _ => return None,
     }))
 }
@@ -22,7 +23,9 @@ pub fn comment_syntax(language: &str) -> Option<(String, String)> {
     if let Some(known) = builtin_syntax(language) {
         return known.map(|(a, b)| (a.to_string(), b.to_string()));
     }
-    if let Some(cfg) = ::engine::domain::shell::editor_engine::lsp::ext_servers::language_config(language) {
+    if let Some(cfg) =
+        ::engine::domain::shell::editor_engine::lsp::ext_servers::language_config(language)
+    {
         if let Some(l) = cfg.line_comment {
             return Some((l, String::new()));
         }
@@ -69,7 +72,11 @@ pub fn toggle_comment(lines: &[String], sel: Selection, language: &str) -> Optio
             let chars: Vec<char> = line.chars().collect();
             let head: String = chars[..col].iter().collect();
             let tail: String = chars[col..].iter().collect();
-            let sfx = if suffix.is_empty() { String::new() } else { format!(" {suffix}") };
+            let sfx = if suffix.is_empty() {
+                String::new()
+            } else {
+                format!(" {suffix}")
+            };
             rows.push(format!("{head}{prefix} {tail}{sfx}"));
             shifts.push((col, prefix.chars().count() as isize + 1));
         }
@@ -79,11 +86,20 @@ pub fn toggle_comment(lines: &[String], sel: Selection, language: &str) -> Optio
             return p;
         }
         let (at, d) = shifts[p.row - a];
-        let new = if p.col >= at { (p.col as isize + d).max(at as isize) } else { p.col as isize };
+        let new = if p.col >= at {
+            (p.col as isize + d).max(at as isize)
+        } else {
+            p.col as isize
+        };
         Position::new(p.row, new as usize)
     };
     let text = rows_to_text(&rows, b + 1 == lines.len(), is_crlf(lines));
-    Some(LineEdit { first: a, last: b, text, sel: Selection::new(adjust(sel.anchor), adjust(sel.active)) })
+    Some(LineEdit {
+        first: a,
+        last: b,
+        text,
+        sel: Selection::new(adjust(sel.anchor), adjust(sel.active)),
+    })
 }
 
 /// Remove the comment markers from `line`: (new row, column of the prefix,

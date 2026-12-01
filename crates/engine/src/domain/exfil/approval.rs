@@ -63,7 +63,10 @@ pub async fn request(kind: ApprovalKind, subject: &str, detail: &str) -> bool {
 
 /// True when `subject` was already approved for `kind`.
 pub fn is_granted(kind: ApprovalKind, subject: &str) -> bool {
-    granted().lock().map(|g| g.contains(&(kind, subject.to_string()))).unwrap_or(false)
+    granted()
+        .lock()
+        .map(|g| g.contains(&(kind, subject.to_string())))
+        .unwrap_or(false)
 }
 
 /// Forget an approval (the settings "Approved web hosts" remove button).
@@ -77,7 +80,12 @@ pub fn revoke(kind: ApprovalKind, subject: &str) {
 pub fn granted_subjects(kind: ApprovalKind) -> Vec<String> {
     let mut v: Vec<String> = granted()
         .lock()
-        .map(|g| g.iter().filter(|(k, _)| *k == kind).map(|(_, s)| s.clone()).collect())
+        .map(|g| {
+            g.iter()
+                .filter(|(k, _)| *k == kind)
+                .map(|(_, s)| s.clone())
+                .collect()
+        })
         .unwrap_or_default();
     v.sort();
     v
@@ -85,7 +93,11 @@ pub fn granted_subjects(kind: ApprovalKind) -> Vec<String> {
 
 /// Why a request was refused, for the error shown to the model and the user.
 pub fn why_denied() -> &'static str {
-    let attached = hook().read().ok().and_then(|g| g.clone()).is_some_and(|h| h.available());
+    let attached = hook()
+        .read()
+        .ok()
+        .and_then(|g| g.clone())
+        .is_some_and(|h| h.available());
     if attached {
         "the user declined"
     } else {

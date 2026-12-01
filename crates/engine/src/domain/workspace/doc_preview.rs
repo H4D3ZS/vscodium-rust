@@ -117,7 +117,8 @@ pub fn classify_bytes(bytes: &[u8]) -> PreviewKind {
 /// reviewable inside the editor, which is the job here.
 pub fn extract_office_text(bytes: &[u8], kind: OfficeKind) -> Result<String, String> {
     let reader = std::io::Cursor::new(bytes);
-    let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("not a readable container: {e}"))?;
+    let mut zip =
+        zip::ZipArchive::new(reader).map_err(|e| format!("not a readable container: {e}"))?;
 
     match kind {
         OfficeKind::Docx => {
@@ -129,7 +130,11 @@ pub fn extract_office_text(bytes: &[u8], kind: OfficeKind) -> Result<String, Str
             let strings = shared_strings(&shared);
             // Sheets are numbered; take them in order and label each one.
             let mut sheets: Vec<String> = (0..zip.len())
-                .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().unwrap_or_default().to_string()))
+                .filter_map(|i| {
+                    zip.by_index(i)
+                        .ok()
+                        .map(|f| f.name().unwrap_or_default().to_string())
+                })
                 .filter(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
                 .collect();
             sheets.sort();
@@ -147,7 +152,11 @@ pub fn extract_office_text(bytes: &[u8], kind: OfficeKind) -> Result<String, Str
         }
         OfficeKind::Pptx => {
             let mut slides: Vec<String> = (0..zip.len())
-                .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().unwrap_or_default().to_string()))
+                .filter_map(|i| {
+                    zip.by_index(i)
+                        .ok()
+                        .map(|f| f.name().unwrap_or_default().to_string())
+                })
                 .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
                 .collect();
             // "slide2" must not sort after "slide10".
@@ -309,7 +318,8 @@ mod tests {
         {
             let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
             for (name, body) in entries {
-                w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+                w.start_file(*name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
                 w.write_all(body.as_bytes()).unwrap();
             }
             w.finish().unwrap();
@@ -321,8 +331,14 @@ mod tests {
     fn classifies_by_extension_then_by_magic() {
         assert_eq!(classify(Path::new("a/b.rs")), PreviewKind::Text);
         assert_eq!(classify(Path::new("a/B.PNG")), PreviewKind::Image);
-        assert_eq!(classify(Path::new("x.docx")), PreviewKind::Office(OfficeKind::Docx));
-        assert_eq!(classify(Path::new("x.xlsm")), PreviewKind::Office(OfficeKind::Xlsx));
+        assert_eq!(
+            classify(Path::new("x.docx")),
+            PreviewKind::Office(OfficeKind::Docx)
+        );
+        assert_eq!(
+            classify(Path::new("x.xlsm")),
+            PreviewKind::Office(OfficeKind::Xlsx)
+        );
         assert_eq!(classify(Path::new("x.pdf")), PreviewKind::External("PDF"));
 
         // No extension: fall back to the bytes.
@@ -392,10 +408,16 @@ mod tests {
     fn docx_ignores_non_paragraph_tags_that_share_the_prefix() {
         // <w:pPr> is paragraph *properties*; its text must not become a line,
         // and it must not hide the paragraph that follows.
-        let doc = "<w:body><w:pPr><w:ind/></w:pPr><w:p><w:r><w:t>only line</w:t></w:r></w:p></w:body>";
+        let doc =
+            "<w:body><w:pPr><w:ind/></w:pPr><w:p><w:r><w:t>only line</w:t></w:r></w:p></w:body>";
         let bytes = zip_of(&[("word/document.xml", doc)]);
         let text = extract_office_text(&bytes, OfficeKind::Docx).unwrap();
-        assert_eq!(text.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>(), vec!["only line"]);
+        assert_eq!(
+            text.lines()
+                .filter(|l| !l.trim().is_empty())
+                .collect::<Vec<_>>(),
+            vec!["only line"]
+        );
     }
 
     #[test]

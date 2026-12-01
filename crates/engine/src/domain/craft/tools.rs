@@ -17,7 +17,13 @@ use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 use std::path::Path;
 
-pub const NAMES: [&str; 5] = ["craft_study", "craft_build", "craft_check", "craft_status", "craft_ready"];
+pub const NAMES: [&str; 5] = [
+    "craft_study",
+    "craft_build",
+    "craft_check",
+    "craft_status",
+    "craft_ready",
+];
 
 pub fn definitions() -> Vec<ToolDefinition> {
     let td = |name: &str, desc: &str, props: Value, required: &[&str]| ToolDefinition {
@@ -49,27 +55,49 @@ fn compact(s: &Status) -> Value {
 
 pub async fn handle(workspace: &Path, name: &str, args: Value) -> Result<Value> {
     let craft = shared(workspace);
-    let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let text = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
     match name {
         "craft_study" => {
             let url = text("url").ok_or_else(|| anyhow!("missing url"))?;
-            let report = craft.study(Target::Website(url.into())).await.map_err(|e| anyhow!(e))?;
-            Ok(json!({ "notice": safety::NOTICE, "reference_dir": report.reference_dir, "widths": report.widths, "files": report.files }))
+            let report = craft
+                .study(Target::Website(url.into()))
+                .await
+                .map_err(|e| anyhow!(e))?;
+            Ok(
+                json!({ "notice": safety::NOTICE, "reference_dir": report.reference_dir, "widths": report.widths, "files": report.files }),
+            )
         }
         "craft_build" => {
-            let plan = craft.plan().ok_or_else(|| anyhow!("run craft_study first"))?;
-            let plan = super::Plan { goal: text("goal").unwrap_or(&plan.goal).into(), ..plan };
+            let plan = craft
+                .plan()
+                .ok_or_else(|| anyhow!("run craft_study first"))?;
+            let plan = super::Plan {
+                goal: text("goal").unwrap_or(&plan.goal).into(),
+                ..plan
+            };
             match text("agent").unwrap_or("builtin") {
-                "builtin" => Ok(json!({ "brief": brief::first_build(&plan), "root": plan.output_dir })),
+                "builtin" => {
+                    Ok(json!({ "brief": brief::first_build(&plan), "root": plan.output_dir }))
+                }
                 id => {
-                    craft.start_build(plan, AgentChoice::Acp(id.into())).await.map_err(|e| anyhow!(e))?;
+                    craft
+                        .start_build(plan, AgentChoice::Acp(id.into()))
+                        .await
+                        .map_err(|e| anyhow!(e))?;
                     Ok(json!({ "started": id, "next": "poll craft_status" }))
                 }
             }
         }
         "craft_check" => {
             let r = craft.check_latest().await.map_err(|e| anyhow!(e))?;
-            Ok(json!({ "overall": r.overall.round(), "passed": r.passed, "scores": r.scores.iter().map(|w| json!({"width": w.width, "similarity": w.similarity.round()})).collect::<Vec<_>>(), "notes": r.notes }))
+            Ok(
+                json!({ "overall": r.overall.round(), "passed": r.passed, "scores": r.scores.iter().map(|w| json!({"width": w.width, "similarity": w.similarity.round()})).collect::<Vec<_>>(), "notes": r.notes }),
+            )
         }
         "craft_status" => Ok(compact(&craft.status())),
         "craft_ready" => {

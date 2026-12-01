@@ -35,7 +35,12 @@ fn trace_on(s: &mut Session, idx: u32) -> Vec<Probe> {
     let res = s.res(idx).clone();
     if res.body.contains("TRACE") && res.body.contains("OSS1FR4GE") {
         let server = res.first_header("Server").map(|h| h.1).unwrap_or_default();
-        let f = Finding::new("vinfo-http-trace", &server, format!("{TRACE_KEY}{server}"), res.body);
+        let f = Finding::new(
+            "vinfo-http-trace",
+            &server,
+            format!("{TRACE_KEY}{server}"),
+            res.body,
+        );
         s.alert(f);
     }
     Vec::new()
@@ -46,7 +51,10 @@ fn policy_start(s: &mut Session) -> Vec<Probe> {
     if !(root || !s.is_parametric()) {
         return Vec::new();
     }
-    vec![Probe { index: 0, req: s.raw_request("GET", None, Some("/crossdomain.xml")) }]
+    vec![Probe {
+        index: 0,
+        req: s.raw_request("GET", None, Some("/crossdomain.xml")),
+    }]
 }
 
 /// The fetched policy file goes through the passive rules (`vinfo-crossdomain`).

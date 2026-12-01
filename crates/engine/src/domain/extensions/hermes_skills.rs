@@ -77,7 +77,10 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
     for root in repo_roots() {
         for (rel, tag) in [
             ("third_party/hermes-agent/skills", "hermes-bundled"),
-            ("third_party/hermes-agent/optional-skills", "hermes-optional"),
+            (
+                "third_party/hermes-agent/optional-skills",
+                "hermes-optional",
+            ),
             ("crates/engine/bundles/re-skills", "re"),
             ("bundles/re-skills", "re"),
             ("crates/engine/bundles/dev-skills", "dev"),
@@ -97,7 +100,11 @@ pub fn hermes_skills_roots() -> Vec<(PathBuf, &'static str)> {
                 out.push((p, tag));
             }
         }
-        out.extend(pack_roots_under(&root).into_iter().filter(|(p, _)| seen.insert(p.to_string_lossy().to_string())));
+        out.extend(
+            pack_roots_under(&root)
+                .into_iter()
+                .filter(|(p, _)| seen.insert(p.to_string_lossy().to_string())),
+        );
     }
 
     if let Some(p) = skill_store_installed_root() {
@@ -112,7 +119,14 @@ pub fn pack_roots_under(repo: &Path) -> Vec<(PathBuf, &'static str)> {
         .iter()
         .map(|p| {
             let base = repo.join("third_party").join(p.dir);
-            (if p.sub.is_empty() { base } else { base.join(p.sub) }, p.tag)
+            (
+                if p.sub.is_empty() {
+                    base
+                } else {
+                    base.join(p.sub)
+                },
+                p.tag,
+            )
         })
         .filter(|(p, _)| p.is_dir())
         .collect()
@@ -189,7 +203,10 @@ fn skill_id_from_path(skill_md: &Path, root: &Path, source: &str) -> String {
     // Short names like `xss` or `api` must not shadow other skills.
     if source == BUG_BOUNTY_TAG {
         let dir = skill_md.parent().and_then(|p| p.file_name());
-        return format!("{BUG_BOUNTY_TAG}/{}", dir.unwrap_or_default().to_string_lossy());
+        return format!(
+            "{BUG_BOUNTY_TAG}/{}",
+            dir.unwrap_or_default().to_string_lossy()
+        );
     }
     if source == "skill-store" {
         return skill_md
@@ -226,7 +243,9 @@ pub(crate) fn scan_roots(roots: Vec<(PathBuf, &'static str)>) -> Vec<IntegratedS
     for (root, source) in roots {
         // Submodule skills load only when they match `third_party/skills.lock`.
         let key = super::skills_lock::submodule_dir(&root).unwrap_or_else(|| root.clone());
-        let verdict = verdicts.entry(key).or_insert_with(|| super::skills_lock::verify_path(&root));
+        let verdict = verdicts
+            .entry(key)
+            .or_insert_with(|| super::skills_lock::verify_path(&root));
         if let Err(e) = verdict {
             eprintln!("[skills] {e}");
             refused.push(e.clone());
@@ -253,7 +272,13 @@ fn scan_root(
         // Untrusted bug-bounty skills: only `<root>/<name>/SKILL.md`, never
         // anything nested deeper (runbooks, payload folders, scripts).
         let pack = skill_packs::pack_for_root(root);
-        let depth = if source == BUG_BOUNTY_TAG { 2 } else if pack.is_some() { 5 } else { usize::MAX };
+        let depth = if source == BUG_BOUNTY_TAG {
+            2
+        } else if pack.is_some() {
+            5
+        } else {
+            usize::MAX
+        };
         let walker = walkdir::WalkDir::new(root)
             .max_depth(depth)
             .into_iter()
@@ -273,7 +298,10 @@ fn scan_root(
             let mut source = source;
             let mut id = skill_id_from_path(path, root, source);
             if let Some(p) = pack {
-                let dir = path.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string());
+                let dir = path
+                    .parent()
+                    .and_then(|d| d.file_name())
+                    .map(|n| n.to_string_lossy().to_string());
                 let dir = dir.unwrap_or_default();
                 source = skill_packs::tag_for(p, &dir);
                 id = format!("{}/{dir}", p.prefix);
@@ -382,7 +410,9 @@ pub(crate) fn render_catalog(skills: &[IntegratedSkill], home: &str, max_entries
     if skills.is_empty() {
         return String::new();
     }
-    let (packs, listed): (Vec<_>, Vec<_>) = skills.iter().partition(|s| skill_packs::is_pack_source(&s.source));
+    let (packs, listed): (Vec<_>, Vec<_>) = skills
+        .iter()
+        .partition(|s| skill_packs::is_pack_source(&s.source));
     let mut out = format!(
         "\n### HADES INTEGRATED SKILLS (agentskills.io — native, no subprocess)\n\
          Skill Store: `{home}/skills/installed`. Install via Settings → Skill Store or \
@@ -397,10 +427,16 @@ pub(crate) fn render_catalog(skills: &[IntegratedSkill], home: &str, max_entries
         out.push_str(&format!("- **{}** ({}) — {}\n", s.id, s.source, desc));
     }
     if listed.len() > max_entries {
-        out.push_str(&format!("… and {} more — use `search_skills` to find by keyword.\n", listed.len() - max_entries));
+        out.push_str(&format!(
+            "… and {} more — use `search_skills` to find by keyword.\n",
+            listed.len() - max_entries
+        ));
     }
     if !packs.is_empty() {
-        let tags: Vec<String> = skill_packs::tag_counts(skills).iter().map(|(t, n)| format!("{t} {n}")).collect();
+        let tags: Vec<String> = skill_packs::tag_counts(skills)
+            .iter()
+            .map(|(t, n)| format!("{t} {n}"))
+            .collect();
         out.push_str(&format!(
             "Security skill tags: {}. Not listed: call `search_skills` {{query, tag?, limit?}} for the top matches, \
              then `use_skill` with the id. `offense` and `bounty` skills apply only to in-scope, approved targets.\n",
@@ -413,8 +449,16 @@ pub(crate) fn render_catalog(skills: &[IntegratedSkill], home: &str, max_entries
 /// `search_skills` tool arguments (`query`, `tag`, `limit`) to compact JSON matches.
 pub fn search_json(args: &serde_json::Value) -> serde_json::Value {
     let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
-    let tag = args.get("tag").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty());
-    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 25) as usize;
+    let tag = args
+        .get("tag")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    let limit = args
+        .get("limit")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(8)
+        .clamp(1, 25) as usize;
     let hits = search_skills(query, tag, limit).into_iter().map(|s| {
         let desc: String = s.description.chars().take(110).collect();
         serde_json::json!({ "id": s.id, "tag": s.source, "description": desc })

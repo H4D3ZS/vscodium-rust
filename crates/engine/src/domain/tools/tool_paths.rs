@@ -23,10 +23,22 @@ pub struct Tool<'a> {
 }
 
 /// go-ios (`ios` binary), built by `cargo xtask setup --only go-ios`.
-pub const GO_IOS: Tool = Tool { env: "GO_IOS_PATH", names: &["ios", "go-ios"] };
-pub const FRIDA: Tool = Tool { env: "FRIDA_PATH", names: &["frida"] };
-pub const ZSIGN: Tool = Tool { env: "ZSIGN_PATH", names: &["zsign"] };
-pub const LDID: Tool = Tool { env: "LDID_PATH", names: &["ldid"] };
+pub const GO_IOS: Tool = Tool {
+    env: "GO_IOS_PATH",
+    names: &["ios", "go-ios"],
+};
+pub const FRIDA: Tool = Tool {
+    env: "FRIDA_PATH",
+    names: &["frida"],
+};
+pub const ZSIGN: Tool = Tool {
+    env: "ZSIGN_PATH",
+    names: &["zsign"],
+};
+pub const LDID: Tool = Tool {
+    env: "LDID_PATH",
+    names: &["ldid"],
+};
 
 /// Directories that may hold `tools/bin`, nearest first, de-duplicated.
 fn bin_dirs() -> Vec<PathBuf> {
@@ -81,7 +93,10 @@ pub fn find(tool: Tool<'_>) -> Option<PathBuf> {
 /// Resolve an ad-hoc tool by name (env override `<NAME>_PATH`, upper-cased).
 pub fn find_named(name: &str) -> Option<PathBuf> {
     let env = format!("{}_PATH", name.to_ascii_uppercase().replace('-', "_"));
-    find(Tool { env: &env, names: &[name] })
+    find(Tool {
+        env: &env,
+        names: &[name],
+    })
 }
 
 pub fn go_ios() -> Option<PathBuf> {
@@ -102,10 +117,13 @@ pub fn wda_runner() -> Option<PathBuf> {
         }
     }
     bin_dirs().into_iter().find_map(|dir| {
-        ["WebDriverAgentRunner-Runner.ipa", "WebDriverAgentRunner-Runner.app"]
-            .iter()
-            .map(|f| dir.join(f))
-            .find(|p| p.exists())
+        [
+            "WebDriverAgentRunner-Runner.ipa",
+            "WebDriverAgentRunner-Runner.app",
+        ]
+        .iter()
+        .map(|f| dir.join(f))
+        .find(|p| p.exists())
     })
 }
 

@@ -34,7 +34,11 @@ impl HadesNativeState {
 
     fn nav_here(&self) -> Option<NavEntry> {
         let tab = self.active_tab().filter(|t| is_file_tab(t))?;
-        Some(NavEntry { path: tab.path.clone(), row: tab.cursor_row, col: tab.cursor_col })
+        Some(NavEntry {
+            path: tab.path.clone(),
+            row: tab.cursor_row,
+            col: tab.cursor_col,
+        })
     }
 
     /// Remember the current position before a jump away from it.
@@ -66,7 +70,11 @@ impl HadesNativeState {
     }
 
     fn nav_step(&mut self, forward: bool) -> bool {
-        let here = self.nav_here().unwrap_or(NavEntry { path: String::new(), row: 0, col: 0 });
+        let here = self.nav_here().unwrap_or(NavEntry {
+            path: String::new(),
+            row: 0,
+            col: 0,
+        });
         loop {
             let next = if forward {
                 self.editor.nav.forward(here.clone())
@@ -86,7 +94,10 @@ impl HadesNativeState {
 
     /// Apply `op` to the active editor. Returns whether the text changed.
     pub fn line_op(&mut self, op: LineOp) -> bool {
-        let Some(tab) = self.active_tab_mut().filter(|t| t.preview.is_none() && is_file_tab(t)) else {
+        let Some(tab) = self
+            .active_tab_mut()
+            .filter(|t| t.preview.is_none() && is_file_tab(t))
+        else {
             return false;
         };
         let sel = tab.model.cursors.primary;
@@ -121,7 +132,9 @@ impl HadesNativeState {
             return Vec::new();
         };
         let start = sel.start();
-        let Some(line) = lines.get(start.row) else { return Vec::new() };
+        let Some(line) = lines.get(start.row) else {
+            return Vec::new();
+        };
         let col16 = char_to_utf16(strip(line), start.col);
         let to_pos = |p: &crate::editor::engine::lsp::LspPosition| {
             let text = lines.get(p.line).map_or("", |l| strip(l));
@@ -134,13 +147,24 @@ impl HadesNativeState {
     }
 
     pub fn expand_selection(&mut self) -> bool {
-        let Some(tab) = self.active_tab().filter(|t| t.preview.is_none() && is_file_tab(t)) else {
+        let Some(tab) = self
+            .active_tab()
+            .filter(|t| t.preview.is_none() && is_file_tab(t))
+        else {
             return false;
         };
-        let (path, lines, cur) = (tab.path.clone(), tab.lines.clone(), tab.model.cursors.primary);
+        let (path, lines, cur) = (
+            tab.path.clone(),
+            tab.lines.clone(),
+            tab.model.cursors.primary,
+        );
         let chain = self.lsp_selection_chain(&path, &lines, cur);
-        let Some(next) = expand(&lines, cur, &chain) else { return false };
-        let Some(tab) = self.active_tab_mut() else { return false };
+        let Some(next) = expand(&lines, cur, &chain) else {
+            return false;
+        };
+        let Some(tab) = self.active_tab_mut() else {
+            return false;
+        };
         tab.expand.pushed(cur, next);
         tab.model.cursors.set_main_cursor(next.active);
         tab.model.cursors.primary = next;
@@ -149,9 +173,13 @@ impl HadesNativeState {
     }
 
     pub fn shrink_selection(&mut self) -> bool {
-        let Some(tab) = self.active_tab_mut() else { return false };
+        let Some(tab) = self.active_tab_mut() else {
+            return false;
+        };
         let cur = tab.model.cursors.primary;
-        let Some(prev) = tab.expand.shrink(cur) else { return false };
+        let Some(prev) = tab.expand.shrink(cur) else {
+            return false;
+        };
         tab.model.cursors.primary = prev;
         tab.model.cursors.clear_secondary();
         tab.sync_from_model();
@@ -161,7 +189,9 @@ impl HadesNativeState {
     // ── Closed tabs and tab order ───────────────────────────────────────────
 
     pub(super) fn remember_closed_tab(&mut self, idx: usize) {
-        let Some(tab) = self.editor.tabs.get(idx).filter(|t| is_file_tab(t)) else { return };
+        let Some(tab) = self.editor.tabs.get(idx).filter(|t| is_file_tab(t)) else {
+            return;
+        };
         self.editor.closed.push(ClosedTab {
             path: tab.path.clone(),
             row: tab.cursor_row,

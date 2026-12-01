@@ -24,7 +24,12 @@ pub struct StartOptions {
 
 /// Start the retrieval proxy on `127.0.0.1:1536`. Returns the bound port.
 pub async fn start(opts: StartOptions) -> Result<u16, String> {
-    let StartOptions { root, backend, rebuild, sink } = opts;
+    let StartOptions {
+        root,
+        backend,
+        rebuild,
+        sink,
+    } = opts;
     let backend = backend.trim_end_matches('/').to_string();
     // Compose the two kortex layers: if the KV-slot cache proxy is up, forward
     // *through* it so a request gets both the smaller retrieved prompt AND
@@ -78,5 +83,11 @@ pub async fn start_for_state(
     };
     let backend = state.ai.engine.lemonade_base().await;
     let sink = state.event_sink.read().ok().and_then(|g| g.clone());
-    start(StartOptions { root, backend, rebuild, sink }).await
+    start(StartOptions {
+        root,
+        backend,
+        rebuild,
+        sink,
+    })
+    .await
 }

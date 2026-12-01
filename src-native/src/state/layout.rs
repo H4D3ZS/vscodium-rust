@@ -82,7 +82,8 @@ impl HadesNativeState {
     }
 
     pub fn resize_right_sidebar(&mut self, delta: f32) {
-        self.layout.right_sidebar_width = (self.layout.right_sidebar_width + delta).clamp(220.0, 700.0);
+        self.layout.right_sidebar_width =
+            (self.layout.right_sidebar_width + delta).clamp(220.0, 700.0);
     }
 
     pub fn resize_bottom_panel(&mut self, delta: f32) {

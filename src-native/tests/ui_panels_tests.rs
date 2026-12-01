@@ -3,6 +3,7 @@
 //! Tests the pure data models, presentation filters, formatting logic,
 //! badge metrics, and UI state management across all native IDE panels.
 
+use vscodium_rust::panels::agent_chat::format_thought_label;
 use vscodium_rust::panels::browser::{normalize_url, BrowserPanelState};
 use vscodium_rust::panels::debug::{DebugSessionStatus, DebugState};
 use vscodium_rust::panels::diff_viewer::{ComputedDiff, DiffKind, DiffLine, DiffViewerState};
@@ -12,10 +13,7 @@ use vscodium_rust::panels::problems::{
     compute_problems_badge, filter_diagnostics, DiagnosticItem, DiagnosticSeverity,
     ProblemSeverityFilter, ProblemsState,
 };
-use vscodium_rust::panels::agent_chat::format_thought_label;
-use vscodium_rust::state::agent::{
-    AiTurnState, AttachedContext, ChatMessage, MessageRole,
-};
+use vscodium_rust::state::agent::{AiTurnState, AttachedContext, ChatMessage, MessageRole};
 use vscodium_rust::ui::toast::{Toast, ToastManager, ToastSeverity};
 
 // =========================================================================
@@ -275,13 +273,28 @@ fn test_debug_session_lifecycle() {
     let mut state = DebugState::default();
     assert!(!state.is_debugging());
 
-    state.apply(Msg::Started { adapter: "lldb-dap".into() });
+    state.apply(Msg::Started {
+        adapter: "lldb-dap".into(),
+    });
     assert!(state.adapter_attached);
-    let frames = vec![FrameInfo { id: 1, name: "main".into(), file: "src/main.rs".into(), line: 12 }];
-    state.apply(Msg::Stopped { reason: "breakpoint".into(), threads: vec![(1, "main".into())], thread_id: 1, frames });
+    let frames = vec![FrameInfo {
+        id: 1,
+        name: "main".into(),
+        file: "src/main.rs".into(),
+        line: 12,
+    }];
+    state.apply(Msg::Stopped {
+        reason: "breakpoint".into(),
+        threads: vec![(1, "main".into())],
+        thread_id: 1,
+        frames,
+    });
     assert_eq!(
         state.session_status,
-        DebugSessionStatus::Paused { file: "src/main.rs".into(), line: 12 }
+        DebugSessionStatus::Paused {
+            file: "src/main.rs".into(),
+            line: 12
+        }
     );
     assert!(state.is_debugging());
     assert_eq!(state.stopped_line_in("src/main.rs"), Some(12));
@@ -302,7 +315,10 @@ fn test_debug_watch_expressions() {
 
     assert_eq!(state.watch_expressions.len(), 2);
     assert_eq!(state.watch_expressions[0].expression, "my_variable");
-    assert_eq!(state.watch_expressions[0].value, "", "no value until the adapter evaluates it");
+    assert_eq!(
+        state.watch_expressions[0].value, "",
+        "no value until the adapter evaluates it"
+    );
     assert_eq!(state.watch_expressions[1].expression, "vector.len()");
 
     state.apply(Msg::Watches(vec!["7".into(), "3".into()]));
@@ -490,12 +506,13 @@ fn test_toast_manager_manual_dismiss() {
 
 #[test]
 fn test_chat_message_constructors_and_builder() {
-    let user_msg = ChatMessage::user("Please analyze the workspace").with_context(AttachedContext {
-        kind: "file".to_string(),
-        id: "1".to_string(),
-        name: "main.rs".to_string(),
-        path: Some("src/main.rs".to_string()),
-    });
+    let user_msg =
+        ChatMessage::user("Please analyze the workspace").with_context(AttachedContext {
+            kind: "file".to_string(),
+            id: "1".to_string(),
+            name: "main.rs".to_string(),
+            path: Some("src/main.rs".to_string()),
+        });
 
     assert_eq!(user_msg.role, MessageRole::User);
     assert!(user_msg.is_user);
@@ -585,13 +602,41 @@ fn test_apex_state_secops_advisory_lifecycle() {
 #[test]
 fn test_agent_mode_descriptors_and_icons() {
     let modes = [
-        ("Ask", "Ask questions, discuss architecture & explain code", 0x34d399u32),
-        ("Agent", "Full autonomous agent with live tools and file edits", 0x388bfdu32),
-        ("Plan", "Generate architectural plans and task lists first", 0xf59e0bu32),
-        ("Security", "Offensive security research, MobHunt SAST & exploit PoCs", 0xef4444u32),
-        ("Fast", "Direct single-shot answers with zero subagent overhead", 0xa855f7u32),
-        ("Verify", "Run tests, diagnostics, and code verification", 0x06b6d4u32),
-        ("Autonomous", "Full autonomous loop with persistent task memory", 0x818cf8u32),
+        (
+            "Ask",
+            "Ask questions, discuss architecture & explain code",
+            0x34d399u32,
+        ),
+        (
+            "Agent",
+            "Full autonomous agent with live tools and file edits",
+            0x388bfdu32,
+        ),
+        (
+            "Plan",
+            "Generate architectural plans and task lists first",
+            0xf59e0bu32,
+        ),
+        (
+            "Security",
+            "Offensive security research, MobHunt SAST & exploit PoCs",
+            0xef4444u32,
+        ),
+        (
+            "Fast",
+            "Direct single-shot answers with zero subagent overhead",
+            0xa855f7u32,
+        ),
+        (
+            "Verify",
+            "Run tests, diagnostics, and code verification",
+            0x06b6d4u32,
+        ),
+        (
+            "Autonomous",
+            "Full autonomous loop with persistent task memory",
+            0x818cf8u32,
+        ),
     ];
 
     assert_eq!(modes.len(), 7);
@@ -669,5 +714,3 @@ fn test_mobile_security_finding_prompt_synthesis() {
     assert!(prompt.contains("Sources/KeychainHelper.swift:42"));
     assert!(prompt.contains("SecItemAdd"));
 }
-
-

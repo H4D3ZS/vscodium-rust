@@ -79,11 +79,7 @@ impl TerminalState {
     }
 
     pub fn remove_block(&mut self, block_id: &str) {
-        if self
-            .blocks
-            .iter()
-            .any(|b| b.id == block_id && b.is_running)
-        {
+        if self.blocks.iter().any(|b| b.id == block_id && b.is_running) {
             crate::terminal_pty::warp_kill(block_id);
         }
         self.blocks.retain(|b| b.id != block_id);
@@ -171,10 +167,7 @@ impl TerminalState {
             if self.active_idx >= self.sessions.len() {
                 self.active_idx = self.sessions.len().saturating_sub(1);
             }
-            self.pty = self
-                .sessions
-                .get(self.active_idx)
-                .cloned();
+            self.pty = self.sessions.get(self.active_idx).cloned();
             self.lines.clear();
             self.synced_revision = 0;
         } else if let Some(sess) = self.sessions.first() {
@@ -207,7 +200,11 @@ impl TerminalState {
                         block.lines = lines;
                     }
                 }
-                WarpEvent::Finish { id, duration_ms, exit_code } => {
+                WarpEvent::Finish {
+                    id,
+                    duration_ms,
+                    exit_code,
+                } => {
                     if let Some(block) = self.blocks.iter_mut().find(|b| b.id == id) {
                         block.duration_ms = Some(duration_ms);
                         block.exit_code = Some(exit_code);

@@ -21,7 +21,10 @@ impl SkillTrust {
             .ok()
             .and_then(|t| serde_json::from_str::<BTreeSet<String>>(&t).ok())
             .unwrap_or_default();
-        Self { path: path.to_path_buf(), approved }
+        Self {
+            path: path.to_path_buf(),
+            approved,
+        }
     }
 
     /// The per-user store next to the other IDE state.

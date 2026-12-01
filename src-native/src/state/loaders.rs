@@ -11,7 +11,8 @@ pub(crate) fn resolve_workspace_root(explicit: Option<PathBuf>) -> (Option<PathB
     // Check if we are running in active repository development mode
     if let Ok(current) = std::env::current_dir() {
         if current.join("src-native").exists()
-            && (current.join("crates").join("engine").exists() || current.join("package.json").exists())
+            && (current.join("crates").join("engine").exists()
+                || current.join("package.json").exists())
         {
             return (Some(current), true);
         }
@@ -70,10 +71,7 @@ pub fn load_global_rules(root: &Path, has_workspace: bool) -> String {
             files.sort();
             for p in files {
                 if let Ok(c) = std::fs::read_to_string(&p) {
-                    let name = p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("rules");
+                    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("rules");
                     parts.push(format!("# {}\n{}", name, c));
                 }
             }

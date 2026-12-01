@@ -8,13 +8,43 @@ type OnFn = fn(&mut Session, u32) -> Vec<Probe>;
 
 pub fn register(v: &mut Vec<Box<dyn InjectionRule>>) {
     let rules: [(&'static str, &'static str, bool, StartFn, OnFn); 4] = [
-        ("bash-inject", "Bash Environment Variable Blind OS Injection Checks", true, bash_start, bash_on),
-        ("command-injection", "Blind OS Command Injection Timing", false, cmd_start, cmd_on),
-        ("shell-injection", "Shell Injection Checks", true, shell_start, shell_on),
-        ("code-injection", "Eval Code Injection", true, code_start, code_on),
+        (
+            "bash-inject",
+            "Bash Environment Variable Blind OS Injection Checks",
+            true,
+            bash_start,
+            bash_on,
+        ),
+        (
+            "command-injection",
+            "Blind OS Command Injection Timing",
+            false,
+            cmd_start,
+            cmd_on,
+        ),
+        (
+            "shell-injection",
+            "Shell Injection Checks",
+            true,
+            shell_start,
+            shell_on,
+        ),
+        (
+            "code-injection",
+            "Eval Code Injection",
+            true,
+            code_start,
+            code_on,
+        ),
     ];
     for (id, name, enabled, start, on) in rules {
-        v.push(Box::new(FnInj { id, name, enabled, start, on }));
+        v.push(Box::new(FnInj {
+            id,
+            name,
+            enabled,
+            start,
+            on,
+        }));
     }
 }
 
@@ -31,12 +61,16 @@ fn should_skip(s: &mut Session, idx: u32) -> bool {
 }
 
 fn altered_probe(s: &Session, idx: u32, payload: &str) -> Vec<Probe> {
-    s.altered(payload, false).map(|req| Probe { index: idx, req }).into_iter().collect()
+    s.altered(payload, false)
+        .map(|req| Probe { index: idx, req })
+        .into_iter()
+        .collect()
 }
 
 // ---- Bash environment variable (Shellshock) ---------------------------------
 
-const P_6271: &str = r"() { :; }; printf 'Content-Type: text/json\r\n\r\n%s vulnerable %s' 'VEGA123' 'VEGA123'";
+const P_6271: &str =
+    r"() { :; }; printf 'Content-Type: text/json\r\n\r\n%s vulnerable %s' 'VEGA123' 'VEGA123'";
 const P_6278: &str = r"() { _; } >_[$($())] { printf 'Content-Type: text/html\r\n\r\n%s vulnerable %s' 'VEGA123' 'VEGA123'; }";
 const P_SLEEP: &str = "() { :;}; /bin/sleep 31";
 
@@ -74,7 +108,10 @@ fn bash_next(s: &Session, idx: usize) -> Vec<Probe> {
         r.add_header(header, payload);
         r
     };
-    vec![Probe { index: idx as u32, req }]
+    vec![Probe {
+        index: idx as u32,
+        req,
+    }]
 }
 
 fn bash_on(s: &mut Session, idx: u32) -> Vec<Probe> {
@@ -93,7 +130,11 @@ fn bash_on(s: &mut Session, idx: u32) -> Vec<Probe> {
         if p.len() > 2 && p.ends_with('/') {
             p.pop();
         }
-        let kind = if echo { "Executed Commands on Host" } else { "Blind Timing Analysis Checks" };
+        let kind = if echo {
+            "Executed Commands on Host"
+        } else {
+            "Blind Timing Analysis Checks"
+        };
         let key = format!("vinfo-shell-inject:{p}:{}", s.param_name());
         let out = s.res(idx).body.clone();
         s.alert(Finding::new("vinfo-bash-inject", &p, key, out).detection(kind));
@@ -110,9 +151,14 @@ fn bash_on(s: &mut Session, idx: u32) -> Vec<Probe> {
 fn cmd_payloads() -> Vec<(String, &'static str)> {
     let unix = ["; ", "\" ; ", "' ; ", "| ", "\"| ", "'| "];
     let win = ["", "\" "];
-    let mut v: Vec<(String, &'static str)> =
-        unix.iter().map(|m| (format!("{m}/bin/sleep 31 ;"), "Linux/Unix")).collect();
-    v.extend(win.iter().map(|m| (format!("{m}ping.exe -n 31 127.0.0.1"), "Windows")));
+    let mut v: Vec<(String, &'static str)> = unix
+        .iter()
+        .map(|m| (format!("{m}/bin/sleep 31 ;"), "Linux/Unix"))
+        .collect();
+    v.extend(
+        win.iter()
+            .map(|m| (format!("{m}ping.exe -n 31 127.0.0.1"), "Windows")),
+    );
     v
 }
 
@@ -135,7 +181,10 @@ fn cmd_on(s: &mut Session, idx: u32) -> Vec<Probe> {
         let key = format!("vinfo-shell-inject:{p}:{}", s.param_name());
         let out = s.res(idx).body.clone();
         let f = Finding::new("vinfo-shell-inject", &p, key, out);
-        s.alert(f.detection(&format!("{} Blind Timing Analysis Checks", all[idx as usize].1)));
+        s.alert(f.detection(&format!(
+            "{} Blind Timing Analysis Checks",
+            all[idx as usize].1
+        )));
         return Vec::new();
     }
     match all.get(idx as usize + 1) {
@@ -147,7 +196,15 @@ fn cmd_on(s: &mut Session, idx: u32) -> Vec<Probe> {
 // ---- shell metacharacter differential ----------------------------------------
 
 const SHELL: [&str; 9] = [
-    "`true`", "`false`", "`uname`", "\"`true`\"", "\"`false`\"", "\"`uname`\"", "'true'", "'false'", "'uname'",
+    "`true`",
+    "`false`",
+    "`uname`",
+    "\"`true`\"",
+    "\"`false`\"",
+    "\"`uname`\"",
+    "'true'",
+    "'false'",
+    "'uname'",
 ];
 
 fn shell_start(s: &mut Session) -> Vec<Probe> {
@@ -157,7 +214,12 @@ fn shell_start(s: &mut Session) -> Vec<Probe> {
     SHELL
         .iter()
         .enumerate()
-        .filter_map(|(i, p)| s.altered(p, true).map(|req| Probe { index: i as u32, req }))
+        .filter_map(|(i, p)| {
+            s.altered(p, true).map(|req| Probe {
+                index: i as u32,
+                req,
+            })
+        })
         .collect()
 }
 
@@ -200,7 +262,9 @@ fn code_on(s: &mut Session, idx: u32) -> Vec<Probe> {
     }
     s.incr_count();
     let body = s.res(idx).body.clone();
-    if re!(r#"<h1 class="p">PHP Version [0-9.]+</h1>"#).is_match(&body) || body.contains("vegavegavegavegavega") {
+    if re!(r#"<h1 class="p">PHP Version [0-9.]+</h1>"#).is_match(&body)
+        || body.contains("vegavegavegavegavega")
+    {
         let p = uri_path(&s.req(idx).uri);
         let key = format!("vinfo-code-inject:{p}:{}", s.param_name());
         s.alert(Finding::new("vinfo-code-inject", &p, key, body).detection("Response Checks"));

@@ -29,7 +29,10 @@ pub struct AgentSpec {
 
 #[derive(Debug)]
 pub enum AcpError {
-    BinaryNotFound { command: String, hint: Option<String> },
+    BinaryNotFound {
+        command: String,
+        hint: Option<String>,
+    },
     Config(String),
     Protocol(String),
 }
@@ -70,11 +73,27 @@ fn preset(id: &str, name: &str, command: &str, args: &[&str], hint: &str) -> Age
 pub fn presets() -> Vec<AgentSpec> {
     const NODE: &str = "Install Node.js (provides `npx`) from https://nodejs.org.";
     vec![
-        preset("claude-code", "Claude Code", "npx",
-            &["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"], NODE),
-        preset("gemini-cli", "Gemini CLI", "gemini", &["--acp"],
-            "Install with `npm install -g @google/gemini-cli`."),
-        preset("codex", "Codex", "npx", &["-y", "@agentclientprotocol/codex-acp@2.12.1"], NODE),
+        preset(
+            "claude-code",
+            "Claude Code",
+            "npx",
+            &["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"],
+            NODE,
+        ),
+        preset(
+            "gemini-cli",
+            "Gemini CLI",
+            "gemini",
+            &["--acp"],
+            "Install with `npm install -g @google/gemini-cli`.",
+        ),
+        preset(
+            "codex",
+            "Codex",
+            "npx",
+            &["-y", "@agentclientprotocol/codex-acp@2.12.1"],
+            NODE,
+        ),
     ]
 }
 
@@ -108,7 +127,12 @@ pub fn load_user_agents(path: &Path) -> Result<Vec<AgentSpec>, AcpError> {
 pub fn all_agents(config: &Path) -> Result<Vec<AgentSpec>, AcpError> {
     let mut agents = presets();
     let on = super::external::opted_in(config);
-    agents.extend(super::external::catalog().into_iter().map(|a| a.spec).filter(|s| on.contains(&s.id)));
+    agents.extend(
+        super::external::catalog()
+            .into_iter()
+            .map(|a| a.spec)
+            .filter(|s| on.contains(&s.id)),
+    );
     for user in load_user_agents(config)? {
         match agents.iter_mut().find(|a| a.id == user.id) {
             Some(slot) => *slot = user,
@@ -127,7 +151,9 @@ fn find_executable(command: &str) -> Option<PathBuf> {
     }
     let exts: Vec<String> = if cfg!(windows) {
         let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT".into());
-        std::iter::once(String::new()).chain(pathext.split(';').map(str::to_string)).collect()
+        std::iter::once(String::new())
+            .chain(pathext.split(';').map(str::to_string))
+            .collect()
     } else {
         vec![String::new()]
     };

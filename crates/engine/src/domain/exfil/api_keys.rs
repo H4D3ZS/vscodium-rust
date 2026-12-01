@@ -37,7 +37,9 @@ pub fn read_with(path: &Path, backend: &dyn SecretBackend) -> io::Result<String>
     if !is_keys_file(path) {
         return std::fs::read_to_string(path);
     }
-    let stored = backend.get(ACCOUNT).map_err(|e| io::Error::other(e.to_string()))?;
+    let stored = backend
+        .get(ACCOUNT)
+        .map_err(|e| io::Error::other(e.to_string()))?;
     let Ok(file_text) = std::fs::read_to_string(path) else {
         return stored.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no api keys stored"));
     };
@@ -45,7 +47,9 @@ pub fn read_with(path: &Path, backend: &dyn SecretBackend) -> io::Result<String>
     let mut merged = parse_obj(&file_text);
     merged.extend(stored.as_deref().map(parse_obj).unwrap_or_default());
     let text = serde_json::to_string_pretty(&Value::Object(merged)).unwrap_or(file_text);
-    backend.set(ACCOUNT, &text).map_err(|e| io::Error::other(e.to_string()))?;
+    backend
+        .set(ACCOUNT, &text)
+        .map_err(|e| io::Error::other(e.to_string()))?;
     if backend.get(ACCOUNT).ok().flatten().as_deref() == Some(text.as_str()) {
         let _ = std::fs::remove_file(path);
     }
@@ -57,7 +61,9 @@ pub fn write_with(path: &Path, contents: &str, backend: &dyn SecretBackend) -> i
     if !is_keys_file(path) {
         return std::fs::write(path, contents);
     }
-    backend.set(ACCOUNT, contents).map_err(|e| io::Error::other(e.to_string()))?;
+    backend
+        .set(ACCOUNT, contents)
+        .map_err(|e| io::Error::other(e.to_string()))?;
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -90,7 +96,8 @@ pub fn write_string(path: impl AsRef<Path>, contents: &str) -> io::Result<()> {
     if let Ok(mut c) = CACHE.lock() {
         *c = None;
     }
-    write_with(path, contents, &KeyringBackend::default()).or_else(|_| std::fs::write(path, contents))
+    write_with(path, contents, &KeyringBackend::default())
+        .or_else(|_| std::fs::write(path, contents))
 }
 
 #[cfg(test)]
@@ -122,7 +129,10 @@ mod tests {
         let kr = Mem::default();
         let text = read_with(&path, &kr).unwrap();
         assert!(text.contains("sk-live-123"));
-        assert!(!path.exists(), "plaintext file must be removed after migration");
+        assert!(
+            !path.exists(),
+            "plaintext file must be removed after migration"
+        );
         assert!(kr.get(ACCOUNT).unwrap().unwrap().contains("sk-live-123"));
         // Second read comes from the keyring alone.
         assert!(read_with(&path, &kr).unwrap().contains("\"google\""));

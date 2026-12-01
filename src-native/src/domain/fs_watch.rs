@@ -41,17 +41,25 @@ impl WatchFilter {
         let mut b = GitignoreBuilder::new(root);
         let _ = b.add(root.join(".gitignore"));
         let gitignore = b.build().unwrap_or_else(|_| Gitignore::empty());
-        Self { root: root.to_path_buf(), gitignore }
+        Self {
+            root: root.to_path_buf(),
+            gitignore,
+        }
     }
 
     pub fn ignored(&self, path: &Path) -> bool {
         let Ok(rel) = path.strip_prefix(&self.root) else {
             return true;
         };
-        if rel.components().any(|c| ALWAYS_IGNORED.iter().any(|n| c.as_os_str() == *n)) {
+        if rel
+            .components()
+            .any(|c| ALWAYS_IGNORED.iter().any(|n| c.as_os_str() == *n))
+        {
             return true;
         }
-        self.gitignore.matched_path_or_any_parents(rel, path.is_dir()).is_ignore()
+        self.gitignore
+            .matched_path_or_any_parents(rel, path.is_dir())
+            .is_ignore()
     }
 }
 
@@ -77,7 +85,12 @@ pub struct Debouncer {
 
 impl Debouncer {
     pub fn new(window: Duration, cap: usize) -> Self {
-        Self { pending: HashMap::new(), window, cap: cap.max(1), overflowed: false }
+        Self {
+            pending: HashMap::new(),
+            window,
+            cap: cap.max(1),
+            overflowed: false,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -120,7 +133,11 @@ impl Debouncer {
             .collect();
         let mut changes: Vec<FsChange> = ready
             .into_iter()
-            .filter_map(|p| self.pending.remove(&p).map(|(kind, _)| FsChange { path: p, kind }))
+            .filter_map(|p| {
+                self.pending
+                    .remove(&p)
+                    .map(|(kind, _)| FsChange { path: p, kind })
+            })
             .collect();
         changes.sort_by(|a, b| a.path.cmp(&b.path));
         FsBatch { changes, overflow }

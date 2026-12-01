@@ -12,8 +12,16 @@ impl HadesNativeState {
         for (event, payload) in events {
             match event.as_str() {
                 "tool_permission_request" => {
-                    let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                    let tool = payload.get("tool").and_then(|v| v.as_str()).unwrap_or("tool").to_string();
+                    let id = payload
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    let tool = payload
+                        .get("tool")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("tool")
+                        .to_string();
                     let level = payload
                         .get("level")
                         .and_then(|v| v.as_str())
@@ -30,7 +38,10 @@ impl HadesNativeState {
                     }
                     // A forced prompt (taint guard, hard policy) is never auto-answered,
                     // and says why it is asking.
-                    let forced = payload.get("force_prompt").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let forced = payload
+                        .get("force_prompt")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
                     let args = match payload.get("reason").and_then(|v| v.as_str()) {
                         Some(why) => format!("{why}\n\n{args}"),
                         None => args,
@@ -49,8 +60,10 @@ impl HadesNativeState {
                         .get("latest")
                         .and_then(|v| v.as_str())
                         .map(String::from);
-                    self.update_url =
-                        payload.get("url").and_then(|v| v.as_str()).map(String::from);
+                    self.update_url = payload
+                        .get("url")
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
                     changed = true;
                 }
                 "user-notification" => {
@@ -114,7 +127,12 @@ impl HadesNativeState {
             if let Some(proposal) = crate::panels::proposals::EditProposal::from_json(&raw) {
                 // A second proposal for the same file supersedes the first;
                 // applying both in order would reapply stale content.
-                if let Some(existing) = self.chat.proposals.iter_mut().find(|p| p.path == proposal.path) {
+                if let Some(existing) = self
+                    .chat
+                    .proposals
+                    .iter_mut()
+                    .find(|p| p.path == proposal.path)
+                {
                     *existing = proposal;
                 } else {
                     self.chat.proposals.push(proposal);
@@ -148,7 +166,9 @@ impl HadesNativeState {
             }
             Err(e) => {
                 // Put it back: a failed write must not lose the proposal.
-                self.chat.proposals.insert(idx.min(self.chat.proposals.len()), proposal);
+                self.chat
+                    .proposals
+                    .insert(idx.min(self.chat.proposals.len()), proposal);
                 self.toast_manager.push_error(&format!("Write failed: {e}"));
             }
         }

@@ -135,21 +135,21 @@ pub fn render_inline_edit_overlay(
                                     .h(px(22.0))
                                     .rounded(px(4.0))
                                     .bg(theme.accent)
-                                    .child(icon_12(IconName::Sparkles, rgb(0xffffff)))
+                                    .child(icon_12(IconName::Sparkles, rgb(0xffffff))),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(theme.text_primary)
-                                    .child("Inline Edit (Ctrl+K)")
+                                    .child("Inline Edit (Ctrl+K)"),
                             )
                             .children((!inline_state.target_file.is_empty()).then(|| {
                                 div()
                                     .text_xs()
                                     .text_color(theme.text_subtle)
                                     .child(format!(":{}", inline_state.line_number))
-                            }))
+                            })),
                     )
                     .child(
                         div()
@@ -157,12 +157,15 @@ pub fn render_inline_edit_overlay(
                             .rounded(px(3.0))
                             .cursor_pointer()
                             .hover(|s| s.bg(theme.bg_hover))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                this.state.inline_edit.close();
-                                cx.notify();
-                            }))
-                            .child(icon_12(IconName::X, theme.text_muted))
-                    )
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _event, _window, cx| {
+                                    this.state.inline_edit.close();
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon_12(IconName::X, theme.text_muted)),
+                    ),
             )
             // Input Box
             .child(
@@ -188,7 +191,7 @@ pub fn render_inline_edit_overlay(
                             } else {
                                 theme.text_primary
                             })
-                            .child(prompt_display)
+                            .child(prompt_display),
                     )
                     .child(
                         div()
@@ -208,19 +211,29 @@ pub fn render_inline_edit_overlay(
                                     .rounded(px(3.0))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, window, cx| {
-                                        this.submit_inline_edit(window, cx);
-                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _event, window, cx| {
+                                            this.submit_inline_edit(window, cx);
+                                        }),
+                                    )
                                     .child(ui_icon(
                                         IconName::Send,
                                         12.0,
-                                        if has_prompt { theme.accent } else { theme.text_subtle },
-                                    ))
-                            )
-                    )
+                                        if has_prompt {
+                                            theme.accent
+                                        } else {
+                                            theme.text_subtle
+                                        },
+                                    )),
+                            ),
+                    ),
             )
             .children(inline_state.error.as_ref().map(|e| {
-                div().text_xs().text_color(theme.status_red).child(e.clone())
+                div()
+                    .text_xs()
+                    .text_color(theme.status_red)
+                    .child(e.clone())
             }))
             .children(inline_state.diff.as_ref().map(|d| {
                 use crate::editor::engine::diff::DiffLineKind;
@@ -235,8 +248,14 @@ pub fn render_inline_edit_overlay(
                     .text_xs()
                     .children(d.unified_rows.iter().take(40).map(|row| {
                         let (mark, color, bg) = match row.kind {
-                            DiffLineKind::Added => ("+", theme.status_green, Some(theme.status_green.opacity(0.12))),
-                            DiffLineKind::Deleted => ("-", theme.status_red, Some(theme.status_red.opacity(0.12))),
+                            DiffLineKind::Added => (
+                                "+",
+                                theme.status_green,
+                                Some(theme.status_green.opacity(0.12)),
+                            ),
+                            DiffLineKind::Deleted => {
+                                ("-", theme.status_red, Some(theme.status_red.opacity(0.12)))
+                            }
                             _ => (" ", theme.text_muted, None),
                         };
                         let mut line = div().flex().flex_row().px_2().text_color(color);
@@ -269,9 +288,13 @@ pub fn render_inline_edit_overlay(
                                     .rounded(px(2.0))
                                     .bg(theme.bg_raised)
                                     .text_color(theme.text_muted)
-                                    .child("Enter")
+                                    .child("Enter"),
                             )
-                            .child(if inline_state.proposal.is_some() { "to accept," } else { "to generate," })
+                            .child(if inline_state.proposal.is_some() {
+                                "to accept,"
+                            } else {
+                                "to generate,"
+                            })
                             .child(
                                 div()
                                     .px_1()
@@ -279,15 +302,15 @@ pub fn render_inline_edit_overlay(
                                     .rounded(px(2.0))
                                     .bg(theme.bg_raised)
                                     .text_color(theme.text_muted)
-                                    .child("Esc")
+                                    .child("Esc"),
                             )
-                            .child(if inline_state.proposal.is_some() { "to reject" } else { "to cancel" })
+                            .child(if inline_state.proposal.is_some() {
+                                "to reject"
+                            } else {
+                                "to cancel"
+                            }),
                     )
-                    .child(
-                        div()
-                            .text_color(theme.accent)
-                            .child("Auto-Apply")
-                    )
-            )
+                    .child(div().text_color(theme.accent).child("Auto-Apply")),
+            ),
     )
 }

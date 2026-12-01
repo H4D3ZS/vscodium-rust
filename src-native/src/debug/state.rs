@@ -72,7 +72,11 @@ pub struct CtrlSlot(pub Option<Arc<DebugController>>);
 
 impl std::fmt::Debug for CtrlSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "CtrlSlot({})", if self.0.is_some() { "live" } else { "none" })
+        write!(
+            f,
+            "CtrlSlot({})",
+            if self.0.is_some() { "live" } else { "none" }
+        )
     }
 }
 
@@ -114,7 +118,11 @@ impl Default for DebugState {
             variables: Vec::new(),
             threads: Vec::new(),
             watch_expressions: Vec::new(),
-            debug_output: CappedLines::new(MAX_OUTPUT_LINES, MAX_OUTPUT_BYTES, MAX_OUTPUT_LINE_BYTES),
+            debug_output: CappedLines::new(
+                MAX_OUTPUT_LINES,
+                MAX_OUTPUT_BYTES,
+                MAX_OUTPUT_LINE_BYTES,
+            ),
             new_watch_input: String::new(),
             is_adding_watch: false,
             next_bp_id: 1,
@@ -163,25 +171,35 @@ impl DebugState {
 
     pub fn stop_session(&mut self) {
         if let Some(name) = self.session_name.take() {
-            self.debug_output.push(format!("[DAP] Debug session '{name}' stopped."));
+            self.debug_output
+                .push(format!("[DAP] Debug session '{name}' stopped."));
         }
         self.reset_session();
     }
 
     /// Breakpoints enabled in `file`, as (line, kind-less data) for the gutter, sorted.
     pub fn lines_in(&self, file: &str) -> Vec<usize> {
-        let mut v: Vec<usize> =
-            self.breakpoints.iter().filter(|b| b.enabled && same_file(&b.file, file)).map(|b| b.line).collect();
+        let mut v: Vec<usize> = self
+            .breakpoints
+            .iter()
+            .filter(|b| b.enabled && same_file(&b.file, file))
+            .map(|b| b.line)
+            .collect();
         v.sort_unstable();
         v
     }
 
     pub fn has_breakpoint_at(&self, file: &str, line: usize) -> bool {
-        self.breakpoints.iter().any(|b| b.enabled && b.line == line && same_file(&b.file, file))
+        self.breakpoints
+            .iter()
+            .any(|b| b.enabled && b.line == line && same_file(&b.file, file))
     }
 
     pub fn breakpoint_id_at(&self, file: &str, line: usize) -> Option<usize> {
-        self.breakpoints.iter().find(|b| b.line == line && same_file(&b.file, file)).map(|b| b.id)
+        self.breakpoints
+            .iter()
+            .find(|b| b.line == line && same_file(&b.file, file))
+            .map(|b| b.id)
     }
 
     /// The 1-based line the debuggee is paused at in `file`, if any.
@@ -193,7 +211,10 @@ impl DebugState {
     }
 
     pub fn toggle_breakpoint(&mut self, file: &str, line: usize) -> bool {
-        let pos = self.breakpoints.iter().position(|b| b.line == line && same_file(&b.file, file));
+        let pos = self
+            .breakpoints
+            .iter()
+            .position(|b| b.line == line && same_file(&b.file, file));
         let added = pos.is_none();
         match pos {
             Some(p) => {
@@ -226,7 +247,12 @@ impl DebugState {
     }
 
     pub fn remove_breakpoint(&mut self, id: usize) {
-        if let Some(file) = self.breakpoints.iter().find(|b| b.id == id).map(|b| b.file.clone()) {
+        if let Some(file) = self
+            .breakpoints
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| b.file.clone())
+        {
             self.breakpoints.retain(|b| b.id != id);
             self.breakpoints_changed(&file);
         }
@@ -236,7 +262,10 @@ impl DebugState {
     pub(super) fn breakpoints_changed(&mut self, file: &str) {
         self.persist();
         if self.ctrl.0.is_some() {
-            self.send(Cmd::SetBreakpoints(file.to_string(), self.dap_breakpoints(file)));
+            self.send(Cmd::SetBreakpoints(
+                file.to_string(),
+                self.dap_breakpoints(file),
+            ));
         }
     }
 
@@ -258,7 +287,10 @@ impl DebugState {
         if trimmed.is_empty() {
             return;
         }
-        self.watch_expressions.push(WatchExpression { expression: trimmed.to_string(), value: String::new() });
+        self.watch_expressions.push(WatchExpression {
+            expression: trimmed.to_string(),
+            value: String::new(),
+        });
         self.new_watch_input.clear();
         self.sync_watches();
     }
@@ -271,7 +303,11 @@ impl DebugState {
     }
 
     fn sync_watches(&self) {
-        let exprs = self.watch_expressions.iter().map(|w| w.expression.clone()).collect();
+        let exprs = self
+            .watch_expressions
+            .iter()
+            .map(|w| w.expression.clone())
+            .collect();
         self.send(Cmd::SetWatches(exprs));
     }
 }

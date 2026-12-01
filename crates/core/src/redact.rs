@@ -9,8 +9,18 @@ pub const REDACTED: &str = "[redacted]";
 
 /// A name containing one of these holds a credential.
 const SECRET_NAME_PARTS: &[&str] = &[
-    "password", "passwd", "secret", "token", "api_key", "apikey", "api-key",
-    "credential", "private_key", "authorization", "bearer", "cookie",
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "api-key",
+    "credential",
+    "private_key",
+    "authorization",
+    "bearer",
+    "cookie",
 ];
 
 fn is_token_char(c: char) -> bool {
@@ -19,7 +29,9 @@ fn is_token_char(c: char) -> bool {
 
 /// True when `name` (an env var, JSON key or header) names a credential.
 pub fn is_secret_name(name: &str) -> bool {
-    let lower = name.trim_matches(|c| c == '"' || c == '\'' || c == '-').to_ascii_lowercase();
+    let lower = name
+        .trim_matches(|c| c == '"' || c == '\'' || c == '-')
+        .to_ascii_lowercase();
     SECRET_NAME_PARTS.iter().any(|p| lower.contains(p))
 }
 
@@ -41,20 +53,31 @@ pub fn entropy(s: &str) -> f64 {
 fn is_known_token(t: &str) -> bool {
     let len = t.len();
     let prefixed = |p: &str, min: usize| t.starts_with(p) && len >= min;
-    if prefixed("sk-", 20) || prefixed("github_pat_", 30) || prefixed("glpat-", 20)
-        || prefixed("xapp-", 15) || prefixed("hf_", 30) || prefixed("AIza", 35)
+    if prefixed("sk-", 20)
+        || prefixed("github_pat_", 30)
+        || prefixed("glpat-", 20)
+        || prefixed("xapp-", 15)
+        || prefixed("hf_", 30)
+        || prefixed("AIza", 35)
     {
         return true;
     }
-    if ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"].iter().any(|p| prefixed(p, 36)) {
+    if ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"]
+        .iter()
+        .any(|p| prefixed(p, 36))
+    {
         return true;
     }
-    if ["xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"].iter().any(|p| prefixed(p, 15)) {
+    if ["xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"]
+        .iter()
+        .any(|p| prefixed(p, 15))
+    {
         return true;
     }
     if (t.starts_with("AKIA") || t.starts_with("ASIA"))
         && len == 20
-        && t.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && t.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     {
         return true;
     }
@@ -77,7 +100,9 @@ fn strip_pem(text: &str) -> String {
         out.push_str(&rest[..start]);
         out.push_str(REDACTED);
         rest = match after.find("-----END ") {
-            Some(e) => after[e + 9..].find("-----").map_or("", |i| &after[e + 9 + i + 5..]),
+            Some(e) => after[e + 9..]
+                .find("-----")
+                .map_or("", |i| &after[e + 9 + i + 5..]),
             None => "",
         };
     }
@@ -99,7 +124,11 @@ fn redact_token(t: &str, after_bearer: bool) -> Option<String> {
 
 /// Redact every credential found in `text`.
 pub fn redact_text(text: &str) -> String {
-    let text = if text.contains("-----BEGIN ") { strip_pem(text) } else { text.to_string() };
+    let text = if text.contains("-----BEGIN ") {
+        strip_pem(text)
+    } else {
+        text.to_string()
+    };
     let mut out = String::with_capacity(text.len());
     let mut token = String::new();
     let mut prev = String::new();
@@ -107,7 +136,8 @@ pub fn redact_text(text: &str) -> String {
         if token.is_empty() {
             return;
         }
-        let bearer = prev == "bearer" || prev == "basic" || (prev == "token" && entropy(token) >= 3.5);
+        let bearer =
+            prev == "bearer" || prev == "basic" || (prev == "token" && entropy(token) >= 3.5);
         match redact_token(token, bearer) {
             Some(r) => out.push_str(&r),
             None => out.push_str(token),
@@ -156,11 +186,17 @@ mod tests {
     fn private_key_block_bearer_and_assignments() {
         let pem = "a\n-----BEGIN RSA PRIVATE KEY-----\nMIIEabc\n-----END RSA PRIVATE KEY-----\nb";
         let out = redact_text(pem);
-        assert!(!out.contains("MIIEabc") && out.starts_with("a\n") && out.ends_with("\nb"), "{out}");
+        assert!(
+            !out.contains("MIIEabc") && out.starts_with("a\n") && out.ends_with("\nb"),
+            "{out}"
+        );
         let out = redact_text("Authorization: Bearer Zm9vYmFyMTIzNDU2Nzg5MA done");
         assert!(!out.contains("Zm9vYmFy"), "{out}");
         let out = redact_text("OPENAI_API_KEY=abcdef123456 PATH=/usr/bin");
-        assert!(out.contains("OPENAI_API_KEY=[redacted]") && out.contains("PATH=/usr/bin"), "{out}");
+        assert!(
+            out.contains("OPENAI_API_KEY=[redacted]") && out.contains("PATH=/usr/bin"),
+            "{out}"
+        );
     }
 
     #[test]

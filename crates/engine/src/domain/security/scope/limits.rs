@@ -20,10 +20,14 @@ impl RateLimiter {
     /// Counts a call to `target` unless it would exceed `per_minute`.
     pub fn check(&mut self, target: &str, per_minute: u32, now: Instant) -> Result<(), String> {
         if self.hits.len() >= MAX_TRACKED_TARGETS {
-            self.hits.retain(|_, q| q.back().is_some_and(|t| now.duration_since(*t) < WINDOW));
+            self.hits
+                .retain(|_, q| q.back().is_some_and(|t| now.duration_since(*t) < WINDOW));
         }
         let queue = self.hits.entry(target.to_ascii_lowercase()).or_default();
-        while queue.front().is_some_and(|t| now.duration_since(*t) >= WINDOW) {
+        while queue
+            .front()
+            .is_some_and(|t| now.duration_since(*t) >= WINDOW)
+        {
             queue.pop_front();
         }
         if queue.len() as u32 >= per_minute.max(1) {
@@ -102,9 +106,18 @@ mod tests {
         let (mut rl, t0) = (RateLimiter::default(), Instant::now());
         assert!(rl.check("a.example.com", 2, t0).is_ok());
         assert!(rl.check("A.example.com", 2, t0).is_ok());
-        assert!(rl.check("a.example.com", 2, t0).unwrap_err().contains("rate limit"));
-        assert!(rl.check("b.example.com", 2, t0).is_ok(), "other targets are independent");
-        assert!(rl.check("a.example.com", 2, t0 + WINDOW).is_ok(), "the window slid");
+        assert!(rl
+            .check("a.example.com", 2, t0)
+            .unwrap_err()
+            .contains("rate limit"));
+        assert!(
+            rl.check("b.example.com", 2, t0).is_ok(),
+            "other targets are independent"
+        );
+        assert!(
+            rl.check("a.example.com", 2, t0 + WINDOW).is_ok(),
+            "the window slid"
+        );
     }
 
     #[test]
@@ -118,7 +131,10 @@ mod tests {
         assert!(br.check("h", t0).unwrap_err().contains("circuit breaker"));
         assert!(br.check("other", t0).is_ok());
         let later = t0 + BREAKER_COOLDOWN;
-        assert!(br.check("h", later).is_ok(), "trial call after the cooldown");
+        assert!(
+            br.check("h", later).is_ok(),
+            "trial call after the cooldown"
+        );
         br.record("h", false, 3, later);
         assert!(br.is_open("h", later), "one more failure re-opens it");
         br.reset("h");

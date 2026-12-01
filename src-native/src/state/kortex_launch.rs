@@ -8,7 +8,8 @@ const BONSAI_REPO: &str = "models--Hikari07jp--Ternary-Bonsai-27B-Abliterated-Lo
 const TARTARUS_FILE: &str = "tartarus_0.5b_reflex_merged-Q8_0.gguf";
 
 fn is_gguf(p: &Path) -> bool {
-    p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"))
+    p.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"))
 }
 
 /// Directories to look in: the executable's ancestors (installed app), the
@@ -55,7 +56,10 @@ pub(crate) fn find_tartarus(roots: &[PathBuf]) -> Option<PathBuf> {
     roots.iter().find_map(|root| {
         first_file([
             root.join("models").join(TARTARUS_FILE),
-            root.join("training").join("output").join("tartarus_0.5b_reflex_merged").join(TARTARUS_FILE),
+            root.join("training")
+                .join("output")
+                .join("tartarus_0.5b_reflex_merged")
+                .join(TARTARUS_FILE),
             root.join("training").join("output").join(TARTARUS_FILE),
             root.join("kortex").join(TARTARUS_FILE),
             root.join(TARTARUS_FILE),
@@ -67,7 +71,12 @@ fn hub_dirs() -> Vec<PathBuf> {
     let mut dirs_ = Vec::new();
     for var in ["USERPROFILE", "HOME"] {
         if let Ok(h) = std::env::var(var) {
-            dirs_.push(PathBuf::from(&h).join(".cache").join("huggingface").join("hub"));
+            dirs_.push(
+                PathBuf::from(&h)
+                    .join(".cache")
+                    .join("huggingface")
+                    .join("hub"),
+            );
         }
     }
     if let Some(h) = dirs::home_dir() {
@@ -88,26 +97,41 @@ fn bonsai_repo_model(hf_hub: &Path) -> Option<PathBuf> {
     let pinned = std::fs::read_to_string(repo.join(".lemonade_registry.json"))
         .ok()
         .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
-        .and_then(|v| v.get("snapshot_id").and_then(|s| s.as_str()).map(str::to_string));
+        .and_then(|v| {
+            v.get("snapshot_id")
+                .and_then(|s| s.as_str())
+                .map(str::to_string)
+        });
     if let Some(id) = pinned {
         if let Some(c) = first_file([repo.join("snapshots").join(id).join(BONSAI_FILE)]) {
             return Some(c);
         }
     }
     let snaps = std::fs::read_dir(repo.join("snapshots")).ok()?;
-    snaps.flatten().map(|s| s.path()).filter(|p| p.is_dir()).find_map(|snap| {
-        first_file([snap.join(BONSAI_FILE)]).or_else(|| {
-            std::fs::read_dir(&snap).ok()?.flatten().map(|f| f.path()).find(|p| is_gguf(p))
+    snaps
+        .flatten()
+        .map(|s| s.path())
+        .filter(|p| p.is_dir())
+        .find_map(|snap| {
+            first_file([snap.join(BONSAI_FILE)]).or_else(|| {
+                std::fs::read_dir(&snap)
+                    .ok()?
+                    .flatten()
+                    .map(|f| f.path())
+                    .find(|p| is_gguf(p))
+            })
         })
-    })
 }
 
 /// Any snapshot in any hub repo holding `model_name` (or a Bonsai file).
 fn hub_scan(hf_hub: &Path, model_name: &str, is_bonsai: bool) -> Option<PathBuf> {
     for repo in std::fs::read_dir(hf_hub).ok()?.flatten() {
         let repo_name = repo.file_name().to_string_lossy().to_lowercase();
-        let repo_is_bonsai = is_bonsai && (repo_name.contains("bonsai") || repo_name.contains("hikari"));
-        let Ok(snaps) = std::fs::read_dir(repo.path().join("snapshots")) else { continue };
+        let repo_is_bonsai =
+            is_bonsai && (repo_name.contains("bonsai") || repo_name.contains("hikari"));
+        let Ok(snaps) = std::fs::read_dir(repo.path().join("snapshots")) else {
+            continue;
+        };
         for snap in snaps.flatten() {
             let sp = snap.path();
             if repo_is_bonsai {
@@ -118,11 +142,15 @@ fn hub_scan(hf_hub: &Path, model_name: &str, is_bonsai: bool) -> Option<PathBuf>
             if let Some(c) = first_file([sp.join(model_name)]) {
                 return Some(c);
             }
-            let Ok(files) = std::fs::read_dir(&sp) else { continue };
+            let Ok(files) = std::fs::read_dir(&sp) else {
+                continue;
+            };
             for f in files.flatten() {
                 let name = f.file_name().to_string_lossy().to_string();
                 if name.eq_ignore_ascii_case(model_name)
-                    || (is_bonsai && name.to_lowercase().contains("bonsai") && name.to_lowercase().ends_with(".gguf"))
+                    || (is_bonsai
+                        && name.to_lowercase().contains("bonsai")
+                        && name.to_lowercase().ends_with(".gguf"))
                 {
                     return Some(f.path());
                 }
@@ -133,13 +161,24 @@ fn hub_scan(hf_hub: &Path, model_name: &str, is_bonsai: bool) -> Option<PathBuf>
 }
 
 pub(crate) fn find_in_hf_hub(model_name: &str, is_bonsai: bool) -> Option<PathBuf> {
-    hub_dirs().into_iter().filter(|h| h.is_dir()).find_map(|hub| {
-        let bonsai = if is_bonsai { bonsai_repo_model(&hub) } else { None };
-        bonsai.or_else(|| hub_scan(&hub, model_name, is_bonsai))
-    })
+    hub_dirs()
+        .into_iter()
+        .filter(|h| h.is_dir())
+        .find_map(|hub| {
+            let bonsai = if is_bonsai {
+                bonsai_repo_model(&hub)
+            } else {
+                None
+            };
+            bonsai.or_else(|| hub_scan(&hub, model_name, is_bonsai))
+        })
 }
 
-pub(crate) fn find_in_roots(roots: &[PathBuf], model_name: &str, is_bonsai: bool) -> Option<PathBuf> {
+pub(crate) fn find_in_roots(
+    roots: &[PathBuf],
+    model_name: &str,
+    is_bonsai: bool,
+) -> Option<PathBuf> {
     roots.iter().find_map(|root| {
         let mut cands = vec![
             root.join("kortex").join(model_name),
@@ -159,13 +198,31 @@ pub(crate) fn find_in_roots(roots: &[PathBuf], model_name: &str, is_bonsai: bool
 pub(crate) fn find_server_bin(roots: &[PathBuf]) -> Option<PathBuf> {
     roots.iter().find_map(|root| {
         first_file([
-            root.join("kortex").join("prism-b9596").join("llama-server.exe"),
-            root.join("kortex").join("prism-vulkan-win").join("llama-server.exe"),
-            root.join("kortex").join("ROCmFPX").join("build-gfx1200-win").join("bin").join("llama-server.exe"),
-            root.join("binaries").join("rocmfpx").join("llama-server.exe"),
-            root.join("release-bundle").join("kortex").join("prism-b9596").join("llama-server.exe"),
-            root.join("release-bundle").join("binaries").join("rocmfpx").join("llama-server.exe"),
-            root.join("binaries").join("kortex").join("llama-server.exe"),
+            root.join("kortex")
+                .join("prism-b9596")
+                .join("llama-server.exe"),
+            root.join("kortex")
+                .join("prism-vulkan-win")
+                .join("llama-server.exe"),
+            root.join("kortex")
+                .join("ROCmFPX")
+                .join("build-gfx1200-win")
+                .join("bin")
+                .join("llama-server.exe"),
+            root.join("binaries")
+                .join("rocmfpx")
+                .join("llama-server.exe"),
+            root.join("release-bundle")
+                .join("kortex")
+                .join("prism-b9596")
+                .join("llama-server.exe"),
+            root.join("release-bundle")
+                .join("binaries")
+                .join("rocmfpx")
+                .join("llama-server.exe"),
+            root.join("binaries")
+                .join("kortex")
+                .join("llama-server.exe"),
             root.join("llama-server.exe"),
         ])
     })
@@ -173,10 +230,21 @@ pub(crate) fn find_server_bin(roots: &[PathBuf]) -> Option<PathBuf> {
 
 pub(crate) fn launch_args(model_file: &Path, is_bonsai: bool) -> Vec<String> {
     let ctx = if is_bonsai { "16384" } else { "32768" };
-    let mut args: Vec<String> = ["-m", &model_file.to_string_lossy(), "-ngl", "99", "--port", "8001", "--host", "127.0.0.1", "-c", ctx]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let mut args: Vec<String> = [
+        "-m",
+        &model_file.to_string_lossy(),
+        "-ngl",
+        "99",
+        "--port",
+        "8001",
+        "--host",
+        "127.0.0.1",
+        "-c",
+        ctx,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
     if is_bonsai {
         args.extend(["-fit", "off"].map(String::from));
     }

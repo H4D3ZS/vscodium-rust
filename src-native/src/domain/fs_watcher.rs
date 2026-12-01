@@ -54,26 +54,27 @@ impl FsWatcher {
         });
         let stopped = Arc::new(AtomicBool::new(false));
         let (q, stop) = (queue.clone(), stopped.clone());
-        let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if stop.load(Ordering::Relaxed) {
-                return;
-            }
-            let Ok(ev) = res else { return };
-            let kind = match ev.kind {
-                EventKind::Create(_) => 'C',
-                EventKind::Remove(_) => 'R',
-                // A rename: the poll decides from whether the path still exists.
-                EventKind::Modify(notify::event::ModifyKind::Name(_)) => 'N',
-                EventKind::Modify(_) | EventKind::Any => 'M',
-                _ => return,
-            };
-            if let Ok(mut lines) = q.lines.lock() {
-                for p in &ev.paths {
-                    lines.push(encode(kind, p));
-                    q.pushed.fetch_add(1, Ordering::Relaxed);
+        let mut watcher =
+            notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+                if stop.load(Ordering::Relaxed) {
+                    return;
                 }
-            }
-        })?;
+                let Ok(ev) = res else { return };
+                let kind = match ev.kind {
+                    EventKind::Create(_) => 'C',
+                    EventKind::Remove(_) => 'R',
+                    // A rename: the poll decides from whether the path still exists.
+                    EventKind::Modify(notify::event::ModifyKind::Name(_)) => 'N',
+                    EventKind::Modify(_) | EventKind::Any => 'M',
+                    _ => return,
+                };
+                if let Ok(mut lines) = q.lines.lock() {
+                    for p in &ev.paths {
+                        lines.push(encode(kind, p));
+                        q.pushed.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            })?;
         Self::watch_root(&mut watcher, root, &WatchFilter::new(root))?;
         Ok(Self {
             root: root.to_path_buf(),
@@ -86,7 +87,11 @@ impl FsWatcher {
     }
 
     #[cfg(target_os = "linux")]
-    fn watch_root(w: &mut RecommendedWatcher, root: &Path, filter: &WatchFilter) -> notify::Result<()> {
+    fn watch_root(
+        w: &mut RecommendedWatcher,
+        root: &Path,
+        filter: &WatchFilter,
+    ) -> notify::Result<()> {
         let mut stack = vec![root.to_path_buf()];
         let mut watched = 0;
         while let Some(dir) = stack.pop() {
@@ -106,7 +111,11 @@ impl FsWatcher {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn watch_root(w: &mut RecommendedWatcher, root: &Path, _filter: &WatchFilter) -> notify::Result<()> {
+    fn watch_root(
+        w: &mut RecommendedWatcher,
+        root: &Path,
+        _filter: &WatchFilter,
+    ) -> notify::Result<()> {
         let _ = MAX_WATCHED_DIRS;
         w.watch(root, RecursiveMode::Recursive)
     }
@@ -149,14 +158,20 @@ impl FsWatcher {
             return FsBatch::default();
         }
         let (lines, lost) = {
-            let Ok(mut q) = self.queue.lines.lock() else { return FsBatch::default() };
+            let Ok(mut q) = self.queue.lines.lock() else {
+                return FsBatch::default();
+            };
             let pushed = self.queue.pushed.swap(0, Ordering::Relaxed);
             let lines = std::mem::replace(&mut *q, CappedLines::with_cap(QUEUE_LINES)).into_vec();
             (lines.clone(), pushed > lines.len())
         };
-        let Ok(mut deb) = self.debounce.lock() else { return FsBatch::default() };
+        let Ok(mut deb) = self.debounce.lock() else {
+            return FsBatch::default();
+        };
         for line in &lines {
-            let Some((k, path)) = decode(line) else { continue };
+            let Some((k, path)) = decode(line) else {
+                continue;
+            };
             if self.filter.ignored(&path) {
                 continue;
             }

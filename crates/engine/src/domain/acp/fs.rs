@@ -9,13 +9,21 @@ pub fn resolve_in_root(root: &Path, requested: &Path) -> Result<PathBuf, String>
     let root = root
         .canonicalize()
         .map_err(|e| format!("workspace root unavailable: {e}"))?;
-    let joined = if requested.is_absolute() { requested.to_path_buf() } else { root.join(requested) };
+    let joined = if requested.is_absolute() {
+        requested.to_path_buf()
+    } else {
+        root.join(requested)
+    };
     let normalized = normalize(&joined);
     let (existing, rest) = split_existing(&normalized);
     let base = existing
         .canonicalize()
         .map_err(|e| format!("cannot resolve {}: {e}", requested.display()))?;
-    let resolved = if rest.as_os_str().is_empty() { base } else { base.join(rest) };
+    let resolved = if rest.as_os_str().is_empty() {
+        base
+    } else {
+        base.join(rest)
+    };
     if resolved.starts_with(&root) {
         Ok(resolved)
     } else {
@@ -24,8 +32,16 @@ pub fn resolve_in_root(root: &Path, requested: &Path) -> Result<PathBuf, String>
 }
 
 /// Directories whose contents can run code or widen an agent's reach.
-const PROTECTED_DIRS: &[&str] =
-    &[".git", ".cursor", ".kiro", ".vscode", ".claude", ".agent", ".vscodium", "skills"];
+const PROTECTED_DIRS: &[&str] = &[
+    ".git",
+    ".cursor",
+    ".kiro",
+    ".vscode",
+    ".claude",
+    ".agent",
+    ".vscodium",
+    "skills",
+];
 
 /// True when `resolved` (inside `root`) touches a path an agent must not write
 /// without approval: git hooks/config, editor/agent config dirs, workspace extensions (`.vscodium`),
@@ -71,7 +87,12 @@ fn split_existing(path: &Path) -> (PathBuf, PathBuf) {
 }
 
 /// Reads a UTF-8 file, optionally a 1-based `line` start and `limit` of lines.
-pub fn read_text(root: &Path, path: &Path, line: Option<u32>, limit: Option<u32>) -> Result<String, String> {
+pub fn read_text(
+    root: &Path,
+    path: &Path,
+    line: Option<u32>,
+    limit: Option<u32>,
+) -> Result<String, String> {
     let full = resolve_in_root(root, path)?;
     let text = std::fs::read_to_string(&full).map_err(|e| format!("{}: {e}", path.display()))?;
     if line.is_none() && limit.is_none() {

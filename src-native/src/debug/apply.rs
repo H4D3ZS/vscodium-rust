@@ -12,11 +12,21 @@ pub enum Effect {
     /// Console line (text, is_err).
     Console(String, bool),
     /// Show this location in the editor.
-    Reveal { file: String, line: usize },
+    Reveal {
+        file: String,
+        line: usize,
+    },
 }
 
 fn row(v: VarInfo, depth: usize) -> DebugVariable {
-    DebugVariable { name: v.name, value: v.value, var_type: v.type_name, depth, reference: v.reference, expanded: false }
+    DebugVariable {
+        name: v.name,
+        value: v.value,
+        var_type: v.type_name,
+        depth,
+        reference: v.reference,
+        expanded: false,
+    }
 }
 
 impl DebugState {
@@ -28,14 +38,20 @@ impl DebugState {
             }
             Msg::Started { adapter } => {
                 self.adapter_attached = true;
-                self.debug_output.push(format!("[DAP] Connected to {adapter}."));
+                self.debug_output
+                    .push(format!("[DAP] Connected to {adapter}."));
                 Effect::None
             }
             Msg::Running => {
                 self.session_status = DebugSessionStatus::Running;
                 Effect::None
             }
-            Msg::Stopped { reason, threads, thread_id, frames } => self.on_stopped(reason, threads, thread_id, frames),
+            Msg::Stopped {
+                reason,
+                threads,
+                thread_id,
+                frames,
+            } => self.on_stopped(reason, threads, thread_id, frames),
             Msg::Scopes { scopes, first } => {
                 self.set_scopes(scopes, first);
                 Effect::None
@@ -62,18 +78,33 @@ impl DebugState {
         }
     }
 
-    fn on_stopped(&mut self, reason: String, threads: Vec<(i64, String)>, tid: i64, frames: Vec<FrameInfo>) -> Effect {
+    fn on_stopped(
+        &mut self,
+        reason: String,
+        threads: Vec<(i64, String)>,
+        tid: i64,
+        frames: Vec<FrameInfo>,
+    ) -> Effect {
         self.threads = threads
             .into_iter()
             .map(|(id, name)| DebugThread {
                 id: id as usize,
                 name,
-                status: if id == tid { format!("paused ({reason})") } else { "paused".into() },
+                status: if id == tid {
+                    format!("paused ({reason})")
+                } else {
+                    "paused".into()
+                },
             })
             .collect();
         self.call_stack = frames
             .into_iter()
-            .map(|f| StackFrame { id: f.id as usize, name: f.name, file: f.file, line: f.line })
+            .map(|f| StackFrame {
+                id: f.id as usize,
+                name: f.name,
+                file: f.file,
+                line: f.line,
+            })
             .collect();
         self.selected_frame = 0;
         self.debug_output.push(format!("[DAP] Stopped: {reason}"));
@@ -87,7 +118,10 @@ impl DebugState {
             return Effect::None;
         };
         let (file, line) = (f.file.clone(), f.line);
-        self.session_status = DebugSessionStatus::Paused { file: file.clone(), line };
+        self.session_status = DebugSessionStatus::Paused {
+            file: file.clone(),
+            line,
+        };
         if file.is_empty() {
             Effect::None
         } else {
@@ -104,13 +138,20 @@ impl DebugState {
             }
             self.variables.push(r);
             if i == 0 {
-                self.variables.extend(first.iter().cloned().map(|v| row(v, 1)));
+                self.variables
+                    .extend(first.iter().cloned().map(|v| row(v, 1)));
             }
         }
     }
 
     fn insert_children(&mut self, reference: i64, vars: Vec<VarInfo>) {
-        let Some(i) = self.variables.iter().position(|v| v.reference == reference && v.expanded) else { return };
+        let Some(i) = self
+            .variables
+            .iter()
+            .position(|v| v.reference == reference && v.expanded)
+        else {
+            return;
+        };
         let depth = self.variables[i].depth;
         if self.variables.get(i + 1).is_some_and(|n| n.depth > depth) {
             return; // already populated
@@ -128,7 +169,10 @@ impl DebugState {
         if v.expanded {
             v.expanded = false;
             let depth = v.depth;
-            let end = self.variables[idx + 1..].iter().position(|n| n.depth <= depth).map_or(self.variables.len(), |p| idx + 1 + p);
+            let end = self.variables[idx + 1..]
+                .iter()
+                .position(|n| n.depth <= depth)
+                .map_or(self.variables.len(), |p| idx + 1 + p);
             self.variables.drain(idx + 1..end);
             None
         } else {
@@ -143,29 +187,66 @@ mod tests {
     use super::*;
 
     fn vi(name: &str, reference: i64) -> VarInfo {
-        VarInfo { name: name.into(), value: "v".into(), type_name: String::new(), reference }
+        VarInfo {
+            name: name.into(),
+            value: "v".into(),
+            type_name: String::new(),
+            reference,
+        }
     }
 
     #[test]
     fn variables_tree_expands_lazily_and_collapses() {
         let mut d = DebugState::default();
-        d.apply(Msg::Scopes { scopes: vec![vi("Locals", 10), vi("Globals", 20)], first: vec![vi("x", 0), vi("p", 11)] });
-        assert_eq!(d.variables.iter().map(|v| (v.name.as_str(), v.depth)).collect::<Vec<_>>(), [("Locals", 0), ("x", 1), ("p", 1), ("Globals", 0)]);
+        d.apply(Msg::Scopes {
+            scopes: vec![vi("Locals", 10), vi("Globals", 20)],
+            first: vec![vi("x", 0), vi("p", 11)],
+        });
+        assert_eq!(
+            d.variables
+                .iter()
+                .map(|v| (v.name.as_str(), v.depth))
+                .collect::<Vec<_>>(),
+            [("Locals", 0), ("x", 1), ("p", 1), ("Globals", 0)]
+        );
         assert_eq!(d.toggle_variable(2), Some(11));
-        d.apply(Msg::Children { reference: 11, vars: vec![vi("a", 0), vi("b", 0)] });
+        d.apply(Msg::Children {
+            reference: 11,
+            vars: vec![vi("a", 0), vi("b", 0)],
+        });
         assert_eq!(d.variables.len(), 6);
         assert_eq!(d.variables[3].depth, 2);
         assert_eq!(d.toggle_variable(2), None, "second click collapses");
         assert_eq!(d.variables.len(), 4);
-        assert_eq!(d.toggle_variable(1), None, "leaf rows have nothing to fetch");
+        assert_eq!(
+            d.toggle_variable(1),
+            None,
+            "leaf rows have nothing to fetch"
+        );
     }
 
     #[test]
     fn stop_marks_location_and_ended_resets() {
         let mut d = DebugState::default();
-        let frames = vec![FrameInfo { id: 5, name: "main".into(), file: "/w/a.rs".into(), line: 7 }];
-        let eff = d.apply(Msg::Stopped { reason: "breakpoint".into(), threads: vec![(1, "main".into())], thread_id: 1, frames });
-        assert_eq!(eff, Effect::Reveal { file: "/w/a.rs".into(), line: 7 });
+        let frames = vec![FrameInfo {
+            id: 5,
+            name: "main".into(),
+            file: "/w/a.rs".into(),
+            line: 7,
+        }];
+        let eff = d.apply(Msg::Stopped {
+            reason: "breakpoint".into(),
+            threads: vec![(1, "main".into())],
+            thread_id: 1,
+            frames,
+        });
+        assert_eq!(
+            eff,
+            Effect::Reveal {
+                file: "/w/a.rs".into(),
+                line: 7
+            }
+        );
         assert_eq!(d.stopped_line_in("/w/a.rs"), Some(7));
         d.apply(Msg::Ended);
         assert!(!d.is_debugging() && d.call_stack.is_empty());

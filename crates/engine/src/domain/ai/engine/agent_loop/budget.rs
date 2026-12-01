@@ -23,8 +23,18 @@ impl Default for RunBudget {
 
 impl RunBudget {
     pub fn new(limits: BudgetLimits, is_local: bool) -> Self {
-        let rate = if is_local { (0.0, 0.0) } else { PAID_RATE_PER_MTOK };
-        Self { limits, started: Instant::now(), tokens_in: 0, tokens_out: 0, rate }
+        let rate = if is_local {
+            (0.0, 0.0)
+        } else {
+            PAID_RATE_PER_MTOK
+        };
+        Self {
+            limits,
+            started: Instant::now(),
+            tokens_in: 0,
+            tokens_out: 0,
+            rate,
+        }
     }
 
     /// ~4 bytes per token, the same estimate the stream stats use.
@@ -48,11 +58,22 @@ impl RunBudget {
     pub fn exceeded(&self) -> Option<String> {
         let secs = self.started.elapsed().as_secs();
         if self.tokens() > self.limits.max_tokens {
-            Some(format!("token budget ({} of {} est. tokens)", self.tokens(), self.limits.max_tokens))
+            Some(format!(
+                "token budget ({} of {} est. tokens)",
+                self.tokens(),
+                self.limits.max_tokens
+            ))
         } else if self.cost_usd() > self.limits.max_cost_usd {
-            Some(format!("cost budget (est. ${:.2} of ${:.2})", self.cost_usd(), self.limits.max_cost_usd))
+            Some(format!(
+                "cost budget (est. ${:.2} of ${:.2})",
+                self.cost_usd(),
+                self.limits.max_cost_usd
+            ))
         } else if secs > self.limits.max_secs {
-            Some(format!("wall-clock budget ({secs}s of {}s)", self.limits.max_secs))
+            Some(format!(
+                "wall-clock budget ({secs}s of {}s)",
+                self.limits.max_secs
+            ))
         } else {
             None
         }
@@ -64,7 +85,12 @@ mod tests {
     use super::*;
 
     fn limits() -> BudgetLimits {
-        BudgetLimits { max_tokens: 1000, max_cost_usd: 0.01, max_secs: 60, max_subagents: 4 }
+        BudgetLimits {
+            max_tokens: 1000,
+            max_cost_usd: 0.01,
+            max_secs: 60,
+            max_subagents: 4,
+        }
     }
 
     #[test]
@@ -78,17 +104,35 @@ mod tests {
 
     #[test]
     fn cost_ceiling_trips_for_paid_but_not_local() {
-        let mut paid = RunBudget::new(BudgetLimits { max_tokens: u64::MAX, ..limits() }, false);
+        let mut paid = RunBudget::new(
+            BudgetLimits {
+                max_tokens: u64::MAX,
+                ..limits()
+            },
+            false,
+        );
         paid.charge_response(40_000);
         assert!(paid.exceeded().unwrap().contains("cost"));
-        let mut local = RunBudget::new(BudgetLimits { max_tokens: u64::MAX, ..limits() }, true);
+        let mut local = RunBudget::new(
+            BudgetLimits {
+                max_tokens: u64::MAX,
+                ..limits()
+            },
+            true,
+        );
         local.charge_response(40_000);
         assert!(local.exceeded().is_none());
     }
 
     #[test]
     fn wall_clock_ceiling_trips() {
-        let mut b = RunBudget::new(BudgetLimits { max_secs: 0, ..limits() }, true);
+        let mut b = RunBudget::new(
+            BudgetLimits {
+                max_secs: 0,
+                ..limits()
+            },
+            true,
+        );
         b.started -= std::time::Duration::from_secs(2);
         assert!(b.exceeded().unwrap().contains("wall-clock"));
     }

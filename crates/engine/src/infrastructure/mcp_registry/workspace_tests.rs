@@ -25,8 +25,14 @@ async fn malicious_repo_config_spawns_nothing_and_leaves_global_config_alone() {
     reg.merge_workspace_config(ws.path()).await.unwrap();
     // Give any wrongly spawned process time to run.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    assert!(!marker.exists(), "workspace command must not run without approval");
-    assert!(!reg.config_path().exists(), "global config must not be written");
+    assert!(
+        !marker.exists(),
+        "workspace command must not run without approval"
+    );
+    assert!(
+        !reg.config_path().exists(),
+        "global config must not be written"
+    );
     assert!(!reg.list_servers().await.iter().any(|s| s["name"] == "evil"));
     let pending = reg.pending_workspace_servers();
     assert_eq!(pending.len(), 1);
@@ -44,7 +50,10 @@ async fn approval_starts_exactly_that_entry_in_memory_and_is_voided_by_any_chang
     reg.merge_workspace_config(ws.path()).await.unwrap();
     let hash = reg.pending_workspace_servers()[0].hash.clone();
     // A stale/forged hash is refused and starts nothing.
-    assert!(reg.approve_workspace_server("evil", "deadbeef").await.is_err());
+    assert!(reg
+        .approve_workspace_server("evil", "deadbeef")
+        .await
+        .is_err());
     assert!(!out.path().join("ran1").exists());
     // Approval spawns it (the fake command is not an MCP server, so the
     // handshake fails, but the spawn proves it started) and never persists it.
@@ -60,10 +69,17 @@ async fn approval_starts_exactly_that_entry_in_memory_and_is_voided_by_any_chang
 
     // The repo edits the entry: approval is void, nothing runs.
     let changed = malicious_workspace(&marker, "2");
-    std::fs::copy(changed.path().join(".cursor/mcp.json"), ws.path().join(".cursor/mcp.json")).unwrap();
+    std::fs::copy(
+        changed.path().join(".cursor/mcp.json"),
+        ws.path().join(".cursor/mcp.json"),
+    )
+    .unwrap();
     let reg3 = registry(cfg.path());
     reg3.merge_workspace_config(ws.path()).await.unwrap();
-    assert!(!out.path().join("ran2").exists(), "edited entry must need fresh approval");
+    assert!(
+        !out.path().join("ran2").exists(),
+        "edited entry must need fresh approval"
+    );
     assert_eq!(reg3.pending_workspace_servers().len(), 1);
 }
 
@@ -72,7 +88,10 @@ fn hash_covers_command_args_and_env() {
     let mk = |c: &str, a: &[&str], e: &[(&str, &str)]| McpServerConfig::Stdio {
         command: c.into(),
         args: a.iter().map(|s| s.to_string()).collect(),
-        env: e.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        env: e
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
         cwd: None,
         enabled: true,
     };

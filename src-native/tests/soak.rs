@@ -45,7 +45,11 @@ fn rss_mb() -> f64 {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn rss_mb() -> f64 {
     let s = fs::read_to_string("/proc/self/statm").expect("statm");
-    let pages: f64 = s.split_whitespace().nth(1).and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let pages: f64 = s
+        .split_whitespace()
+        .nth(1)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
     pages * unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as f64 / 1048576.0
 }
 
@@ -85,7 +89,12 @@ fn median(v: &[f64]) -> f64 {
 /// the allocator's sawtooth RSS, unlike least squares with an r^2 gate.
 fn theil_sen(y: &[f64]) -> f64 {
     let stride = (y.len() / 400).max(1);
-    let pts: Vec<(f64, f64)> = y.iter().enumerate().step_by(stride).map(|(i, v)| (i as f64, *v)).collect();
+    let pts: Vec<(f64, f64)> = y
+        .iter()
+        .enumerate()
+        .step_by(stride)
+        .map(|(i, v)| (i as f64, *v))
+        .collect();
     let mut slopes = Vec::new();
     for i in 0..pts.len() {
         for j in i + 1..pts.len() {
@@ -100,12 +109,20 @@ fn theil_sen(y: &[f64]) -> f64 {
 }
 
 fn env_f64(key: &str, default: f64) -> f64 {
-    std::env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    std::env::var(key)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
 }
 
 /// Run `iter` until `budget` elapses (and `min_iters` ran), sampling RSS after
 /// every iteration, then judge growth after warm-up.
-fn drive(name: &'static str, budget: Duration, min_iters: usize, mut iter: impl FnMut(usize)) -> Report {
+fn drive(
+    name: &'static str,
+    budget: Duration,
+    min_iters: usize,
+    mut iter: impl FnMut(usize),
+) -> Report {
     let t0 = Instant::now();
     let mut samples = Vec::new();
     let mut i = 0;
@@ -116,7 +133,10 @@ fn drive(name: &'static str, budget: Duration, min_iters: usize, mut iter: impl 
     }
     let secs = t0.elapsed().as_secs_f64();
     let n = samples.len();
-    let w = |a: f64, b: f64| &samples[(n as f64 * a) as usize..((n as f64 * b) as usize).max((n as f64 * a) as usize + 1)];
+    let w = |a: f64, b: f64| {
+        &samples
+            [(n as f64 * a) as usize..((n as f64 * b) as usize).max((n as f64 * a) as usize + 1)]
+    };
     let warm = median(w(0.30, 0.40));
     let end = median(w(0.90, 1.0));
     let tail = &samples[n / 2..];
@@ -127,7 +147,9 @@ fn drive(name: &'static str, budget: Duration, min_iters: usize, mut iter: impl 
     let max_slope = env_f64("SOAK_MAX_SLOPE_MB_MIN", 6.0);
     let mut why = Vec::new();
     if end > warm * 1.05 + allowance {
-        why.push(format!("final {end:.0} MB > warm {warm:.0} * 1.05 + {allowance} MB"));
+        why.push(format!(
+            "final {end:.0} MB > warm {warm:.0} * 1.05 + {allowance} MB"
+        ));
     }
     if slope_mb_min > max_slope {
         why.push(format!("slope {slope_mb_min:.1} MB/min > {max_slope}"));
@@ -140,7 +162,11 @@ fn drive(name: &'static str, budget: Duration, min_iters: usize, mut iter: impl 
         warm,
         end,
         slope_mb_min,
-        verdict: if why.is_empty() { Ok(()) } else { Err(why.join("; ")) },
+        verdict: if why.is_empty() {
+            Ok(())
+        } else {
+            Err(why.join("; "))
+        },
     }
 }
 
@@ -242,28 +268,37 @@ fn scenario_b(budget: Duration) -> Report {
     drive("b term flood", budget, 30, |_| {
         seq += 1;
         let id = format!("blk{seq}");
-        blocks.push(TerminalBlock::new(id.clone(), "yes".into(), PathBuf::from("/"), None));
+        blocks.push(TerminalBlock::new(
+            id.clone(),
+            "yes".into(),
+            PathBuf::from("/"),
+            None,
+        ));
         let mut out = WarpOutput::default();
         let mut clock = Instant::now();
         for chunk in 0..64 {
             out.feed(&flood_chunk(&mut rng, chunk, 64 * 1024)); // 4 MB / iteration
             clock += Duration::from_millis(40);
             if let Some(lines) = out.take_snapshot(clock) {
-                WARP_EVENT_QUEUE
-                    .lock()
-                    .unwrap()
-                    .push(WarpEvent::Output { id: id.clone(), lines });
+                WARP_EVENT_QUEUE.lock().unwrap().push(WarpEvent::Output {
+                    id: id.clone(),
+                    lines,
+                });
             }
             if chunk % 4 == 3 {
                 apply(&mut blocks, drain_warp_events());
             }
         }
         let lines = out.finish();
-        WARP_EVENT_QUEUE.lock().unwrap().push(WarpEvent::Output { id: id.clone(), lines });
-        WARP_EVENT_QUEUE
-            .lock()
-            .unwrap()
-            .push(WarpEvent::Finish { id, duration_ms: 1, exit_code: 0 });
+        WARP_EVENT_QUEUE.lock().unwrap().push(WarpEvent::Output {
+            id: id.clone(),
+            lines,
+        });
+        WARP_EVENT_QUEUE.lock().unwrap().push(WarpEvent::Finish {
+            id,
+            duration_ms: 1,
+            exit_code: 0,
+        });
         apply(&mut blocks, drain_warp_events());
         cap_blocks(&mut blocks, MAX_TERMINAL_BLOCKS, MAX_TERMINAL_BLOCK_BYTES);
         // Close the older half now and then, as a user would.
@@ -271,9 +306,16 @@ fn scenario_b(budget: Duration) -> Report {
             blocks.drain(..blocks.len() / 2);
         }
         let b = blocks.last().unwrap();
-        assert!(b.lines.len() <= MAX_BLOCK_LINES + 1, "block lines uncapped: {}", b.lines.len());
+        assert!(
+            b.lines.len() <= MAX_BLOCK_LINES + 1,
+            "block lines uncapped: {}",
+            b.lines.len()
+        );
         let bytes: usize = b.lines.iter().map(String::len).sum();
-        assert!(bytes <= MAX_BLOCK_BYTES + MAX_BLOCK_LINE_BYTES * 2, "block bytes uncapped: {bytes}");
+        assert!(
+            bytes <= MAX_BLOCK_BYTES + MAX_BLOCK_LINE_BYTES * 2,
+            "block bytes uncapped: {bytes}"
+        );
         assert!(WARP_EVENT_QUEUE.lock().unwrap().is_empty());
     })
 }
@@ -286,7 +328,11 @@ fn apply(blocks: &mut [TerminalBlock], events: Vec<WarpEvent>) {
                     b.lines = lines;
                 }
             }
-            WarpEvent::Finish { id, duration_ms, exit_code } => {
+            WarpEvent::Finish {
+                id,
+                duration_ms,
+                exit_code,
+            } => {
                 if let Some(b) = blocks.iter_mut().find(|b| b.id == id) {
                     b.is_running = false;
                     b.duration_ms = Some(duration_ms);
@@ -302,7 +348,10 @@ fn apply(blocks: &mut [TerminalBlock], events: Vec<WarpEvent>) {
 fn chat_text(rng: &mut Rng, i: usize) -> String {
     let mut s = format!("## Step {i}\n\nSome **bold** and `code` with a [link](http://x/{i}).\n\n");
     for k in 0..rng.below(8) + 2 {
-        s.push_str(&format!("- item {k} *emph* {}\n", "word ".repeat(rng.below(20))));
+        s.push_str(&format!(
+            "- item {k} *emph* {}\n",
+            "word ".repeat(rng.below(20))
+        ));
     }
     s.push_str("\n```rust\nfn main() {\n    println!(\"hi\");\n}\n```\n");
     s.push_str(&"filler sentence. ".repeat(rng.below(60)));
@@ -317,7 +366,10 @@ fn scenario_c(budget: Duration) -> Report {
         state.chat.messages.clear();
         for m in 0..200 {
             n += 1;
-            state.chat.messages.push(ChatMessage::user(format!("question {n}")));
+            state
+                .chat
+                .messages
+                .push(ChatMessage::user(format!("question {n}")));
             let full = chat_text(&mut rng, n);
             // Stream it in ~40 byte chunks, rendering the live tail like the UI does.
             let sc = state.chat.turn.lock().unwrap().streamed_content.clone();
@@ -426,9 +478,17 @@ fn gen_repo(root: &Path) {
     for i in 0..4 {
         // 1.9 MB (searched) and 5 MB (over the size limit) text files
         let line = "lorem ipsum dolor sit amet needle consectetur\n";
-        fs::write(big.join(format!("log{i}.txt")), line.repeat(if i % 2 == 0 { 42_000 } else { 110_000 })).unwrap();
+        fs::write(
+            big.join(format!("log{i}.txt")),
+            line.repeat(if i % 2 == 0 { 42_000 } else { 110_000 }),
+        )
+        .unwrap();
     }
-    fs::write(big.join("min.js"), format!("var a=[{}];", "1,".repeat(900_000))).unwrap(); // one 1.8 MB line
+    fs::write(
+        big.join("min.js"),
+        format!("var a=[{}];", "1,".repeat(900_000)),
+    )
+    .unwrap(); // one 1.8 MB line
     let bin = root.join("assets");
     fs::create_dir_all(&bin).unwrap();
     for i in 0..40 {
@@ -468,7 +528,10 @@ fn scenario_e(budget: Duration, root: &Path) -> Report {
             search.include_pattern = if k == 4 { "*.rs".into() } else { String::new() };
             let p: SearchParams = search.params();
             let outcome = SearchState::compute_search(root, &p);
-            assert!(outcome.matches.iter().all(|m| !m.relative_path.contains("node_modules")));
+            assert!(outcome
+                .matches
+                .iter()
+                .all(|m| !m.relative_path.contains("node_modules")));
             assert!(outcome.matches.len() <= 500);
             search.apply_search_results(outcome);
         }
@@ -519,7 +582,11 @@ fn scenario_f(budget: Duration, root: &Path) -> Report {
             state.poll_fs_changes();
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(state.workspace.watcher.as_ref().is_some_and(|w| !w.is_stopped()));
+        assert!(state
+            .workspace
+            .watcher
+            .as_ref()
+            .is_some_and(|w| !w.is_stopped()));
         if it % 10 == 9 {
             state.restart_watcher(); // what a workspace switch does
         }
@@ -533,7 +600,10 @@ fn scenario_f(budget: Duration, root: &Path) -> Report {
 // ---------------------------------------------------------------- main
 
 #[test]
-#[cfg_attr(debug_assertions, ignore = "memory soak is only meaningful optimised: run scripts/soak.sh (release)")]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "memory soak is only meaningful optimised: run scripts/soak.sh (release)"
+)]
 fn memory_soak() {
     #[cfg(not(unix))]
     {
@@ -567,11 +637,20 @@ fn memory_soak() {
             other => panic!("unknown scenario {other}"),
         });
     }
-    println!("\n{:<15} {:>6} {:>6} {:>9} {:>9} {:>9} {:>11}", "scenario", "iters", "secs", "start MB", "warm MB", "end MB", "slope MB/min");
+    println!(
+        "\n{:<15} {:>6} {:>6} {:>9} {:>9} {:>9} {:>11}",
+        "scenario", "iters", "secs", "start MB", "warm MB", "end MB", "slope MB/min"
+    );
     for r in &reports {
         println!(
             "{:<15} {:>6} {:>6.0} {:>9.1} {:>9.1} {:>9.1} {:>11.2}  {}",
-            r.name, r.iters, r.secs, r.start, r.warm, r.end, r.slope_mb_min,
+            r.name,
+            r.iters,
+            r.secs,
+            r.start,
+            r.warm,
+            r.end,
+            r.slope_mb_min,
             match &r.verdict {
                 Ok(()) => "ok".to_string(),
                 Err(e) => format!("LEAK: {e}"),
@@ -584,5 +663,8 @@ fn memory_soak() {
         .filter(|r| r.verdict.is_err())
         .map(|r| r.name)
         .collect();
-    assert!(failed.is_empty(), "memory kept growing after warm-up in: {failed:?}");
+    assert!(
+        failed.is_empty(),
+        "memory kept growing after warm-up in: {failed:?}"
+    );
 }

@@ -2,6 +2,7 @@
 //! implementations. Split from the 8.5K-LOC ai_tools.rs — one struct
 //! (`AiTools`), impl blocks distributed across submodules.
 
+pub mod brief_tools;
 pub mod browser_tools;
 pub mod cua_tools;
 pub mod dispatch;
@@ -12,7 +13,6 @@ pub mod re_schemas;
 pub mod re_tools;
 pub mod registry;
 pub mod schemas;
-pub mod brief_tools;
 pub mod search_tools;
 pub mod secret_guard;
 pub mod security_tools;

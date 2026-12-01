@@ -125,10 +125,21 @@ pub fn targets_of(cleared: &Value) -> Vec<String> {
         Ok(url) if raw.contains("://") => url.host_str().map(str::to_string),
         _ => Some(raw.to_string()),
     };
-    let mut out: Vec<String> = cleared["url"].as_str().and_then(host_of).into_iter().collect();
+    let mut out: Vec<String> = cleared["url"]
+        .as_str()
+        .and_then(host_of)
+        .into_iter()
+        .collect();
     if let Some(argv) = cleared["arguments"].as_array() {
-        let tokens = argv.iter().filter_map(Value::as_str).filter(|t| !t.starts_with('-'));
-        out.extend(tokens.filter(|t| t.contains('.') || t.contains(':')).filter_map(host_of));
+        let tokens = argv
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|t| !t.starts_with('-'));
+        out.extend(
+            tokens
+                .filter(|t| t.contains('.') || t.contains(':'))
+                .filter_map(host_of),
+        );
     }
     out
 }

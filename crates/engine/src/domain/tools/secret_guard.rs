@@ -16,7 +16,9 @@ use crate::domain::exfil::secret_paths::{authorize_read, is_secret_path};
 /// Sync gate: credential files fail unless already approved.
 pub(crate) fn deny_unapproved(paths: &[&Path]) -> Result<()> {
     for p in paths {
-        if is_secret_path(p) && !approval::is_granted(ApprovalKind::SecretPath, &p.to_string_lossy()) {
+        if is_secret_path(p)
+            && !approval::is_granted(ApprovalKind::SecretPath, &p.to_string_lossy())
+        {
             return Err(anyhow!(
                 "approval required: {} is a credential file; read it through an approved read",
                 p.display()

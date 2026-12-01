@@ -274,8 +274,7 @@ fn test_run_configs_state_lifecycle() {
 
     // Cycle through launch configurations
     let count = state.run_configs.launch_configs.len();
-    state.run_configs.selected_launch_index =
-        (state.run_configs.selected_launch_index + 1) % count;
+    state.run_configs.selected_launch_index = (state.run_configs.selected_launch_index + 1) % count;
     assert!(state.run_configs.selected_launch_config().is_some());
 
     // Collapse toggles

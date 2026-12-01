@@ -34,9 +34,37 @@ pub fn symbol_collapse_start(text: &str) -> Option<usize> {
     let is_noise = |c: char| {
         matches!(
             c,
-            '/' | '\\' | '.' | ',' | ';' | ':' | '\'' | '"' | '=' | '|' | '_'
-                | '-' | '<' | '>' | '~' | '^' | '*' | '`' | '(' | ')' | '[' | ']'
-                | '{' | '}' | '+' | '#' | '@' | '!' | '?' | '&' | '%' | '$'
+            '/' | '\\'
+                | '.'
+                | ','
+                | ';'
+                | ':'
+                | '\''
+                | '"'
+                | '='
+                | '|'
+                | '_'
+                | '-'
+                | '<'
+                | '>'
+                | '~'
+                | '^'
+                | '*'
+                | '`'
+                | '('
+                | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | '+'
+                | '#'
+                | '@'
+                | '!'
+                | '?'
+                | '&'
+                | '%'
+                | '$'
         )
     };
     let alnum = tail.chars().filter(|c| c.is_alphanumeric()).count();
@@ -75,7 +103,10 @@ pub fn symbol_collapse_start(text: &str) -> Option<usize> {
         let mut cut = last_word_end;
         for (i, c) in text[last_word_end..].char_indices() {
             if c.is_whitespace()
-                || matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '"' | '\'')
+                || matches!(
+                    c,
+                    '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '"' | '\''
+                )
             {
                 cut = last_word_end + i + c.len_utf8();
             } else {
@@ -121,9 +152,7 @@ pub fn degenerate_loop_start(text: &str) -> Option<usize> {
         // Compare the last `p` bytes against the preceding blocks of `p`.
         let last = &tail[tn - p..];
         let mut repeats = 1usize;
-        while (repeats + 1) * p <= tn
-            && &tail[tn - (repeats + 1) * p..tn - repeats * p] == last
-        {
+        while (repeats + 1) * p <= tn && &tail[tn - (repeats + 1) * p..tn - repeats * p] == last {
             repeats += 1;
         }
         if repeats >= MIN_REPEATS {
@@ -163,10 +192,17 @@ mod degenerate_loop_tests {
     fn a_repeated_sentence_is_caught_and_cut_after_one_copy() {
         let sentence = "The user wants me to audit the entire codebase for bugs, dead code, \
                         and architectural issues. I need to explore the repository. ";
-        let looped = format!("Okay. {}{}{}{}{}", sentence, sentence, sentence, sentence, sentence);
+        let looped = format!(
+            "Okay. {}{}{}{}{}",
+            sentence, sentence, sentence, sentence, sentence
+        );
         let cut = degenerate_loop_start(&looped).expect("loop must be detected");
         // At least three of the five copies are dropped...
-        assert!(looped.len() - cut >= 3 * sentence.len(), "cut {} kept too much", cut);
+        assert!(
+            looped.len() - cut >= 3 * sentence.len(),
+            "cut {} kept too much",
+            cut
+        );
         // ...and no more than one copy is kept.
         assert!(looped[..cut].matches("audit the entire codebase").count() <= 1);
     }

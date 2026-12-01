@@ -8,7 +8,8 @@ impl HadesNativeState {
         let root = (self.workspace.is_open && self.workspace.root.is_dir())
             .then(|| self.workspace.root.clone());
         let mut rows: Vec<(usize, &AgentThread)> = self
-            .chat.threads
+            .chat
+            .threads
             .iter()
             .enumerate()
             .filter(|(idx, t)| {
@@ -24,7 +25,9 @@ impl HadesNativeState {
             })
             .collect();
         rows.sort_by(|(_, a), (_, b)| {
-            b.pinned.cmp(&a.pinned).then(b.updated_at.cmp(&a.updated_at))
+            b.pinned
+                .cmp(&a.pinned)
+                .then(b.updated_at.cmp(&a.updated_at))
         });
         rows
     }
@@ -39,17 +42,31 @@ impl HadesNativeState {
         let stem: String = thread
             .title
             .chars()
-            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '-'
+                }
+            })
             .collect();
         let stem = stem.trim_matches('-').to_string();
-        let name = if stem.is_empty() { "conversation".to_string() } else { stem };
-        let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from("."));
+        let name = if stem.is_empty() {
+            "conversation".to_string()
+        } else {
+            stem
+        };
+        let dir = dirs::download_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
         let path = dir.join(format!("{name}.md"));
         match std::fs::write(&path, md) {
             Ok(()) => self
                 .toast_manager
                 .push_success(&format!("Exported to {}", path.display())),
-            Err(e) => self.toast_manager.push_error(&format!("Export failed: {e}")),
+            Err(e) => self
+                .toast_manager
+                .push_error(&format!("Export failed: {e}")),
         }
     }
 
@@ -144,7 +161,8 @@ impl HadesNativeState {
     }
 
     pub(crate) fn active_thread_id(&self) -> &str {
-        self.chat.threads
+        self.chat
+            .threads
             .get(self.chat.active_thread)
             .map(|t| t.id.as_str())
             .unwrap_or_default()

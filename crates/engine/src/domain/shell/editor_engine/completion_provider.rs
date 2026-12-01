@@ -104,7 +104,11 @@ pub fn fuzzy_score(prefix: &str, label: &str) -> Option<u32> {
 /// Merge provider batches (highest priority first), drop non-matches and
 /// duplicate labels, rank by fuzzy score (stable, so provider order breaks
 /// ties) and cap at `limit`.
-pub fn merge_and_rank(prefix: &str, batches: Vec<Vec<CompletionItem>>, limit: usize) -> Vec<CompletionItem> {
+pub fn merge_and_rank(
+    prefix: &str,
+    batches: Vec<Vec<CompletionItem>>,
+    limit: usize,
+) -> Vec<CompletionItem> {
     let mut seen = HashSet::new();
     let mut scored: Vec<(u32, CompletionItem)> = Vec::new();
     for item in batches.into_iter().flatten() {
@@ -162,14 +166,25 @@ mod tests {
     }
 
     fn req(prefix: &str) -> CompletionRequest<'_> {
-        CompletionRequest { path: None, language: "rust", row: 0, col: 0, prefix }
+        CompletionRequest {
+            path: None,
+            language: "rust",
+            row: 0,
+            col: 0,
+            prefix,
+        }
     }
 
     #[test]
     fn exact_prefix_outranks_substring_and_subsequence() {
         let ranked = merge_and_rank(
             "fo",
-            vec![vec![item("buffoon", "lsp"), item("f_o_x", "lsp"), item("format", "lsp"), item("Foo", "lsp")]],
+            vec![vec![
+                item("buffoon", "lsp"),
+                item("f_o_x", "lsp"),
+                item("format", "lsp"),
+                item("Foo", "lsp"),
+            ]],
             10,
         );
         let labels: Vec<_> = ranked.iter().map(|i| i.label.as_str()).collect();
@@ -185,7 +200,10 @@ mod tests {
     fn first_provider_wins_a_duplicate_label() {
         let ranked = merge_and_rank(
             "pri",
-            vec![vec![item("println!", "LSP")], vec![item("println!", "Built-in")]],
+            vec![
+                vec![item("println!", "LSP")],
+                vec![item("println!", "Built-in")],
+            ],
             10,
         );
         assert_eq!(ranked.len(), 1);
@@ -201,15 +219,22 @@ mod tests {
     #[test]
     fn result_is_capped() {
         let many: Vec<_> = (0..200).map(|i| item(&format!("item{i}"), "x")).collect();
-        assert_eq!(merge_and_rank("item", vec![many], MAX_COMPLETIONS).len(), MAX_COMPLETIONS);
+        assert_eq!(
+            merge_and_rank("item", vec![many], MAX_COMPLETIONS).len(),
+            MAX_COMPLETIONS
+        );
     }
 
     #[test]
     fn builtin_fallback_only_when_providers_are_empty() {
         let fallback = BuiltinProvider;
-        let live: Vec<Box<dyn CompletionProvider>> = vec![Box::new(Fixed("lsp", vec![item("foo", "LSP")]))];
+        let live: Vec<Box<dyn CompletionProvider>> =
+            vec![Box::new(Fixed("lsp", vec![item("foo", "LSP")]))];
         let out = complete_with(&live, &fallback, &req(""));
-        assert!(out.iter().all(|i| i.source == "LSP"), "built-ins leaked in: {out:?}");
+        assert!(
+            out.iter().all(|i| i.source == "LSP"),
+            "built-ins leaked in: {out:?}"
+        );
 
         let dead: Vec<Box<dyn CompletionProvider>> = vec![Box::new(Fixed("lsp", vec![]))];
         let out = complete_with(&dead, &fallback, &req("fn"));

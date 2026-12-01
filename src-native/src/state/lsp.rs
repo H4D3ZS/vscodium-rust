@@ -295,7 +295,9 @@ impl HadesNativeState {
 impl LanguageState {
     pub fn new(root: &Path) -> Self {
         Self {
-            lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(root.to_path_buf()))),
+            lsp: Arc::new(Mutex::new(crate::editor::engine::lsp::LspManager::new(
+                root.to_path_buf(),
+            ))),
             ext_host: super::native_ext::new_manager(root),
             code_actions: crate::editor::engine::code_actions::CodeActionState::new(),
             rename: crate::editor::engine::rename::RenameState::new(),

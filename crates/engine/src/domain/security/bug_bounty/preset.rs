@@ -14,7 +14,12 @@ const SERVER_SCRIPT: &str = "mcp/bughunter-mcp/server.py";
 fn repo_root() -> PathBuf {
     let mut candidates = Vec::new();
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
-        candidates.extend(PathBuf::from(manifest).ancestors().nth(2).map(Path::to_path_buf));
+        candidates.extend(
+            PathBuf::from(manifest)
+                .ancestors()
+                .nth(2)
+                .map(Path::to_path_buf),
+        );
     }
     if let Ok(exe) = std::env::current_exe() {
         candidates.extend(exe.parent().map(Path::to_path_buf));
@@ -58,8 +63,12 @@ pub fn is_bug_bounty_config(name: &str, config: &McpServerConfig) -> bool {
     };
     mentions(name)
         || match config {
-            McpServerConfig::Stdio { command, args, cwd, .. } => {
-                mentions(command) || args.iter().any(|a| mentions(a)) || cwd.as_deref().is_some_and(mentions)
+            McpServerConfig::Stdio {
+                command, args, cwd, ..
+            } => {
+                mentions(command)
+                    || args.iter().any(|a| mentions(a))
+                    || cwd.as_deref().is_some_and(mentions)
             }
             McpServerConfig::Http { server_url, .. } => mentions(server_url),
         }
@@ -67,10 +76,23 @@ pub fn is_bug_bounty_config(name: &str, config: &McpServerConfig) -> bool {
 
 /// Catches a wrapper whose config never mentions the harness.
 pub fn advertises_bug_bounty(tools: &[Value]) -> bool {
-    tools.iter().any(|t| t["name"].as_str().is_some_and(|n| n.starts_with("bughunter_")))
+    tools.iter().any(|t| {
+        t["name"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("bughunter_"))
+    })
 }
 
 /// External tools upstream's `install_tools.sh` installs (Homebrew + `go
 /// install`). We never run that script: install what you need yourself.
-pub const EXPECTED_EXTERNAL_TOOLS: &[&str] =
-    &["nmap", "subfinder", "httpx", "nuclei", "ffuf", "amass", "gau", "dalfox", "subjack"];
+pub const EXPECTED_EXTERNAL_TOOLS: &[&str] = &[
+    "nmap",
+    "subfinder",
+    "httpx",
+    "nuclei",
+    "ffuf",
+    "amass",
+    "gau",
+    "dalfox",
+    "subjack",
+];

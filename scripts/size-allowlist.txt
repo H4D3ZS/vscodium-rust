@@ -54,7 +54,7 @@ crates/engine/src/domain/workspace/ide_shell.rs 591
 crates/engine/src/domain/workspace/specs_db.rs 567
 crates/engine/src/infrastructure/browser.rs 507
 crates/engine/src/infrastructure/mcp_resolver.rs 515
-src-native/src/app.rs 3742
+src-native/src/app.rs 3740
 src-native/src/commands/actions.rs 891
 src-native/src/domain/canvas.rs 741
 src-native/src/editor/view.rs 2354
@@ -74,7 +74,7 @@ src-native/src/panels/logcat.rs 632
 src-native/src/panels/markdown_preview.rs 918
 src-native/src/panels/mcp_store.rs 1428
 src-native/src/panels/problems.rs 580
-src-native/src/panels/run_configs.rs 957
+src-native/src/panels/run_configs.rs 952
 src-native/src/panels/scm.rs 1163
 src-native/src/panels/search.rs 1140
 src-native/src/panels/settings.rs 3413
@@ -87,6 +87,6 @@ src-native/src/ui/context_menu.rs 695
 src-native/src/ui/inference_health.rs 1056
 src-native/src/ui/quick_open.rs 669
 src-native/src/ui/status_bar.rs 619
-src-native/src/ui/titlebar.rs 764
+src-native/src/ui/titlebar.rs 748
 src-native/src/ui/welcome.rs 522
 src-native/src/ui/workspace.rs 2001

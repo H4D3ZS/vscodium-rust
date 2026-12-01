@@ -91,7 +91,10 @@ mod tests {
     #[test]
     fn words_are_peeled_off_one_at_a_time() {
         let g = ghost("foo_bar(baz)");
-        assert_eq!(g.split_next_word(), Some(("foo_bar".into(), "(baz)".into())));
+        assert_eq!(
+            g.split_next_word(),
+            Some(("foo_bar".into(), "(baz)".into()))
+        );
         let g = ghost("(baz)");
         assert_eq!(g.split_next_word(), Some(("(".into(), "baz)".into())));
     }

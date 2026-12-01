@@ -1,9 +1,9 @@
 use crate::app_state::HadesNativeState;
-use core_kit::clip;
 use crate::panels::debug::DebugSessionStatus;
 use crate::panels::traits::BottomPanelTab;
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
+use core_kit::clip;
 use gpui_kit::gpui::*;
 
 /// Caps on the retained console log and input history.
@@ -30,15 +30,13 @@ pub struct DebugConsoleEntry {
 }
 
 /// State for the Debug Console REPL panel.
-#[derive(Clone, Debug)]
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct DebugConsoleState {
     pub entries: Vec<DebugConsoleEntry>,
     pub input: String,
     pub history: Vec<String>,
     pub history_cursor: Option<usize>,
 }
-
 
 impl DebugConsoleState {
     /// Append an entry, clipping its text and evicting the oldest past the cap.
@@ -77,7 +75,8 @@ impl DebugConsoleState {
         // Add to input history
         self.push_entry(ConsoleEntryKind::Input, trimmed.to_string());
         if !self.history.iter().any(|h| h == trimmed) {
-            self.history.push(clip(trimmed, MAX_ENTRY_BYTES).to_string());
+            self.history
+                .push(clip(trimmed, MAX_ENTRY_BYTES).to_string());
             let excess = self.history.len().saturating_sub(MAX_INPUT_HISTORY);
             self.history.drain(..excess);
         }
@@ -167,14 +166,25 @@ impl BottomPanelTab for DebugConsolePanel {
                             .flex_row()
                             .items_center()
                             .gap_2()
-                            .child(icon_12(IconName::Bug, if is_running { theme.status_green } else { theme.text_muted }))
+                            .child(icon_12(
+                                IconName::Bug,
+                                if is_running {
+                                    theme.status_green
+                                } else {
+                                    theme.text_muted
+                                },
+                            ))
                             .child(
                                 div()
                                     .text_xs()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(theme.text_primary)
-                                    .child(if is_running { "DEBUG SESSION ACTIVE (EVALUATION READY)" } else { "DEBUG SESSION STOPPED" })
-                            )
+                                    .child(if is_running {
+                                        "DEBUG SESSION ACTIVE (EVALUATION READY)"
+                                    } else {
+                                        "DEBUG SESSION STOPPED"
+                                    }),
+                            ),
                     )
                     .child(
                         div()
@@ -189,14 +199,19 @@ impl BottomPanelTab for DebugConsolePanel {
                                     .rounded(px(3.0))
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                        this.state.debug_console.clear();
-                                        this.state.toast_manager.push_info("Cleared debug console");
-                                        cx.notify();
-                                    }))
-                                    .child(icon_14(IconName::Trash, theme.text_muted))
-                            )
-                    )
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _event, _window, cx| {
+                                            this.state.debug_console.clear();
+                                            this.state
+                                                .toast_manager
+                                                .push_info("Cleared debug console");
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(icon_14(IconName::Trash, theme.text_muted)),
+                            ),
+                    ),
             )
             // Scrollable Output Area
             .child(
@@ -208,43 +223,47 @@ impl BottomPanelTab for DebugConsolePanel {
                     .overflow_y_scroll()
                     .p_3()
                     .gap_1()
-                    .children(console_state.entries.iter().skip(
-                        console_state.entries.len().saturating_sub(VISIBLE_ENTRIES),
-                    ).map(|entry| {
-                        let text_color = match entry.kind {
-                            ConsoleEntryKind::Input => theme.accent,
-                            ConsoleEntryKind::Output => theme.text_primary,
-                            ConsoleEntryKind::Error => theme.status_red,
-                            ConsoleEntryKind::Info => theme.text_muted,
-                        };
+                    .children(
+                        console_state
+                            .entries
+                            .iter()
+                            .skip(console_state.entries.len().saturating_sub(VISIBLE_ENTRIES))
+                            .map(|entry| {
+                                let text_color = match entry.kind {
+                                    ConsoleEntryKind::Input => theme.accent,
+                                    ConsoleEntryKind::Output => theme.text_primary,
+                                    ConsoleEntryKind::Error => theme.status_red,
+                                    ConsoleEntryKind::Info => theme.text_muted,
+                                };
 
-                        let prefix = match entry.kind {
-                            ConsoleEntryKind::Input => "> ",
-                            ConsoleEntryKind::Output => "  ",
-                            ConsoleEntryKind::Error => "! ",
-                            ConsoleEntryKind::Info => "ℹ ",
-                        };
+                                let prefix = match entry.kind {
+                                    ConsoleEntryKind::Input => "> ",
+                                    ConsoleEntryKind::Output => "  ",
+                                    ConsoleEntryKind::Error => "! ",
+                                    ConsoleEntryKind::Info => "ℹ ",
+                                };
 
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_start()
-                            .text_xs()
-                            .font_family("Consolas")
-                            .text_color(text_color)
-                            .child(
                                 div()
-                                    .w(px(16.0))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(if entry.kind == ConsoleEntryKind::Input { theme.accent } else { theme.text_muted })
-                                    .child(prefix)
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .child(entry.content.clone())
-                            )
-                    }))
+                                    .flex()
+                                    .flex_row()
+                                    .items_start()
+                                    .text_xs()
+                                    .font_family("Consolas")
+                                    .text_color(text_color)
+                                    .child(
+                                        div()
+                                            .w(px(16.0))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(if entry.kind == ConsoleEntryKind::Input {
+                                                theme.accent
+                                            } else {
+                                                theme.text_muted
+                                            })
+                                            .child(prefix),
+                                    )
+                                    .child(div().flex_1().child(entry.content.clone()))
+                            }),
+                    ),
             )
             // REPL Prompt Input Row
             .child(
@@ -263,7 +282,7 @@ impl BottomPanelTab for DebugConsolePanel {
                             .items_center()
                             .justify_center()
                             .w(px(18.0))
-                            .child(icon_12(IconName::ChevronRight, theme.accent))
+                            .child(icon_12(IconName::ChevronRight, theme.accent)),
                     )
                     .child(
                         div()
@@ -271,21 +290,30 @@ impl BottomPanelTab for DebugConsolePanel {
                             .flex_1()
                             .items_center()
                             .cursor_pointer()
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                this.state.text_capture = crate::app_state::TextFieldCapture::DebugConsole;
-                                cx.notify();
-                            }))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _event, _window, cx| {
+                                    this.state.text_capture =
+                                        crate::app_state::TextFieldCapture::DebugConsole;
+                                    cx.notify();
+                                }),
+                            )
                             .child(
                                 div()
                                     .text_xs()
                                     .font_family("Consolas")
-                                    .text_color(if console_state.input.is_empty() { theme.text_muted } else { theme.text_primary })
+                                    .text_color(if console_state.input.is_empty() {
+                                        theme.text_muted
+                                    } else {
+                                        theme.text_primary
+                                    })
                                     .child(if console_state.input.is_empty() {
-                                        "Evaluate expression in the paused frame (Enter)".to_string()
+                                        "Evaluate expression in the paused frame (Enter)"
+                                            .to_string()
                                     } else {
                                         console_state.input.clone()
-                                    })
-                            )
+                                    }),
+                            ),
                     )
                     .child(
                         div()
@@ -298,19 +326,22 @@ impl BottomPanelTab for DebugConsolePanel {
                             .bg(theme.accent)
                             .cursor_pointer()
                             .hover(|s| s.opacity(0.85))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                this.state.debug_console_submit();
-                                cx.notify();
-                            }))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _event, _window, cx| {
+                                    this.state.debug_console_submit();
+                                    cx.notify();
+                                }),
+                            )
                             .child(icon_12(IconName::Play, theme.text_primary))
                             .child(
                                 div()
                                     .text_xs()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(theme.text_primary)
-                                    .child("Eval")
-                            )
-                    )
+                                    .child("Eval"),
+                            ),
+                    ),
             )
             .into_any_element()
     }

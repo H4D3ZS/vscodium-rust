@@ -19,7 +19,7 @@ Pure-Rust gpui IDE: local-first AI (Lemonade, AMD-first), ACP agents, security t
 ## Gates (run before every merge; report real output)
 ```sh
 sh scripts/check-size.sh && sh scripts/check-rust-only.sh
-sh scripts/check-fn-length.sh crates/engine && sh scripts/check-fn-length.sh src-native
+for c in crates/engine src-native crates/core; do sh scripts/fmt-ratchet.sh $c && sh scripts/clippy-ratchet.sh $c && sh scripts/check-fn-length.sh $c; done
 cargo test --workspace && (cd src-native && sh ../scripts/soak.sh short)
 cargo audit   # 0 vulnerabilities
 ```

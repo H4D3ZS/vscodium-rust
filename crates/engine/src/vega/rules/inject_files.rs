@@ -83,15 +83,29 @@ fn payloads() -> Vec<String> {
         format!("/{}WEB-INF/web.xml", seq(2, E1)),
         format!("//..{}WEB-INF/web.xml", seq(2, E1)),
     ];
-    v.extend([1, 3, 4, 5].iter().map(|&n| format!("/{}WEB-INF/web.xml", seq(n, U))));
-    v.extend([1, 3, 4, 5].iter().map(|&n| format!("\\{}WEB-INF\\web.xml", seq(n, W))));
+    v.extend(
+        [1, 3, 4, 5]
+            .iter()
+            .map(|&n| format!("/{}WEB-INF/web.xml", seq(n, U))),
+    );
+    v.extend(
+        [1, 3, 4, 5]
+            .iter()
+            .map(|&n| format!("\\{}WEB-INF\\web.xml", seq(n, W))),
+    );
     v.push("/./".into());
     v
 }
 
 fn lfi_probe(s: &Session, idx: usize) -> Vec<Probe> {
     let all = payloads();
-    s.altered(&all[idx], false).map(|req| Probe { index: idx as u32, req }).into_iter().collect()
+    s.altered(&all[idx], false)
+        .map(|req| Probe {
+            index: idx as u32,
+            req,
+        })
+        .into_iter()
+        .collect()
 }
 
 fn lfi_start(s: &mut Session) -> Vec<Probe> {
@@ -113,7 +127,9 @@ fn lfi_verdict(s: &mut Session, idx: u32, last: u32) -> Option<&'static str> {
     }
     let body = &s.res(idx).body;
     let hit = re!(r"root:.:0:0").is_match(body)
-        || ["[boot loader]", "; for 16-bit app support", "<web-app"].iter().any(|m| body.contains(m));
+        || ["[boot loader]", "; for 16-bit app support", "<web-app"]
+            .iter()
+            .any(|m| body.contains(m));
     hit.then_some("vinfo-lfi")
 }
 
@@ -155,7 +171,12 @@ fn rfi_start(s: &mut Session) -> Vec<Probe> {
     let probes: Vec<Option<Probe>> = RFI_PAYLOADS
         .iter()
         .enumerate()
-        .map(|(i, p)| s.altered(p, false).map(|req| Probe { index: i as u32, req }))
+        .map(|(i, p)| {
+            s.altered(p, false).map(|req| Probe {
+                index: i as u32,
+                req,
+            })
+        })
         .collect();
     probes.into_iter().flatten().collect()
 }

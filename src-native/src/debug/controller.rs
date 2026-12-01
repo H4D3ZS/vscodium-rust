@@ -45,14 +45,30 @@ pub struct VarInfo {
 
 pub enum Msg {
     Log(String),
-    Started { adapter: String },
+    Started {
+        adapter: String,
+    },
     Running,
-    Stopped { reason: String, threads: Vec<(i64, String)>, thread_id: i64, frames: Vec<FrameInfo> },
+    Stopped {
+        reason: String,
+        threads: Vec<(i64, String)>,
+        thread_id: i64,
+        frames: Vec<FrameInfo>,
+    },
     /// Top-level scopes of the selected frame, first scope already expanded.
-    Scopes { scopes: Vec<VarInfo>, first: Vec<VarInfo> },
-    Children { reference: i64, vars: Vec<VarInfo> },
+    Scopes {
+        scopes: Vec<VarInfo>,
+        first: Vec<VarInfo>,
+    },
+    Children {
+        reference: i64,
+        vars: Vec<VarInfo>,
+    },
     Watches(Vec<String>),
-    Console { text: String, is_err: bool },
+    Console {
+        text: String,
+        is_err: bool,
+    },
     Failed(String),
     Ended,
 }
@@ -65,7 +81,10 @@ impl Inbox {
         let mut q = self.0.lock().unwrap();
         if q.len() >= MAX_INBOX {
             // Console/log chatter is expendable; state transitions are not.
-            match q.iter().position(|x| matches!(x, Msg::Console { .. } | Msg::Log(_))) {
+            match q
+                .iter()
+                .position(|x| matches!(x, Msg::Console { .. } | Msg::Log(_)))
+            {
                 Some(i) => {
                     q.remove(i);
                 }

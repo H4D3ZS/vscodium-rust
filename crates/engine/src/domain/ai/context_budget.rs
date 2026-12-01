@@ -52,7 +52,11 @@ impl ContextBudget {
     /// `probed` = `n_ctx` from the server's `/props` when known (0 otherwise, in
     /// which case we fall back to a by-name guess).
     pub fn resolve(model: &str, probed: usize, output_reserve: usize) -> Self {
-        let window = if probed >= 2048 { probed } else { window_for_model(model) };
+        let window = if probed >= 2048 {
+            probed
+        } else {
+            window_for_model(model)
+        };
         Self {
             window,
             output_reserve: output_reserve.min(window / 2),
@@ -69,7 +73,12 @@ impl ContextBudget {
 
 fn window_for_model(model: &str) -> usize {
     let m = model.to_ascii_lowercase();
-    if m.contains("claude") || m.contains("gpt-4") || m.contains("gpt-5") || m.contains("o1") || m.contains("o3") {
+    if m.contains("claude")
+        || m.contains("gpt-4")
+        || m.contains("gpt-5")
+        || m.contains("o1")
+        || m.contains("o3")
+    {
         200_000
     } else if m.contains("gemini") {
         1_000_000
@@ -105,7 +114,11 @@ pub struct FitReport {
 ///   - drop from the *oldest* end inward, `tool` results first, then history.
 ///
 /// Returns a [`FitReport`] either way; a no-op when the prompt already fits.
-pub fn fit(messages: &mut Vec<ChatMessage>, tools_tokens: usize, budget: ContextBudget) -> FitReport {
+pub fn fit(
+    messages: &mut Vec<ChatMessage>,
+    tools_tokens: usize,
+    budget: ContextBudget,
+) -> FitReport {
     let ceiling = budget.prompt_ceiling();
     let before = messages_tokens(messages) + tools_tokens;
     let mut report = FitReport {
@@ -121,11 +134,14 @@ pub fn fit(messages: &mut Vec<ChatMessage>, tools_tokens: usize, budget: Context
     // Oldest message that may go: not the system head, the latest user turn or the last message.
     let victim = |ms: &[ChatMessage], tool_only: bool| {
         let user = ms.iter().rposition(|m| m.role == "user");
-        (head..ms.len().saturating_sub(1)).find(|&i| Some(i) != user && (!tool_only || ms[i].role == "tool"))
+        (head..ms.len().saturating_sub(1))
+            .find(|&i| Some(i) != user && (!tool_only || ms[i].role == "tool"))
     };
     for tool_only in [true, false] {
         while messages_tokens(messages) + tools_tokens > ceiling {
-            let Some(i) = victim(messages, tool_only) else { break };
+            let Some(i) = victim(messages, tool_only) else {
+                break;
+            };
             messages.remove(i);
             report.dropped_messages += 1;
         }
@@ -152,8 +168,8 @@ pub fn truncate_middle(text: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::engine::types::MessageContent;
+    use super::*;
 
     fn msg(role: &str, body: &str) -> ChatMessage {
         ChatMessage {
@@ -199,21 +215,41 @@ mod tests {
             msg("assistant", "answer 1"),
             msg("user", "q2 — the current turn"),
         ];
-        let budget = ContextBudget { window: 8192, output_reserve: 1024, headroom: 256 };
+        let budget = ContextBudget {
+            window: 8192,
+            output_reserve: 1024,
+            headroom: 256,
+        };
         let r = fit(&mut ms, 0, budget);
 
         assert_eq!(ms.first().unwrap().role, "system");
-        assert_eq!(ms.last().unwrap().content.as_ref().unwrap().to_text(), "q2 — the current turn");
-        assert!(r.dropped_messages >= 2, "should drop the two fat tool results");
+        assert_eq!(
+            ms.last().unwrap().content.as_ref().unwrap().to_text(),
+            "q2 — the current turn"
+        );
+        assert!(
+            r.dropped_messages >= 2,
+            "should drop the two fat tool results"
+        );
         // the fat tool bodies must be gone
-        assert!(!ms.iter().any(|m| m.role == "tool" && m.content.as_ref().unwrap().to_text().len() > 1000));
+        assert!(!ms
+            .iter()
+            .any(|m| m.role == "tool" && m.content.as_ref().unwrap().to_text().len() > 1000));
     }
 
     #[test]
     fn reports_when_even_the_minimum_overflows() {
         let huge = "z".repeat(200_000);
         let mut ms = vec![msg("system", &huge), msg("user", &huge)];
-        let r = fit(&mut ms, 0, ContextBudget { window: 8192, output_reserve: 1024, headroom: 256 });
+        let r = fit(
+            &mut ms,
+            0,
+            ContextBudget {
+                window: 8192,
+                output_reserve: 1024,
+                headroom: 256,
+            },
+        );
         assert!(!r.fit);
         assert_eq!(ms.len(), 2); // can't drop below system + current turn
     }

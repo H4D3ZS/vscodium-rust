@@ -29,7 +29,12 @@ fn lsp_search_roots() -> Vec<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         roots.push(cwd.join("binaries").join("lsp"));
         roots.push(cwd.join("release-bundle").join("binaries").join("lsp"));
-        roots.push(cwd.join("crates").join("engine").join("binaries").join("lsp"));
+        roots.push(
+            cwd.join("crates")
+                .join("engine")
+                .join("binaries")
+                .join("lsp"),
+        );
         roots.push(cwd);
     }
     roots
@@ -56,7 +61,9 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
     let mut servers = Vec::new();
 
     // Check rust-analyzer (bundled or PATH)
-    if let Some(path) = resolve_bundled_lsp("rust-analyzer", &["rust-analyzer.exe", "rust-analyzer"]) {
+    if let Some(path) =
+        resolve_bundled_lsp("rust-analyzer", &["rust-analyzer.exe", "rust-analyzer"])
+    {
         servers.push(DetectedLsp {
             language: "rust".to_string(),
             command: path.to_string_lossy().to_string(),
@@ -71,7 +78,14 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
     }
 
     // Check Python servers (pyright bundled or PATH)
-    if let Some(path) = resolve_bundled_lsp("pyright", &["pyright-langserver.cmd", "pyright-langserver.exe", "pyright-langserver"]) {
+    if let Some(path) = resolve_bundled_lsp(
+        "pyright",
+        &[
+            "pyright-langserver.cmd",
+            "pyright-langserver.exe",
+            "pyright-langserver",
+        ],
+    ) {
         servers.push(DetectedLsp {
             language: "python".to_string(),
             command: path.to_string_lossy().to_string(),
@@ -92,7 +106,14 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
     }
 
     // Check TypeScript / JavaScript (bundled or PATH)
-    if let Some(path) = resolve_bundled_lsp("typescript-language-server", &["typescript-language-server.cmd", "typescript-language-server.exe", "typescript-language-server"]) {
+    if let Some(path) = resolve_bundled_lsp(
+        "typescript-language-server",
+        &[
+            "typescript-language-server.cmd",
+            "typescript-language-server.exe",
+            "typescript-language-server",
+        ],
+    ) {
         servers.push(DetectedLsp {
             language: "typescript".to_string(),
             command: path.to_string_lossy().to_string(),
@@ -137,7 +158,14 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
     }
 
     // Check Lua (lua-language-server bundled or PATH)
-    if let Some(path) = resolve_bundled_lsp("lua-language-server", &["lua-language-server.exe", "lua-language-server", "bin/lua-language-server.exe"]) {
+    if let Some(path) = resolve_bundled_lsp(
+        "lua-language-server",
+        &[
+            "lua-language-server.exe",
+            "lua-language-server",
+            "bin/lua-language-server.exe",
+        ],
+    ) {
         servers.push(DetectedLsp {
             language: "lua".to_string(),
             command: path.to_string_lossy().to_string(),
@@ -152,7 +180,14 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
     }
 
     // Check Bash (bash-language-server bundled or PATH)
-    if let Some(path) = resolve_bundled_lsp("bash-language-server", &["bash-language-server.cmd", "bash-language-server.exe", "bash-language-server"]) {
+    if let Some(path) = resolve_bundled_lsp(
+        "bash-language-server",
+        &[
+            "bash-language-server.cmd",
+            "bash-language-server.exe",
+            "bash-language-server",
+        ],
+    ) {
         servers.push(DetectedLsp {
             language: "bash".to_string(),
             command: path.to_string_lossy().to_string(),
@@ -189,7 +224,11 @@ pub fn detect_language_servers() -> Vec<DetectedLsp> {
             None if is_command_available(bin) => bin.to_string(),
             None => continue,
         };
-        servers.push(DetectedLsp { language: language.to_string(), command, args: Vec::new() });
+        servers.push(DetectedLsp {
+            language: language.to_string(),
+            command,
+            args: Vec::new(),
+        });
     }
 
     servers
@@ -225,4 +264,3 @@ fn is_command_available(cmd: &str) -> bool {
     }
     false
 }
-

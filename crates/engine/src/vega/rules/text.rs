@@ -5,7 +5,10 @@ use crate::vega::model::HttpRequest;
 /// `(scheme, lowercase host)` of the request URL, empty strings when unparsable.
 pub fn scheme_host(uri: &str) -> (String, String) {
     match url::Url::parse(uri) {
-        Ok(u) => (u.scheme().to_string(), u.host_str().unwrap_or("").to_lowercase()),
+        Ok(u) => (
+            u.scheme().to_string(),
+            u.host_str().unwrap_or("").to_lowercase(),
+        ),
         Err(_) => (String::new(), String::new()),
     }
 }
@@ -23,7 +26,13 @@ pub fn luhn(s: &str) -> bool {
     let total: u32 = digits
         .iter()
         .enumerate()
-        .map(|(i, &d)| if i % 2 == 1 { 2 * d - if d > 4 { 9 } else { 0 } } else { d })
+        .map(|(i, &d)| {
+            if i % 2 == 1 {
+                2 * d - if d > 4 { 9 } else { 0 }
+            } else {
+                d
+            }
+        })
         .sum();
     total % 10 == 0
 }
@@ -36,7 +45,10 @@ pub struct Tag {
 
 impl Tag {
     pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -52,8 +64,13 @@ fn parse_attrs(s: &str) -> Vec<(String, String)> {
 
 /// Every `<name ...>inner</name>` element (inner empty for unclosed void tags).
 pub fn elements(html: &str, name: &str) -> Vec<Tag> {
-    let pat = format!(r"(?is)<{n}\b([^>]*)>(?:(.*?)</{n}\s*>)?", n = regex::escape(name));
-    let Ok(re) = regex::Regex::new(&pat) else { return Vec::new() };
+    let pat = format!(
+        r"(?is)<{n}\b([^>]*)>(?:(.*?)</{n}\s*>)?",
+        n = regex::escape(name)
+    );
+    let Ok(re) = regex::Regex::new(&pat) else {
+        return Vec::new();
+    };
     re.captures_iter(html)
         .map(|c| Tag {
             attrs: parse_attrs(c.get(1).map_or("", |m| m.as_str())),
@@ -69,7 +86,9 @@ pub fn forms(html: &str) -> Vec<Tag> {
     let mut out = Vec::new();
     for (n, &s) in starts.iter().enumerate() {
         let next = starts.get(n + 1).copied().unwrap_or(html.len());
-        let end = lower[s..].find("</form").map_or(next, |e| (s + e).min(next));
+        let end = lower[s..]
+            .find("</form")
+            .map_or(next, |e| (s + e).min(next));
         let head_end = html[s..end].find('>').map_or(end, |h| s + h);
         out.push(Tag {
             attrs: parse_attrs(&html[s + 5..head_end]),
@@ -83,10 +102,16 @@ pub fn forms(html: &str) -> Vec<Tag> {
 /// `kw` (ASCII case-insensitive) before that close.
 pub fn enclosed_with_keyword(text: &str, open: &str, close: &str, kw: &str) -> Option<String> {
     let low = text.to_ascii_lowercase();
-    let (open, close, kw) = (open.to_ascii_lowercase(), close.to_ascii_lowercase(), kw.to_ascii_lowercase());
+    let (open, close, kw) = (
+        open.to_ascii_lowercase(),
+        close.to_ascii_lowercase(),
+        kw.to_ascii_lowercase(),
+    );
     for (p, _) in low.match_indices(&open) {
         let from = p + open.len();
-        let Some(q) = low[from..].find(&close) else { return None };
+        let Some(q) = low[from..].find(&close) else {
+            return None;
+        };
         if low[from..from + q].contains(&kw) {
             return Some(text[p..from + q + close.len()].to_string());
         }

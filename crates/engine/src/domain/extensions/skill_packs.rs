@@ -36,22 +36,82 @@ pub struct PackRoot {
 }
 
 pub const PACK_ROOTS: &[PackRoot] = &[
-    PackRoot { dir: "secskills", sub: "secskills-core/skills", tag: "audit", prefix: "secskills" },
-    PackRoot { dir: "secskills", sub: "secskills-defense/skills", tag: "defense", prefix: "secskills" },
-    PackRoot { dir: "secskills", sub: "secskills-offense/skills", tag: "offense", prefix: "secskills" },
-    PackRoot { dir: "umbra-blue", sub: "Skills", tag: "defense", prefix: "umbra" },
-    PackRoot { dir: "trailofbits-skills", sub: "plugins", tag: "audit", prefix: "tob" },
-    PackRoot { dir: "briiirussell-skills", sub: "skills", tag: "defense", prefix: "brii" },
-    PackRoot { dir: "unitone-skills", sub: "skills", tag: "defense", prefix: "unitone" },
-    PackRoot { dir: "bug-hunting", sub: "", tag: "bounty", prefix: "bughunt" },
-    PackRoot { dir: "threat-modeling-skills", sub: "markdown", tag: "threat-model", prefix: "tmodel" },
-    PackRoot { dir: "claude-red", sub: "Skills", tag: "offense", prefix: "red" },
-    PackRoot { dir: "mukul975-skills", sub: "skills", tag: "defense", prefix: "mukul" },
+    PackRoot {
+        dir: "secskills",
+        sub: "secskills-core/skills",
+        tag: "audit",
+        prefix: "secskills",
+    },
+    PackRoot {
+        dir: "secskills",
+        sub: "secskills-defense/skills",
+        tag: "defense",
+        prefix: "secskills",
+    },
+    PackRoot {
+        dir: "secskills",
+        sub: "secskills-offense/skills",
+        tag: "offense",
+        prefix: "secskills",
+    },
+    PackRoot {
+        dir: "umbra-blue",
+        sub: "Skills",
+        tag: "defense",
+        prefix: "umbra",
+    },
+    PackRoot {
+        dir: "trailofbits-skills",
+        sub: "plugins",
+        tag: "audit",
+        prefix: "tob",
+    },
+    PackRoot {
+        dir: "briiirussell-skills",
+        sub: "skills",
+        tag: "defense",
+        prefix: "brii",
+    },
+    PackRoot {
+        dir: "unitone-skills",
+        sub: "skills",
+        tag: "defense",
+        prefix: "unitone",
+    },
+    PackRoot {
+        dir: "bug-hunting",
+        sub: "",
+        tag: "bounty",
+        prefix: "bughunt",
+    },
+    PackRoot {
+        dir: "threat-modeling-skills",
+        sub: "markdown",
+        tag: "threat-model",
+        prefix: "tmodel",
+    },
+    PackRoot {
+        dir: "claude-red",
+        sub: "Skills",
+        tag: "offense",
+        prefix: "red",
+    },
+    PackRoot {
+        dir: "mukul975-skills",
+        sub: "skills",
+        tag: "defense",
+        prefix: "mukul",
+    },
 ];
 
 /// briiirussell skills that probe targets.
 const BRII_OFFENSE: &[&str] = &[
-    "recon", "osint-recon", "red-team-engagement", "web-pentest", "business-logic-testing", "fuzzing-harness",
+    "recon",
+    "osint-recon",
+    "red-team-engagement",
+    "web-pentest",
+    "business-logic-testing",
+    "fuzzing-harness",
     "vuln-research",
 ];
 
@@ -86,7 +146,9 @@ pub fn tag_for(pack: &PackRoot, skill_dir: &str) -> &'static str {
 
 /// Offensive tags and the extra target-touching skills carry the scope rule.
 pub fn needs_scope_rule(source: &str, skill_dir: &str) -> bool {
-    matches!(source, "offense" | "bounty") || source == BUG_BOUNTY_TAG || EXTRA_SCOPED.contains(&skill_dir)
+    matches!(source, "offense" | "bounty")
+        || source == BUG_BOUNTY_TAG
+        || EXTRA_SCOPED.contains(&skill_dir)
 }
 
 fn skill_dir(s: &IntegratedSkill) -> &str {
@@ -149,7 +211,12 @@ fn score(s: &IntegratedSkill, q: &[String]) -> u32 {
 
 /// Top-`limit` skills for `query`, optionally restricted to one source `tag`.
 /// Best score first, ties by id. An empty query lists the first skills of the tag.
-pub fn find(skills: &[IntegratedSkill], query: &str, tag: Option<&str>, limit: usize) -> Vec<IntegratedSkill> {
+pub fn find(
+    skills: &[IntegratedSkill],
+    query: &str,
+    tag: Option<&str>,
+    limit: usize,
+) -> Vec<IntegratedSkill> {
     let q = words(query);
     let mut hits: Vec<(u32, &IntegratedSkill)> = skills
         .iter()
@@ -158,7 +225,10 @@ pub fn find(skills: &[IntegratedSkill], query: &str, tag: Option<&str>, limit: u
         .filter(|(n, _)| q.is_empty() || *n > 0)
         .collect();
     hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
-    hits.into_iter().take(limit).map(|(_, s)| s.clone()).collect()
+    hits.into_iter()
+        .take(limit)
+        .map(|(_, s)| s.clone())
+        .collect()
 }
 
 #[cfg(test)]

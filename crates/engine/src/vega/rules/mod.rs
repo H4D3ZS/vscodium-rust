@@ -26,8 +26,8 @@ mod passive_forms;
 mod passive_headers;
 mod passive_html;
 mod passive_leaks;
-mod passive_pii;
 mod passive_pages;
+mod passive_pii;
 mod session;
 mod text;
 
@@ -54,7 +54,13 @@ pub struct Finding {
 
 impl Finding {
     pub fn new(type_key: &str, resource: &str, key: String, output: String) -> Self {
-        Self { type_key: type_key.into(), resource: resource.into(), key, output, detection_type: None }
+        Self {
+            type_key: type_key.into(),
+            resource: resource.into(),
+            key,
+            output,
+            detection_type: None,
+        }
     }
 
     pub fn detection(mut self, d: &str) -> Self {
@@ -139,16 +145,25 @@ impl Registry {
             inject_reflect::register(&mut injection);
             inject_sql::register(&mut injection);
             injection.sort_by_key(|r| r.id());
-            Registry { response, injection }
+            Registry {
+                response,
+                injection,
+            }
         })
     }
 
     pub fn response_rule(&self, id: &str) -> Option<&dyn ResponseRule> {
-        self.response.iter().find(|r| r.id() == id).map(|b| b.as_ref())
+        self.response
+            .iter()
+            .find(|r| r.id() == id)
+            .map(|b| b.as_ref())
     }
 
     pub fn injection_rule(&self, id: &str) -> Option<&dyn InjectionRule> {
-        self.injection.iter().find(|r| r.id() == id).map(|b| b.as_ref())
+        self.injection
+            .iter()
+            .find(|r| r.id() == id)
+            .map(|b| b.as_ref())
     }
 
     /// Run every passive rule over one pair.
