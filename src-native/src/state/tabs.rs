@@ -205,6 +205,40 @@ impl HadesNativeState {
         self.save_session();
     }
 
+    /// Turn the active (untitled) buffer into a real saved file at `path` with
+    /// `title`; keeps content/cursor, re-detects language, clears untitled.
+    pub fn repoint_active_tab(&mut self, path: &str, title: &str) {
+        if let Some(tab) = self.active_tab() {
+            let content = tab.content().to_string();
+            let fresh = OpenTab::new(path.to_string(), title.to_string(), content);
+            if let Some(t) = self.active_tab_mut() {
+                let (row, col, scroll) = (t.cursor_row, t.cursor_col, t.scroll_row);
+                *t = fresh;
+                t.cursor_row = row;
+                t.cursor_col = col;
+                t.scroll_row = scroll;
+            }
+        }
+        self.sync_lsp_for_active_tab();
+        self.save_session();
+    }
+
+    /// Open a fresh in-memory untitled buffer (no file written to disk). The
+    /// name has no extension; it is chosen when the user saves.
+    pub fn open_untitled(&mut self) {
+        self.nav_record();
+        let mut n = 1usize;
+        let used: std::collections::HashSet<String> =
+            self.editor.tabs.iter().map(|t| t.title.clone()).collect();
+        while used.contains(&format!("untitled-{n}")) {
+            n += 1;
+        }
+        let tab = OpenTab::new_untitled(&format!("untitled-{n}"));
+        self.editor.tabs.push(tab);
+        self.editor.active_idx = Some(self.editor.tabs.len() - 1);
+        self.save_session();
+    }
+
     pub fn open_canvas(&mut self, id: &str) {
         let Some(canvas) = self.canvases.iter().find(|c| c.id == id) else {
             self.toast_manager

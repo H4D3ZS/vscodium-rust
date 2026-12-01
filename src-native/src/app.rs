@@ -1019,6 +1019,41 @@ impl HadesAppView {
                 }
                 self.input_box.close();
             }
+            ui::InputBoxMode::SaveAs => {
+                let base = self
+                    .input_box
+                    .target_dir
+                    .clone()
+                    .unwrap_or_else(|| self.state.workspace_or_home());
+                let resolved = base.join(&trimmed);
+                if resolved.exists() {
+                    self.input_box.error = Some("File already exists".to_string());
+                    return;
+                }
+                if let Some(parent) = resolved.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let content = self
+                    .state
+                    .active_tab()
+                    .map(|t| t.content().to_string())
+                    .unwrap_or_default();
+                match std::fs::write(&resolved, &content) {
+                    Ok(_) => {
+                        let path_str = resolved.to_string_lossy().to_string();
+                        self.state.repoint_active_tab(&path_str, &trimmed);
+                        self.state.refresh_file_tree();
+                        self.state
+                            .toast_manager
+                            .push_success(&format!("Saved {trimmed}"));
+                    }
+                    Err(e) => {
+                        self.input_box.error = Some(format!("Failed to save: {e}"));
+                        return;
+                    }
+                }
+                self.input_box.close();
+            }
             ui::InputBoxMode::NewFolder => {
                 let base = self
                     .input_box
@@ -1140,6 +1175,15 @@ impl HadesAppView {
     }
 
     pub fn save_active_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // An untitled buffer has no file yet: its extension (and location) are
+        // chosen now, via Save As, instead of writing to the untitled:// path.
+        if self.state.active_tab().is_some_and(|t| t.is_untitled()) {
+            let dir = (self.state.workspace.is_open && self.state.workspace.root.is_dir())
+                .then(|| self.state.workspace.root.clone());
+            self.input_box.open_save_as("", dir);
+            cx.notify();
+            return;
+        }
         // A preview tab holds text we extracted from a container (docx, xlsx,
         // pptx) or a placeholder for an image. Writing that buffer back would
         // replace the real file with its own summary, so saving is refused
