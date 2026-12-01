@@ -38,6 +38,7 @@ impl Sentient {
                                 Some(&self.permission_senders),
                                 Some(st.mode_str.as_str()),
                                 st.tainted,
+                                st.skill_allowed.as_deref(),
                             )
                             .await
                             .map_err(|e| e.to_string())
@@ -71,9 +72,25 @@ impl Sentient {
         if matches!(classify_tool(&tr.tool_name), ToolLevel::Dangerous) {
             st.tainted = false;
         }
+        self.track_skill(st, tr);
         if super::taint::taints_context(&self.ai_tools.get_root_path(), &tr.tool_name, &tr.tool_args_json) {
             st.tainted = true;
         }
+    }
+
+    /// An active skill's `allowed-tools` narrows the tool set for the rest of
+    /// the turn; a later skill can only narrow it further, never widen it.
+    fn track_skill(&self, st: &mut LoopState, tr: &ToolRun) {
+        if crate::tool_aliases::canonical_tool_name(&tr.tool_name) != "use_skill" {
+            return;
+        }
+        let Some(v) = tr.tool_result.as_ref().ok() else { return };
+        let Some(list) = v.get("allowed_tools").and_then(|a| a.as_array()) else { return };
+        let list: Vec<String> = list.iter().filter_map(|t| t.as_str().map(String::from)).collect();
+        st.skill_allowed = Some(match st.skill_allowed.take() {
+            None => list,
+            Some(prev) => prev.into_iter().filter(|t| crate::domain::skills::policy::permits(Some(&list), t)).collect(),
+        });
     }
 
     pub(crate) async fn auto_apply_patch(&self, _st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {

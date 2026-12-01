@@ -53,6 +53,24 @@ pub fn is_allowed_host(host: &str) -> bool {
     }
 }
 
+/// Hosts the user has approved (allowlist plus approved prompts), sorted.
+pub fn approved_hosts() -> Vec<String> {
+    let mut v: Vec<String> = allowlist().read().map(|a| a.iter().cloned().collect()).unwrap_or_default();
+    v.extend(approval::granted_subjects(ApprovalKind::WebHost));
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Remove `host` from the allowlist and from remembered approvals.
+pub fn remove_host(host: &str) {
+    let host = host.trim().to_ascii_lowercase();
+    if let Ok(mut a) = allowlist().write() {
+        a.remove(&host);
+    }
+    approval::revoke(ApprovalKind::WebHost, &host);
+}
+
 /// Hook for tier code: does fetching `url` need a user approval?
 pub fn needs_approval(url: &str) -> bool {
     Url::parse(url).ok().and_then(|u| u.host_str().map(|h| !is_allowed_host(h))).unwrap_or(true)
@@ -142,7 +160,7 @@ pub async fn fetch(
         let addrs = checked_addrs(&url, resolver).await?;
         let host = url.host_str().unwrap_or_default().to_string();
         if !is_allowed_host(&host) && !host_approved(&host, &url, approver).await {
-            bail!("approval required: host {host} is not on the web allowlist");
+            bail!("approval required: host {host} is not on the web allowlist ({})", approval::why_denied());
         }
         let pinned = policy.connect_override.map(|a| vec![a]).unwrap_or(addrs);
         let mut b = reqwest::Client::builder()

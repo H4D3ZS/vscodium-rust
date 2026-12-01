@@ -83,6 +83,8 @@ pub struct LoopState {
     pub response: Option<reqwest::Response>,
     pub stream: StreamStats,
     pub prefetched: std::collections::HashMap<usize, Result<Value, String>>,
+    /// `allowed-tools` of the skill(s) activated this turn; None = no limit.
+    pub skill_allowed: Option<Vec<String>>,
     pub raw_completion_keyword: bool,
     pub verify_blocked_completion: bool,
 }

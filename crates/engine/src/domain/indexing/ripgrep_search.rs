@@ -37,6 +37,19 @@ pub fn resolve_rg_binary() -> Option<PathBuf> {
 /// unchanged, so nothing regresses for the far more common case of tgrep not
 /// being present. `HADES_DISABLE_TGREP=1` skips straight to rg.
 pub fn ripgrep_search(q: RipgrepQuery<'_>) -> Result<Vec<SearchResult>, String> {
+    let root = q.root.to_path_buf();
+    let mut hits = search_all(q)?;
+    // Credential files are never searched: a match would put the secret in
+    // the model's context without the read approval.
+    hits.retain(|h| {
+        let p = Path::new(&h.path);
+        !crate::domain::exfil::secret_paths::is_secret_path(p)
+            && !crate::domain::exfil::secret_paths::is_secret_path(&root.join(p))
+    });
+    Ok(hits)
+}
+
+fn search_all(q: RipgrepQuery<'_>) -> Result<Vec<SearchResult>, String> {
     let pattern = q.pattern.trim();
     if pattern.is_empty() {
         return Err("empty search pattern".into());

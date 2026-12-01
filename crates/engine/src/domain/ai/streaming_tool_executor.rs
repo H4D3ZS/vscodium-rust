@@ -22,7 +22,6 @@ const PARALLEL_SAFE: &[&str] = &[
     "list_dir",
     "get_diagnostics",
     "search_skills",
-    "use_skill",
     "browser_read_dom",
     "browser_get_content_summary",
 ];
@@ -38,6 +37,12 @@ pub async fn prefetch_parallel_tools(
     tool_calls: &[(String, String)],
 ) -> HashMap<usize, Result<Value, String>> {
     if tool_calls.len() < 2 {
+        return HashMap::new();
+    }
+    // Prefetch skips the approval gate, so anything the hard policy would ask
+    // about goes through the normal sequential path instead.
+    let args_of = |a: &str| serde_json::from_str::<Value>(a).unwrap_or(Value::Null);
+    if tool_calls.iter().any(|(n, a)| invoker.hard_policy_approval(n, &args_of(a)).is_some()) {
         return HashMap::new();
     }
     let all_safe = tool_calls.iter().all(|(n, _)| is_parallel_safe(n));

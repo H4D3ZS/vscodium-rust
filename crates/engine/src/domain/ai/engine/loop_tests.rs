@@ -477,3 +477,6 @@ fn budget_stop_ends_a_run_that_would_otherwise_keep_going() {
     assert!(out.contains("Run stopped") && out.contains("token budget"), "{out}");
     assert_eq!(script.lock().unwrap().1.len(), 1, "the budget must stop the second model call");
 }
+
+#[path = "loop_wiring_tests.rs"]
+mod wiring;

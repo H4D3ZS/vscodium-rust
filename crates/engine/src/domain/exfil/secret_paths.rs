@@ -54,7 +54,10 @@ pub async fn authorize_read(path: &Path, approver: Option<&dyn ApprovalHook>) ->
         None => approval::request(ApprovalKind::SecretPath, &subject, &detail).await,
     };
     if !ok {
-        bail!("approval required: {subject} is a credential file and is not readable by the agent without explicit approval");
+        bail!(
+            "approval required: {subject} is a credential file and is not readable by the agent without explicit approval ({})",
+            approval::why_denied()
+        );
     }
     Ok(())
 }

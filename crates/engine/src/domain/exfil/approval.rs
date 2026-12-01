@@ -21,6 +21,11 @@ pub enum ApprovalKind {
 pub trait ApprovalHook: Send + Sync {
     /// `subject` is the host, path or skill hash; `detail` is human text.
     async fn approve(&self, kind: ApprovalKind, subject: &str, detail: &str) -> bool;
+
+    /// False when nobody can answer (no UI attached): requests fail closed.
+    fn available(&self) -> bool {
+        true
+    }
 }
 
 fn hook() -> &'static RwLock<Option<Arc<dyn ApprovalHook>>> {
@@ -59,6 +64,33 @@ pub async fn request(kind: ApprovalKind, subject: &str, detail: &str) -> bool {
 /// True when `subject` was already approved for `kind`.
 pub fn is_granted(kind: ApprovalKind, subject: &str) -> bool {
     granted().lock().map(|g| g.contains(&(kind, subject.to_string()))).unwrap_or(false)
+}
+
+/// Forget an approval (the settings "Approved web hosts" remove button).
+pub fn revoke(kind: ApprovalKind, subject: &str) {
+    if let Ok(mut g) = granted().lock() {
+        g.remove(&(kind, subject.to_string()));
+    }
+}
+
+/// Everything approved so far for `kind`, sorted.
+pub fn granted_subjects(kind: ApprovalKind) -> Vec<String> {
+    let mut v: Vec<String> = granted()
+        .lock()
+        .map(|g| g.iter().filter(|(k, _)| *k == kind).map(|(_, s)| s.clone()).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Why a request was refused, for the error shown to the model and the user.
+pub fn why_denied() -> &'static str {
+    let attached = hook().read().ok().and_then(|g| g.clone()).is_some_and(|h| h.available());
+    if attached {
+        "the user declined"
+    } else {
+        "no approval UI is attached (headless/ACP run), so the request fails closed"
+    }
 }
 
 /// Record an approval the UI collected out of band.

@@ -187,11 +187,13 @@ impl Sentient {
                         )
                     })
                     .collect();
-                st.prefetched = crate::streaming_tool_executor::prefetch_parallel_tools(
-                    &self.tool_invoker,
-                    &prefetch_specs,
-                )
-                .await;
+                // Prefetch bypasses the per-call allowed-tools gate, so it is off
+                // while a skill restricts the tool set.
+                st.prefetched = if st.skill_allowed.is_some() {
+                    Default::default()
+                } else {
+                    crate::streaming_tool_executor::prefetch_parallel_tools(&self.tool_invoker, &prefetch_specs).await
+                };
 
                 for (tool_idx, tool_call) in tool_calls.iter().enumerate() {
                     let mut tr = ToolRun::new(tool_call.clone(), tool_idx);
