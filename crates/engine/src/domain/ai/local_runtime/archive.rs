@@ -170,6 +170,38 @@ mod tests {
         assert_eq!(mode & 0o111, 0o111, "exec bit kept");
     }
 
+    /// "Zip cloaking": the local file header and the central directory disagree about an
+    /// entry's name. The central directory is authoritative; a mismatch must never let the
+    /// local-header name decide where bytes land.
+    #[test]
+    fn zip_cloaking_local_header_name_mismatch_is_not_honoured() {
+        for (central, local) in [("benign.txt", "payload.sh"), ("aaaaaaaaaaaaa", "../escape.txt")] {
+            assert_eq!(central.len(), local.len());
+            let dir = tempfile::tempdir().unwrap();
+            let arc = dir.path().join("x.zip");
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&arc).unwrap());
+            w.start_file(central, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(b"data").unwrap();
+            w.finish().unwrap();
+
+            // Rewrite only the *local* header's name (first occurrence, offset 30).
+            let mut bytes = std::fs::read(&arc).unwrap();
+            assert_eq!(&bytes[30..30 + central.len()], central.as_bytes());
+            bytes[30..30 + central.len()].copy_from_slice(local.as_bytes());
+            std::fs::write(&arc, &bytes).unwrap();
+
+            let out = dir.path().join("out");
+            let res = extract(&arc, &out);
+            let leaf = local.rsplit('/').next().unwrap();
+            assert!(!dir.path().join(leaf).exists(), "escaped to {leaf}");
+            assert!(find_file(&out, leaf).is_none(), "extracted under local-header name {local}");
+            // Either rejected outright, or extracted under the central-directory name only.
+            if res.is_ok() {
+                assert!(find_file(&out, central).is_some(), "central-directory name not used");
+            }
+        }
+    }
+
     #[test]
     fn unknown_archive_type_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
