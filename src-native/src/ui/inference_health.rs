@@ -739,7 +739,7 @@ fn render_footer_actions(theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
                     cx.listener(|this, _event, _window, cx| {
                         this.state.layout.focused = crate::domain::layout::FocusedPanel::Explorer;
                         this.state.layout.activity = crate::domain::layout::ActivityTab::Settings;
-                        this.state.settings_category = 1;
+                        this.state.settings.category = 1;
                         this.state.layout.left_open = true;
                         this.state.inference_health.visible = false;
                         this.state.status_message = "Opened AI Inference Settings.".to_string();

@@ -620,7 +620,7 @@ impl HadesNativeState {
         // Security policy (real setting): when outbound network is blocked,
         // every request is forced onto a localhost backend — BYOK providers,
         // name hints, and explicit selections are all overridden.
-        if self.block_outbound_network {
+        if self.settings.block_outbound_network {
             if self.inference.backend == "kortex" || self.inference.server_running {
                 return ("kortex".to_string(), Some("http://127.0.0.1:8001".to_string()));
             }

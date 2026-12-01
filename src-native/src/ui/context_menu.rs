@@ -386,15 +386,15 @@ pub fn execute_context_menu_action(
             view.state.layout.right_open = !view.state.layout.right_open;
         }
         "Zoom In" => {
-            view.state.editor_font_size = (view.state.editor_font_size + 1).min(36);
-            view.state.toast_manager.push_info(&format!("Zoom In (Font: {}px)", view.state.editor_font_size));
+            view.state.settings.font_size = (view.state.settings.font_size + 1).min(36);
+            view.state.toast_manager.push_info(&format!("Zoom In (Font: {}px)", view.state.settings.font_size));
         }
         "Zoom Out" => {
-            view.state.editor_font_size = (view.state.editor_font_size.saturating_sub(1)).max(9);
-            view.state.toast_manager.push_info(&format!("Zoom Out (Font: {}px)", view.state.editor_font_size));
+            view.state.settings.font_size = (view.state.settings.font_size.saturating_sub(1)).max(9);
+            view.state.toast_manager.push_info(&format!("Zoom Out (Font: {}px)", view.state.settings.font_size));
         }
         "Reset Zoom" => {
-            view.state.editor_font_size = 14;
+            view.state.settings.font_size = 14;
             view.state.toast_manager.push_info("Reset Zoom (Font: 14px)");
         }
         "New Terminal" => {

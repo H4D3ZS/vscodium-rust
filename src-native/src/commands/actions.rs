@@ -128,7 +128,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         icon: IconName::Sparkles,
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Settings);
-            view.state.settings_category = 11; // Shortcuts tab
+            view.state.settings.category = 11; // Shortcuts tab
             view.state.layout.left_open = true;
             cx.notify();
         }),
@@ -751,7 +751,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: None,
         icon: IconName::Shield,
         handler: Arc::new(|view, _window, cx| {
-            view.state.settings_category = 10; // Workspace & Trust tab
+            view.state.settings.category = 10; // Workspace & Trust tab
             view.state.set_activity(ActivityTab::Settings);
             view.state.layout.left_open = true;
             cx.notify();

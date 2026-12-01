@@ -960,7 +960,7 @@ fn test_block_outbound_network_routing() {
     assert!(url.is_none());
 
     // When outbound network is blocked, bypass cloud and force localhost backend
-    state.block_outbound_network = true;
+    state.settings.block_outbound_network = true;
     state.inference.backend = "lemonade".to_string();
     state.inference.server_running = false;
     let (p_blocked, url_blocked) = state.resolve_ai_provider_and_url("claude-3-5-sonnet");

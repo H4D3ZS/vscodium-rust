@@ -394,13 +394,13 @@ pub fn render_branded_welcome_screen(
                                         .w(px(14.0))
                                         .h(px(14.0))
                                         .rounded(px(3.0))
-                                        .bg(if state.show_welcome_on_startup {
+                                        .bg(if state.settings.show_welcome_on_startup {
                                             theme.accent
                                         } else {
                                             theme.bg_raised
                                         })
                                         .border_1()
-                                        .border_color(if state.show_welcome_on_startup {
+                                        .border_color(if state.settings.show_welcome_on_startup {
                                             theme.accent
                                         } else {
                                             theme.border_subtle
@@ -408,7 +408,7 @@ pub fn render_branded_welcome_screen(
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .child(if state.show_welcome_on_startup {
+                                        .child(if state.settings.show_welcome_on_startup {
                                             icon_12(IconName::Check, rgb(0x000000)).into_any_element()
                                         } else {
                                             div().into_any_element()

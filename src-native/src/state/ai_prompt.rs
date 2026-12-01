@@ -281,7 +281,7 @@ impl HadesNativeState {
 
         // Mandatory plan approval (real setting): inject the sign-off directive
         // as a system message so the agent actually gates on it.
-        if self.require_plan_approval
+        if self.settings.require_plan_approval
             && self.models.agent_mode != "Chat"
             && self.models.agent_mode != "Ask"
         {
@@ -329,16 +329,16 @@ impl HadesNativeState {
             provider,
             model,
             messages: engine_messages,
-            temperature: Some(self.agent_temperature),
+            temperature: Some(self.settings.agent_temperature),
             autonomous: !is_chat,
             mode: Some(mode),
             cyber_mode: None,
             root_access: None,
             inference_url,
             tools: None,
-            reasoning_budget: Some(self.agent_reasoning_budget),
+            reasoning_budget: Some(self.settings.agent_reasoning_budget),
             reasoning_effort: Some(
-                self.agent_reasoning_effort.to_lowercase(),
+                self.settings.reasoning_effort.to_lowercase(),
             ),
             reasoning_enabled: Some(reasoning_enabled),
             feature: Some("Chat".to_string()),

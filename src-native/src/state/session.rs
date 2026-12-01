@@ -177,7 +177,7 @@ impl HadesNativeState {
                                 title,
                                 content,
                             );
-                            tab.model.tab_size = self.default_tab_size;
+                            tab.model.tab_size = self.settings.tab_size;
                             tab.cursor_row = tab_sess.cursor_row;
                             tab.cursor_col = tab_sess.cursor_col;
                             tab.scroll_row = tab_sess.scroll_row;
@@ -209,7 +209,7 @@ impl HadesNativeState {
                                 title,
                                 content,
                             );
-                            tab.model.tab_size = self.default_tab_size;
+                            tab.model.tab_size = self.settings.tab_size;
                             tab.cursor_row = tab_sess.cursor_row;
                             tab.cursor_col = tab_sess.cursor_col;
                             tab.scroll_row = tab_sess.scroll_row;

@@ -255,7 +255,7 @@ fn render_center_area(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    if state.editor.tabs.is_empty() && !diff.is_open && state.show_welcome_on_startup {
+    if state.editor.tabs.is_empty() && !diff.is_open && state.settings.show_welcome_on_startup {
         return div()
             .flex()
             .flex_col()

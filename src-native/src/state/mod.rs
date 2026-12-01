@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use settings::SettingsState;
 pub use inference::InferenceState;
 pub use local_models::ModelState;
 pub use chats::ChatState;
@@ -205,40 +206,7 @@ pub struct HadesNativeState {
     pub inference_health: crate::ui::InferenceHealthState,
     /// Built-in local AI: first-run wizard and settings (see `panels::local_ai`).
     pub local_ai: crate::panels::local_ai::LocalAiState,
-    pub settings_category: usize,
-    pub settings_item: usize,
-    pub settings_search: String,
-    pub default_tab_size: usize,
-    pub format_on_save: bool,
-    /// Agent sampling temperature — sent on every AiRequest (real setting,
-    /// no longer hardcoded per mode).
-    pub agent_temperature: f32,
-    /// Reasoning / output token budget — sent as AiRequest.reasoning_budget.
-    pub agent_reasoning_budget: u32,
-    /// Security policy: force every AI request onto a localhost backend,
-    /// regardless of provider hints or BYOK selections.
-    pub block_outbound_network: bool,
-    /// When true, agent turns carry a system directive to produce an
-    /// implementation plan and wait for explicit user approval before edits.
-    pub require_plan_approval: bool,
-    /// Per-engine APEX model overrides (engine key → model id), applied to
-    /// the backend orchestrator on startup and on change.
-    pub apex_engine_models: std::collections::HashMap<String, String>,
-    /// When false, an empty workspace shows the editor instead of the welcome screen.
-    pub show_welcome_on_startup: bool,
-    /// Auto-save policy; when `AfterDelay`, the active tab saves ~1s after it
-    /// became dirty. `auto_save_dirty_since_ms` tracks the first dirty tick.
-    pub auto_save: AutoSaveMode,
-    pub auto_save_dirty_since_ms: Option<u64>,
-    pub inlay_hints_enabled: bool,
-    pub active_theme_name: String,
-    pub editor_font_size: usize,
-    pub line_numbers_enabled: bool,
-    pub telemetry_enabled: bool,
-    pub default_shell: String,
-    pub agent_auto_approve_terminal: bool,
-    pub agent_auto_approve_file_write: bool,
-    pub agent_reasoning_effort: String,
+    pub settings: SettingsState,
     pub minimap_hover: Option<(usize, f32)>,
 
     // On-Demand Vision for Chat

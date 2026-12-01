@@ -363,7 +363,7 @@ impl HadesAppView {
     fn refresh_byok_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Security policy: cloud listings are unreachable while outbound
         // network is blocked — clear instead of pretending to fetch.
-        if self.state.block_outbound_network {
+        if self.state.settings.block_outbound_network {
             self.state.models.byok.clear();
             self.state.models.byok_error =
                 "Outbound network is blocked (Permissions setting).".to_string();
@@ -1152,7 +1152,7 @@ impl HadesAppView {
         // When format-on-save is enabled, run the LSP/toolchain formatter off the
         // UI thread (it can block up to ~2s on a slow server), apply the edits,
         // then write — so the saved file is formatted without freezing the editor.
-        if self.state.format_on_save {
+        if self.state.settings.format_on_save {
             let Some((path, content, tab_size)) = self.state.active_tab().map(|t| {
                 (
                     std::path::PathBuf::from(&t.path),
@@ -1539,18 +1539,18 @@ impl HadesAppView {
     /// format-on-save (formatting stays tied to explicit saves so a burst of
     /// typing never rewrites the file under the caret every second).
     fn poll_auto_save(&mut self, cx: &mut Context<Self>) {
-        let mode = self.state.auto_save;
+        let mode = self.state.settings.auto_save;
         let dirty = self.state.active_tab().map(|t| t.dirty).unwrap_or(false);
         if mode != crate::app_state::AutoSaveMode::AfterDelay || !dirty {
-            self.state.auto_save_dirty_since_ms = None;
+            self.state.settings.auto_save_dirty_since_ms = None;
             return;
         }
         let now = chrono::Local::now().timestamp_millis() as u64;
-        match self.state.auto_save_dirty_since_ms {
-            None => self.state.auto_save_dirty_since_ms = Some(now),
+        match self.state.settings.auto_save_dirty_since_ms {
+            None => self.state.settings.auto_save_dirty_since_ms = Some(now),
             Some(since) => {
                 if now.saturating_sub(since) >= 1000 {
-                    self.state.auto_save_dirty_since_ms = None;
+                    self.state.settings.auto_save_dirty_since_ms = None;
                     if let Some(tab) = self.state.active_tab_mut() {
                         let title = tab.title.clone();
                         if tab.save_to_disk().is_ok() {
@@ -2270,23 +2270,23 @@ impl HadesAppView {
         if ctrl {
             match key {
                 "=" | "+" => {
-                    self.state.editor_font_size = (self.state.editor_font_size + 1).min(36);
+                    self.state.settings.font_size = (self.state.settings.font_size + 1).min(36);
                     self.state
                         .toast_manager
-                        .push_info(&format!("Zoom In (Font: {}px)", self.state.editor_font_size));
+                        .push_info(&format!("Zoom In (Font: {}px)", self.state.settings.font_size));
                     cx.notify();
                     return;
                 }
                 "-" | "_" => {
-                    self.state.editor_font_size = (self.state.editor_font_size.saturating_sub(1)).max(9);
+                    self.state.settings.font_size = (self.state.settings.font_size.saturating_sub(1)).max(9);
                     self.state
                         .toast_manager
-                        .push_info(&format!("Zoom Out (Font: {}px)", self.state.editor_font_size));
+                        .push_info(&format!("Zoom Out (Font: {}px)", self.state.settings.font_size));
                     cx.notify();
                     return;
                 }
                 "0" => {
-                    self.state.editor_font_size = 14;
+                    self.state.settings.font_size = 14;
                     self.state
                         .toast_manager
                         .push_info("Reset Zoom (Font: 14px)");

@@ -110,13 +110,13 @@ pub fn render_settings_page_view(
 ) -> AnyElement {
     let theme = &state.theme;
     let active_sec_idx = state
-        .settings_category
+        .settings.category
         .min(SETTINGS_SECTIONS.len().saturating_sub(1));
     let active_sec = &SETTINGS_SECTIONS[active_sec_idx];
     let active_item_idx = state
-        .settings_item
+        .settings.item
         .min(active_sec.items.len().saturating_sub(1));
-    let search_query = state.settings_search.to_lowercase();
+    let search_query = state.settings.search.to_lowercase();
 
     // Real runtime signal for the header chip: the active local inference backend
     // and its live probe status, not a static renderer/perf claim.
@@ -195,25 +195,25 @@ pub fn render_settings_page_view(
                                     div()
                                         .flex_1()
                                         .text_xs()
-                                        .text_color(if state.settings_search.is_empty() {
+                                        .text_color(if state.settings.search.is_empty() {
                                             theme.text_subtle
                                         } else {
                                             theme.text_primary
                                         })
-                                        .child(if state.settings_search.is_empty() {
+                                        .child(if state.settings.search.is_empty() {
                                             "Search settings...".to_string()
                                         } else {
-                                            state.settings_search.clone()
+                                            state.settings.search.clone()
                                         }),
                                 )
-                                .children((!state.settings_search.is_empty()).then(|| {
+                                .children((!state.settings.search.is_empty()).then(|| {
                                     div()
                                         .cursor_pointer()
                                         .hover(|s| s.text_color(theme.text_primary))
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _event, _window, cx| {
-                                                this.state.settings_search.clear();
+                                                this.state.settings.search.clear();
                                                 cx.notify();
                                             }),
                                         )
@@ -350,8 +350,8 @@ pub fn render_settings_page_view(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _e, _w, cx| {
-                                        this.state.settings_category = idx;
-                                        this.state.settings_item = 0;
+                                        this.state.settings.category = idx;
+                                        this.state.settings.item = 0;
                                         cx.notify();
                                     }),
                                 )
@@ -446,7 +446,7 @@ pub fn render_settings_page_view(
                                             .on_mouse_down(
                                                 MouseButton::Left,
                                                 cx.listener(move |this, _e, _w, cx| {
-                                                    this.state.settings_item = item_idx;
+                                                    this.state.settings.item = item_idx;
                                                     cx.notify();
                                                 }),
                                             )
@@ -621,7 +621,7 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.editor_font_size = if this.state.editor_font_size == 14 {
+                        this.state.settings.font_size = if this.state.settings.font_size == 14 {
                             16
                         } else {
                             14
@@ -634,7 +634,7 @@ fn render_editor_section(
                     div()
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child(state.editor_font_size.to_string()),
+                        .child(state.settings.font_size.to_string()),
                 ),
             theme,
         ))
@@ -656,7 +656,7 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.default_tab_size = if this.state.default_tab_size == 4 {
+                        this.state.settings.tab_size = if this.state.settings.tab_size == 4 {
                             2
                         } else {
                             4
@@ -669,7 +669,7 @@ fn render_editor_section(
                     div()
                         .text_xs()
                         .text_color(theme.text_primary)
-                        .child(state.default_tab_size.to_string()),
+                        .child(state.settings.tab_size.to_string()),
                 ),
             theme,
         ))
@@ -690,12 +690,12 @@ fn render_editor_section(
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.bg_hover))
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                    this.state.auto_save = this.state.auto_save.next();
-                    this.state.auto_save_dirty_since_ms = None;
+                    this.state.settings.auto_save = this.state.settings.auto_save.next();
+                    this.state.settings.auto_save_dirty_since_ms = None;
                     this.state.save_preferences();
                     cx.notify();
                 }))
-                .child(div().text_xs().text_color(theme.text_primary).child(state.auto_save.label()))
+                .child(div().text_xs().text_color(theme.text_primary).child(state.settings.auto_save.label()))
                 .child(ui_icon(IconName::ChevronDown, 10.0, theme.text_subtle)),
             theme,
         ))
@@ -748,13 +748,13 @@ fn render_editor_section(
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _e, _w, cx| {
-                        this.state.line_numbers_enabled = !this.state.line_numbers_enabled;
+                        this.state.settings.line_numbers = !this.state.settings.line_numbers;
                         this.state.save_preferences();
                         cx.notify();
                     }),
                 )
                 .child(div().text_xs().text_color(theme.text_primary).child(
-                    if state.line_numbers_enabled {
+                    if state.settings.line_numbers {
                         "On"
                     } else {
                         "Off"
@@ -829,7 +829,7 @@ fn render_appearance_section(
                 ]
                 .into_iter()
                 .map(|(name, id)| {
-                    let is_sel = state.active_theme_name == id;
+                    let is_sel = state.settings.theme_name == id;
                     pill_button(
                         name,
                         is_sel,
@@ -1688,9 +1688,9 @@ fn render_agent_section(
                     "Auto-Approve Terminal Commands",
                     "Allow AI Agent to execute shell commands in the background without interactive confirmation dialogs",
                     "Permissions",
-                    state.agent_auto_approve_terminal,
+                    state.settings.auto_approve_terminal,
                     |this, _w, cx| {
-                        this.state.agent_auto_approve_terminal = !this.state.agent_auto_approve_terminal;
+                        this.state.settings.auto_approve_terminal = !this.state.settings.auto_approve_terminal;
                         this.state.save_preferences();
                         cx.notify();
                     },
@@ -1701,9 +1701,9 @@ fn render_agent_section(
                     "Auto-Approve File Modifications",
                     "Permit autonomous write_to_file and replace_file_content within the workspace root",
                     "Permissions",
-                    state.agent_auto_approve_file_write,
+                    state.settings.auto_approve_file_write,
                     |this, _w, cx| {
-                        this.state.agent_auto_approve_file_write = !this.state.agent_auto_approve_file_write;
+                        this.state.settings.auto_approve_file_write = !this.state.settings.auto_approve_file_write;
                         this.state.save_preferences();
                         cx.notify();
                     },
@@ -1714,11 +1714,11 @@ fn render_agent_section(
                     "Prevent Outbound Network Access",
                     "Force every AI request onto the local backend: cloud BYOK providers are unreachable while this is on",
                     "Permissions",
-                    state.block_outbound_network,
+                    state.settings.block_outbound_network,
                     |this, _w, cx| {
-                        this.state.block_outbound_network = !this.state.block_outbound_network;
+                        this.state.settings.block_outbound_network = !this.state.settings.block_outbound_network;
                         this.state.save_preferences();
-                        let note = if this.state.block_outbound_network {
+                        let note = if this.state.settings.block_outbound_network {
                             "Outbound network blocked: all AI requests now stay on localhost."
                         } else {
                             "Outbound network allowed: cloud BYOK providers are reachable again."
@@ -1828,11 +1828,11 @@ fn render_agent_section(
                     "Mandatory Implementation Plan Approval",
                     "Require interactive user sign-off on implementation_plan.md before the agent modifies code; a system directive is injected into every autonomous run while enabled",
                     "Workflow",
-                    state.require_plan_approval,
+                    state.settings.require_plan_approval,
                     |this, _w, cx| {
-                        this.state.require_plan_approval = !this.state.require_plan_approval;
+                        this.state.settings.require_plan_approval = !this.state.settings.require_plan_approval;
                         this.state.save_preferences();
-                        let note = if this.state.require_plan_approval {
+                        let note = if this.state.settings.require_plan_approval {
                             "Plan approval required: agents now gate edits on user sign-off."
                         } else {
                             "Plan approval off: agents may edit files directly."
@@ -1861,9 +1861,9 @@ fn render_agent_section(
                         .flex_row()
                         .gap_1p5()
                         .children(["Low", "Medium", "High"].into_iter().map(|effort| {
-                            let is_sel = state.agent_reasoning_effort == effort;
+                            let is_sel = state.settings.reasoning_effort == effort;
                             pill_button(effort, is_sel, theme, move |this, _w, cx| {
-                                this.state.agent_reasoning_effort = effort.to_string();
+                                this.state.settings.reasoning_effort = effort.to_string();
                                 this.state.save_preferences();
                                 cx.notify();
                             }, cx)
@@ -1880,13 +1880,13 @@ fn render_agent_section(
                         .gap_1p5()
                         .children(
                             ["0.2", "0.4", "0.7"].into_iter().map(|t| {
-                                let is_sel = (state.agent_temperature - t.parse::<f32>().unwrap()).abs() < f32::EPSILON;
+                                let is_sel = (state.settings.agent_temperature - t.parse::<f32>().unwrap()).abs() < f32::EPSILON;
                                 pill_button(
                                     t,
                                     is_sel,
                                     theme,
                                     move |this, _w, cx| {
-                                        this.state.agent_temperature = t.parse::<f32>().unwrap();
+                                        this.state.settings.agent_temperature = t.parse::<f32>().unwrap();
                                         this.state.save_preferences();
                                         cx.notify();
                                     },
@@ -1906,14 +1906,14 @@ fn render_agent_section(
                         .gap_1p5()
                         .children(
                             ["1024", "4096", "8192"].into_iter().map(|b| {
-                                let is_sel = state.agent_reasoning_budget
+                                let is_sel = state.settings.agent_reasoning_budget
                                     == b.parse::<u32>().unwrap();
                                 pill_button(
                                     b,
                                     is_sel,
                                     theme,
                                     move |this, _w, cx| {
-                                        this.state.agent_reasoning_budget =
+                                        this.state.settings.agent_reasoning_budget =
                                             b.parse::<u32>().unwrap();
                                         this.state.save_preferences();
                                         cx.notify();
@@ -2098,11 +2098,11 @@ fn render_privacy_account_section(
                 "Air-Gapped Offline Enforcement",
                 "Sever all external model APIs and cloud routing: every AI request is forced onto the local backend (the same flag as Prevent Outbound Network Access)",
                 "Enterprise",
-                state.block_outbound_network,
+                state.settings.block_outbound_network,
                 |this, _w, cx| {
-                    this.state.block_outbound_network = !this.state.block_outbound_network;
+                    this.state.settings.block_outbound_network = !this.state.settings.block_outbound_network;
                     this.state.save_preferences();
-                    let note = if this.state.block_outbound_network {
+                    let note = if this.state.settings.block_outbound_network {
                         "Air-gapped mode active: cloud providers unreachable."
                     } else {
                         "Air-gapped mode off: cloud providers reachable."
@@ -2127,9 +2127,9 @@ fn render_privacy_account_section(
                 "Telemetry & Diagnostics",
                 "Send anonymous crash reports and editor usage metrics to improve VSCodium",
                 "Privacy",
-                state.telemetry_enabled,
+                state.settings.telemetry,
                 |this, _w, cx| {
-                    this.state.telemetry_enabled = !this.state.telemetry_enabled;
+                    this.state.settings.telemetry = !this.state.settings.telemetry;
                     this.state.save_preferences();
                     cx.notify();
                 },
@@ -2194,8 +2194,8 @@ fn render_privacy_account_section(
             "Add provider API keys under AI Models → BYOK to reach cloud models; local models need no account",
             "Account",
             pill_button("Manage in AI Models", false, theme, |this, _w, cx| {
-                this.state.settings_category = 0;
-                this.state.settings_item = 0;
+                this.state.settings.category = 0;
+                this.state.settings.item = 0;
                 cx.notify();
             }, cx),
             theme,
@@ -2946,7 +2946,7 @@ fn render_advanced_section(
                                             .clone();
                                         for e in engines {
                                             this.state
-                                                .apex_engine_models
+                                                .settings.apex_engine_models
                                                 .insert(e.to_string(), "qwen3.5:4b".to_string());
                                         }
                                         this.state.save_preferences();
@@ -2997,7 +2997,7 @@ fn render_advanced_section(
                         )
                         .children(engines.into_iter().map(|(key, label, desc)| {
                             let current = state
-                                .apex_engine_models
+                                .settings.apex_engine_models
                                 .get(key)
                                 .cloned()
                                 .unwrap_or_else(|| {
@@ -3034,7 +3034,7 @@ fn render_apex_engine_row(
         let is_sel = current == cand;
         pills = pills.child(pill_button(cand, is_sel, theme, move |this, _w, cx| {
             this.state
-                .apex_engine_models
+                .settings.apex_engine_models
                 .insert(engine_key.to_string(), cand.to_string());
             this.state.save_preferences();
             let apex = this.state.ensure_services().state.ai.apex.clone();

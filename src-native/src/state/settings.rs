@@ -1,5 +1,43 @@
 use super::*;
 
+#[derive(Clone)]
+pub struct SettingsState {
+    pub category: usize,
+    pub item: usize,
+    pub search: String,
+    pub tab_size: usize,
+    pub format_on_save: bool,
+    /// Agent sampling temperature — sent on every AiRequest (real setting,
+    /// no longer hardcoded per mode).
+    pub agent_temperature: f32,
+    /// Reasoning / output token budget — sent as AiRequest.reasoning_budget.
+    pub agent_reasoning_budget: u32,
+    /// Security policy: force every AI request onto a localhost backend,
+    /// regardless of provider hints or BYOK selections.
+    pub block_outbound_network: bool,
+    /// When true, agent turns carry a system directive to produce an
+    /// implementation plan and wait for explicit user approval before edits.
+    pub require_plan_approval: bool,
+    /// Per-engine APEX model overrides (engine key → model id), applied to
+    /// the backend orchestrator on startup and on change.
+    pub apex_engine_models: std::collections::HashMap<String, String>,
+    /// When false, an empty workspace shows the editor instead of the welcome screen.
+    pub show_welcome_on_startup: bool,
+    /// Auto-save policy; when `AfterDelay`, the active tab saves ~1s after it
+    /// became dirty. `auto_save_dirty_since_ms` tracks the first dirty tick.
+    pub auto_save: AutoSaveMode,
+    pub auto_save_dirty_since_ms: Option<u64>,
+    pub inlay_hints_enabled: bool,
+    pub theme_name: String,
+    pub font_size: usize,
+    pub line_numbers: bool,
+    pub telemetry: bool,
+    pub default_shell: String,
+    pub auto_approve_terminal: bool,
+    pub auto_approve_file_write: bool,
+    pub reasoning_effort: String,
+}
+
 impl HadesNativeState {
     pub(crate) fn profiles_path(&self) -> PathBuf {
         agent_profiles::profiles_path(self.session_dir.as_deref())
@@ -14,8 +52,8 @@ impl HadesNativeState {
         if !p.model.is_empty() {
             self.models.agent_model = p.model.clone();
         }
-        self.agent_temperature = p.temperature;
-        self.agent_reasoning_effort = p.reasoning_effort.clone();
+        self.settings.agent_temperature = p.temperature;
+        self.settings.reasoning_effort = p.reasoning_effort.clone();
         self.chat.yolo = p.auto_approve;
         self.active_profile = p.name.clone();
         let approval = if p.auto_approve { "auto-approve ON" } else { "tools will ask" };
@@ -30,8 +68,8 @@ impl HadesNativeState {
             name: name.clone(),
             model: self.models.agent_model.clone(),
             mode: self.models.agent_mode.clone(),
-            temperature: self.agent_temperature,
-            reasoning_effort: self.agent_reasoning_effort.clone(),
+            temperature: self.settings.agent_temperature,
+            reasoning_effort: self.settings.reasoning_effort.clone(),
             auto_approve: self.chat.yolo,
             instructions: String::new(),
             builtin: false,
@@ -117,13 +155,13 @@ impl HadesNativeState {
     }
 
     pub fn toggle_inlay_hints(&mut self) -> bool {
-        self.inlay_hints_enabled = !self.inlay_hints_enabled;
+        self.settings.inlay_hints_enabled = !self.settings.inlay_hints_enabled;
         self.save_preferences();
-        self.inlay_hints_enabled
+        self.settings.inlay_hints_enabled
     }
 
     pub fn set_tab_size(&mut self, size: usize) {
-        self.default_tab_size = size;
+        self.settings.tab_size = size;
         for tab in &mut self.editor.tabs {
             tab.model.tab_size = size;
         }
@@ -157,9 +195,9 @@ impl HadesNativeState {
     }
 
     pub fn toggle_welcome_on_startup(&mut self) -> bool {
-        self.show_welcome_on_startup = !self.show_welcome_on_startup;
+        self.settings.show_welcome_on_startup = !self.settings.show_welcome_on_startup;
         self.save_preferences();
-        self.show_welcome_on_startup
+        self.settings.show_welcome_on_startup
     }
 
     pub fn save_preferences(&self) {
@@ -167,7 +205,7 @@ impl HadesNativeState {
             let dir = home.join(".vscodium-rust");
             let _ = std::fs::create_dir_all(&dir);
             let prefs = EditorPreferences {
-                tab_size: self.default_tab_size,
+                tab_size: self.settings.tab_size,
                 word_wrap: self
                     .active_tab()
                     .map(|t| t.model.wrap.enabled)
@@ -177,23 +215,23 @@ impl HadesNativeState {
                 bracket_pairs: self.bracket_pairs.colorization_enabled,
                 indent_guides: self.bracket_pairs.indent_guides.enabled,
                 sticky_scroll: self.sticky_scroll.enabled,
-                format_on_save: self.format_on_save,
-                inlay_hints: self.inlay_hints_enabled,
-                theme: self.active_theme_name.clone(),
-                font_size: self.editor_font_size,
-                line_numbers: self.line_numbers_enabled,
-                telemetry: self.telemetry_enabled,
-                default_shell: self.default_shell.clone(),
-                auto_approve_terminal: self.agent_auto_approve_terminal,
-                auto_approve_file_write: self.agent_auto_approve_file_write,
-                reasoning_effort: self.agent_reasoning_effort.clone(),
-                auto_save: self.auto_save,
-                agent_temperature: self.agent_temperature,
-                agent_reasoning_budget: self.agent_reasoning_budget,
-                block_outbound_network: self.block_outbound_network,
-                require_plan_approval: self.require_plan_approval,
-                apex_engine_models: self.apex_engine_models.clone(),
-                show_welcome_on_startup: self.show_welcome_on_startup,
+                format_on_save: self.settings.format_on_save,
+                inlay_hints: self.settings.inlay_hints_enabled,
+                theme: self.settings.theme_name.clone(),
+                font_size: self.settings.font_size,
+                line_numbers: self.settings.line_numbers,
+                telemetry: self.settings.telemetry,
+                default_shell: self.settings.default_shell.clone(),
+                auto_approve_terminal: self.settings.auto_approve_terminal,
+                auto_approve_file_write: self.settings.auto_approve_file_write,
+                reasoning_effort: self.settings.reasoning_effort.clone(),
+                auto_save: self.settings.auto_save,
+                agent_temperature: self.settings.agent_temperature,
+                agent_reasoning_budget: self.settings.agent_reasoning_budget,
+                block_outbound_network: self.settings.block_outbound_network,
+                require_plan_approval: self.settings.require_plan_approval,
+                apex_engine_models: self.settings.apex_engine_models.clone(),
+                show_welcome_on_startup: self.settings.show_welcome_on_startup,
             };
             if let Ok(json) = serde_json::to_string_pretty(&prefs) {
                 let _ = std::fs::write(dir.join("settings.json"), json);
@@ -202,7 +240,7 @@ impl HadesNativeState {
     }
 
     pub fn set_theme(&mut self, theme_name: &str) {
-        self.active_theme_name = theme_name.to_string();
+        self.settings.theme_name = theme_name.to_string();
         self.theme = match theme_name {
             "Tokyo Night" => crate::theme::Theme::tokyo_night(),
             "Obsidian" => crate::theme::Theme::obsidian(),
@@ -216,33 +254,33 @@ impl HadesNativeState {
             let file = home.join(".vscodium-rust").join("settings.json");
             if let Ok(content) = std::fs::read_to_string(file) {
                 if let Ok(prefs) = serde_json::from_str::<EditorPreferences>(&content) {
-                    self.default_tab_size = prefs.tab_size;
+                    self.settings.tab_size = prefs.tab_size;
                     self.minimap.enabled = prefs.minimap;
                     self.bracket_pairs.colorization_enabled = prefs.bracket_pairs;
                     self.bracket_pairs.indent_guides.enabled = prefs.indent_guides;
                     self.sticky_scroll.enabled = prefs.sticky_scroll;
-                    self.format_on_save = prefs.format_on_save;
-                    self.inlay_hints_enabled = prefs.inlay_hints;
-                    self.active_theme_name = prefs.theme.clone();
-                    self.theme = match self.active_theme_name.as_str() {
+                    self.settings.format_on_save = prefs.format_on_save;
+                    self.settings.inlay_hints_enabled = prefs.inlay_hints;
+                    self.settings.theme_name = prefs.theme.clone();
+                    self.theme = match self.settings.theme_name.as_str() {
                         "Tokyo Night" => crate::theme::Theme::tokyo_night(),
                         "Obsidian" => crate::theme::Theme::obsidian(),
                         _ => crate::theme::Theme::cursor_dark(),
                     };
-                    self.editor_font_size = prefs.font_size;
-                    self.line_numbers_enabled = prefs.line_numbers;
-                    self.telemetry_enabled = prefs.telemetry;
-                    self.default_shell = prefs.default_shell.clone();
-                    self.agent_auto_approve_terminal = prefs.auto_approve_terminal;
-                    self.agent_auto_approve_file_write = prefs.auto_approve_file_write;
-                    self.agent_reasoning_effort = prefs.reasoning_effort.clone();
-                    self.auto_save = prefs.auto_save;
-                    self.agent_temperature = prefs.agent_temperature;
-                    self.agent_reasoning_budget = prefs.agent_reasoning_budget;
-                    self.block_outbound_network = prefs.block_outbound_network;
-                    self.require_plan_approval = prefs.require_plan_approval;
-                    self.apex_engine_models = prefs.apex_engine_models;
-                    self.show_welcome_on_startup = prefs.show_welcome_on_startup;
+                    self.settings.font_size = prefs.font_size;
+                    self.settings.line_numbers = prefs.line_numbers;
+                    self.settings.telemetry = prefs.telemetry;
+                    self.settings.default_shell = prefs.default_shell.clone();
+                    self.settings.auto_approve_terminal = prefs.auto_approve_terminal;
+                    self.settings.auto_approve_file_write = prefs.auto_approve_file_write;
+                    self.settings.reasoning_effort = prefs.reasoning_effort.clone();
+                    self.settings.auto_save = prefs.auto_save;
+                    self.settings.agent_temperature = prefs.agent_temperature;
+                    self.settings.agent_reasoning_budget = prefs.agent_reasoning_budget;
+                    self.settings.block_outbound_network = prefs.block_outbound_network;
+                    self.settings.require_plan_approval = prefs.require_plan_approval;
+                    self.settings.apex_engine_models = prefs.apex_engine_models;
+                    self.settings.show_welcome_on_startup = prefs.show_welcome_on_startup;
                     if !prefs.build_bridge_url.is_empty() {
                         self.build_studio.bridge_url = prefs.build_bridge_url.clone();
                     }

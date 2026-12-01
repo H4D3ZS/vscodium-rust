@@ -24,7 +24,7 @@ impl HadesNativeState {
         let Ok(content) = std::fs::read_to_string(path) else {
             return;
         };
-        let tab_size = self.default_tab_size;
+        let tab_size = self.settings.tab_size;
         for tab in self.editor.tabs.iter_mut().chain(self.editor.secondary_tabs.iter_mut()) {
             if tab.path == target {
                 let title = tab.title.clone();
@@ -77,7 +77,7 @@ impl HadesNativeState {
         match std::fs::read_to_string(&resolved) {
             Ok(content) => {
                 let mut tab = OpenTab::new(resolved_str, title, content);
-                tab.model.tab_size = self.default_tab_size;
+                tab.model.tab_size = self.settings.tab_size;
                 self.editor.tabs.push(tab);
                 self.editor.active_idx = Some(self.editor.tabs.len() - 1);
                 self.sync_lsp_for_active_tab();
@@ -160,7 +160,7 @@ impl HadesNativeState {
         };
 
         let mut tab = OpenTab::new(resolved_str, title, content);
-        tab.model.tab_size = self.default_tab_size;
+        tab.model.tab_size = self.settings.tab_size;
         tab.markdown_reader_mode = false;
         tab.preview = preview;
         self.editor.tabs.push(tab);

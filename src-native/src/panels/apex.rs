@@ -3485,17 +3485,17 @@ fn render_overview_tab(state: &HadesNativeState, theme: &crate::theme::Theme) ->
     let kortex_up = state.inference.server_running;
     let gate_summary = format!(
         "Terminal: {} · File write: {} · Plan approval: {}",
-        if state.agent_auto_approve_terminal {
+        if state.settings.auto_approve_terminal {
             "auto"
         } else {
             "ask"
         },
-        if state.agent_auto_approve_file_write {
+        if state.settings.auto_approve_file_write {
             "auto"
         } else {
             "ask"
         },
-        if state.require_plan_approval { "on" } else { "off" }
+        if state.settings.require_plan_approval { "on" } else { "off" }
     );
 
     div()

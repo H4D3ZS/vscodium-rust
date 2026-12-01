@@ -246,7 +246,7 @@ fn test_block_outbound_network_forces_local_backend() {
     assert_eq!(p, "openai");
 
     // Security policy overrides even an explicitly-selected cloud provider.
-    state.block_outbound_network = true;
+    state.settings.block_outbound_network = true;
     state.inference.backend = "lemonade".to_string();
     state.inference.server_running = false;
     let (p, url) = state.resolve_ai_provider_and_url("gpt-4o");
