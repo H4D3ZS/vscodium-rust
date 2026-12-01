@@ -10,7 +10,7 @@ Updated: 2026-12-01
 - craft-anything native integration (`feat/craft-anything`).
 - OWASP GenAI audit done (0 items fully mitigated). Fixes in progress:
   - fix/workspace-trust: no code exec on repo open (repo mcp.json auto-start, ext-host script from workspace, ACP terminal/write hardening, unauth local MCP server).
-  - fix/agency-injection: YOLO opt-in only, unknown tools Dangerous, fence all untrusted text, kortex out of system role, taint gate, brief path traversal, budgets.
+  - fix/agency-injection: YOLO stays auto-on (user-only toggle, ends with the run; taint guard setting default on), unknown tools Dangerous, fence all untrusted text, kortex out of system role, taint gate, brief path traversal, budgets.
   - fix/exfil-secrets-supply: web_fetch SSRF/TLS/approval, secret redaction + env allowlist + keyring, skills hash lock + approval + allowed-tools, pinned runtime digests.
   - feat/owasp-ai-hunting: OWASP-based LLM/agentic hunting skill pack (CC BY-SA).
 - Build-cache fix: replace huacnlee cargo fork with kache; profiles set in `.cargo/config.toml`.
