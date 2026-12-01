@@ -5,7 +5,7 @@
 //!   SOAK_MINUTES=30 cargo test --release --test soak -- --nocapture
 //!   SOAK_SCENARIOS=a,c ...                                    # subset of a,a2,b,c,d,e
 //!
-//! Scenarios: (a) edit+undo churn (a2: big-paste churn, a known leak), (b) terminal flood, (c) agent-chat stream,
+//! Scenarios: (a) edit+undo churn (a2: big-paste churn), (b) terminal flood, (c) agent-chat stream,
 //! (d) device frame replacement, (e) search + quick-open over a generated repo.
 //! One `#[test]` runs them sequentially so RSS is not confounded by test threads.
 
@@ -72,7 +72,6 @@ struct Report {
     end: f64,
     slope_mb_min: f64,
     verdict: Result<(), String>,
-    known: Option<&'static str>,
 }
 
 fn median(v: &[f64]) -> f64 {
@@ -141,7 +140,6 @@ fn drive(name: &'static str, budget: Duration, min_iters: usize, mut iter: impl 
         end,
         slope_mb_min,
         verdict: if why.is_empty() { Ok(()) } else { Err(why.join("; ")) },
-        known: None,
     }
 }
 
@@ -195,14 +193,12 @@ fn scenario_a(budget: Duration) -> Report {
 }
 
 /// One long-lived buffer hit with large pastes and wipes (also what a
-/// whole-document format-on-save or replace-all does). KNOWN LEAK: the engine's
-/// `PieceTable.add` is append-only and never compacted, so RSS grows with the
-/// total bytes ever inserted even though the document is empty. Reported, not
-/// fatal, unless `SOAK_STRICT=1`.
+/// whole-document format-on-save or replace-all does). Guards `PieceTable`
+/// compaction: RSS must not grow with the total bytes ever inserted.
 fn scenario_a2(budget: Duration) -> Report {
     let mut tab = OpenTab::new("/ws/big.rs".into(), "big.rs".into(), String::new());
     let paste = "let paste = 12345; // soak payload\n".repeat(2000); // ~70 KB
-    let mut r = drive("a2 paste churn", budget, 30, |_| {
+    let r = drive("a2 paste churn", budget, 30, |_| {
         for _ in 0..30 {
             tab.model.insert_text(&paste);
             tab.model.select_all();
@@ -210,7 +206,6 @@ fn scenario_a2(budget: Duration) -> Report {
         }
         tab.sync_from_model();
     });
-    r.known = Some("crates/engine editor_engine/buffer.rs PieceTable.add never compacted");
     r
 }
 
@@ -526,18 +521,16 @@ fn memory_soak() {
         println!(
             "{:<15} {:>6} {:>6.0} {:>9.1} {:>9.1} {:>9.1} {:>11.2}  {}",
             r.name, r.iters, r.secs, r.start, r.warm, r.end, r.slope_mb_min,
-            match (&r.verdict, r.known) {
-                (Ok(()), _) => "ok".to_string(),
-                (Err(e), Some(k)) => format!("KNOWN LEAK ({k}): {e}"),
-                (Err(e), None) => format!("LEAK: {e}"),
+            match &r.verdict {
+                Ok(()) => "ok".to_string(),
+                Err(e) => format!("LEAK: {e}"),
             }
         );
     }
     let _ = fs::remove_dir_all(&home);
-    let strict = std::env::var("SOAK_STRICT").is_ok();
     let failed: Vec<_> = reports
         .iter()
-        .filter(|r| r.verdict.is_err() && (strict || r.known.is_none()))
+        .filter(|r| r.verdict.is_err())
         .map(|r| r.name)
         .collect();
     assert!(failed.is_empty(), "memory kept growing after warm-up in: {failed:?}");

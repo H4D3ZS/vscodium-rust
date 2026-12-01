@@ -22,8 +22,7 @@ Tests: `src-native/tests/soak.rs`, `src-native/tests/perf_budgets.rs`.
 RSS is sampled after every iteration. A scenario fails when the median of the
 last 10% exceeds the warm-up median (30-40%) times 1.05 plus 32 MB, or when the
 Theil-Sen slope of the last 50% is above 6 MB/min. Overrides: `SOAK_ALLOWANCE_MB`,
-`SOAK_MAX_SLOPE_MB_MIN`. Scenarios flagged as known leaks are reported but only
-fail with `SOAK_STRICT=1`. The tests point `HOME` at a temp dir; they never touch
+`SOAK_MAX_SLOPE_MB_MIN`. Every scenario is a hard gate. The tests point `HOME` at a temp dir; they never touch
 real sessions or chats. Probe: `mach_task_basic_info` (macOS), `/proc/self/statm` (Linux).
 
 ## Not covered

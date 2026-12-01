@@ -137,6 +137,28 @@ impl PieceTable {
         self.cached_text = Some(full);
         self.line_cache = Some(lines);
         self.line_offsets = Some(line_offsets);
+        self.compact_if_wasteful();
+    }
+
+    /// The add buffer is append-only, so whole-document rewrites (paste,
+    /// replace-all, format-on-save) would otherwise retain every past version.
+    /// Once the backing stores exceed twice the live text (plus slack), fold
+    /// the current text into a fresh `original`. Amortised O(1) per edit.
+    fn compact_if_wasteful(&mut self) {
+        const SLACK: usize = 64 * 1024;
+        let live = self.cached_text.as_ref().map_or(0, String::len);
+        if self.original.len() + self.add.len() <= live * 2 + SLACK {
+            return;
+        }
+        let text = self.cached_text.clone().unwrap_or_default();
+        let line_feeds = self.pieces.iter().map(|p| p.line_feeds).sum();
+        self.pieces = if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![Piece { source: BufferSource::Original, start: 0, length: text.len(), line_feeds }]
+        };
+        self.original = text;
+        self.add = String::new();
     }
 
     pub fn insert(&mut self, offset: usize, text: &str) {
@@ -335,6 +357,21 @@ impl PieceTable {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn whole_document_rewrites_do_not_retain_old_versions() {
+        let mut pt = PieceTable::empty();
+        let doc = "let x = 1; // payload\n".repeat(4000); // ~88 KB
+        for _ in 0..200 {
+            pt.insert(0, &doc);
+            let n = pt.len();
+            pt.delete(0, n);
+        }
+        pt.insert(0, &doc);
+        assert_eq!(pt.text(), doc);
+        // 200 rewrites inserted ~17 MB; compaction keeps the stores near the live size.
+        assert!(pt.original.len() + pt.add.len() <= doc.len() * 2 + 64 * 1024);
+    }
+
     use super::{PieceTable};
 
     #[test]
