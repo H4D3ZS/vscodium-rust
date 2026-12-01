@@ -48,7 +48,7 @@ url = "2.5"
 toml = "0.8"
 urlencoding = "2.1"
 tracing = "0.1.40"
-rusqlite = { version = "0.39.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 chrono = "0.4"
 dirs = "5"
 libaim = { path = "../../kortex/libaim" }
