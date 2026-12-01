@@ -62,7 +62,7 @@ streaming-iterator = "0.1"
 rayon = "1.10"
 sha2 = "0.10"
 # ES256 JWT for the App Store Connect API (pure-Rust iOS cloud toolchain).
-jsonwebtoken = "9"
+jsonwebtoken = "10"
 # OS-native secure credential storage (ASC key, GitHub token, signing identities).
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tempfile = "3"
