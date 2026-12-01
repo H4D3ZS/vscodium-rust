@@ -1,0 +1,13 @@
+# cargo-audit policy, read by CI (`cargo audit --file <crate>/Cargo.lock` run from the repo root).
+#
+# Vulnerabilities fail the build. Warnings (unmaintained / unsound / yanked) are
+# reported but do not: most of them sit behind gpui's pinned graph (heapless, zbus
+# and zvariant, rustybuzz and ttf-parser, chrono) and cannot be bumped from here.
+#
+# `ignore` lists vulnerabilities that cannot be fixed. Every entry needs the advisory
+# ID, the reason, and the upstream blocker (the `cargo tree -i` chain). It is empty
+# on purpose: all vulnerabilities in src-native, crates/engine, crates/core, xtask and
+# kortex are fixed. Do not add entries to get a green run; fix or document the blocker.
+[advisories]
+ignore = []
+informational_warnings = ["unmaintained", "unsound", "notice"]

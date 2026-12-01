@@ -49,6 +49,26 @@ jobs:
       - name: pure Rust (no non-Rust code outside scripts/rust-only-exceptions.txt)
         run: scripts/check-rust-only.sh
 
+  audit:
+    # Vulnerabilities fail the build; unmaintained/unsound/yanked warnings do not.
+    # Ignores (if any) live in .cargo/audit.toml, read from the repo root.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [src-native, crates/engine, crates/core, xtask]
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2.7.7
+        with:
+          workspaces: ${{ matrix.crate }}
+          cache-bin: true
+      - name: install cargo-audit
+        run: command -v cargo-audit || cargo install cargo-audit --locked
+      - name: cargo audit (deny vulnerabilities)
+        run: cargo audit --file ${{ matrix.crate }}/Cargo.lock
+
   gitleaks:
     runs-on: ubuntu-24.04
     steps:
