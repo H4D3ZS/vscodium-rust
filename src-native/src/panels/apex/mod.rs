@@ -93,3 +93,19 @@ impl crate::panels::traits::WorkbenchPanel for ApexPanel {
         render_apex_panel(state, cx).into_any_element()
     }
 }
+mod jailbreak_device;
+use jailbreak_device::*;
+mod jailbreak_apps;
+use jailbreak_apps::*;
+mod sentinel_findings;
+use sentinel_findings::*;
+mod sentinel_detail;
+use sentinel_detail::*;
+mod advisories_detail;
+use advisories_detail::*;
+mod oast_feed;
+use oast_feed::*;
+mod intruder_results;
+use intruder_results::*;
+mod intercept_flows;
+use intercept_flows::*;

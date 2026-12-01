@@ -1,7 +1,10 @@
 type Th = crate::theme::Theme;
 use crate::app_state::HadesNativeState;
 use crate::domain::layout::EmulatorSubTab;
-use crate::panels::apex::get_apex_state;
+use crate::panels::apex::{
+    audit_target_app_background, clear_jb_console, execute_exploit_module_background,
+    get_apex_state, trigger_device_refresh,
+};
 use crate::ui::icons::{icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
@@ -172,3 +175,15 @@ fn subtab_button(
         ))
         .child(label)
 }
+mod security_target;
+use security_target::*;
+mod security_cairn;
+use security_cairn::*;
+mod security_modules;
+use security_modules::*;
+mod security_findings;
+use security_findings::*;
+mod android_screen;
+use android_screen::*;
+mod chassis_screens;
+use chassis_screens::*;
