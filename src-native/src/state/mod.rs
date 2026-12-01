@@ -22,6 +22,7 @@ pub use layout::LayoutState;
 pub use find::FindState;
 pub use terminal::TerminalState;
 mod ai_prompt;
+mod ai_stream;
 mod automations;
 mod chats;
 mod cursor_ops;

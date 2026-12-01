@@ -1,4 +1,19 @@
 use super::*;
+use ::engine::domain::ai::engine::types::{
+    AiRequest, ChatMessage as EngineMessage, MessageContent as EngineContent,
+};
+
+const PLAN_APPROVAL_DIRECTIVE: &str = "MANDATORY WORKFLOW: before making any file modification, write an implementation_plan.md summarizing the change and WAIT for explicit user approval in chat. Do not call write_to_file or replace_file_content until the user approves the plan.";
+
+fn engine_message(role: &str, text: String) -> EngineMessage {
+    EngineMessage {
+        role: role.to_string(),
+        content: Some(EngineContent::Text(text)),
+        tool_calls: None,
+        tool_call_id: None,
+        metadata: None,
+    }
+}
 
 impl HadesNativeState {
     /// Synchronously performs high-speed live web & encyclopedia research
@@ -142,11 +157,8 @@ impl HadesNativeState {
             return false;
         }
 
-        let now = chrono::Local::now().format("%H:%M:%S").to_string();
-
-        // 1. Add user message
         let mut user_msg = ChatMessage::user(trimmed.to_string());
-        user_msg.timestamp = now.clone();
+        user_msg.timestamp = chrono::Local::now().format("%H:%M:%S").to_string();
         self.chat.messages.push(user_msg);
         self.sync_active_thread();
 
@@ -154,10 +166,22 @@ impl HadesNativeState {
         self.chat.thinking = true;
         self.chat.thinking_start = Some(std::time::Instant::now());
 
-        // 2. Scan for @file mentions and resolve content
+        let preamble = self.build_context_preamble(trimmed);
+        let engine_messages = self.build_engine_messages(&preamble);
+        let engine = self.ensure_services().state.ai.engine.clone();
+        let req = self.build_ai_request(engine_messages);
+        let on_chunk = super::ai_stream::start_turn_stream(&self.chat.turn);
+        super::ai_stream::spawn_turn(engine, req, on_chunk, self.chat.turn.clone());
+        true
+    }
+
+    /// Text prepended to the last message: the active agent profile's
+    /// instructions, web grounding for `@Web`-style mentions, `@file`
+    /// contents and (when enabled) the focused editor file.
+    fn build_context_preamble(&mut self, trimmed: &str) -> String {
         let mut context_preamble = String::new();
 
-        // 2·0. The active agent profile's instructions lead the preamble, so a
+        // The active agent profile's instructions lead the preamble, so a
         // "review only" profile really constrains the turn rather than being a
         // label on a settings page.
         if let Some(profile) = self
@@ -173,11 +197,10 @@ impl HadesNativeState {
             ));
         }
 
-        // 2a. Perplexity Live Research & Fact Grounding (triggered by @Web, @Perplexity, @Wiki, @Search)
-        let is_web_research = trimmed.contains("@Web")
-            || trimmed.contains("@Perplexity")
-            || trimmed.contains("@Wiki")
-            || trimmed.contains("@Search");
+        // Perplexity Live Research & Fact Grounding (@Web, @Perplexity, @Wiki, @Search)
+        let is_web_research = ["@Web", "@Perplexity", "@Wiki", "@Search"]
+            .iter()
+            .any(|m| trimmed.contains(m));
         if is_web_research {
             if let Some((badge_name, grounding)) = Self::sync_perplexity_research(trimmed) {
                 if let Some(last_msg) = self.chat.messages.last_mut() {
@@ -192,90 +215,82 @@ impl HadesNativeState {
             }
         }
 
-        for word in trimmed.split_whitespace() {
-            if let Some(rest) = word.strip_prefix('@') {
-                if rest == "Web" || rest == "Perplexity" || rest == "Wiki" || rest == "Search" || rest == "Codebase" || rest == "Docs" {
-                    continue;
-                }
-                let clean_path = rest.trim_matches(|c: char| {
-                    !c.is_alphanumeric() && c != '.' && c != '/' && c != '\\' && c != '_'
-                });
-                let full_path = self.workspace.root.join(clean_path);
-                if full_path.exists() && full_path.is_file() {
-                    if let Ok(c) = std::fs::read_to_string(&full_path) {
-                        let snippet = if c.len() > 4000 {
-                            format!("{}...\n[truncated]", &c[..4000])
-                        } else {
-                            c
-                        };
-                        context_preamble.push_str(&format!(
-                            "\n\n[Referenced File: {}]\n```\n{}\n```\n",
-                            clean_path, snippet
-                        ));
-                    }
-                }
-            }
-        }
+        context_preamble.push_str(&self.referenced_files_block(trimmed));
 
         if self.vision_chat_enabled {
             if let Some(tab) = self.active_tab() {
-                let path = tab.path.clone();
-                let snippet = tab.content();
-                let head: String = snippet.chars().take(2000).collect();
+                let head: String = tab.content().chars().take(2000).collect();
                 context_preamble.push_str(&format!(
                     "\n\n[Vision Grounding: Focused Editor File: {}]\n```\n{}\n```\n",
-                    path, head
+                    tab.path, head
                 ));
             }
         }
+        context_preamble
+    }
 
-        // 3. Prepare conversation history for backend Sentient engine
-        // Sliding-window context bounding for 24/7 continuous operation:
-        // Keep at most the last 20 messages to ensure local models (8K-32K) stay within context limits.
-        let msg_slice: Vec<ChatMessage> = if self.chat.messages.len() > 20 {
-            let mut slice: Vec<ChatMessage> = self.chat.messages[self.chat.messages.len() - 20..].to_vec();
+    /// Contents (first 4000 bytes) of every `@path` mention that resolves to a
+    /// file in the workspace.
+    fn referenced_files_block(&self, trimmed: &str) -> String {
+        let mut out = String::new();
+        for word in trimmed.split_whitespace() {
+            let Some(rest) = word.strip_prefix('@') else { continue };
+            if ["Web", "Perplexity", "Wiki", "Search", "Codebase", "Docs"].contains(&rest) {
+                continue;
+            }
+            let clean_path = rest.trim_matches(|c: char| {
+                !c.is_alphanumeric() && c != '.' && c != '/' && c != '\\' && c != '_'
+            });
+            let full_path = self.workspace.root.join(clean_path);
+            if !(full_path.exists() && full_path.is_file()) {
+                continue;
+            }
+            if let Ok(c) = std::fs::read_to_string(&full_path) {
+                let snippet = if c.len() > 4000 {
+                    format!("{}...\n[truncated]", &c[..4000])
+                } else {
+                    c
+                };
+                out.push_str(&format!(
+                    "\n\n[Referenced File: {}]\n```\n{}\n```\n",
+                    clean_path, snippet
+                ));
+            }
+        }
+        out
+    }
+
+    /// The last 20 messages (sliding window for 24/7 operation, so 8K-32K local
+    /// models stay within context), mapped to engine messages with the
+    /// preamble appended to the final one.
+    fn build_engine_messages(&self, context_preamble: &str) -> Vec<EngineMessage> {
+        let msgs = &self.chat.messages;
+        let msg_slice: Vec<ChatMessage> = if msgs.len() > 20 {
+            let mut slice: Vec<ChatMessage> = msgs[msgs.len() - 20..].to_vec();
             // Strict local tool templates (Qwen3.5/Qwen3.8) reject a message list
             // with no plain user turn. A tool-heavy run can leave the last-20
             // window as pure assistant/tool messages, so re-anchor the original
             // user query when the tail lost it — otherwise the whole turn 400s.
             if !slice.iter().any(|m| m.is_user) {
-                if let Some(first_user) = self.chat.messages.iter().find(|m| m.is_user) {
+                if let Some(first_user) = msgs.iter().find(|m| m.is_user) {
                     slice.insert(0, first_user.clone());
                 }
             }
             slice
         } else {
-            self.chat.messages[..].to_vec()
+            msgs[..].to_vec()
         };
 
-        let mut engine_messages: Vec<::engine::domain::ai::engine::types::ChatMessage> =
-            Vec::new();
-        for msg in msg_slice {
-            let role = if msg.is_user {
-                "user".to_string()
-            } else {
-                "assistant".to_string()
-            };
-            let content = msg.text.clone();
-            engine_messages.push(::engine::domain::ai::engine::types::ChatMessage {
-                role,
-                content: Some(
-                    ::engine::domain::ai::engine::types::MessageContent::Text(content),
-                ),
-                tool_calls: None,
-                tool_call_id: None,
-                metadata: None,
-            });
-        }
+        let mut engine_messages: Vec<EngineMessage> = msg_slice
+            .into_iter()
+            .map(|m| engine_message(if m.is_user { "user" } else { "assistant" }, m.text))
+            .collect();
 
         if !context_preamble.is_empty() {
-            if let Some(last) = engine_messages.last_mut() {
-                if let Some(::engine::domain::ai::engine::types::MessageContent::Text(
-                    ref mut t,
-                )) = last.content
-                {
-                    t.push_str(&context_preamble);
-                }
+            if let Some(EngineContent::Text(ref mut t)) =
+                engine_messages.last_mut().and_then(|l| l.content.as_mut())
+            {
+                t.push_str(context_preamble);
             }
         }
 
@@ -285,23 +300,14 @@ impl HadesNativeState {
             && self.models.agent_mode != "Chat"
             && self.models.agent_mode != "Ask"
         {
-            engine_messages.insert(
-                0,
-                ::engine::domain::ai::engine::types::ChatMessage {
-                    role: "system".to_string(),
-                    content: Some(
-                        ::engine::domain::ai::engine::types::MessageContent::Text(
-                            "MANDATORY WORKFLOW: before making any file modification, write an implementation_plan.md summarizing the change and WAIT for explicit user approval in chat. Do not call write_to_file or replace_file_content until the user approves the plan.".to_string(),
-                        ),
-                    ),
-                    tool_calls: None,
-                    tool_call_id: None,
-                    metadata: None,
-                },
-            );
+            engine_messages.insert(0, engine_message("system", PLAN_APPROVAL_DIRECTIVE.to_string()));
         }
+        engine_messages
+    }
 
-        let engine = self.ensure_services().state.ai.engine.clone();
+    /// Resolve model, provider and URL for this turn (starting the local
+    /// Kortex engine first when a bundled local model is selected).
+    fn build_ai_request(&mut self, engine_messages: Vec<EngineMessage>) -> AiRequest {
         let display_model = self.models.agent_model.clone();
         // Cloud models picked from a live BYOK listing carry the provider's own
         // model id — pass it through verbatim. Only local/legacy display names
@@ -310,22 +316,19 @@ impl HadesNativeState {
             Some(_) => display_model.clone(),
             None => Self::resolve_ai_model_id(&display_model),
         };
-        if (model.to_lowercase().contains("tartarus")
-            || display_model.to_lowercase().contains("tartarus")
-            || model.to_lowercase().contains("escha")
-            || display_model.to_lowercase().contains("escha")
-            || Self::is_ternary_bonsai(&model)
-            || Self::is_ternary_bonsai(&display_model))
-            && self.inference.backend != "lemonade" {
-                self.inference.backend = "kortex".to_string();
-                self.ensure_kortex_server_running();
-            }
+        let is_bundled_local = [&model, &display_model].iter().any(|m| {
+            let l = m.to_lowercase();
+            l.contains("tartarus") || l.contains("escha") || Self::is_ternary_bonsai(m)
+        });
+        if is_bundled_local && self.inference.backend != "lemonade" {
+            self.inference.backend = "kortex".to_string();
+            self.ensure_kortex_server_running();
+        }
         let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
         let mode = self.models.agent_mode.clone();
-        let reasoning_enabled = self.chat.reasoning_active;
         let is_chat = mode == "Chat" || mode == "Ask";
 
-        let req = ::engine::domain::ai::engine::types::AiRequest {
+        AiRequest {
             provider,
             model,
             messages: engine_messages,
@@ -337,248 +340,10 @@ impl HadesNativeState {
             inference_url,
             tools: None,
             reasoning_budget: Some(self.settings.agent_reasoning_budget),
-            reasoning_effort: Some(
-                self.settings.reasoning_effort.to_lowercase(),
-            ),
-            reasoning_enabled: Some(reasoning_enabled),
+            reasoning_effort: Some(self.settings.reasoning_effort.to_lowercase()),
+            reasoning_enabled: Some(self.chat.reasoning_active),
             feature: Some("Chat".to_string()),
-        };
-
-        // 4. Initialize AI turn state
-        let turn = self.chat.turn.clone();
-        {
-            if let Ok(mut t) = turn.lock() {
-                t.reset();
-            }
         }
-
-        let streamed_content = turn.lock().unwrap_or_else(|e| e.into_inner()).streamed_content.clone();
-        let streamed_thoughts = turn.lock().unwrap_or_else(|e| e.into_inner()).streamed_thoughts.clone();
-        let tool_calls = turn.lock().unwrap_or_else(|e| e.into_inner()).tool_calls.clone();
-        let live_tokens_count = turn.lock().unwrap_or_else(|e| e.into_inner()).live_tokens_count.clone();
-        let live_tokens_per_sec = turn.lock().unwrap_or_else(|e| e.into_inner()).live_tokens_per_sec.clone();
-        let live_elapsed_secs = turn.lock().unwrap_or_else(|e| e.into_inner()).live_elapsed_secs.clone();
-        let live_mtp_rate = turn.lock().unwrap_or_else(|e| e.into_inner()).live_mtp_rate.clone();
-        let final_metrics = turn.lock().unwrap_or_else(|e| e.into_inner()).final_metrics.clone();
-
-        let in_thinking = Arc::new(std::sync::atomic::AtomicBool::new(false));
-
-        let on_chunk = Some(Arc::new(move |chunk: &str| {
-            if chunk.is_empty() {
-                return;
-            }
-
-            // 1. Intercept [METRICS:{...}]
-            if let Some(start_pos) = chunk.find("[METRICS:") {
-                if let Some(end_pos) = chunk[start_pos..].find(']') {
-                    let json_str = &chunk[start_pos + 9..start_pos + end_pos];
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
-                        let pred_tps = v.get("predicted_per_second").and_then(|x| x.as_f64());
-                        let pred_n = v.get("predicted_n").and_then(|x| x.as_u64()).map(|n| n as usize);
-                        let pred_ms = v.get("predicted_ms").and_then(|x| x.as_f64());
-                        let prompt_tps = v.get("prompt_per_second").and_then(|x| x.as_f64());
-                        let prompt_ms = v.get("prompt_ms").and_then(|x| x.as_f64());
-                        let cache_n = v.get("cache_n").and_then(|x| x.as_u64()).map(|n| n as usize);
-                        let draft_n = v.get("draft_n").and_then(|x| x.as_u64()).map(|n| n as usize);
-                        let draft_accepted = v.get("draft_n_accepted").and_then(|x| x.as_u64()).map(|n| n as usize);
-                        let mtp_rate = if let (Some(acc), Some(d)) = (draft_accepted, draft_n) {
-                            if d > 0 { Some((acc as f64 / d as f64) * 100.0) } else { None }
-                        } else { None };
-
-                        if let Some(tps) = pred_tps {
-                            if let Ok(mut s) = live_tokens_per_sec.lock() { *s = tps; }
-                        }
-                        if let Some(rate) = mtp_rate {
-                            if let Ok(mut m) = live_mtp_rate.lock() { *m = Some(rate); }
-                        }
-                        if let Some(n) = pred_n {
-                            if let Ok(mut c) = live_tokens_count.lock() { *c = n; }
-                        }
-
-                        let metrics = TokenMetrics {
-                            predicted_per_second: pred_tps,
-                            predicted_tokens: pred_n,
-                            predicted_ms: pred_ms,
-                            prompt_per_second: prompt_tps,
-                            prompt_ms,
-                            cache_n,
-                            draft_tokens: draft_n,
-                            draft_accepted,
-                            mtp_acceptance_rate: mtp_rate,
-                        };
-                        if let Ok(mut fm) = final_metrics.lock() {
-                            *fm = Some(metrics);
-                        }
-                    }
-                }
-                return;
-            }
-
-            // 2. Intercept [STREAM_STATS:{...}]
-            if let Some(start_pos) = chunk.find("[STREAM_STATS:") {
-                if let Some(end_pos) = chunk[start_pos..].find(']') {
-                    let json_str = &chunk[start_pos + 14..start_pos + end_pos];
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
-                        if let Some(cnt) = v.get("tokens").and_then(|x| x.as_u64()) {
-                            if let Ok(mut c) = live_tokens_count.lock() { *c = cnt as usize; }
-                        }
-                        if let Some(tps) = v.get("tps").and_then(|x| x.as_f64()) {
-                            if let Ok(mut s) = live_tokens_per_sec.lock() { *s = tps; }
-                        }
-                        if let Some(el) = v.get("elapsed").and_then(|x| x.as_f64()) {
-                            if let Ok(mut e) = live_elapsed_secs.lock() { *e = el; }
-                        }
-                    }
-                }
-                return;
-            }
-
-            // 3. Intercept [TOOL_START:{...}]
-            if let Some(start_pos) = chunk.find("[TOOL_START:") {
-                if let Some(end_pos) = chunk[start_pos..].find(']') {
-                    let json_str = &chunk[start_pos + 12..start_pos + end_pos];
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
-                        let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                        let args = v.get("args").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                        if !name.is_empty() {
-                            if let Ok(mut tc) = tool_calls.lock() {
-                                tc.push(ChatToolCall {
-                                    name,
-                                    args,
-                                    output: None,
-                                    completed: false,
-                                    duration_ms: None,
-                                });
-                            }
-                        }
-                    }
-                }
-                return;
-            }
-
-            // 4. Intercept [TOOL_END:{...}]
-            if let Some(start_pos) = chunk.find("[TOOL_END:") {
-                if let Some(end_pos) = chunk[start_pos..].find(']') {
-                    let json_str = &chunk[start_pos + 10..start_pos + end_pos];
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
-                        let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("");
-                        if let Ok(mut tc) = tool_calls.lock() {
-                            if let Some(tool) = tc.iter_mut().rev().find(|t| t.name == name && !t.completed) {
-                                tool.completed = true;
-                            }
-                        }
-                    }
-                }
-                return;
-            }
-
-            // 5. Stateful thinking tags & reasoning extraction
-            let mut remaining = chunk;
-            while !remaining.is_empty() {
-                if in_thinking.load(std::sync::atomic::Ordering::SeqCst) {
-                    if let Some(end_pos) = remaining.find("</think>") {
-                        let thought_part = &remaining[..end_pos];
-                        if !thought_part.is_empty() {
-                            append_capped(&streamed_thoughts, thought_part, THOUGHT_BUF_CAP);
-                        }
-                        in_thinking.store(false, std::sync::atomic::Ordering::SeqCst);
-                        remaining = &remaining[end_pos + 8..];
-                    } else {
-                        append_capped(&streamed_thoughts, remaining, THOUGHT_BUF_CAP);
-                        break;
-                    }
-                } else {
-                    if let Some(start_pos) = remaining.find("<think>") {
-                        let content_part = &remaining[..start_pos];
-                        if !content_part.is_empty() {
-                            append_capped(&streamed_content, content_part, STREAM_BUF_CAP);
-                        }
-                        in_thinking.store(true, std::sync::atomic::Ordering::SeqCst);
-                        remaining = &remaining[start_pos + 7..];
-                    } else {
-                        append_capped(&streamed_content, remaining, STREAM_BUF_CAP);
-                        break;
-                    }
-                }
-            }
-        }) as Arc<dyn Fn(&str) + Send + Sync>);
-
-        // 5. Spawn autonomous loop execution on background thread with Tokio runtime
-        let turn_clone = turn.clone();
-        std::thread::Builder::new()
-            .name("ai-autonomous-loop".to_string())
-            .spawn(move || {
-                let rt = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build();
-
-                let now = chrono::Local::now().format("%H:%M:%S").to_string();
-
-                if let Ok(rt) = rt {
-                    let result = rt.block_on(async { engine.autonomous_loop(req, on_chunk).await });
-
-                    if let Ok(mut t) = turn_clone.lock() {
-                        t.is_running = false;
-                        let thoughts = t
-                            .streamed_thoughts
-                            .lock()
-                            .map(|s| s.clone())
-                            .unwrap_or_default();
-                        let tool_calls =
-                            t.tool_calls.lock().map(|tc| tc.clone()).unwrap_or_default();
-                        let token_metrics =
-                            t.final_metrics.lock().ok().and_then(|m| m.clone());
-
-                        let final_msg = match result {
-                            Ok(content) => {
-                                let stream_txt = t
-                                    .streamed_content
-                                    .lock()
-                                    .map(|s| s.clone())
-                                    .unwrap_or_default();
-                                let text = if content.trim().is_empty() {
-                                    stream_txt
-                                } else {
-                                    content
-                                };
-                                let mut msg = ChatMessage::assistant(text);
-                                msg.thoughts = if thoughts.trim().is_empty() {
-                                    None
-                                } else {
-                                    Some(thoughts)
-                                };
-                                msg.tool_calls = tool_calls;
-                                msg.token_metrics = token_metrics;
-                                msg.timestamp = now;
-                                msg
-                            }
-                            Err(e) => {
-                                let err_str = e.to_string();
-                                let advice = if err_str.contains("refused")
-                                    || err_str.contains("connect")
-                                    || err_str.contains("error sending request")
-                                    || err_str.contains("timeout")
-                                {
-                                    "\nTip: Local models are prioritized. Verify Lemonade daemon on 127.0.0.1:13305 or llama-server on :8001 and allow GPU VRAM loading."
-                                } else {
-                                    ""
-                                };
-                                let mut msg =
-                                    ChatMessage::assistant(format!("[Local AI notice]: {err_str}{advice}"));
-                                msg.timestamp = now;
-                                msg
-                            }
-                        };
-
-                        if let Ok(mut fin) = t.finished_turn.lock() {
-                            *fin = Some(final_msg);
-                        }
-                    }
-                }
-            })
-            .expect("Failed to spawn ai agent loop thread");
-
-        true
     }
 
     pub fn api_keys_file_path() -> PathBuf {
