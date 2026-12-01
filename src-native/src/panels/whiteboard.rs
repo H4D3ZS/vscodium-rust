@@ -48,9 +48,9 @@ pub fn render_whiteboard_panel(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let board = &state.whiteboard;
-    let color = state.whiteboard_color;
-    let width = state.whiteboard_width;
+    let board = &state.whiteboard.board;
+    let color = state.whiteboard.color;
+    let width = state.whiteboard.width;
     let (_, _, box_w, box_h) = *bounds_slot().read().map(|b| b).unwrap_or_else(|_| {
         panic!("bounds slot poisoned")
     });
@@ -84,7 +84,7 @@ pub fn render_whiteboard_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _e, _w, cx| {
-                                this.state.whiteboard_color = c;
+                                this.state.whiteboard.color = c;
                                 cx.notify();
                             }),
                         )
@@ -105,7 +105,7 @@ pub fn render_whiteboard_panel(
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _e, _w, cx| {
-                                this.state.whiteboard_width = wd;
+                                this.state.whiteboard.width = wd;
                                 cx.notify();
                             }),
                         )
@@ -196,11 +196,11 @@ pub fn render_whiteboard_panel(
                 )
                 .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _w, cx| {
                     // Only while the button is held: a hover must not draw.
-                    if !event.dragging() || !this.state.whiteboard_drawing {
+                    if !event.dragging() || !this.state.whiteboard.drawing {
                         return;
                     }
                     if let Some(p) = to_board(event.position) {
-                        this.state.whiteboard.extend(p);
+                        this.state.whiteboard.board.extend(p);
                         cx.notify();
                     }
                 }))

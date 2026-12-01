@@ -1,6 +1,16 @@
 use super::*;
 
 #[derive(Clone)]
+pub struct WhiteboardState {
+    /// Freehand whiteboard, persisted with the workspace.
+    pub board: ::engine::domain::workspace::whiteboard::Board,
+    pub color: u32,
+    pub width: f32,
+    /// A stroke is in progress, so pointer movement extends it.
+    pub drawing: bool,
+}
+
+#[derive(Clone)]
 pub struct AutomationState {
     /// Scheduled agent runs. Loaded from disk at startup; the render tick asks
     /// which are due.
@@ -167,35 +177,35 @@ impl HadesNativeState {
     }
 
     pub fn whiteboard_begin(&mut self, p: ::engine::domain::workspace::whiteboard::Point) {
-        let (c, w) = (self.whiteboard_color, self.whiteboard_width);
-        self.whiteboard.begin(c, w, p);
-        self.whiteboard_drawing = true;
+        let (c, w) = (self.whiteboard.color, self.whiteboard.width);
+        self.whiteboard.board.begin(c, w, p);
+        self.whiteboard.drawing = true;
     }
 
     pub fn whiteboard_end(&mut self) {
-        if !self.whiteboard_drawing {
+        if !self.whiteboard.drawing {
             return;
         }
-        self.whiteboard.end();
-        self.whiteboard_drawing = false;
+        self.whiteboard.board.end();
+        self.whiteboard.drawing = false;
         // Save per stroke rather than per point: cheap, and a crash loses at
         // most the stroke in progress.
-        let _ = self.whiteboard.save(&self.whiteboard_path());
+        let _ = self.whiteboard.board.save(&self.whiteboard_path());
     }
 
     pub fn whiteboard_undo(&mut self) {
-        if self.whiteboard.undo() {
-            let _ = self.whiteboard.save(&self.whiteboard_path());
+        if self.whiteboard.board.undo() {
+            let _ = self.whiteboard.board.save(&self.whiteboard_path());
         }
     }
 
     pub fn whiteboard_clear(&mut self) {
-        self.whiteboard.clear();
-        let _ = self.whiteboard.save(&self.whiteboard_path());
+        self.whiteboard.board.clear();
+        let _ = self.whiteboard.board.save(&self.whiteboard_path());
     }
 
     pub fn load_whiteboard(&mut self) {
-        self.whiteboard =
+        self.whiteboard.board =
             ::engine::domain::workspace::whiteboard::Board::load(&self.whiteboard_path());
     }
 }

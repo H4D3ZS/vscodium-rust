@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod specs;
 mod types;
 pub use types::*;
+pub use automations::WhiteboardState;
 pub use automations::AutomationState;
 pub use settings::SettingsState;
 pub use inference::InferenceState;
@@ -133,12 +134,7 @@ pub struct HadesNativeState {
     /// either way, so nothing claims a check that never ran.
     pub update_available: Option<String>,
     pub update_url: Option<String>,
-    /// Freehand whiteboard, persisted with the workspace.
-    pub whiteboard: ::engine::domain::workspace::whiteboard::Board,
-    pub whiteboard_color: u32,
-    pub whiteboard_width: f32,
-    /// A stroke is in progress, so pointer movement extends it.
-    pub whiteboard_drawing: bool,
+    pub whiteboard: WhiteboardState,
     /// Display name for the vphone guest, mirrored into the panel's slot so
     /// the shared text-capture mechanism can edit it.
     pub vphone_label: String,
