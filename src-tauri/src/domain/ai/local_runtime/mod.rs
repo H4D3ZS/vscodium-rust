@@ -18,6 +18,8 @@ pub mod manager;
 pub mod paths;
 pub mod release;
 pub mod server;
+#[cfg(test)]
+mod smoke;
 
 use serde::{Deserialize, Serialize};
 

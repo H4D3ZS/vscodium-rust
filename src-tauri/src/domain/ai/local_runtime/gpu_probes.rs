@@ -34,7 +34,7 @@ impl GpuProbe for AppleProbe {
         "apple"
     }
     fn probe(&self) -> Vec<GpuInfo> {
-        let brand = run_tool("sysctl", &["-n", "machdep.cpu.brand_string"]).unwrap_or_default();
+        let brand = run_tool("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]).unwrap_or_default();
         vec![apple_gpu(&brand, self.total_ram_mb)]
     }
 }

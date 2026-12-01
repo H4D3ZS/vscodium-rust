@@ -2,7 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+/// `VSCODIUM_AI_DIR` relocates everything (portable installs, a bigger disk).
 pub fn data_root() -> PathBuf {
+    if let Some(d) = std::env::var_os("VSCODIUM_AI_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(d);
+    }
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("vscodium-rust")
 }
 
