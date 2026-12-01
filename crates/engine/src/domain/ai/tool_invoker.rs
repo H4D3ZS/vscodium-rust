@@ -73,6 +73,9 @@ pub fn classify_tool(name: &str) -> ToolLevel {
         // Sidecar process control — spawns/kills long-lived services.
         "sentinel_sidecar_start" | "sentinel_sidecar_stop" => ToolLevel::Dangerous,
 
+        // Craft: study runs a page's scripts in a private browser; build starts a coding agent.
+        "craft_study" | "craft_build" | "craft_check" => ToolLevel::Dangerous,
+
         // Offensive security analysis tools — read-only by design.
         // These produce reports/findings but do NOT execute attacks. Misclassifying
         // them as Dangerous would gate every red-team scan behind a dialog and

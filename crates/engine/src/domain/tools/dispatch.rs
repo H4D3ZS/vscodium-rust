@@ -308,6 +308,8 @@ impl AiTools {
             | "sentinel_jb_live_scan"
             | "sentinel_jb_dump" => self.handle_sentinel_tool(canonical, arguments).await,
 
+            #[cfg(feature = "craft")]
+            "craft_study" | "craft_build" | "craft_check" | "craft_status" | "craft_ready" => crate::domain::craft::tools::handle(&self.get_root_path(), canonical, arguments).await,
             // ═══ APEX Intelligence Framework Tools ═══
             "apex_red_team_scan"
             | "apex_scan_url"
@@ -328,9 +330,7 @@ impl AiTools {
                 self.handle_task_tool(canonical, arguments).await
             }
 
-            "tool_search" => {
-                self.handle_tool_search(arguments).await
-            }
+            "tool_search" => self.handle_tool_search(arguments).await,
 
             _ => Err(anyhow!("Unknown tool: {}", name)),
         };
