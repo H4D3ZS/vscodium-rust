@@ -72,7 +72,9 @@ pub fn save(path: &Path, threads: &[AgentThread]) {
         keep.truncate(MAX_THREADS.max(pinned));
     }
 
-    let Ok(json) = serde_json::to_string(&ChatHistory { threads: keep }) else {
+    // Secrets pasted into a prompt or echoed by a tool must not reach disk.
+    let redacted = crate::domain::exfil::redaction::redact_serializable(&ChatHistory { threads: keep });
+    let Ok(json) = serde_json::to_string(&redacted) else {
         return;
     };
     let tmp = path.with_extension("json.tmp");

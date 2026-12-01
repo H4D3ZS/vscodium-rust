@@ -389,7 +389,7 @@ pub fn append_debug_log(root: &Path, event: Value) -> Result<()> {
     let dir = root.join(".cursor");
     fs::create_dir_all(&dir)?;
     let path = dir.join("debug.log");
-    let line = serde_json::to_string(&event)?;
+    let line = serde_json::to_string(&crate::domain::exfil::redaction::redact_value(&event))?;
     use std::io::Write;
     let mut f = fs::OpenOptions::new()
         .create(true)

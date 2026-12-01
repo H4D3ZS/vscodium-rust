@@ -141,7 +141,7 @@ impl AiTools {
         let path_str = args.get("path").and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing path"))?;
         let root = self.root_path.lock().await.clone();
-        let full_path = self.validate_path(&root, path_str)?;
+        let full_path = self.validate_read_path(&root, path_str).await?;
         let content = safe_io::safe_read(&full_path)?;
         let ext = full_path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let symbols = crate::context_indexer::ContextIndexer::extract_symbols(&content, ext);

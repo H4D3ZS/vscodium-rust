@@ -177,7 +177,7 @@ impl MemoryStore {
                                 project_tree: project_tree.read().await.clone(),
                                 project_metadata: project_metadata.read().await.clone(),
                             };
-                            header["kortex"] = json!(snapshot);
+                            header["kortex"] = crate::domain::exfil::redaction::redact_serializable(&snapshot);
                             header["updated_at"] = json!(std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .unwrap_or_default()
@@ -418,7 +418,7 @@ impl MemoryStore {
                 project_metadata: self.project_metadata.read().await.clone(),
             };
             
-            header["kortex"] = json!(snapshot);
+            header["kortex"] = crate::domain::exfil::redaction::redact_serializable(&snapshot);
             header["updated_at"] = json!(std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
@@ -1274,7 +1274,7 @@ impl MemoryStore {
                     project_tree: self.project_tree.read().await.clone(),
                     project_metadata: self.project_metadata.read().await.clone(),
                 };
-                header["kortex"] = json!(snapshot);
+                header["kortex"] = crate::domain::exfil::redaction::redact_serializable(&snapshot);
                 header["updated_at"] = json!(timestamp);
 
                 if let Ok(header_json) = serde_json::to_string(&header) {

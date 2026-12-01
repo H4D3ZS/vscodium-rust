@@ -149,7 +149,9 @@ impl AiTools {
         }
 
         let root = self.root_path.lock().await.clone();
-        let output = std::process::Command::new("sh").arg("-c").arg(command)
+        let mut cmd = std::process::Command::new("sh");
+        crate::domain::exfil::child_env::apply(&mut cmd);
+        let output = cmd.arg("-c").arg(command)
             .current_dir(&root).output()
             .map_err(|e| anyhow!("Command failed: {e}"))?;
         Ok(json!({

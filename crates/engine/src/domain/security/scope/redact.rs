@@ -73,7 +73,7 @@ pub fn redact(args: &Value) -> Value {
             let line = s.strip_prefix("-H=").unwrap_or(s);
             match line.split_once(':') {
                 Some((name, _)) if is_secret_header(name) => json!(format!("{name}: {REDACTED}")),
-                _ => json!(scrub_text(s)),
+                _ => json!(core_kit::redact::redact_text(&scrub_text(s))),
             }
         }
         other => other.clone(),

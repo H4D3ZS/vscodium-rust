@@ -13,6 +13,7 @@ pub mod re_tools;
 pub mod registry;
 pub mod schemas;
 pub mod search_tools;
+pub mod secret_guard;
 pub mod security_tools;
 pub mod sentinel_tools;
 pub mod shell;
