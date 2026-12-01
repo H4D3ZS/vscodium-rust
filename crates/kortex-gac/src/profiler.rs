@@ -22,10 +22,10 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
 
-use super::theory::{
+use crate::theory::{
     cluster_spread, d_bar_critical, d_eff, l2_normalize_rows, rho_cluster,
 };
-use super::types::{
+use crate::types::{
     Geometry, GeometryProfile, GlobalStats, MoeMeta, ProfilerConfig, Regime, TensorGeometry,
 };
 
@@ -71,101 +71,13 @@ pub fn profile_gguf_with_limits(
     let mut profiled_count: u32 = 0;
 
     for name in tensor_names {
-        let info = &content.tensor_infos[name];
-        let shape: Vec<usize> = info.shape.dims().to_vec();
-        let qtype_str = format!("{:?}", info.ggml_dtype);
-
-        // Only profile 2D weight tensors. 1D bias tensors and norms have
-        // trivial geometry; we let them inherit their block's plan.
-        if !is_profilable_weight(name, &shape) {
+        let Some(t) = profile_tensor(&content, &mut file, name, cfg, max_tensor_bytes) else {
             continue;
-        }
-
-        // Estimate raw GGUF bytes for this tensor (approximation; true sizes
-        // depend on quant block layout but the per-element rate is fixed).
-        let est_bytes = estimate_tensor_bytes(&shape, &qtype_str);
-        if est_bytes > max_tensor_bytes {
-            tracing::debug!(
-                "[kortex-gac] skipping {} ({} bytes > limit {})",
-                name,
-                est_bytes,
-                max_tensor_bytes
-            );
-            continue;
-        }
-
-        // Dequantise to fp32 and sample rows.
-        let qt = match content.tensor(&mut file, name, &Device::Cpu) {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::warn!("[kortex-gac] dequant failed for {}: {}", name, e);
-                continue;
-            }
         };
-        let dequant = match qt.dequantize(&Device::Cpu) {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::warn!("[kortex-gac] dequantize failed for {}: {}", name, e);
-                continue;
-            }
-        };
-
-        let n_rows = shape[0];
-        let n_sample = std::cmp::min(cfg.sample_rows as usize, n_rows.max(1));
-        let chosen_indices = sample_indices(n_rows, n_sample, cfg.seed, name);
-
-        let mut rows: Vec<Vec<f32>> = Vec::with_capacity(n_sample);
-        let mut sample_ok = true;
-        for &idx in &chosen_indices {
-            let row = match dequant.get(idx) {
-                Ok(t) => match t.to_vec1::<f32>() {
-                    Ok(v) => v,
-                    Err(e) => {
-                        tracing::warn!("[kortex-gac] row to_vec1 failed: {}: {}", name, e);
-                        sample_ok = false;
-                        break;
-                    }
-                },
-                Err(e) => {
-                    tracing::warn!("[kortex-gac] row get failed: {}: {}", name, e);
-                    sample_ok = false;
-                    break;
-                }
-            };
-            rows.push(row);
-        }
-        // Free the dequantised tensor as soon as we have the sample.
-        drop(dequant);
-
-        if !sample_ok || rows.len() < 2 {
-            continue;
-        }
-        l2_normalize_rows(&mut rows);
-
-        let d_bar = cluster_spread(&rows);
-        let de = d_eff(&rows);
-        let rho = rho_cluster(&rows);
-
-        d_bar_sum += d_bar as f64;
-        d_eff_sum += de as f64;
+        d_bar_sum += t.geometry.d_bar as f64;
+        d_eff_sum += t.geometry.d_eff as f64;
         profiled_count += 1;
-
-        let block_index = parse_block_index(name);
-
-        tensors_out.push(TensorGeometry {
-            name: name.clone(),
-            shape,
-            quant_type: qtype_str,
-            size_bytes: est_bytes,
-            block_index,
-            // Regime is filled in below once we know d_eff_global.
-            geometry: Geometry {
-                d_bar,
-                d_eff: de,
-                rho,
-                regime: Regime::Borderline,
-            },
-        });
+        tensors_out.push(t);
     }
 
     if profiled_count == 0 {
@@ -209,6 +121,95 @@ pub fn profile_gguf_with_limits(
         profiler_config: cfg.clone(),
         moe,
     })
+}
+
+/// Profile one tensor; `None` when it is not a profilable 2D weight, exceeds
+/// `max_tensor_bytes`, or cannot be read.
+fn profile_tensor(
+    content: &Content,
+    file: &mut File,
+    name: &String,
+    cfg: &ProfilerConfig,
+    max_tensor_bytes: u64,
+) -> Option<TensorGeometry> {
+    let info = &content.tensor_infos[name];
+    let shape: Vec<usize> = info.shape.dims().to_vec();
+    let qtype_str = format!("{:?}", info.ggml_dtype);
+
+    // Only profile 2D weight tensors. 1D bias tensors and norms have
+    // trivial geometry; we let them inherit their block's plan.
+    if !is_profilable_weight(name, &shape) {
+        return None;
+    }
+
+    // Estimate raw GGUF bytes for this tensor (approximation; true sizes
+    // depend on quant block layout but the per-element rate is fixed).
+    let est_bytes = estimate_tensor_bytes(&shape, &qtype_str);
+    if est_bytes > max_tensor_bytes {
+        tracing::debug!(
+            "[kortex-gac] skipping {} ({} bytes > limit {})",
+            name,
+            est_bytes,
+            max_tensor_bytes
+        );
+        return None;
+    }
+
+    let mut rows = sample_rows(content, file, name, shape[0], cfg)?;
+    l2_normalize_rows(&mut rows);
+    let geometry = Geometry {
+        d_bar: cluster_spread(&rows),
+        d_eff: d_eff(&rows),
+        rho: rho_cluster(&rows),
+        // Regime is filled in once the global d_eff is known.
+        regime: Regime::Borderline,
+    };
+    Some(TensorGeometry {
+        name: name.clone(),
+        block_index: parse_block_index(name),
+        shape,
+        quant_type: qtype_str,
+        size_bytes: est_bytes,
+        geometry,
+    })
+}
+
+/// Dequantise one tensor and return up to `cfg.sample_rows` of its rows, or
+/// `None` (with a warning) when the tensor cannot be read.
+fn sample_rows(
+    content: &Content,
+    file: &mut File,
+    name: &str,
+    n_rows: usize,
+    cfg: &ProfilerConfig,
+) -> Option<Vec<Vec<f32>>> {
+    let qt = match content.tensor(file, name, &Device::Cpu) {
+        Ok(t) => t,
+        Err(e) => {
+            tracing::warn!("[kortex-gac] dequant failed for {}: {}", name, e);
+            return None;
+        }
+    };
+    let dequant = match qt.dequantize(&Device::Cpu) {
+        Ok(t) => t,
+        Err(e) => {
+            tracing::warn!("[kortex-gac] dequantize failed for {}: {}", name, e);
+            return None;
+        }
+    };
+    let n_sample = std::cmp::min(cfg.sample_rows as usize, n_rows.max(1));
+    let mut rows: Vec<Vec<f32>> = Vec::with_capacity(n_sample);
+    for idx in sample_indices(n_rows, n_sample, cfg.seed, name) {
+        let row = dequant.get(idx).and_then(|t| t.to_vec1::<f32>());
+        match row {
+            Ok(v) => rows.push(v),
+            Err(e) => {
+                tracing::warn!("[kortex-gac] row read failed: {}: {}", name, e);
+                return None;
+            }
+        }
+    }
+    (rows.len() >= 2).then_some(rows)
 }
 
 /// Write a profile to disk as pretty JSON. Conventional path: alongside the GGUF

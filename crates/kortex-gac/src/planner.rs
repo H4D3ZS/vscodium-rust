@@ -26,8 +26,8 @@
 use anyhow::Result;
 use std::collections::BTreeMap;
 
-use super::theory::d_bar_critical;
-use super::types::{
+use crate::theory::d_bar_critical;
+use crate::types::{
     GeometryProfile, PlanOptions, Regime, RoutingCounts, TensorOverride, TierBuffer, TierPlan,
 };
 
@@ -277,7 +277,7 @@ pub fn backend_buffer_name(backend: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kortex_gac::types::{Geometry, GlobalStats, ProfilerConfig, TensorGeometry};
+    use crate::types::{Geometry, GlobalStats, ProfilerConfig, TensorGeometry};
 
     fn make_profile(tensors: Vec<TensorGeometry>) -> GeometryProfile {
         let n = tensors.len() as u32;
@@ -378,7 +378,7 @@ mod tests {
             t("blk.0.ffn_down_exps.weight", 80 * mb, 0.6, 0.10, 8.0),
         ];
         let mut profile = make_profile(tensors);
-        profile.moe = Some(crate::kortex_gac::types::MoeMeta {
+        profile.moe = Some(crate::types::MoeMeta {
             expert_count: 64,
             expert_used_count: 2,
         });

@@ -1,0 +1,39 @@
+[package]
+name = "kortex-gac"
+version = "0.1.0"
+description = "GGUF tensor-geometry profiler, CPU/GPU tier planner and llama-server launcher"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "kortex_gac"
+
+[dependencies]
+core-kit = { path = "../core" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.150"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+reqwest = { version = "0.12", features = ["json"] }
+tracing = "0.1.40"
+dirs = "5"
+walkdir = "2"
+rand = { version = "=0.8.6", features = ["small_rng"] }
+candle-core = "=0.7.1"
+# Not used directly: enables half/rand_distr so candle-core builds.
+half = { version = "2.3", default-features = false, features = ["num-traits", "rand_distr"] }
+
+[dev-dependencies]
+regex = "1.12.3"
+tempfile = "3"
+
+[package.metadata.cargo-machete]
+ignored = ["half"]
+
+# Same pins as crates/engine: this crate builds standalone as well as under it.
+[patch.crates-io]
+rand = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+rand_core = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+rand_chacha = { git = "https://github.com/rust-random/rand", tag = "0.8.6" }
+candle-core = { path = "../../third_party/candle-core" }
+half = { git = "https://github.com/starkat99/half-rs", tag = "v2.3.1" }

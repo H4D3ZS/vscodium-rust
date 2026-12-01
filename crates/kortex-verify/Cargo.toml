@@ -1,0 +1,16 @@
+[package]
+name = "kortex-verify"
+version = "0.1.0"
+description = "Compiler-in-the-loop patch verification: shadow workspace, cargo check diagnostics, correction loop, Lemonade patch agent"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "kortex_verify"
+
+[dependencies]
+anyhow = "1"
+tempfile = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.150"
+reqwest = { version = "0.12", features = ["json", "blocking"] }

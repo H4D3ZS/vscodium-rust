@@ -22,8 +22,8 @@
 //! independent `KORTEX_HARNESS_TOOL_OUTPUT` off-switch. Idempotent: a compacted
 //! message carries a marker line and is left alone on a resend.
 
-use super::tool_digest::approx_tokens;
-use super::turn_stash;
+use crate::tool_digest::approx_tokens;
+use crate::turn_stash;
 use serde_json::Value;
 
 /// Marker appended to a compacted tool message so a resend of the same turn is a
@@ -66,7 +66,7 @@ impl ToolOutputConfig {
     /// local-only call site — see `HarnessConfig::from_env`), unless this
     /// sub-lever is explicitly disabled with `KORTEX_HARNESS_TOOL_OUTPUT=0`.
     pub fn from_env() -> Self {
-        let harness_on = crate::domain::ai::env_flag::on("KORTEX_HARNESS", true);
+        let harness_on = core_kit::env_flag::on("KORTEX_HARNESS", true);
         let sub_off = matches!(
             std::env::var("KORTEX_HARNESS_TOOL_OUTPUT").ok().as_deref(),
             Some("0") | Some("false") | Some("off")
