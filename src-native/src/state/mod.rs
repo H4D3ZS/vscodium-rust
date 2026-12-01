@@ -226,6 +226,8 @@ impl HadesNativeState {
 }
 
 #[cfg(test)]
+mod editor_tests;
+#[cfg(test)]
 mod tests_1;
 #[cfg(test)]
 mod tests_2;
