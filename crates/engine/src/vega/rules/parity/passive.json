@@ -1935,7 +1935,7 @@
       "fetch_fail": false,
       "elapsed_ms": 0
     },
-    "intended": null,
+    "intended": [],
     "js": {
       "alerts": [],
       "error": "eval module: JsError { inner: Native(JsNativeError { kind: Reference, message: \"importPackage is not defined\", cause: None, .. }) }",
