@@ -9,6 +9,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 
+type Th = crate::theme::Theme;
+
 mod advisories;
 use advisories::*;
 mod arsenal;

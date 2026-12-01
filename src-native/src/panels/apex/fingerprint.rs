@@ -1,5 +1,19 @@
 use super::*;
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FINGERPRINT NETWORK & CORRELATION ENGINE
+//
+// Both domain modules (domain::fingerprint, domain::correlation) are plain
+// Rust with no tauri dependency, but neither was ever called from this native
+// shell before — the Tauri/React build only ever exercised them through
+// application/commands/{fingerprint,correlation}.rs, which is pub(crate) to
+// src-tauri and therefore invisible here. These two singletons mirror that
+// command layer's own lazy-init pattern directly against the domain types.
+// ─────────────────────────────────────────────────────────────────────────────
+
+
+
 pub(super) fn fingerprint_store() -> Result<&'static ::engine::domain::fingerprint::FingerprintStore, String> {
     use std::sync::OnceLock;
     use ::engine::domain::fingerprint::FingerprintStore;

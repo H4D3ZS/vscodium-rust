@@ -1,3 +1,4 @@
+use ::engine::domain::security::intercept_proxy;
 use super::*;
 
 pub(super) fn render_repeater_tab(
@@ -5,7 +6,7 @@ pub(super) fn render_repeater_tab(
     theme: &crate::theme::Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    use ::engine::domain::security::intercept_proxy;
+
 
     let st = intercept_proxy::status();
     let flows = intercept_proxy::list_flows(40);
@@ -16,8 +17,53 @@ pub(super) fn render_repeater_tab(
         .flex_col()
         .gap_3()
         // Header card
-        .child(
-            div()
+        .child(repeater_header(&st, theme, cx))
+        // Notice line (replay results land here)
+        .child(repeater_notice(notice, theme))
+        // Flow list
+        .child(repeater_flow_list(flows, theme, cx))
+}
+
+
+fn repeater_flow_list(flows: Vec<intercept_proxy::Flow>, theme: &Th, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    if flows.is_empty() {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .py_4()
+                    .px_2()
+                    .text_xs()
+                    .text_color(theme.text_subtle)
+                    .child("No flows captured yet.")
+                    .child("Open the API Intercept tab, start the proxy, and drive the target app to build a replay queue.")
+            } else {
+                div().flex().flex_col().gap_1p5().children(
+                    flows.into_iter().map(|f| repeater_flow_row(f, theme, cx)),
+                )
+            }
+}
+
+fn repeater_notice(notice: String, theme: &Th) -> impl IntoElement {
+    if notice.is_empty() {
+                div()
+            } else {
+                div()
+                    .px_2p5()
+                    .py_1p5()
+                    .rounded(px(4.0))
+                    .bg(theme.bg_raised)
+                    .border_1()
+                    .border_color(theme.border_subtle)
+                    .text_xs()
+                    .text_color(theme.text_subtle)
+                    .child(notice)
+            }
+}
+
+fn repeater_header(st: &intercept_proxy::ProxyStatus, theme: &Th, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    div()
                 .flex()
                 .flex_row()
                 .items_center()
@@ -72,42 +118,10 @@ pub(super) fn render_repeater_tab(
                         .text_color(theme.text_muted)
                         .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e, _w, cx| cx.notify()))
                         .child("Refresh"),
-                ),
-        )
-        // Notice line (replay results land here)
-        .child(
-            if notice.is_empty() {
-                div()
-            } else {
-                div()
-                    .px_2p5()
-                    .py_1p5()
-                    .rounded(px(4.0))
-                    .bg(theme.bg_raised)
-                    .border_1()
-                    .border_color(theme.border_subtle)
-                    .text_xs()
-                    .text_color(theme.text_subtle)
-                    .child(notice)
-            },
-        )
-        // Flow list
-        .child(
-            if flows.is_empty() {
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap_1()
-                    .py_4()
-                    .px_2()
-                    .text_xs()
-                    .text_color(theme.text_subtle)
-                    .child("No flows captured yet.")
-                    .child("Open the API Intercept tab, start the proxy, and drive the target app to build a replay queue.")
-            } else {
-                div().flex().flex_col().gap_1p5().children(
-                    flows.into_iter().map(|f| {
+                )
+}
+
+fn repeater_flow_row(f: intercept_proxy::Flow, theme: &Th, cx: &mut Context<HadesAppView>) -> impl IntoElement {
                         let m_color = match f.method.as_str() {
                             "POST" | "PUT" | "PATCH" => rgb(0x60a5fa),
                             "GET" | "HEAD" => theme.status_green,
@@ -239,9 +253,5 @@ pub(super) fn render_repeater_tab(
                                             .child("Replay"),
                                     ),
                             )
-                    }),
-                )
-            },
-        )
+                    
 }
-
