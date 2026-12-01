@@ -51,6 +51,10 @@ pub struct OpenTab {
     /// When the text last changed and the language server hasn't seen it yet.
     /// `AppState::sync_lsp_changes` debounces on this.
     pub lsp_dirty_at: Option<std::time::Instant>,
+    /// Selections walked through by Expand Selection, so Shrink can undo them.
+    pub expand: crate::editor::selection_expand::ExpandStack,
+    /// The file changed on disk while this tab had unsaved edits.
+    pub conflict: bool,
 }
 
 impl OpenTab {
@@ -132,6 +136,8 @@ impl OpenTab {
             is_settings: false,
             preview: None,
             lsp_dirty_at: None,
+            expand: Default::default(),
+            conflict: false,
         }
     }
 
@@ -306,9 +312,12 @@ impl OpenTab {
     }
 
     pub fn toggle_comment(&mut self) {
-        self.model.toggle_comment();
-        self.dirty = true;
-        self.sync_from_model();
+        let sel = self.model.cursors.primary;
+        if let Some(edit) = crate::editor::comment::toggle_comment(&self.lines, sel, &self.model.language) {
+            crate::editor::line_edit::apply(&mut self.model, &edit);
+            self.dirty = true;
+            self.sync_from_model();
+        }
     }
 
     pub fn add_cursor_above(&mut self) {

@@ -296,27 +296,15 @@ fn render_center_area(
                     let is_pinned = tab.is_pinned;
                     let tab_title = tab.title.clone();
 
-                    let (file_icon_name, file_icon_color) =
-                        if tab.is_settings || tab.path == "hades://settings" {
-                            (IconName::Settings, theme.accent)
-                        } else if tab.path.starts_with("canvas://") {
-                            (IconName::LayoutDashboard, theme.accent)
-                        } else if tab.title.ends_with(".rs") {
-                            (IconName::FileCode, rgb(0xe57373))
-                        } else if tab.title.ends_with(".ts")
-                            || tab.title.ends_with(".tsx")
-                            || tab.title.ends_with(".js")
-                        {
-                            (IconName::FileCode, rgb(0x64b5f6))
-                        } else if tab.title.ends_with(".toml") || tab.title.ends_with(".json") {
-                            (IconName::FileCode, rgb(0xffb74d))
-                        } else if tab.title.ends_with(".md") {
-                            (IconName::FileText, rgb(0x81c784))
-                        } else {
-                            (IconName::File, theme.text_subtle)
-                        };
+                    let (file_icon_name, file_icon_color) = crate::ui::nav_banners::tab_icon(tab, theme);
 
                     div()
+                        .id(("editor_tab", idx))
+                        .on_drag(crate::ui::nav_banners::TabDrag::new(idx, &tab.title), crate::ui::nav_banners::TabDrag::ghost)
+                        .on_drop(cx.listener(move |this, d: &crate::ui::nav_banners::TabDrag, _w, cx| {
+                            this.state.move_tab(d.from, idx);
+                            cx.notify();
+                        }))
                         .flex()
                         .flex_row()
                         .items_center()
@@ -752,6 +740,7 @@ fn render_center_area(
                     )
                 })),
         )
+        .children(crate::ui::nav_banners::render(state, cx))
         // Center View: Diff Viewer, Markdown Reader/Side-by-Side, Split Editor, or Single Monaco Code Editor
         .child(
             div()

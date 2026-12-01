@@ -8,6 +8,7 @@ pub mod inline_edit;
 pub mod input_box;
 pub mod markdown;
 pub mod markdown_blocks;
+pub mod nav_banners;
 pub mod mcp_approval;
 pub mod quick_open;
 pub mod status_bar;

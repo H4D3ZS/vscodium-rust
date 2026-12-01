@@ -419,7 +419,14 @@ fn render_file_node(
     let click_path = path.clone();
     let right_click_path = path.clone();
 
+    let drop_path = path.clone();
     let row = div()
+        .id(path.clone())
+        .on_drag(crate::ui::nav_banners::FileDrag(path.clone()), crate::ui::nav_banners::FileDrag::ghost)
+        .on_drop(cx.listener(move |this, d: &crate::ui::nav_banners::FileDrag, _w, cx| {
+            this.state.request_move_onto(&d.0, &drop_path);
+            cx.notify();
+        }))
         .flex()
         .flex_row()
         .items_center()
@@ -636,15 +643,7 @@ fn toggle_expand(nodes: &mut [FileNode], target_path: &str) -> bool {
                             children: Vec::new(),
                         });
                     }
-                    items.sort_by(|a, b| {
-                        if a.is_dir == b.is_dir {
-                            a.name.cmp(&b.name)
-                        } else if a.is_dir {
-                            std::cmp::Ordering::Less
-                        } else {
-                            std::cmp::Ordering::Greater
-                        }
-                    });
+                    items.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
                     node.children = items;
                 }
             }

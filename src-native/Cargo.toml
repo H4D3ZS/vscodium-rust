@@ -29,6 +29,8 @@ urlencoding = "2.1"
 regex = "1.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 smallvec = "1"
+notify = "6.1"
+ignore = "0.4"
 rfd = "0.17.2"
 gpui-pre-windows = "0.3.4"
 

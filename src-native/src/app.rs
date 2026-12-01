@@ -154,7 +154,7 @@ impl HadesAppView {
                 if this.update_in(cx, |app, _window, cx| {
                     app.poll_auto_save(cx);
                     app.state.flush_chats_if_due();
-                    let diagnostics_changed = app.state.sync_lsp_changes();
+                    let diagnostics_changed = app.state.sync_lsp_changes() | app.state.poll_fs_changes();
                     // Host resources refresh on the idle cadence only — the
                     // sample walks the process table, so 4/s would be rude.
                     if idle_ticks % 20 == 0 && app.state.inference_health.visible {
@@ -2205,6 +2205,11 @@ impl HadesAppView {
             }
         }
 
+        if commands::editor_nav::try_key(self, event, window, cx) {
+            cx.notify();
+            return;
+        }
+
         // Multi-Cursor Column Selection / Caret Above & Below: Ctrl+Alt+Up / Ctrl+Alt+Down
         if ctrl && alt {
             match key {
@@ -2500,13 +2505,6 @@ impl HadesAppView {
                 "y" | "z" if shift => {
                     if let Some(tab) = self.state.active_tab_mut() {
                         tab.redo();
-                        cx.notify();
-                    }
-                    return;
-                }
-                "/" => {
-                    if let Some(tab) = self.state.active_tab_mut() {
-                        tab.toggle_comment();
                         cx.notify();
                     }
                     return;

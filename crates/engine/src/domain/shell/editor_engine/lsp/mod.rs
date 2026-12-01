@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod detector;
+pub mod selection_range;
 
 pub use client::{
     parse_document_symbols, parse_text_edits, parse_workspace_edit, path_to_uri, uri_to_path,
