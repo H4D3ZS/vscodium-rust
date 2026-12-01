@@ -65,7 +65,7 @@ crates/engine/src/kortex_kvcache/store.rs 1129
 crates/engine/src/kortex_kvcache/types.rs 509
 crates/engine/src/vega/engine.rs 570
 crates/engine/src/vega/injection_host.rs 579
-src-native/src/app.rs 3786
+src-native/src/app.rs 3788
 src-native/src/commands/actions.rs 915
 src-native/src/domain/canvas.rs 741
 src-native/src/editor/view.rs 2384
@@ -96,13 +96,13 @@ src-native/src/panels/terminal.rs 1727
 src-native/src/panels/vector_search.rs 577
 src-native/src/panels/vphone.rs 1176
 src-native/src/state/editor.rs 671
-src-native/src/state/mod.rs 8010
+src-native/src/state/mod.rs 8019
 src-native/src/terminal_pty.rs 845
 src-native/src/terminal_sh.rs 770
 src-native/src/ui/context_menu.rs 695
 src-native/src/ui/inference_health.rs 1056
 src-native/src/ui/quick_open.rs 669
-src-native/src/ui/status_bar.rs 618
+src-native/src/ui/status_bar.rs 619
 src-native/src/ui/titlebar.rs 764
 src-native/src/ui/welcome.rs 522
-src-native/src/ui/workspace.rs 2006
+src-native/src/ui/workspace.rs 2008

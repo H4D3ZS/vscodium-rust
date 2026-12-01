@@ -167,6 +167,8 @@ pub enum TextFieldCapture {
     AutomationName,
     AutomationPrompt,
     AutomationSchedule,
+    /// Search box of the JSON visualiser.
+    VisualSearch,
 }
 
 impl AutoSaveMode {
@@ -550,6 +552,7 @@ pub struct HadesNativeState {
     pub outline: crate::panels::OutlineState,
     pub keybindings: crate::panels::KeybindingsState,
     pub canvases: Vec<CanvasSpec>,
+    pub visual: crate::panels::visual::VisualState,
     pub android_avds: Vec<String>,
     pub android_avds_loaded: bool,
     pub selected_avd: String,
@@ -1530,6 +1533,7 @@ impl HadesNativeState {
             outline: crate::panels::OutlineState::default(),
             keybindings: crate::panels::KeybindingsState::new(),
             canvases: load_canvases(&root),
+            visual: Default::default(),
             android_avds: Vec::new(),
             android_avds_loaded: false,
             selected_avd: String::new(),
@@ -3830,6 +3834,10 @@ impl HadesNativeState {
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
+
+        if crate::panels::visual::is_mermaid_file(&resolved_str) && self.open_mermaid_file(&resolved) {
+            return;
+        }
 
         // Images and Office containers are not text; opening one used to fail
         // with "stream did not contain valid UTF-8" and no preview at all.
@@ -6370,6 +6378,7 @@ impl HadesNativeState {
             TextFieldCapture::AutomationSchedule => &mut self.automation_draft_schedule,
             TextFieldCapture::VphoneLabel => &mut self.vphone_label,
             TextFieldCapture::VphonePairing => &mut self.vphone_pairing_draft,
+            TextFieldCapture::VisualSearch => &mut self.visual.search,
             TextFieldCapture::None => return false,
         };
         match key {

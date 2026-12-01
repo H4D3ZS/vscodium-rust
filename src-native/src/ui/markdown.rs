@@ -36,7 +36,7 @@ pub fn render_markdown_live(
     theme: &Theme,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    render_blocks(&parse(text), theme, cx)
+    crate::panels::visual::while_live(|| render_blocks(&parse(text), theme, cx))
 }
 
 fn render_blocks(blocks: &[Block], theme: &Theme, cx: &mut Context<HadesAppView>) -> Div {
@@ -65,7 +65,8 @@ fn render_block(block: &Block, theme: &Theme, cx: &mut Context<HadesAppView>) ->
             render_list_item(spans, *number, theme, cx).into_any_element()
         }
         Block::Paragraph(spans) => render_inline_text(spans, theme, cx),
-        Block::Code(code) => render_code_block(code, theme, cx).into_any_element(),
+        Block::Code(code) => crate::panels::visual::render_mermaid_block(code, theme, cx)
+            .unwrap_or_else(|| render_code_block(code, theme, cx).into_any_element()),
     }
 }
 

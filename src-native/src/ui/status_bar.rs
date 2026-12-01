@@ -569,6 +569,7 @@ pub fn render_status_bar(
                         }))
                         .child(eol)
                 })
+                .children(crate::panels::visual::status_action(state, cx))
                 // Language Mode (interactive: click opens Command Palette / language mode)
                 .child({
                     let lang_mode: String = state.active_tab().map(|t| {
