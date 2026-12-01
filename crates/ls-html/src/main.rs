@@ -5,6 +5,10 @@ use ls_html::server::HtmlServer;
 use std::io::{stdin, stdout, BufReader, BufWriter};
 
 fn main() {
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("vscodium-html-ls {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let mut server = HtmlServer::default();
     let mut r = BufReader::new(stdin().lock());
     let mut w = BufWriter::new(stdout().lock());
