@@ -5,6 +5,7 @@
 //! as a separate process (after the user confirmed it). The registry is Open VSX only.
 
 pub mod api;
+mod assets;
 pub mod extract;
 pub mod http;
 pub mod install;
@@ -14,7 +15,9 @@ pub mod manifest;
 pub mod platform;
 pub mod registry;
 pub mod server;
+pub mod snippets;
 pub mod store;
+pub mod themes;
 
 /// Fixed registry. Never the Microsoft Marketplace.
 pub const OPEN_VSX: &str = "https://open-vsx.org";

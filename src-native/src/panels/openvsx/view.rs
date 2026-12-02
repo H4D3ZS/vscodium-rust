@@ -77,11 +77,16 @@ pub fn render(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl 
             .iter()
             .find(|r| r.id().eq_ignore_ascii_case(&id))
             .map_or(String::new(), |r| {
-                format!(
+                let mut label = format!(
                     "{} - {}",
                     r.version,
-                    r.display_name.clone().unwrap_or_default()
-                )
+                    r.display_name.as_deref().unwrap_or_default()
+                );
+                if let Some(rating) = r.average_rating.filter(|rating| *rating > 0.0) {
+                    let score = crate::panels::extensions::format_rating(rating);
+                    label.push_str(&format!(" · ★ {score}"));
+                }
+                label
             });
         root = root.child(
             div()

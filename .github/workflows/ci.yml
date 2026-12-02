@@ -19,9 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [src-native, crates/engine, crates/core, crates/terminal, crates/sentinel, crates/mobhunt, crates/mobile-tools]
+        crate: [src-native, crates/engine, crates/editor, crates/core, crates/terminal, crates/sentinel, crates/mobhunt, crates/mobile-tools]
     steps:
       - uses: actions/checkout@v4.2.2
+      - name: Initialize the Cargo path dependency
+        run: git submodule update --init --depth 1 -- third_party/craft-anything
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

@@ -35,6 +35,9 @@ notify = "6.1"
 ignore = "0.4"
 rfd = "0.17.2"
 
+[dev-dependencies]
+tempfile = "3"
+
 [features]
 # IDA Pro (idalib) decompiler backend; needs the IDA SDK + LLVM + your own IDA 9 licence.
 ida = ["engine/ida"]

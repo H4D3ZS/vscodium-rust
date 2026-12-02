@@ -1,4 +1,5 @@
 use crate::app_state::{FocusedPanel, HadesNativeState};
+use crate::editor::find_bar::{self, FindInputs};
 use crate::panels::{
     render_canvas_view, render_diff_viewer, render_markdown_preview, DiffViewerState,
     PanelRegistry, ScmState, SearchState,
@@ -17,9 +18,9 @@ use crate::theme::Theme;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
-pub fn render_workspace(
+pub(crate) fn render_workspace(
     state: &HadesNativeState,
-    editor: &Entity<gpui_kit::component::input::EditorState>,
+    find_inputs: &FindInputs,
     _search: &SearchState,
     _scm: &ScmState,
     diff: &DiffViewerState,
@@ -82,7 +83,7 @@ pub fn render_workspace(
                         )
                 }))
                 // Center Editor Canvas & Bottom Terminal
-                .child(render_center_area(state, editor, diff, registry, cx))
+                .child(render_center_area(state, find_inputs, diff, registry, cx))
                 // Right Col 1 Draggable Splitter (Agent Chat)
                 .children((state.layout.right_open).then(|| {
                     let is_resizing = state.layout.resizing_right;
@@ -228,7 +229,7 @@ fn render_reloading_overlay(
 
 fn render_center_area(
     state: &HadesNativeState,
-    _editor: &Entity<gpui_kit::component::input::EditorState>,
+    find_inputs: &FindInputs,
     diff: &DiffViewerState,
     registry: &PanelRegistry,
     cx: &mut Context<HadesAppView>,
@@ -758,7 +759,7 @@ fn render_center_area(
                     crate::editor::render_native_editor(state, cx).into_any_element()
                 })
                 // Floating In-Editor Find Bar (Ctrl+F)
-                .children((state.find.open).then(|| render_in_editor_find_bar(state, cx))),
+                .children(state.find.open.then(|| find_bar::render(state, find_inputs, cx))),
         )
         // Collapsible Bottom Panel (Interactive Terminal, Diagnostics, Problems, Output)
         .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)))
@@ -1084,324 +1085,6 @@ fn render_split_editor_container(
                 // Secondary Editor Content
                 .child(crate::editor::render_editor_pane(state, 1, cx))
         )
-}
-
-fn render_in_editor_find_bar(
-    state: &HadesNativeState,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let theme = &state.theme;
-
-    div()
-        .absolute()
-        .top(px(8.0))
-        .right(px(16.0))
-        .w(px(380.0))
-        .p_2()
-        .rounded(px(6.0))
-        .bg(theme.bg_raised)
-        .border_1()
-        .border_color(theme.border_focus)
-        .flex()
-        .flex_col()
-        .gap_1p5()
-        // Row 1: Find input, match counter, navigation & toggles
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                // Replace Toggle Chevron
-                .child(
-                    div()
-                        .p_1()
-                        .rounded(px(3.0))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _e, _w, cx| {
-                                this.state.find.replace_mode = !this.state.find.replace_mode;
-                                cx.notify();
-                            }),
-                        )
-                        .child(if state.find.replace_mode {
-                            icon_12(IconName::ChevronDown, theme.text_primary)
-                        } else {
-                            icon_12(IconName::ChevronRight, theme.text_muted)
-                        }),
-                )
-                // Search Input Box
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .h(px(26.0))
-                        .px_2()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_input)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if state.find.query.is_empty() {
-                                    theme.text_subtle
-                                } else {
-                                    theme.text_primary
-                                })
-                                .child(if state.find.query.is_empty() {
-                                    "Find in document (Ctrl+F)...".to_string()
-                                } else {
-                                    state.find.query.clone()
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if state.find.match_count > 0 {
-                                    theme.status_green
-                                } else {
-                                    theme.text_subtle
-                                })
-                                .child(if state.find.query.is_empty() {
-                                    "".to_string()
-                                } else if state.find.match_count == 0 {
-                                    "No results".to_string()
-                                } else {
-                                    format!("{} matches", state.find.match_count)
-                                }),
-                        ),
-                )
-                // Navigation & Toggles
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        // Prev match
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.find_prev();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::ChevronUp, theme.text_muted)),
-                        )
-                        // Next match
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.find_next();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::ChevronDown, theme.text_muted)),
-                        )
-                        // Match case toggle
-                        .child(
-                            div()
-                                .px_1()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if state.find.case_sensitive {
-                                    theme.accent
-                                } else {
-                                    theme.bg_input
-                                })
-                                .text_xs()
-                                .text_color(if state.find.case_sensitive {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.text_muted
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.case_sensitive =
-                                            !this.state.find.case_sensitive;
-                                        this.state.update_find_matches();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Aa"),
-                        )
-                        // Whole word toggle
-                        .child(
-                            div()
-                                .px_1()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if state.find.whole_word {
-                                    theme.accent
-                                } else {
-                                    theme.bg_input
-                                })
-                                .text_xs()
-                                .text_color(if state.find.whole_word {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.text_muted
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.whole_word = !this.state.find.whole_word;
-                                        this.state.update_find_matches();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(r"\b"),
-                        )
-                        // Regex toggle
-                        .child(
-                            div()
-                                .px_1()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if state.find.regex {
-                                    theme.accent
-                                } else {
-                                    theme.bg_input
-                                })
-                                .text_xs()
-                                .text_color(if state.find.regex {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.text_muted
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.regex = !this.state.find.regex;
-                                        this.state.update_find_matches();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(".*"),
-                        )
-                        // Close find bar
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.open = false;
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::X, theme.text_muted)),
-                        ),
-                ),
-        )
-        // Row 2: Replace Input & Action Buttons (when replace mode is active)
-        .children(state.find.replace_mode.then(|| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .h(px(26.0))
-                        .px_2()
-                        .items_center()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_input)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if state.find.replace.is_empty() {
-                                    theme.text_subtle
-                                } else {
-                                    theme.text_primary
-                                })
-                                .child(if state.find.replace.is_empty() {
-                                    "Replace with ($1)...".to_string()
-                                } else {
-                                    state.find.replace.clone()
-                                }),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        // Replace Next
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(theme.bg_hover)
-                                .hover(|s| s.bg(theme.accent).text_color(theme.text_on_accent))
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.replace_next();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Replace"),
-                        )
-                        // Replace All
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(theme.bg_hover)
-                                .hover(|s| s.bg(theme.accent).text_color(theme.text_on_accent))
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.replace_all();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Replace All"),
-                        ),
-                )
-        }))
 }
 
 fn render_bottom_panel(

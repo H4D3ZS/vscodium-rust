@@ -2,6 +2,7 @@
 
 use crate::editor::engine::tokenizer::{LexerState, Tokenizer};
 use crate::editor::engine::MonacoModel;
+use std::path::Path;
 
 /// A tab showing something other than editable text.
 #[derive(Clone)]
@@ -37,6 +38,7 @@ pub struct OpenTab {
     pub cursor_col: usize, // 0-indexed char column
     pub scroll_row: usize,
     pub lines: Vec<String>,
+    synced_revision: crate::editor::DocumentRevision,
     /// Content as last written to disk (baseline for gutter change decorations).
     pub saved_lines: Vec<String>,
     pub line_tokens: Vec<Vec<crate::editor::engine::tokenizer::TokenSpan>>,
@@ -85,40 +87,14 @@ impl OpenTab {
     }
 
     pub fn new(path: String, title: String, content: String) -> Self {
-        let lower = path.to_lowercase();
         let is_large_file = content.len() > 1_000_000;
-        let is_markdown = lower.ends_with(".md") || lower.ends_with(".markdown");
+        let language = crate::editor::engine::languages::language_for_path(Path::new(&path));
         let lang = if is_large_file {
             "plaintext"
-        } else if lower.ends_with(".rs") {
-            "rust"
-        } else if lower.ends_with(".ts") || lower.ends_with(".tsx") {
-            "typescript"
-        } else if lower.ends_with(".js") || lower.ends_with(".jsx") {
-            "javascript"
-        } else if lower.ends_with(".py") {
-            "python"
-        } else if lower.ends_with(".json") {
-            "json"
-        } else if lower.ends_with(".toml") {
-            "toml"
-        } else if is_markdown {
-            "markdown"
-        } else if lower.ends_with(".html") || lower.ends_with(".htm") {
-            "html"
-        } else if lower.ends_with(".css") || lower.ends_with(".scss") {
-            "css"
-        } else if lower.ends_with(".sh") || lower.ends_with(".bash") {
-            "bash"
-        } else if lower.ends_with(".yaml") || lower.ends_with(".yml") {
-            "yaml"
-        } else if lower.ends_with(".sql") {
-            "sql"
         } else {
-            "plaintext"
+            &language
         };
-
-        let mut model = MonacoModel::new(content.clone(), lang.to_string());
+        let mut model = MonacoModel::new(content, lang.to_string());
         let lines = model.buffer.lines().to_vec();
         let (line_tokens, line_states) = if is_large_file {
             (Vec::new(), Vec::new())
@@ -143,12 +119,13 @@ impl OpenTab {
             cursor_row: 0,
             cursor_col: 0,
             scroll_row: 0,
+            synced_revision: model.buffer.revision(),
             saved_lines: lines.clone(),
             lines,
             line_tokens,
             line_states,
             model,
-            markdown_reader_mode: is_markdown,
+            markdown_reader_mode: false,
             is_settings: false,
             preview: None,
             lsp_dirty_at: None,
@@ -162,6 +139,7 @@ impl OpenTab {
     }
 
     pub fn refresh_line_tokens(&mut self) {
+        self.synced_revision = self.model.buffer.revision();
         self.lsp_dirty_at = Some(std::time::Instant::now());
         let mut tokens = Vec::with_capacity(self.lines.len());
         let mut states = Vec::with_capacity(self.lines.len());
@@ -179,23 +157,29 @@ impl OpenTab {
     /// Reload buffer content from a fresh string (e.g. workspace reload / disk change),
     /// keeping tab path, language, and cursor positions intact.
     pub fn reload_from_content(&mut self, content: String) {
-        let is_plain_or_huge = self.model.language == "plaintext" || content.len() > 1_000_000;
+        let is_large = content.len() > 1_000_000;
         self.model.buffer = crate::editor::PieceTable::new(content);
         self.lines = self.model.buffer.lines().to_vec();
+        self.synced_revision = self.model.buffer.revision();
         self.saved_lines = self.lines.clone();
         self.dirty = false;
-        if !is_plain_or_huge {
+        if !is_large && self.model.language != "plaintext" {
             self.model
                 .folding
                 .compute_from_lines(self.model.buffer.lines());
             self.model.wrap.recompute(self.model.buffer.lines());
+        }
+        if is_large {
+            self.line_tokens.clear();
+            self.line_states.clear();
+            self.lsp_dirty_at = Some(std::time::Instant::now());
+        } else {
             self.refresh_line_tokens();
         }
     }
 
-    /// Re-tokenize from `start_row` forward, stopping at the first row whose
-    /// recomputed entering state matches the cached one (stable point).
-    fn resync_tokens_from(&mut self, start_row: usize) {
+    /// Re-tokenize changed rows, then continue until the lexer state stabilizes.
+    fn resync_tokens(&mut self, start_row: usize, last_changed: usize) {
         let lang = self.model.language.clone();
         let mut state = self
             .line_states
@@ -208,11 +192,20 @@ impl OpenTab {
             self.line_tokens[r] = spans;
             state = next;
             if let Some(&cached) = self.line_states.get(r + 1) {
-                if cached == state {
+                if r >= last_changed && cached == state {
                     break;
                 }
             }
         }
+    }
+
+    pub fn accept_completion(&mut self, index: usize) -> bool {
+        if !self.model.accept_completion(index) {
+            return false;
+        }
+        self.sync_from_model();
+        self.dirty = true;
+        true
     }
 
     /// Sync cursor/scroll/lines from the model and incrementally refresh
@@ -221,11 +214,42 @@ impl OpenTab {
         self.cursor_row = self.model.cursor_row();
         self.cursor_col = self.model.cursor_col();
         self.scroll_row = self.model.scroll_row;
-        let new_lines = self.model.buffer.lines().to_vec();
+        let revision = self.model.buffer.revision();
+        if self.synced_revision == revision {
+            return;
+        }
+        let edit = self.model.buffer.line_edit_since(self.synced_revision).filter(|edit| {
+            edit.old_rows.end <= self.lines.len()
+                && self.lines.len() - edit.old_rows.len() + edit.new_rows.len() == self.model.buffer.line_count()
+                && (self.line_tokens.is_empty()
+                    || (self.line_states.len() == self.lines.len() && self.line_tokens.len() == self.lines.len()))
+        }).cloned();
+        self.synced_revision = revision;
+        if let Some(edit) = edit {
+            let replacement = self.model.buffer.lines()[edit.new_rows.clone()].to_vec();
+            self.lines.splice(edit.old_rows.clone(), replacement);
+            self.lsp_dirty_at = Some(std::time::Instant::now());
+            if !self.line_tokens.is_empty() {
+                let first = edit.new_rows.start;
+                let incoming = self.line_states[first];
+                self.line_states.splice(
+                    edit.old_rows.clone(),
+                    std::iter::repeat_n(incoming, edit.new_rows.len()),
+                );
+                self.line_tokens.splice(
+                    edit.old_rows,
+                    std::iter::repeat_with(Vec::new).take(edit.new_rows.len()),
+                );
+                self.resync_tokens(first, edit.new_rows.end - 1);
+            }
+            return;
+        }
+        let new_lines = self.model.buffer.lines();
 
-        // Large files: tokens/states stay empty; view falls back to per-line.
-        if self.line_tokens.is_empty() && !new_lines.is_empty() {
-            self.lines = new_lines;
+        // Large files leave tokens and states empty for on-demand highlighting.
+        if self.line_tokens.is_empty() {
+            new_lines.clone_into(&mut self.lines);
+            self.lsp_dirty_at = Some(std::time::Instant::now());
             return;
         }
 
@@ -233,24 +257,22 @@ impl OpenTab {
             || self.line_states.len() != self.lines.len()
             || self.line_tokens.len() != self.lines.len()
         {
-            self.lines = new_lines;
-            self.refresh_line_tokens(); // also marks the LSP copy stale
+            new_lines.clone_into(&mut self.lines);
+            self.refresh_line_tokens();
             return;
         }
 
-        // Find the first row whose text changed.
-        let mut start_row = self.lines.len();
-        for (i, (old, new)) in self.lines.iter().zip(new_lines.iter()).enumerate() {
+        let mut changed_rows = None;
+        for (row, (old, new)) in self.lines.iter_mut().zip(new_lines).enumerate() {
             if old != new {
-                start_row = i;
-                break;
+                old.clone_from(new);
+                let (first, _) = changed_rows.unwrap_or((row, row));
+                changed_rows = Some((first, row));
             }
         }
-
-        self.lines = new_lines;
-        if start_row < self.lines.len() {
+        if let Some((first, last)) = changed_rows {
             self.lsp_dirty_at = Some(std::time::Instant::now());
-            self.resync_tokens_from(start_row);
+            self.resync_tokens(first, last);
         }
     }
 
@@ -271,6 +293,15 @@ impl OpenTab {
 
     pub fn insert_char(&mut self, c: char) {
         self.model.insert_char(c);
+        self.dirty = true;
+        self.sync_from_model();
+    }
+
+    pub fn insert_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.model.insert_text(text);
         self.dirty = true;
         self.sync_from_model();
     }
@@ -317,6 +348,7 @@ impl OpenTab {
         let res = self.model.undo();
         if res {
             self.sync_from_model();
+            self.dirty = self.lines != self.saved_lines;
         }
         res
     }
@@ -325,6 +357,7 @@ impl OpenTab {
         let res = self.model.redo();
         if res {
             self.sync_from_model();
+            self.dirty = self.lines != self.saved_lines;
         }
         res
     }

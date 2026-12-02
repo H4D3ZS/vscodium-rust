@@ -8,6 +8,8 @@ edition = "2021"
 name = "openvsx"
 
 [dependencies]
+core-kit = { path = "../core" }
+schema-engine = { path = "../schema-engine" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"

@@ -6,9 +6,29 @@ use crate::domain::ai::engine::types::*;
 use anyhow::Result;
 use serde_json::json;
 
+const ASK_INSTRUCTIONS: &str = concat!(
+    "Answer the latest question in plain language or Markdown. ",
+    "Use the supplied conversation and source excerpts as evidence. Say what is unknown. ",
+    "Cite source paths and line numbers when provided. ",
+    "You have no tools in Ask mode. Do not emit tool-call markup or claim to have edited, run, or checked anything.",
+);
+
+fn is_tool_protocol(text: &str) -> bool {
+    let text = text.trim_start();
+    text.starts_with("<tool_call>") || text.starts_with("<function=")
+}
+
 impl Sentient {
     /// Run id, Lemonade model resolution, cache reset and the completion bypass.
     pub(crate) async fn begin_run(&self, st: &mut LoopState) -> Result<Flow> {
+        if st.req.mode.as_deref() == Some(SOURCE_REVIEW_MODE) {
+            self.reset_stop_signal();
+            return tokio::select! {
+                biased;
+                stopped = self.wait_for_stop() => Ok(Flow::Done(stopped)),
+                review = self.source_review(&st.req) => review.map(Flow::Done),
+            };
+        }
         st.request_id = uuid::Uuid::new_v4()
             .to_string()
             .chars()
@@ -56,6 +76,15 @@ impl Sentient {
         self.classify_request(st).await;
         self.offload_preflight(st).await;
         self.connectivity_preflight(st).await?;
+        if matches!(st.req.mode.as_deref(), Some("Ask" | "Chat")) {
+            self.reset_stop_signal();
+            st.mode_str = st.req.mode.clone().unwrap_or_default();
+            st.is_chat_mode = true;
+            st.max_iterations = 1;
+            self.init_counters(st).await;
+            self.prepare_ask(st).await;
+            return Ok(Flow::Next);
+        }
         self.project_listing(st).await;
         self.memory_files(st).await;
         self.brain_memory(st).await;
@@ -94,6 +123,68 @@ impl Sentient {
         // On a moralizing decline of an authorized action, reframe the
         st.refusal_reframes = 0;
         Ok(Flow::Next)
+    }
+
+    async fn prepare_ask(&self, st: &mut LoopState) {
+        // The client supplies the selected conversation. Workspace agent memory
+        // may contain plans, prior tool results, and turns from other chats.
+        st.messages.push(ChatMessage {
+            role: "system".into(),
+            content: Some(MessageContent::Text(ASK_INSTRUCTIONS.into())),
+            ..Default::default()
+        });
+        st.messages.extend(st.req.messages.iter().filter_map(|message| {
+            if message.role == "tool"
+                || (message.role == "assistant"
+                    && message.content.as_ref().is_none_or(|text| {
+                        text.as_str().trim().is_empty() || is_tool_protocol(text.as_str())
+                    }))
+            {
+                return None;
+            }
+            let mut text_message = message.clone();
+            text_message.tool_calls = None;
+            text_message.tool_call_id = None;
+            Some(text_message)
+        }));
+        self.trim_tools(st).await;
+        self.plan_run(st).await;
+    }
+
+    async fn attach_ask_note_evidence(&self, st: &mut LoopState) {
+        if !st.is_chat_mode || !st.active_provider.eq_ignore_ascii_case("kortex") {
+            return;
+        }
+        let endpoint = self.get_endpoint(&st.active_provider, &st.req);
+        let is_local = url::Url::parse(&endpoint).is_ok_and(|endpoint| match endpoint.host() {
+            Some(url::Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            None => false,
+        });
+        if !is_local {
+            return;
+        }
+        let Some(MessageContent::Text(question)) = st.messages.iter_mut().rev()
+            .find(|message| message.role == "user")
+            .and_then(|message| message.content.as_mut())
+        else {
+            return;
+        };
+        if !question.contains("[[") {
+            return;
+        }
+        let query = question[..question.floor_char_boundary(16_384)].to_owned();
+        let root = self.ai_tools.get_root_path_async().await;
+        let evidence = tokio::task::spawn_blocking(move || {
+            crate::domain::knowledge::workspace_notes::evidence_for_question(&root, &query)
+        }).await;
+        if let Ok(Some(evidence)) = evidence {
+            question.push_str("\n\n");
+            question.push_str(&crate::domain::ai::provenance::wrap_reference(
+                &evidence, "the workspace note graph",
+            ));
+        }
     }
 
     /// Memory circuit breaker; `false` stops the loop.
@@ -140,6 +231,7 @@ impl Sentient {
         sub!(self.begin_step(st, iteration).await?);
         self.phase_wrap(st, iteration).await;
         sub!(self.select_route(st, iteration).await?);
+        self.attach_ask_note_evidence(st).await;
         self.fit_tool_results(st).await;
         self.detect_compat(st).await;
         self.inject_plan_directive(st, iteration).await;
@@ -193,10 +285,19 @@ impl Sentient {
 
     /// Turns the streamed text into an assistant message with tool calls.
     pub(crate) async fn interpret_response(&self, st: &mut LoopState) -> Result<Flow> {
+        if st.is_chat_mode {
+            st.native_tool_calls.clear();
+        }
         sub!(self.validate_stream(st).await?);
         self.promote_reasoning(st).await;
         self.emit_final_progress(st).await;
         self.clean_thinking(st).await;
+        if st.is_chat_mode {
+            if is_tool_protocol(&st.full_content) {
+                return Err(anyhow::anyhow!("The model returned a tool call instead of a text answer in Ask mode."));
+            }
+            return Ok(Flow::Done(st.full_content.trim().to_owned()));
+        }
         self.record_assistant(st).await;
         self.parse_fallback_tools(st).await;
         Ok(Flow::Next)

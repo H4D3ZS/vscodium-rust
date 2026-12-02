@@ -16,10 +16,16 @@
 //! tabs, and OSC window titles. Not sixel graphics, not double-width line
 //! modes, not mouse reporting yet.
 //!
-//! The parser is a state machine rather than a regex sweep, because escape
-//! sequences arrive split across reads: `\x1b[3` can end one chunk and `1m`
-//! begin the next, and a parser that re-scans from the start of a buffer gets
-//! that wrong in a way that only shows up under load.
+//! The VTE parser retains its state across PTY reads and dispatches complete
+//! control sequences and UTF-8 characters into the screen grid.
+
+use std::collections::VecDeque;
+use unicode_width::UnicodeWidthChar;
+
+mod grid;
+mod parser;
+pub mod search;
+use grid::resized_grid;
 
 /// A colour, kept as written so the renderer decides the palette.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -68,6 +74,7 @@ pub struct Cell {
     pub fg: Color,
     pub bg: Color,
     pub attrs: Attrs,
+    width: u8,
 }
 
 impl Default for Cell {
@@ -77,14 +84,23 @@ impl Default for Cell {
             fg: Color::Default,
             bg: Color::Default,
             attrs: Attrs::default(),
+            width: 1,
         }
     }
 }
 
 impl Cell {
+    pub fn is_wide(&self) -> bool {
+        self.width == 2
+    }
+    pub fn is_wide_continuation(&self) -> bool {
+        self.width == 0
+    }
+
     fn blank(style: &Style) -> Self {
         Self {
             ch: ' ',
+            width: 1,
             // Erased cells keep the current background, which is how a program
             // paints a coloured bar.
             fg: Color::Default,
@@ -102,30 +118,15 @@ struct Style {
     attrs: Attrs,
 }
 
-/// Parser state. Escape sequences arrive in pieces, so this has to persist
-/// between chunks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum State {
-    Ground,
-    Escape,
-    /// `ESC [` — collecting parameters.
-    Csi,
-    /// `ESC ]` — an operating-system command, terminated by BEL or ST.
-    Osc,
-    /// Inside a sequence we do not implement; swallow to its terminator.
-    Ignore,
-}
-
 /// Maximum scrollback lines kept.
-pub const MAX_SCROLLBACK: usize = 5_000;
+pub const MAX_SCROLLBACK: usize = 10_000;
 
-/// How many lines to drop at once when scrollback is full, so trimming is
-/// amortised instead of a memmove per line.
-const SCROLLBACK_TRIM: usize = 500;
-
-/// Cap on an escape sequence's parameter text, so a malformed stream cannot
-/// grow the buffer without bound.
-const MAX_SEQUENCE: usize = 256;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorShape {
+    Block,
+    Beam,
+    Underline,
+}
 
 /// A terminal screen.
 pub struct Terminal {
@@ -134,7 +135,7 @@ pub struct Terminal {
     /// Row-major, `rows * cols`.
     grid: Vec<Cell>,
     /// Lines that scrolled off the top.
-    scrollback: Vec<Vec<Cell>>,
+    scrollback: VecDeque<Vec<Cell>>,
     cursor_row: usize,
     cursor_col: usize,
     saved_cursor: (usize, usize),
@@ -144,19 +145,18 @@ pub struct Terminal {
     scroll_top: usize,
     scroll_bottom: usize,
     pub cursor_visible: bool,
+    cursor_shape: CursorShape,
+    cursor_blinks: bool,
     /// Set when the cursor is past the last column, so the wrap happens on the
     /// *next* character — otherwise writing exactly `cols` characters scrolls
     /// one line too early.
     wrap_pending: bool,
-    state: State,
-    /// Parameter and intermediate bytes of the sequence being parsed.
-    sequence: String,
+    parser: vte::Parser,
     /// Window title from OSC 0/2.
     pub title: String,
+    working_directory_uri: Option<String>,
     /// The alternate screen, saved while it is active.
     alternate: Option<Box<AltScreen>>,
-    /// Incomplete UTF-8 carried between chunks.
-    partial: Vec<u8>,
     /// Columns where a tab stops.
     tab_width: usize,
 }
@@ -175,7 +175,7 @@ impl Terminal {
             rows,
             cols,
             grid: vec![Cell::default(); rows * cols],
-            scrollback: Vec::new(),
+            scrollback: VecDeque::new(),
             cursor_row: 0,
             cursor_col: 0,
             saved_cursor: (0, 0),
@@ -184,18 +184,39 @@ impl Terminal {
             scroll_top: 0,
             scroll_bottom: rows - 1,
             cursor_visible: true,
+            cursor_shape: CursorShape::Block,
+            cursor_blinks: true,
             wrap_pending: false,
-            state: State::Ground,
-            sequence: String::new(),
+            parser: vte::Parser::new(),
             title: String::new(),
+            working_directory_uri: None,
             alternate: None,
-            partial: Vec::new(),
             tab_width: 8,
         }
     }
 
     pub fn size(&self) -> (usize, usize) {
         (self.rows, self.cols)
+    }
+
+    pub fn working_directory_uri(&self) -> Option<&str> {
+        self.working_directory_uri.as_deref()
+    }
+
+    pub fn cursor_shape(&self) -> CursorShape {
+        self.cursor_shape
+    }
+    pub fn cursor_blinks(&self) -> bool {
+        self.cursor_blinks
+    }
+
+    fn set_cursor_style(&mut self, style: u16) {
+        self.cursor_shape = match style {
+            3 | 4 => CursorShape::Underline,
+            5 | 6 => CursorShape::Beam,
+            _ => CursorShape::Block,
+        };
+        self.cursor_blinks = matches!(style, 0 | 1 | 3 | 5);
     }
 
     pub fn cursor(&self) -> (usize, usize) {
@@ -218,6 +239,7 @@ impl Terminal {
         let start = row * self.cols;
         let line: String = self.grid[start..start + self.cols]
             .iter()
+            .filter(|c| !c.is_wide_continuation())
             .map(|c| c.ch)
             .collect();
         line.trim_end().to_string()
@@ -232,6 +254,29 @@ impl Terminal {
         self.scrollback.len()
     }
 
+    pub fn scrollback_rows(&self, start: usize, count: usize) -> impl Iterator<Item = &[Cell]> {
+        self.scrollback
+            .iter()
+            .skip(start)
+            .take(count)
+            .map(Vec::as_slice)
+    }
+
+    /// A row in history followed by the visible screen. Alternate screens own
+    /// their coordinates and omit the shell's history.
+    pub fn buffer_row(&self, row: usize) -> Option<&[Cell]> {
+        let history = if self.alternate.is_none() {
+            self.scrollback.len()
+        } else {
+            0
+        };
+        if row < history {
+            return self.scrollback.get(row).map(Vec::as_slice);
+        }
+        let row = row - history;
+        (row < self.rows).then(|| &self.grid[row * self.cols..(row + 1) * self.cols])
+    }
+
     pub fn scrollback_text(&self) -> Vec<String> {
         self.scrollback_tail_text(usize::MAX)
     }
@@ -244,6 +289,7 @@ impl Terminal {
             .skip(self.scrollback.len().saturating_sub(max))
             .map(|row| {
                 row.iter()
+                    .filter(|c| !c.is_wide_continuation())
                     .map(|c| c.ch)
                     .collect::<String>()
                     .trim_end()
@@ -268,21 +314,30 @@ impl Terminal {
         if rows == self.rows && cols == self.cols {
             return;
         }
-        let mut next = vec![Cell::default(); rows * cols];
-        // Keep the bottom of the screen, which is where the prompt is.
-        let keep = rows.min(self.rows);
-        let first_src = self.rows - keep;
-        for r in 0..first_src {
-            let start = r * self.cols;
-            self.scrollback.push(self.grid[start..start + self.cols].to_vec());
-        }
-        for r in 0..keep {
-            for c in 0..cols.min(self.cols) {
-                next[r * cols + c] = self.grid[(first_src + r) * self.cols + c];
+        let old_size = (self.rows, self.cols);
+        let new_size = (rows, cols);
+        let removed = if let Some(alt) = self.alternate.as_mut() {
+            let displaced = grid::displaced_rows(&alt.grid, self.cols, alt.cursor.0, rows);
+            for r in 0..displaced {
+                let start = r * self.cols;
+                self.scrollback
+                    .push_back(alt.grid[start..start + self.cols].to_vec());
             }
-        }
+            alt.grid = resized_grid(&alt.grid, old_size, new_size, displaced);
+            alt.cursor.0 = alt.cursor.0.saturating_sub(displaced);
+            0
+        } else {
+            let displaced = grid::displaced_rows(&self.grid, self.cols, self.cursor_row, rows);
+            for r in 0..displaced {
+                let start = r * self.cols;
+                self.scrollback
+                    .push_back(self.grid[start..start + self.cols].to_vec());
+            }
+            self.cursor_row = self.cursor_row.saturating_sub(displaced);
+            displaced
+        };
+        self.grid = resized_grid(&self.grid, old_size, new_size, removed);
         self.trim_scrollback();
-        self.grid = next;
         self.rows = rows;
         self.cols = cols;
         self.scroll_top = 0;
@@ -297,84 +352,17 @@ impl Terminal {
     /// Any split point is safe, including inside an escape sequence or a
     /// multi-byte character.
     pub fn feed(&mut self, bytes: &[u8]) {
-        // Fast path: terminal output is overwhelmingly ASCII, and the general
-        // path allocates a `String` copy of every chunk before iterating it.
-        // Skipping that copy is most of the cost of a build log.
-        if self.partial.is_empty() && bytes.is_ascii() {
-            for &b in bytes {
-                self.feed_char(b as char);
-            }
-            return;
-        }
-        let decoded = self.decode(bytes);
-        for c in decoded.chars() {
-            self.feed_char(c);
-        }
+        let mut parser = std::mem::take(&mut self.parser);
+        parser.advance(self, bytes);
+        self.parser = parser;
     }
 
     pub fn feed_str(&mut self, s: &str) {
-        for c in s.chars() {
-            self.feed_char(c);
-        }
-    }
-
-    /// Incremental UTF-8, carrying an incomplete trailing sequence.
-    fn decode(&mut self, bytes: &[u8]) -> String {
-        let joined: Vec<u8> = if self.partial.is_empty() {
-            bytes.to_vec()
-        } else {
-            let mut v = std::mem::take(&mut self.partial);
-            v.extend_from_slice(bytes);
-            v
-        };
-        match std::str::from_utf8(&joined) {
-            Ok(s) => s.to_string(),
-            Err(e) => {
-                let good = e.valid_up_to();
-                let mut out = String::from_utf8_lossy(&joined[..good]).into_owned();
-                match e.error_len() {
-                    // Invalid, not incomplete: emit a replacement and move on
-                    // rather than stalling the stream on a bad byte.
-                    Some(_) => {
-                        out.push_str(&String::from_utf8_lossy(&joined[good..]));
-                    }
-                    None => {
-                        let tail = &joined[good..];
-                        if tail.len() < 4 {
-                            self.partial.extend_from_slice(tail);
-                        } else {
-                            out.push_str(&String::from_utf8_lossy(tail));
-                        }
-                    }
-                }
-                out
-            }
-        }
-    }
-
-    fn feed_char(&mut self, c: char) {
-        match self.state {
-            State::Ground => self.ground(c),
-            State::Escape => self.escape(c),
-            State::Csi => self.csi(c),
-            State::Osc => self.osc(c),
-            State::Ignore => {
-                // Swallow until the sequence ends.
-                if c == '\u{1b}' {
-                    self.state = State::Escape;
-                } else if c.is_ascii_alphabetic() || c == '\u{7}' {
-                    self.state = State::Ground;
-                }
-            }
-        }
+        self.feed(s.as_bytes());
     }
 
     fn ground(&mut self, c: char) {
         match c {
-            '\u{1b}' => {
-                self.state = State::Escape;
-                self.sequence.clear();
-            }
             '\r' => {
                 self.cursor_col = 0;
                 self.wrap_pending = false;
@@ -402,30 +390,43 @@ impl Terminal {
     }
 
     fn put(&mut self, c: char) {
-        if self.wrap_pending {
+        let width = if c.is_ascii() {
+            1
+        } else {
+            c.width().unwrap_or(0)
+        };
+        if width == 0 {
+            return;
+        }
+        let width = width.min(self.cols);
+        if self.wrap_pending || self.cursor_col + width > self.cols {
             self.cursor_col = 0;
             self.line_feed();
             self.wrap_pending = false;
         }
         let idx = self.cursor_row * self.cols + self.cursor_col;
-        // The cursor is clamped on every move, so this is in range; indexing
-        // directly avoids an `Option` check per character of output.
-        debug_assert!(idx < self.grid.len());
-        if idx < self.grid.len() {
-            self.grid[idx] = Cell {
-                ch: c,
-                fg: self.style.fg,
-                bg: self.style.bg,
-                attrs: self.style.attrs,
-            };
+        let blank = Cell::blank(&self.style);
+        for column in self.cursor_col..self.cursor_col + width {
+            let at = self.cursor_row * self.cols + column;
+            if column > 0 && self.grid[at].is_wide_continuation() {
+                self.grid[at - 1] = blank;
+            } else if column + 1 < self.cols && self.grid[at].is_wide() {
+                self.grid[at + 1] = blank;
+            }
         }
-        if self.cursor_col + 1 >= self.cols {
-            // Defer the wrap: writing exactly `cols` characters must not
-            // scroll until the next character arrives.
-            self.wrap_pending = true;
-        } else {
-            self.cursor_col += 1;
+        self.grid[idx] = Cell {
+            ch: c,
+            fg: self.style.fg,
+            bg: self.style.bg,
+            attrs: self.style.attrs,
+            width: width as u8,
+        };
+        if width == 2 {
+            self.grid[idx + 1] = Cell { width: 0, ..blank };
         }
+        let after = self.cursor_col + width;
+        self.wrap_pending = after >= self.cols;
+        self.cursor_col = after.min(self.cols - 1);
     }
 
     fn line_feed(&mut self) {
@@ -444,11 +445,11 @@ impl Terminal {
         let full_screen = self.scroll_top == 0 && self.scroll_bottom == self.rows - 1;
         for _ in 0..n {
             let start = self.scroll_top * self.cols;
-            if full_screen {
+            if full_screen && self.alternate.is_none() {
                 // Only a full-screen scroll is history; a region scroll is a
                 // program repainting part of the screen.
                 self.scrollback
-                    .push(self.grid[start..start + self.cols].to_vec());
+                    .push_back(self.grid[start..start + self.cols].to_vec());
             }
             // Shift the region up by one row.
             let from = (self.scroll_top + 1) * self.cols;
@@ -478,35 +479,22 @@ impl Terminal {
     }
 
     fn trim_scrollback(&mut self) {
-        if self.scrollback.len() > MAX_SCROLLBACK {
-            let excess = self.scrollback.len() - MAX_SCROLLBACK + SCROLLBACK_TRIM;
-            let excess = excess.min(self.scrollback.len());
-            self.scrollback.drain(0..excess);
-        }
+        let excess = self.scrollback.len().saturating_sub(MAX_SCROLLBACK);
+        self.scrollback.drain(..excess);
     }
 
     fn escape(&mut self, c: char) {
         match c {
-            '[' => {
-                self.state = State::Csi;
-                self.sequence.clear();
-            }
-            ']' => {
-                self.state = State::Osc;
-                self.sequence.clear();
-            }
             // DECSC / DECRC — save and restore the cursor *and* the pen.
             '7' => {
                 self.saved_cursor = (self.cursor_row, self.cursor_col);
                 self.saved_style = self.style;
-                self.state = State::Ground;
             }
             '8' => {
                 let (r, c2) = self.saved_cursor;
                 self.cursor_row = r.min(self.rows - 1);
                 self.cursor_col = c2.min(self.cols - 1);
                 self.style = self.saved_style;
-                self.state = State::Ground;
             }
             // RI — reverse index.
             'M' => {
@@ -515,75 +503,23 @@ impl Terminal {
                 } else if self.cursor_row > 0 {
                     self.cursor_row -= 1;
                 }
-                self.state = State::Ground;
             }
             // NEL — next line.
             'E' => {
                 self.cursor_col = 0;
                 self.line_feed();
-                self.state = State::Ground;
             }
             // RIS — full reset.
             'c' => {
                 let (r, c2) = (self.rows, self.cols);
                 *self = Terminal::new(r, c2);
             }
-            // Character-set selection and the like: two-character sequences to
-            // swallow whole.
-            '(' | ')' | '*' | '+' | '#' | '%' => self.state = State::Ignore,
-            _ => self.state = State::Ground,
+            'D' => self.line_feed(),
+            _ => {}
         }
     }
 
-    fn csi(&mut self, c: char) {
-        // Parameters, then one final byte.
-        if c.is_ascii_digit() || c == ';' || c == '?' || c == ':' || c == ' ' || c == '>' {
-            if self.sequence.len() < MAX_SEQUENCE {
-                self.sequence.push(c);
-            }
-            return;
-        }
-        let params = std::mem::take(&mut self.sequence);
-        self.state = State::Ground;
-        self.apply_csi(&params, c);
-    }
-
-    fn osc(&mut self, c: char) {
-        // Terminated by BEL or by ST (`ESC \`).
-        if c == '\u{7}' {
-            let seq = std::mem::take(&mut self.sequence);
-            self.apply_osc(&seq);
-            self.state = State::Ground;
-            return;
-        }
-        if c == '\u{1b}' {
-            // Expect the `\` of ST next; treat the sequence as finished.
-            let seq = std::mem::take(&mut self.sequence);
-            self.apply_osc(&seq);
-            self.state = State::Escape;
-            return;
-        }
-        if self.sequence.len() < MAX_SEQUENCE {
-            self.sequence.push(c);
-        }
-    }
-
-    fn apply_osc(&mut self, seq: &str) {
-        // `0;title` and `2;title` both set the window title.
-        if let Some((kind, text)) = seq.split_once(';') {
-            if matches!(kind, "0" | "2") {
-                self.title = text.to_string();
-            }
-        }
-    }
-
-    fn apply_csi(&mut self, params: &str, final_byte: char) {
-        let private = params.starts_with('?');
-        let cleaned = params.trim_start_matches('?');
-        let nums: Vec<usize> = cleaned
-            .split(';')
-            .map(|p| p.trim().parse::<usize>().unwrap_or(0))
-            .collect();
+    fn apply_csi(&mut self, nums: &[usize], private: bool, final_byte: char) {
         let first = nums.first().copied().unwrap_or(0);
         // Most cursor movements default to 1 when the parameter is absent or 0.
         let count = first.max(1);
@@ -657,20 +593,16 @@ impl Terminal {
                 for i in start..end {
                     self.grid[i] = blank;
                 }
+                self.repair_cursor_row();
             }
             // VPA — absolute row.
             'd' => self.cursor_row = count.saturating_sub(1).min(self.rows - 1),
             // SGR — colours and attributes.
-            'm' => self.apply_sgr(&nums, cleaned),
+            'm' => self.apply_sgr(nums),
             // DECSTBM — set the scroll region.
             'r' => {
                 let top = nums.first().copied().unwrap_or(1).max(1) - 1;
-                let bottom = nums
-                    .get(1)
-                    .copied()
-                    .filter(|b| *b > 0)
-                    .unwrap_or(self.rows)
-                    - 1;
+                let bottom = nums.get(1).copied().filter(|b| *b > 0).unwrap_or(self.rows) - 1;
                 if top < bottom && bottom < self.rows {
                     self.scroll_top = top;
                     self.scroll_bottom = bottom;
@@ -683,10 +615,11 @@ impl Terminal {
             'h' | 'l' => {
                 let set = final_byte == 'h';
                 if private {
-                    for n in &nums {
+                    for n in nums {
                         match n {
                             // Cursor visibility.
                             25 => self.cursor_visible = set,
+                            12 => self.cursor_blinks = set,
                             // The alternate screen, which is how a full-screen
                             // program leaves the scrollback intact.
                             1047 | 1049 | 47 => {
@@ -761,6 +694,7 @@ impl Terminal {
             }
             _ => {}
         }
+        self.repair_cursor_row();
     }
 
     fn erase_line(&mut self, mode: usize) {
@@ -775,6 +709,7 @@ impl Terminal {
         for i in from..to.min(self.grid.len()) {
             self.grid[i] = blank;
         }
+        self.repair_cursor_row();
     }
 
     fn insert_lines(&mut self, n: usize) {
@@ -824,6 +759,7 @@ impl Terminal {
                 blank
             };
         }
+        self.repair_cursor_row();
     }
 
     fn insert_chars(&mut self, n: usize) {
@@ -838,11 +774,17 @@ impl Terminal {
                 blank
             };
         }
+        self.repair_cursor_row();
     }
 
-    fn apply_sgr(&mut self, nums: &[usize], raw: &str) {
+    fn repair_cursor_row(&mut self) {
+        let start = self.cursor_row * self.cols;
+        grid::repair_wide_cells(&mut self.grid[start..start + self.cols]);
+    }
+
+    fn apply_sgr(&mut self, nums: &[usize]) {
         // An empty SGR is a reset.
-        if raw.is_empty() {
+        if nums.is_empty() {
             self.style = Style::default();
             return;
         }
@@ -1286,20 +1228,64 @@ mod tests {
         let mut t = Terminal::new(2, 10);
         t.feed_str("\x1b[");
         t.feed_str(&"1;".repeat(10_000));
-        // Still parsing, but the buffer is capped.
-        assert!(t.sequence.len() <= MAX_SEQUENCE);
         t.feed_str("m");
         t.feed_str("x");
         assert_eq!(t.row_text(0), "x", "and it recovers");
     }
 
     #[test]
+    fn wide_glyphs_reserve_two_columns_and_wrap_together() {
+        let mut terminal = Terminal::new(2, 5);
+        terminal.feed_str("abcd月🙂");
+        assert_eq!(terminal.row_text(0), "abcd");
+        assert_eq!(terminal.row_text(1), "月🙂");
+        assert!(terminal.cell(1, 1).unwrap().is_wide_continuation());
+        assert_eq!(terminal.cursor(), (1, 4));
+        terminal.feed_str("\x1b[2;2Hx");
+        assert_eq!(terminal.row_text(1), " x🙂");
+        terminal.feed_str("\x1b[2;4H\x1b[X");
+        assert_eq!(terminal.row_text(1), " x");
+    }
+
+    #[test]
+    fn resizing_an_alternate_screen_preserves_primary_grid_shape() {
+        let mut terminal = Terminal::new(4, 8);
+        terminal.feed_str("shell\r\nreturn\x1b[?1049h");
+        terminal.resize(2, 20);
+        terminal.feed_str("full screen\x1b[?1049l");
+        assert_eq!(terminal.size(), (2, 20));
+        assert!(terminal.cell(1, 19).is_some());
+        assert!(terminal.scrollback_text().is_empty());
+        assert_eq!(terminal.screen_text(), ["shell", "return"]);
+    }
+
+    #[test]
+    fn dec_cursor_shape_maps_steady_and_blinking_styles() {
+        let mut terminal = Terminal::new(2, 8);
+        terminal.feed_str("\x1b[6 q");
+        assert_eq!(terminal.cursor_shape(), super::CursorShape::Beam);
+        assert!(!terminal.cursor_blinks());
+        terminal.feed_str("\x1b[3 q");
+        assert_eq!(terminal.cursor_shape(), super::CursorShape::Underline);
+        assert!(terminal.cursor_blinks());
+    }
+
+    #[test]
     fn scrollback_is_capped() {
         let mut t = Terminal::new(2, 5);
-        for i in 0..(MAX_SCROLLBACK + SCROLLBACK_TRIM + 100) {
+        for i in 0..(MAX_SCROLLBACK + 600) {
             t.feed_str(&format!("{i}\r\n"));
         }
-        assert!(t.scrollback_len() <= MAX_SCROLLBACK, "{}", t.scrollback_len());
+        assert_eq!(t.scrollback_len(), MAX_SCROLLBACK);
+    }
+
+    #[test]
+    fn shrinking_a_fresh_terminal_keeps_the_live_prompt() {
+        let mut terminal = term(30, 120, "shell% ");
+        terminal.resize(5, 60);
+        assert_eq!(terminal.row_text(0), "shell%");
+        assert_eq!(terminal.cursor(), (0, 7));
+        assert!(terminal.scrollback_text().is_empty());
     }
 
     #[test]
@@ -1455,7 +1441,10 @@ mod throughput {
         t2.feed(&double);
         let twice = start.elapsed().as_secs_f64();
 
-        println!("  linearity: {:.2}x for 2x the bytes", twice / single.max(1e-9));
+        println!(
+            "  linearity: {:.2}x for 2x the bytes",
+            twice / single.max(1e-9)
+        );
         assert!(
             twice < single * 4.0 + 0.01,
             "2x the input took {:.1}x the time; that is not linear",
@@ -1526,14 +1515,20 @@ mod throughput {
         // 16ms budget for a full screen.
         let mut t = Terminal::new(50, 200);
         for r in 0..50 {
-            t.feed_str(&format!("\x1b[{};1H\x1b[36mrow {r} with some colour\x1b[0m", r + 1));
+            t.feed_str(&format!(
+                "\x1b[{};1H\x1b[36mrow {r} with some colour\x1b[0m",
+                r + 1
+            ));
         }
         let start = Instant::now();
         for _ in 0..200 {
             let _ = t.screen_text();
         }
         let per_call = start.elapsed().as_secs_f64() / 200.0;
-        println!("  full-screen read:    {:.3} ms (16ms frame budget)", per_call * 1000.0);
+        println!(
+            "  full-screen read:    {:.3} ms (16ms frame budget)",
+            per_call * 1000.0
+        );
         assert!(
             per_call < 0.004,
             "{:.3}ms per screen read is too slow for a 16ms frame",

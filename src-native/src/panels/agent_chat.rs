@@ -1861,6 +1861,7 @@ fn render_mode_switcher(
                 .gap_1()
                 .children([
                     ("Ask", "Ask", "Ask questions, discuss architecture & explain code", rgb(0x34d399), IconName::MessageSquare),
+                    (::engine::domain::ai::engine::types::SOURCE_REVIEW_MODE, "Source Review", "Review selected local source in a trusted workspace", rgb(0x34d399), IconName::Shield),
                     ("Agent", "Agent", "Full autonomous agent with live tools and file edits", rgb(0x388bfd), IconName::Bot),
                     ("Plan", "Plan", "Generate architectural plans and task lists first", rgb(0xf59e0b), IconName::ListChecks),
                     ("Security", "Security", "Offensive security research, MobHunt SAST & exploit PoCs", rgb(0xef4444), IconName::Shield),

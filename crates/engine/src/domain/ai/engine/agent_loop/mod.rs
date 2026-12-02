@@ -14,6 +14,7 @@ mod prompt_parts;
 mod route;
 mod setup;
 pub(crate) mod slash;
+mod source_review;
 mod state;
 mod stream;
 pub(crate) mod taint;

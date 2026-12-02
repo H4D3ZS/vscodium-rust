@@ -1,5 +1,6 @@
 //! `extension/package.json` parser: identity plus the declarative `contributes` data.
 
+use crate::themes::ThemeContribution;
 use crate::{Error, Result};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -25,7 +26,7 @@ pub struct GrammarContribution {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, serde::Serialize)]
 #[serde(default)]
 pub struct SnippetContribution {
     pub language: String,
@@ -42,6 +43,7 @@ pub struct Manifest {
     pub languages: Vec<LanguageContribution>,
     pub grammars: Vec<GrammarContribution>,
     pub snippets: Vec<SnippetContribution>,
+    pub themes: Vec<ThemeContribution>,
     /// `configurationDefaults` merged with each `configuration` property's `default`.
     pub config_defaults: Map<String, Value>,
     /// Raw package.json for server-detection hints.
@@ -54,7 +56,12 @@ impl Manifest {
     }
 
     pub fn load(ext_dir: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(ext_dir.join("package.json"))?;
+        let root = ext_dir.canonicalize()?;
+        let file = root.join("package.json").canonicalize()?;
+        if !file.starts_with(&root) || !file.is_file() {
+            return Err(Error::Unsafe("extension manifest is outside its directory".into()));
+        }
+        let text = core_kit::read_text_capped(&file, 512 * 1024)?;
         Self::parse(&text)
     }
 
@@ -74,6 +81,7 @@ impl Manifest {
             languages: list(&c, "languages"),
             grammars: list(&c, "grammars"),
             snippets: list(&c, "snippets"),
+            themes: list(&c, "themes"),
             config_defaults: defaults(&c),
             raw,
         })

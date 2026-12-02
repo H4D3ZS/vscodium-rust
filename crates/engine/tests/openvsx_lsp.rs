@@ -26,16 +26,15 @@ struct Case {
     complete: (usize, usize, &'static str),
     /// Replacement source that must produce a diagnostic.
     broken: &'static str,
+    diagnostic: &'static str,
 }
 
 fn cache() -> PathBuf {
-    std::env::var_os("VSX_DEMO_CACHE")
+    let dir = std::env::var_os("VSX_DEMO_CACHE")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let d = std::env::temp_dir().join(format!("vsx-demo-{}", std::process::id()));
-            std::fs::create_dir_all(&d).unwrap();
-            d
-        })
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("vsx-demo-{}", std::process::id())));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.canonicalize().unwrap()
 }
 
 fn wait<T>(secs: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
@@ -93,11 +92,16 @@ fn run(c: &Case) {
     std::fs::write(&file, c.src).unwrap();
 
     let mut mgr = LspManager::with_extension_cache(root.clone(), &cache);
+    let detected = mgr
+        .detected_servers
+        .iter()
+        .find(|server| server.language == c.lang)
+        .expect("language server detected");
     assert!(
-        mgr.detected_servers[0]
-            .command
-            .starts_with(cache.to_str().unwrap()),
-        "extension server must come first"
+        Path::new(&detected.command).starts_with(&cache),
+        "extension server must come first for {}: {}",
+        c.lang,
+        detected.command
     );
     let lsp = mgr
         .ensure_client(c.lang)
@@ -146,9 +150,10 @@ fn run(c: &Case) {
     lsp.did_change(&file, c.broken).unwrap();
     let diags = wait(90, || {
         let _ = lsp.pull_diagnostics(&file);
-        Some(lsp.get_diagnostics(&file)).filter(|d| !d.is_empty())
+        Some(lsp.get_diagnostics(&file))
+            .filter(|items| items.iter().any(|item| item.message.contains(c.diagnostic)))
     })
-    .expect("diagnostic");
+    .expect("diagnostic from the replacement source");
     println!(
         "[{}] DIAGNOSTIC: {:?}",
         c.ext,
@@ -182,6 +187,7 @@ fn rust_analyzer_from_open_vsx() {
         def_row: 3,
         complete: (6, 33, "frobnicate"),
         broken: "struct S;\nimpl S {\n    pub fn frobnicate(&self) -> i32 { \"x\" }\n}\n",
+        diagnostic: "expected i32",
     });
 }
 
@@ -200,5 +206,6 @@ fn sumneko_lua_from_open_vsx() {
         def_row: 0,
         complete: (4, 12, "add"),
         broken: "local function add(a, b)\n  return a + b\nend\nundefined_thing()\n",
+        diagnostic: "undefined_thing",
     });
 }

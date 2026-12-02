@@ -24,6 +24,7 @@ pub struct SearchEntry {
     pub display_name: Option<String>,
     pub description: Option<String>,
     pub download_count: u64,
+    pub average_rating: Option<f64>,
     pub verified: bool,
     pub files: Files,
 }
@@ -132,6 +133,8 @@ mod tests {
     fn parses_recorded_search_and_metadata() {
         let s: SearchResponse = serde_json::from_str(include_str!("../tests/fixtures/search.json")).unwrap();
         assert_eq!(s.extensions[0].id(), "rust-lang.rust-analyzer");
+        assert!(s.extensions[0].average_rating.is_some_and(|rating| rating > 4.5));
+        assert_eq!(s.extensions[1].average_rating, None);
         assert!(s.total_size > 0);
         let m: ExtensionMeta = serde_json::from_str(include_str!("../tests/fixtures/ra_root.json")).unwrap();
         assert!(m.downloads.contains_key("darwin-arm64"));

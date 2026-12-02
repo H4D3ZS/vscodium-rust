@@ -175,7 +175,7 @@ impl Sentient {
         // The advisor spec is "provider|model" (hybrid auto-detect) or a bare model name.
         st.was_advisor_iteration = false;
         st.advisor_plan_phase = false;
-        if iteration == 0 {
+        if iteration == 0 && !st.is_chat_mode {
             let advisor = self.advisor_model.lock().await;
             if let Some(model_spec) = advisor.as_ref() {
                 let (adv_provider, adv_model) = match model_spec.split_once('|') {

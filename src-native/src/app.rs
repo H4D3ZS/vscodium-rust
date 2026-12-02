@@ -20,6 +20,7 @@ pub struct HadesAppView {
     pub state: HadesNativeState,
     pub focus_handle: FocusHandle,
     pub editor: Entity<gpui_kit::component::input::EditorState>,
+    pub(crate) find_inputs: editor::find_bar::FindInputs,
     pub search: panels::SearchState,
     pub diff_viewer: panels::DiffViewerState,
     pub quick_open: ui::QuickOpenState,
@@ -126,6 +127,7 @@ impl HadesAppView {
         let commands = commands::CommandRegistry::new();
 
         let focus_handle = cx.focus_handle();
+        let find_inputs = editor::find_bar::FindInputs::new(window, cx);
         window.focus(&focus_handle, cx);
 
         // Adaptive tick loop: 60fps (16ms) during active agent reasoning or streaming;
@@ -343,6 +345,7 @@ impl HadesAppView {
             state,
             focus_handle,
             editor,
+            find_inputs,
             search: panels::SearchState::default(),
             diff_viewer: panels::DiffViewerState::default(),
             quick_open: ui::QuickOpenState::default(),
@@ -1589,7 +1592,7 @@ impl Render for HadesAppView {
             )
             .child(ui::render_workspace(
                 &self.state,
-                &self.editor,
+                &self.find_inputs,
                 &self.search,
                 &self.state.scm,
                 &self.diff_viewer,
@@ -1611,6 +1614,10 @@ impl HadesAppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.handle_find_input_key(event, window, cx) {
+            return;
+        }
+
         let key = event.keystroke.key.as_str();
         let ctrl = event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
         let shift = event.keystroke.modifiers.shift;
@@ -2244,8 +2251,7 @@ impl HadesAppView {
                     return;
                 }
                 "f" => {
-                    self.state.toggle_find_bar();
-                    cx.notify();
+                    self.open_editor_find(window, cx);
                     return;
                 }
                 "g" if shift => {
@@ -2470,30 +2476,6 @@ impl HadesAppView {
                 }
                 "r" => {
                     self.reload_workspace(window, cx);
-                    return;
-                }
-                _ => {}
-            }
-        }
-
-        // In-Editor Find Bar typing
-        if self.state.find.open {
-            match key {
-                "escape" => {
-                    self.state.find.open = false;
-                    cx.notify();
-                    return;
-                }
-                "backspace" => {
-                    self.state.find.query.pop();
-                    self.state.update_find_matches();
-                    cx.notify();
-                    return;
-                }
-                c if c.chars().count() == 1 && !ctrl => {
-                    self.state.find.query.push_str(c);
-                    self.state.update_find_matches();
-                    cx.notify();
                     return;
                 }
                 _ => {}

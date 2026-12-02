@@ -92,6 +92,7 @@ pub struct Sentient {
     pub(crate) lemonade_url: tokio::sync::Mutex<String>,
     pub(crate) _browser_state: Arc<crate::browser::BrowserState>,
     pub(crate) stop_signal: Arc<AtomicBool>,
+    pub(super) stop_notification: tokio::sync::Notify,
     pub(crate) pause_signal: Arc<AtomicBool>,
     pub(crate) brain_dir: PathBuf,
     pub(crate) advisor_model: tokio::sync::Mutex<Option<String>>,
@@ -260,6 +261,7 @@ impl Sentient {
             ),
             _browser_state: browser_state.clone(),
             stop_signal: Arc::new(AtomicBool::new(false)),
+            stop_notification: tokio::sync::Notify::new(),
             pause_signal: Arc::new(AtomicBool::new(false)),
             brain_dir,
             advisor_model: tokio::sync::Mutex::new(None),
@@ -570,12 +572,10 @@ impl Sentient {
 
     pub fn stop(&self) {
         self.stop_signal.store(true, Ordering::SeqCst);
+        self.stop_notification.notify_waiters();
         if let Ok(mut b) = self.chat_stream_buf.lock() {
             b.clear();
         }
-        // Kill any foreground command still running (e.g. a long scan). The loop's
-        // stop check only fires between tools, so without this a running child
-        // (nmap/ffuf/sqlmap) would keep going and wedge the turn until it exits.
         crate::process_registry::kill_all();
         self.emit_event("ai-stopped", json!({ "reason": "user" }));
     }

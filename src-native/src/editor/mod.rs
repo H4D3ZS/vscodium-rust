@@ -1,8 +1,8 @@
-// The editor engine itself lives in the engine crate so its tests can run;
-// it is re-exported here so `crate::editor::engine::…` still resolves.
+// Keep the native editor view and document engine under one import.
 pub use ::engine::domain::shell::editor_engine as engine;
 
 pub mod comment;
+pub(crate) mod find_bar;
 pub mod line_edit;
 pub mod line_ops;
 #[cfg(test)]

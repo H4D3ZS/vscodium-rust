@@ -8,3 +8,5 @@ license = "MIT"
 [dependencies]
 core-kit = { path = "../core" }
 dirs = "5"
+vte = { version = "0.15", default-features = false }
+unicode-width = "0.2"

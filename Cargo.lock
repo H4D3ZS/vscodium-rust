@@ -2606,6 +2606,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "editor"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "core-kit",
+ "dirs 5.0.1",
+ "globset",
+ "openvsx",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "either"
 version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2705,6 +2721,7 @@ dependencies = [
  "criterion",
  "diffy",
  "dirs 5.0.1",
+ "editor",
  "enigo",
  "flate2",
  "futures",
@@ -2720,6 +2737,7 @@ dependencies = [
  "kortex-proxy",
  "kortex-verify",
  "lz4_flex",
+ "markdown",
  "mobhunt",
  "mobile-tools",
  "notify 6.1.1",
@@ -7301,7 +7319,9 @@ dependencies = [
 name = "openvsx"
 version = "0.1.0"
 dependencies = [
+ "core-kit",
  "reqwest",
+ "schema-engine",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -10566,6 +10586,8 @@ version = "0.1.0"
 dependencies = [
  "core-kit",
  "dirs 5.0.1",
+ "unicode-width 0.2.2",
+ "vte",
 ]
 
 [[package]]
@@ -11587,6 +11609,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
+ "tempfile",
  "tokio",
  "urlencoding",
  "visual",

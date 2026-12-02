@@ -31,4 +31,4 @@ pub use quick_open::QuickOpenState;
 pub use thought_process::{render_thought_process_hud, AiThought};
 pub use toast::{Toast, ToastManager};
 pub use welcome::render_branded_welcome_screen;
-pub use workspace::render_workspace;
+pub(crate) use workspace::render_workspace;
