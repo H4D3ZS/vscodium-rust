@@ -29,8 +29,8 @@ cargo audit   # 0 vulnerabilities
 Reference: `git show cbccfbe0^1:src/<path>`. A green test suite is not parity: record the old behaviour on real inputs, compare step by step, fingerprint the first difference, add a regression test per fix.
 
 ## Pushing
-Push only via `sh scripts/push-main.sh` (tests, gates, audit and gitleaks must all pass first). Reviewed false positives go in `.gitleaksignore` with a reason.
+Publish topic branches with `sh scripts/push-branch.sh github`. Run the relevant local checks before pushing. Require review and CI before merging to `main`.
 
 ## Workflow
-- Work on `feat/…`, `fix/…`, `chore/…` branches; only `main` lives on GitHub.
+- Use `feat/…`, `fix/…`, `chore/…`, or `release/…` branches.
 - Update `progress.md` after each meaningful stage: what changed, checks run, open issues, next action.

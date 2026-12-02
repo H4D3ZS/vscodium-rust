@@ -68,6 +68,20 @@ A new feature that blocks the UI thread will be asked to change before merge.
 
 ## Commit & PR conventions
 
+Start from the GitHub default branch and use a topic branch for each change.
+Use `fix/` for regressions, `feat/` for features, and `release/` for packaging.
+Publish the branch, then open a pull request to `main` for review and CI.
+
+```bash
+git fetch origin main
+git switch -c fix/short-description origin/main
+# Commit the change and run the relevant checks.
+sh scripts/push-branch.sh
+```
+
+Use `sh scripts/push-branch.sh github` if your GitHub remote is named `github`.
+The `website` branch is the separate GitHub Pages source.
+
 - Conventional commits: `feat(scope): …`, `fix(scope): …`, `perf(…)`, `docs(…)`,
   `chore(…)`, `test(…)`.
 - Describe *what* and *why*; link any issue.

@@ -23,7 +23,7 @@ Details: [docs/third-party.md](docs/third-party.md) · [docs/build-macos.md](doc
 
 ## Contributing
 
-`sh scripts/push-main.sh` runs every gate (tests, size, fmt, clippy, audit, gitleaks).
+Publish topic branches with `sh scripts/push-branch.sh` and open pull requests to `main`.
 Rules and layout: [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture-v2.md](docs/architecture-v2.md).
 
 ## License
