@@ -3,6 +3,11 @@ use crate::theme::Theme;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
+mod host_metrics;
+
+pub use host_metrics::{host_resources, sample_host_resources, HostResources};
+use host_metrics::{render_usage_section, stat_chip_row};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InferenceStatus {
     Connected,
@@ -84,10 +89,14 @@ impl InferenceHealthState {
     pub fn select_model(&mut self, model_id: &str) {
         let mut matched = false;
         let mid_lower = model_id.to_lowercase();
-        let is_mid_bonsai = mid_lower.contains("bonsai") || mid_lower.contains("ternary") || mid_lower.contains("hikari");
+        let is_mid_bonsai = mid_lower.contains("bonsai")
+            || mid_lower.contains("ternary")
+            || mid_lower.contains("hikari");
         for m in &mut self.models {
             let id_lower = m.id.to_lowercase();
-            let is_id_bonsai = id_lower.contains("bonsai") || id_lower.contains("ternary") || id_lower.contains("hikari");
+            let is_id_bonsai = id_lower.contains("bonsai")
+                || id_lower.contains("ternary")
+                || id_lower.contains("hikari");
             m.is_active = m.id == model_id
                 || id_lower == mid_lower
                 || (is_mid_bonsai && is_id_bonsai)
@@ -108,7 +117,10 @@ impl InferenceHealthState {
             }
             let provider = if model_id.contains("ModelScope") {
                 "modelscope".to_string()
-            } else if model_id.contains("Claude") || model_id.contains("Gemini") || model_id.contains("GPT") {
+            } else if model_id.contains("Claude")
+                || model_id.contains("Gemini")
+                || model_id.contains("GPT")
+            {
                 "cloud-byok".to_string()
             } else if is_mid_bonsai {
                 "kortex".to_string()
@@ -119,7 +131,11 @@ impl InferenceHealthState {
                 id: model_id.to_string(),
                 provider,
                 size_gb: if is_mid_bonsai { 7.16 } else { 0.0 },
-                quant: if is_mid_bonsai { "Q2_0 (1.58-bit)".to_string() } else { "Active".to_string() },
+                quant: if is_mid_bonsai {
+                    "Q2_0 (1.58-bit)".to_string()
+                } else {
+                    "Active".to_string()
+                },
                 context_length: 32768,
                 is_active: true,
             });
@@ -155,50 +171,69 @@ impl InferenceHealthState {
 
         let mut last_err = String::from("no url tried");
         for url in &urls {
-            match client.get(url).send().and_then(reqwest::blocking::Response::error_for_status)
+            match client
+                .get(url)
+                .send()
+                .and_then(reqwest::blocking::Response::error_for_status)
                 .and_then(|resp| resp.json::<serde_json::Value>())
             {
                 Ok(body) => {
                     let latency_ms = t0.elapsed().as_millis() as u64;
-                    let Some(data) = body.get("data").and_then(|d| d.as_array())
+                    let Some(data) = body
+                        .get("data")
+                        .and_then(|d| d.as_array())
                         .or_else(|| body.as_array())
                     else {
                         last_err = format!("{url}: response did not contain a model list");
                         continue;
                     };
 
-                    let models: Vec<InferenceModelInfo> = data.iter().filter_map(|m| {
-                        let id = m.get("id").and_then(|v| v.as_str())?.to_string();
-                        let quant = if id.contains("IQ4_XS") { "IQ4_XS (imatrix)" }
-                            else if id.contains("IQ3_XXS") { "IQ3_XXS" }
-                            else if id.contains("Q4_K_M") { "Q4_K_M" }
-                            else if id.contains("Q5_K_M") { "Q5_K_M" }
-                            else if id.contains("Q8_0") || id.contains("Q8") { "Q8_0" }
-                            else if id.contains("W2-ROCmFP2") { "W2-ROCmFP2" }
-                            else if id.contains("F16") { "F16" }
-                            else { "GGUF" };
+                    let models: Vec<InferenceModelInfo> = data
+                        .iter()
+                        .filter_map(|m| {
+                            let id = m.get("id").and_then(|v| v.as_str())?.to_string();
+                            let quant = if id.contains("IQ4_XS") {
+                                "IQ4_XS (imatrix)"
+                            } else if id.contains("IQ3_XXS") {
+                                "IQ3_XXS"
+                            } else if id.contains("Q4_K_M") {
+                                "Q4_K_M"
+                            } else if id.contains("Q5_K_M") {
+                                "Q5_K_M"
+                            } else if id.contains("Q8_0") || id.contains("Q8") {
+                                "Q8_0"
+                            } else if id.contains("W2-ROCmFP2") {
+                                "W2-ROCmFP2"
+                            } else if id.contains("F16") {
+                                "F16"
+                            } else {
+                                "GGUF"
+                            };
 
-                        let size_gb: f32 = m.get("size")
-                            .and_then(|v| v.as_f64())
-                            .map(|b| b as f32 / 1_073_741_824.0)
-                            .unwrap_or(0.0);
+                            let size_gb: f32 = m
+                                .get("size")
+                                .and_then(|v| v.as_f64())
+                                .map(|b| b as f32 / 1_073_741_824.0)
+                                .unwrap_or(0.0);
 
-                        let context_length: usize = m.get("context_window")
-                            .or_else(|| m.get("context_length"))
-                            .or_else(|| m.get("max_context"))
-                            .and_then(|v| v.as_u64())
-                            .map(|v| v as usize)
-                            .unwrap_or(32768);
+                            let context_length: usize = m
+                                .get("context_window")
+                                .or_else(|| m.get("context_length"))
+                                .or_else(|| m.get("max_context"))
+                                .and_then(|v| v.as_u64())
+                                .map(|v| v as usize)
+                                .unwrap_or(32768);
 
-                        Some(InferenceModelInfo {
-                            id,
-                            provider: String::new(),
-                            size_gb,
-                            quant: quant.to_string(),
-                            context_length,
-                            is_active: false,
+                            Some(InferenceModelInfo {
+                                id,
+                                provider: String::new(),
+                                size_gb,
+                                quant: quant.to_string(),
+                                context_length,
+                                is_active: false,
+                            })
                         })
-                    }).collect();
+                        .collect();
 
                     return Ok((latency_ms, models));
                 }
@@ -210,7 +245,6 @@ impl InferenceHealthState {
         }
         Err(last_err)
     }
-
 
     /// Apply a freshly fetched model list. Preserves the current active selection.
     pub fn apply_fetched_models(&mut self, latency_ms: u64, mut fetched: Vec<InferenceModelInfo>) {
@@ -316,7 +350,6 @@ impl InferenceHealthState {
     }
 }
 
-
 fn render_header(
     theme: &Theme,
     health: &InferenceHealthState,
@@ -354,32 +387,38 @@ fn render_header(
                         .rounded_full()
                         .bg(status_color),
                 )
-                .child(div().font_weight(FontWeight::BOLD).text_sm().truncate().child(title)),
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .text_sm()
+                        .truncate()
+                        .child(title),
+                ),
         )
         .child(
-                    div()
-                        .cursor_pointer()
-                        .flex_shrink_0()
-                        .px_2()
-                        .py_0p5()
-                        .bg(theme.bg_editor)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .rounded(px(4.0))
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, _window, _cx| {
-                                this.request_inference_probe();
-                            }),
-                        )
-                        .child(if probing {
-                            "Probing..."
-                        } else {
-                            "Refresh Probe"
-                        }),
+            div()
+                .cursor_pointer()
+                .flex_shrink_0()
+                .px_2()
+                .py_0p5()
+                .bg(theme.bg_editor)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .rounded(px(4.0))
+                .text_xs()
+                .text_color(theme.text_primary)
+                .hover(|s| s.bg(theme.bg_hover))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _event, _window, _cx| {
+                        this.request_inference_probe();
+                    }),
+                )
+                .child(if probing {
+                    "Probing..."
+                } else {
+                    "Refresh Probe"
+                }),
         )
         .child(
             div()
@@ -469,7 +508,12 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
                 .items_center()
                 .text_xs()
                 .gap_2()
-                .child(div().flex_shrink_0().text_color(theme.text_muted).child("Endpoint"))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(theme.text_muted)
+                        .child("Endpoint"),
+                )
                 .child(
                     div()
                         .min_w_0()
@@ -520,11 +564,7 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
                         .flex()
                         .justify_between()
                         .text_xs()
-                        .child(
-                            div()
-                                .text_color(theme.text_muted)
-                                .child(vram_display),
-                        )
+                        .child(div().text_color(theme.text_muted).child(vram_display))
                         .child(
                             div()
                                 .text_color(theme.text_muted)
@@ -593,18 +633,13 @@ fn render_models_section(
         .flex_col()
         .gap_2()
         .child(
-            div()
-                .flex()
-                .justify_between()
-                .items_center()
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme.text_muted)
-                        .child(format!("AVAILABLE MODELS ({})", models.len())),
-                )
-
+            div().flex().justify_between().items_center().child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme.text_muted)
+                    .child(format!("AVAILABLE MODELS ({})", models.len())),
+            ),
         )
         .child(
             div()
@@ -787,53 +822,6 @@ fn render_footer_actions(theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
         )
 }
 
-
-/// Host resources: this process, system RAM, and free space on the workspace
-/// volume. Ported from upstream's resource manager, which is the half of
-/// "can this machine run this model" that VRAM alone does not answer.
-#[derive(Clone, Copy, Default)]
-pub struct HostResources {
-    pub process_mb: u64,
-    pub cpu_pct: f32,
-    pub ram_used_gb: u64,
-    pub ram_total_gb: u64,
-    pub disk_free_gb: Option<u64>,
-}
-
-fn resources_slot() -> &'static std::sync::RwLock<HostResources> {
-    static R: std::sync::OnceLock<std::sync::RwLock<HostResources>> = std::sync::OnceLock::new();
-    R.get_or_init(|| std::sync::RwLock::new(HostResources::default()))
-}
-
-pub fn host_resources() -> HostResources {
-    resources_slot().read().map(|r| *r).unwrap_or_default()
-}
-
-/// Sample host resources off the UI thread. Cheap but not free (sysinfo walks
-/// the process table), so the caller rate-limits it.
-pub fn sample_host_resources(workspace: std::path::PathBuf) {
-    static SAMPLING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if SAMPLING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return;
-    }
-    ::engine::event_sink::spawn_detached(async move {
-        let monitor = ::engine::infrastructure::performance::PerformanceMonitor::new();
-        if let Some(stats) = monitor.get_stats().await {
-            let disk = ::engine::system_profile::volume_free_gb(&workspace);
-            if let Ok(mut slot) = resources_slot().write() {
-                *slot = HostResources {
-                    process_mb: stats.memory_mb,
-                    cpu_pct: stats.cpu_usage,
-                    ram_used_gb: stats.total_ram_gb.saturating_sub(stats.available_ram_gb),
-                    ram_total_gb: stats.total_ram_gb,
-                    disk_free_gb: disk,
-                };
-            }
-        }
-        SAMPLING.store(false, std::sync::atomic::Ordering::SeqCst);
-    });
-}
-
 /// Setup findings, worst first, each with what to do about it.
 ///
 /// This is the panel that answers "why did my first turn fail" — most often a
@@ -866,7 +854,11 @@ fn render_readiness_section(
                 div()
                     .text_xs()
                     .font_weight(FontWeight::BOLD)
-                    .text_color(if ready(checks) { theme.text_subtle } else { color(Status::Fail) })
+                    .text_color(if ready(checks) {
+                        theme.text_subtle
+                    } else {
+                        color(Status::Fail)
+                    })
                     .child(format!("SETUP — {}", summary(checks))),
             )
             .children(
@@ -906,108 +898,6 @@ fn render_readiness_section(
                             }))
                     }),
             ),
-    )
-}
-
-/// One row of label/value chips, as both the host-resource row and the usage
-/// row draw them.
-fn stat_chip_row(theme: &Theme, pairs: Vec<(&'static str, String)>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_2()
-        .px_2p5()
-        .py_1p5()
-        .rounded(px(6.0))
-        .bg(theme.bg_card)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .children(pairs.into_iter().map(|(label, value)| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .child(div().text_xs().text_color(theme.text_subtle).child(label))
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme.text_primary)
-                        .child(value),
-                )
-        }))
-}
-
-/// Local usage, in place of upstream's plan quota: there is no cap to show, so
-/// this shows what the hardware actually did. Hidden until the first turn —
-/// a row of zeroes teaches the reader nothing.
-fn render_usage_section(
-    theme: &Theme,
-    usage: &crate::state::usage_stats::UsageStats,
-) -> Option<impl IntoElement> {
-    use crate::state::usage_stats::{human_count, human_dur};
-
-    if usage.is_empty() {
-        return None;
-    }
-    let total = usage.total();
-    let chips = stat_chip_row(
-        theme,
-        vec![
-            ("Turns", human_count(total.turns)),
-            ("Tokens out", human_count(total.tokens_out)),
-            ("Tools", human_count(total.tool_calls)),
-            ("Time", human_dur(total.wall_secs)),
-            ("tok/s", format!("{:.0}", total.tokens_per_sec())),
-        ],
-    );
-
-    // Busiest few only: this panel is 400px wide and the tally is unbounded.
-    let per_model: Vec<_> = usage
-        .by_volume()
-        .into_iter()
-        .take(3)
-        .map(|(name, u)| {
-            let label = name.to_string();
-            let detail = format!(
-                "{} turns · {} tok · {}",
-                human_count(u.turns),
-                human_count(u.tokens_out),
-                human_dur(u.wall_secs)
-            );
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .truncate()
-                        .child(label),
-                )
-                .child(div().text_xs().text_color(theme.text_subtle).child(detail))
-        })
-        .collect();
-
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap_1p5()
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.text_subtle)
-                    .child("Local usage"),
-            )
-            .child(chips)
-            .children(per_model),
     )
 }
 
@@ -1052,11 +942,14 @@ pub fn render_inference_health_dashboard(
         .justify_center()
         .px_4()
         .bg(rgba(0x00000066))
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-            this.state.inference_health.visible = false;
-            cx.stop_propagation();
-            cx.notify();
-        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.state.inference_health.visible = false;
+                cx.stop_propagation();
+                cx.notify();
+            }),
+        )
         .child(
             div()
                 .id("inference-health-dialog")
@@ -1121,7 +1014,9 @@ mod tests {
             ];
             for (path, status, body) in requests {
                 let (mut stream, _) = server.accept().unwrap();
-                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
                 let mut reader = BufReader::new(&stream);
                 let mut request_line = String::new();
                 reader.read_line(&mut request_line).unwrap();

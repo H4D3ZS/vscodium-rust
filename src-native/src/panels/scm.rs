@@ -5,6 +5,9 @@ use gpui_kit::gpui::*;
 use std::path::Path;
 use std::process::Command;
 
+mod parse;
+pub use parse::{parse_git_log_lines, parse_porcelain_status};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScmViewTab {
     Changes,
@@ -102,9 +105,7 @@ impl ScmState {
         self.is_refreshing = true;
 
         // 1. Current branch
-        let branch_out = git_cmd(root)
-            .args(["branch", "--show-current"])
-            .output();
+        let branch_out = git_cmd(root).args(["branch", "--show-current"]).output();
         if let Ok(out) = branch_out {
             let b = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !b.is_empty() {
@@ -139,9 +140,7 @@ impl ScmState {
         }
 
         // 3. Status porcelain
-        let status_out = git_cmd(root)
-            .args(["status", "--porcelain"])
-            .output();
+        let status_out = git_cmd(root).args(["status", "--porcelain"]).output();
 
         if let Ok(out) = status_out {
             let stdout = String::from_utf8_lossy(&out.stdout);
@@ -177,44 +176,32 @@ impl ScmState {
     }
 
     pub fn stage_all(&mut self, root: &Path) {
-        let _ = git_cmd(root)
-            .args(["add", "-A"])
-            .output();
+        let _ = git_cmd(root).args(["add", "-A"]).output();
         self.refresh(root);
     }
 
     pub fn unstage_all(&mut self, root: &Path) {
-        let _ = git_cmd(root)
-            .args(["reset"])
-            .output();
+        let _ = git_cmd(root).args(["reset"]).output();
         self.refresh(root);
     }
 
     pub fn stage_file(&mut self, root: &Path, file: &str) {
-        let _ = git_cmd(root)
-            .args(["add", file])
-            .output();
+        let _ = git_cmd(root).args(["add", file]).output();
         self.refresh(root);
     }
 
     pub fn unstage_file(&mut self, root: &Path, file: &str) {
-        let _ = git_cmd(root)
-            .args(["reset", "HEAD", file])
-            .output();
+        let _ = git_cmd(root).args(["reset", "HEAD", file]).output();
         self.refresh(root);
     }
 
     pub fn discard_file(&mut self, root: &Path, file: &str) {
-        let _ = git_cmd(root)
-            .args(["checkout", "--", file])
-            .output();
+        let _ = git_cmd(root).args(["checkout", "--", file]).output();
         self.refresh(root);
     }
 
     pub fn stash(&mut self, root: &Path) {
-        let out = git_cmd(root)
-            .args(["stash"])
-            .output();
+        let out = git_cmd(root).args(["stash"]).output();
         if let Ok(o) = out {
             self.status_banner = Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
         }
@@ -222,9 +209,7 @@ impl ScmState {
     }
 
     pub fn stash_pop(&mut self, root: &Path) {
-        let out = git_cmd(root)
-            .args(["stash", "pop"])
-            .output();
+        let out = git_cmd(root).args(["stash", "pop"]).output();
         if let Ok(o) = out {
             self.status_banner = Some(String::from_utf8_lossy(&o.stdout).trim().to_string());
         }
@@ -232,9 +217,7 @@ impl ScmState {
     }
 
     pub fn push(&mut self, root: &Path) {
-        let out = git_cmd(root)
-            .args(["push"])
-            .output();
+        let out = git_cmd(root).args(["push"]).output();
         if let Ok(o) = out {
             let msg = String::from_utf8_lossy(&o.stdout);
             let err = String::from_utf8_lossy(&o.stderr);
@@ -248,9 +231,7 @@ impl ScmState {
     }
 
     pub fn pull(&mut self, root: &Path) {
-        let out = git_cmd(root)
-            .args(["pull"])
-            .output();
+        let out = git_cmd(root).args(["pull"]).output();
         if let Ok(o) = out {
             let msg = String::from_utf8_lossy(&o.stdout);
             self.status_banner = Some(msg.trim().to_string());
@@ -268,18 +249,14 @@ impl ScmState {
         self.expanded_diff_file = Some(file.to_string());
         self.inline_diff_lines.clear();
 
-        let diff_out = git_cmd(root)
-            .args(["diff", file])
-            .output();
+        let diff_out = git_cmd(root).args(["diff", file]).output();
 
         let mut lines = Vec::new();
         if let Ok(out) = diff_out {
             let text = String::from_utf8_lossy(&out.stdout);
             let text = if text.is_empty() {
                 // Try cached diff
-                let cached = git_cmd(root)
-                    .args(["diff", "--cached", file])
-                    .output();
+                let cached = git_cmd(root).args(["diff", "--cached", file]).output();
                 cached
                     .map(|c| String::from_utf8_lossy(&c.stdout).to_string())
                     .unwrap_or_default()
@@ -381,9 +358,7 @@ impl ScmState {
         }
 
         // Stage all tracked changes if nothing staged
-        let _ = git_cmd(root)
-            .args(["add", "-u"])
-            .output();
+        let _ = git_cmd(root).args(["add", "-u"]).output();
 
         let out = git_cmd(root)
             .args(["commit", "-m", msg])
@@ -737,11 +712,15 @@ fn render_changes_tab(
                                 .flex_1()
                                 .text_xs()
                                 .cursor_text()
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
-                                    this.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
-                                    window.focus(&this.focus_handle, cx);
-                                    cx.notify();
-                                }))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, window, cx| {
+                                        this.state.layout.focused =
+                                            crate::app_state::FocusedPanel::Explorer;
+                                        window.focus(&this.focus_handle, cx);
+                                        cx.notify();
+                                    }),
+                                )
                                 .text_color(if scm.commit_message.is_empty() {
                                     theme.text_subtle
                                 } else {
@@ -791,22 +770,19 @@ fn render_changes_tab(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
-                                        let msg =
-                                            this.state.scm.commit_message.trim().to_string();
+                                        let msg = this.state.scm.commit_message.trim().to_string();
                                         if msg.is_empty() {
-                                            this.state.toast_manager.push_error(
-                                                "Commit message cannot be empty",
-                                            );
+                                            this.state
+                                                .toast_manager
+                                                .push_error("Commit message cannot be empty");
                                             cx.notify();
                                             return;
                                         }
                                         this.state.scm.commit_message.clear();
                                         scm_run_async(this, window, cx, move |root| {
-                                            let _ =
-                                                git_cmd(root).args(["add", "-u"]).output();
-                                            let out = git_cmd(root)
-                                                .args(["commit", "-m", &msg])
-                                                .output();
+                                            let _ = git_cmd(root).args(["add", "-u"]).output();
+                                            let out =
+                                                git_cmd(root).args(["commit", "-m", &msg]).output();
                                             Some(git_banner(out, "Commit created"))
                                         });
                                     }),
@@ -834,8 +810,7 @@ fn render_changes_tab(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, window, cx| {
                                         scm_run_async(this, window, cx, |root| {
-                                            let _ =
-                                                git_cmd(root).args(["add", "-A"]).output();
+                                            let _ = git_cmd(root).args(["add", "-A"]).output();
                                             None
                                         });
                                     }),
@@ -939,7 +914,8 @@ fn render_changes_tab(
                                                         move |this, _event, _window, cx| {
                                                             let root =
                                                                 this.state.workspace.root.clone();
-                                                            this.state.scm
+                                                            this.state
+                                                                .scm
                                                                 .toggle_inline_diff(&root, &p_diff);
                                                             cx.notify();
                                                         },
@@ -958,31 +934,28 @@ fn render_changes_tab(
                                                 .hover(|s| s.bg(theme.bg_hover))
                                                 .on_mouse_down(
                                                     MouseButton::Left,
-                                                    cx.listener(
-                                                        move |this, _event, window, cx| {
-                                                            let file = p_stage.clone();
-                                                            scm_run_async(
-                                                                this,
-                                                                window,
-                                                                cx,
-                                                                move |root| {
-                                                                    if is_staged {
-                                                                        let _ = git_cmd(root)
-                                                                            .args([
-                                                                                "reset", "HEAD",
-                                                                                &file,
-                                                                            ])
-                                                                            .output();
-                                                                    } else {
-                                                                        let _ = git_cmd(root)
-                                                                            .args(["add", &file])
-                                                                            .output();
-                                                                    }
-                                                                    None
-                                                                },
-                                                            );
-                                                        },
-                                                    ),
+                                                    cx.listener(move |this, _event, window, cx| {
+                                                        let file = p_stage.clone();
+                                                        scm_run_async(
+                                                            this,
+                                                            window,
+                                                            cx,
+                                                            move |root| {
+                                                                if is_staged {
+                                                                    let _ = git_cmd(root)
+                                                                        .args([
+                                                                            "reset", "HEAD", &file,
+                                                                        ])
+                                                                        .output();
+                                                                } else {
+                                                                    let _ = git_cmd(root)
+                                                                        .args(["add", &file])
+                                                                        .output();
+                                                                }
+                                                                None
+                                                            },
+                                                        );
+                                                    }),
                                                 )
                                                 .child(icon_12(
                                                     if is_staged {
@@ -1001,25 +974,20 @@ fn render_changes_tab(
                                                 .hover(|s| s.bg(theme.bg_hover))
                                                 .on_mouse_down(
                                                     MouseButton::Left,
-                                                    cx.listener(
-                                                        move |this, _event, window, cx| {
-                                                            let file = p_discard.clone();
-                                                            scm_run_async(
-                                                                this,
-                                                                window,
-                                                                cx,
-                                                                move |root| {
-                                                                    let _ = git_cmd(root)
-                                                                        .args([
-                                                                            "checkout", "--",
-                                                                            &file,
-                                                                        ])
-                                                                        .output();
-                                                                    None
-                                                                },
-                                                            );
-                                                        },
-                                                    ),
+                                                    cx.listener(move |this, _event, window, cx| {
+                                                        let file = p_discard.clone();
+                                                        scm_run_async(
+                                                            this,
+                                                            window,
+                                                            cx,
+                                                            move |root| {
+                                                                let _ = git_cmd(root)
+                                                                    .args(["checkout", "--", &file])
+                                                                    .output();
+                                                                None
+                                                            },
+                                                        );
+                                                    }),
                                                 )
                                                 .child(icon_12(
                                                     IconName::RotateCcw,
@@ -1103,67 +1071,3 @@ impl crate::panels::traits::WorkbenchPanel for ScmPanel {
         render_scm_panel(state, &state.scm, cx).into_any_element()
     }
 }
-
-pub fn parse_porcelain_status(stdout: &str) -> Vec<GitFileChange> {
-    let mut items = Vec::new();
-    for line in stdout.lines() {
-        if line.len() >= 3 {
-            let code = &line[..2];
-            let file_path = line[3..].trim().to_string();
-            let is_staged = !code.starts_with(' ') && !code.starts_with('?');
-            items.push(GitFileChange {
-                path: file_path,
-                status: code.trim().to_string(),
-                is_staged,
-            });
-        }
-    }
-    items
-}
-
-pub fn parse_git_log_lines(stdout: &str) -> Vec<GitCommitNode> {
-    let mut nodes = Vec::new();
-    for line in stdout.lines() {
-        if line.contains('|') {
-            let parts: Vec<&str> = line.split('|').collect();
-            if parts.len() >= 4 {
-                let graph_and_hash = parts[0].trim();
-                let (graph_part, hash_part) =
-                    if let Some(last_space) = graph_and_hash.rfind(' ') {
-                        (
-                            &graph_and_hash[..last_space],
-                            &graph_and_hash[last_space + 1..],
-                        )
-                    } else {
-                        ("*", graph_and_hash)
-                    };
-
-                let author = parts[1].trim().to_string();
-                let time = parts[2].trim().to_string();
-                let message = parts[3].trim().to_string();
-                let decoration = if parts.len() >= 5 && !parts[4].trim().is_empty() {
-                    Some(
-                        parts[4]
-                            .trim()
-                            .trim_start_matches('(')
-                            .trim_end_matches(')')
-                            .to_string(),
-                    )
-                } else {
-                    None
-                };
-
-                nodes.push(GitCommitNode {
-                    graph: graph_part.to_string(),
-                    hash: hash_part.to_string(),
-                    author,
-                    time,
-                    message,
-                    decoration,
-                });
-            }
-        }
-    }
-    nodes
-}
-

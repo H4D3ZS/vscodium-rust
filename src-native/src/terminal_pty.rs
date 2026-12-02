@@ -1,6 +1,6 @@
-use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use crate::domain::terminal::{WarpEvent, WARP_EVENT_QUEUE};
 use ::engine::domain::terminal::vt::Terminal;
+use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -338,14 +338,21 @@ fn push_output(id: &str, lines: Vec<String>) {
     WARP_EVENT_QUEUE
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(WarpEvent::Output { id: id.to_string(), lines });
+        .push(WarpEvent::Output {
+            id: id.to_string(),
+            lines,
+        });
 }
 
 fn push_finish(id: &str, duration_ms: u64, exit_code: i32) {
     WARP_EVENT_QUEUE
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(WarpEvent::Finish { id: id.to_string(), duration_ms, exit_code });
+        .push(WarpEvent::Finish {
+            id: id.to_string(),
+            duration_ms,
+            exit_code,
+        });
 }
 
 /// Everything the UI should apply now: at most one live snapshot per running
@@ -417,7 +424,10 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     }) {
         Ok(p) => p,
         Err(e) => {
-            push_output(&block_id, vec![format!("\x1b[31mFailed to open PTY: {e}\x1b[0m")]);
+            push_output(
+                &block_id,
+                vec![format!("\x1b[31mFailed to open PTY: {e}\x1b[0m")],
+            );
             push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
             return;
         }
@@ -436,7 +446,10 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     let child = match pair.slave.spawn_command(cmd) {
         Ok(c) => c,
         Err(e) => {
-            push_output(&block_id, vec![format!("\x1b[31mFailed to launch process: {e}\x1b[0m")]);
+            push_output(
+                &block_id,
+                vec![format!("\x1b[31mFailed to launch process: {e}\x1b[0m")],
+            );
             push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
             return;
         }
@@ -446,7 +459,10 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     let writer = match pair.master.take_writer() {
         Ok(w) => w,
         Err(e) => {
-            push_output(&block_id, vec![format!("\x1b[31mFailed to take PTY writer: {e}\x1b[0m")]);
+            push_output(
+                &block_id,
+                vec![format!("\x1b[31mFailed to take PTY writer: {e}\x1b[0m")],
+            );
             push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
             return;
         }
@@ -454,7 +470,10 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     let reader = match pair.master.try_clone_reader() {
         Ok(r) => r,
         Err(e) => {
-            push_output(&block_id, vec![format!("\x1b[31mFailed to clone PTY reader: {e}\x1b[0m")]);
+            push_output(
+                &block_id,
+                vec![format!("\x1b[31mFailed to clone PTY reader: {e}\x1b[0m")],
+            );
             push_finish(&block_id, t0.elapsed().as_millis() as u64, 1);
             return;
         }
@@ -465,18 +484,15 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     drop(pair.slave);
 
     let output = Arc::new(Mutex::new(WarpOutput::default()));
-    WARP_PROCS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(
-            block_id.clone(),
-            Arc::new(WarpProc {
-                writer: Mutex::new(writer),
-                killer: Mutex::new(killer),
-                pid: child.process_id(),
-                output: output.clone(),
-            }),
-        );
+    WARP_PROCS.lock().unwrap_or_else(|e| e.into_inner()).insert(
+        block_id.clone(),
+        Arc::new(WarpProc {
+            writer: Mutex::new(writer),
+            killer: Mutex::new(killer),
+            pid: child.process_id(),
+            output: output.clone(),
+        }),
+    );
 
     let _ = thread::Builder::new()
         .name(format!("warp-block-{block_id}"))
