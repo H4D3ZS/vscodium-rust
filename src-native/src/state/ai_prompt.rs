@@ -243,8 +243,12 @@ impl HadesNativeState {
     }
 
     pub fn api_keys_file_path() -> PathBuf {
-        let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-        PathBuf::from(appdata)
+        // Cross-platform config dir: %APPDATA% on Windows (same as before),
+        // ~/Library/Application Support on macOS, ~/.config on Linux. Falls back
+        // to a temp dir, never the cwd, so keys never land beside the launch dir.
+        dirs::config_dir()
+            .or_else(dirs::data_local_dir)
+            .unwrap_or_else(std::env::temp_dir)
             .join("vscodium-rust")
             .join("api_keys.json")
     }

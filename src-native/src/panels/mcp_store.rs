@@ -555,7 +555,7 @@ impl McpStoreState {
                 env_fields: vec![McpEnvField {
                     key: "GHIDRA_INSTALL_DIR".to_string(),
                     label: "Ghidra Install Path".to_string(),
-                    placeholder: "C:\\Tools\\ghidra_11.1_PUBLIC".to_string(),
+                    placeholder: "C:\\Tools\\ghidra_11.1_PUBLIC  ·  /opt/ghidra_11.1_PUBLIC".to_string(),
                     secret: false,
                 }],
                 type_: Some("stdio".to_string()),
