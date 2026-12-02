@@ -20,7 +20,5 @@ scripts/push-main.sh            # gated push: tests, gates, audit, gitleaks
 scripts/verify-live.sh          # runs the engine's live-verify cargo examples
 
 # --- cannot be Rust (no equivalent) ---
-crates/engine/sidecars/browser_agent.py   # drives the third-party Python lib invisible_playwright (patched stealth Firefox)
-scripts/build-sidecar.ps1                 # freezes browser_agent.py with PyInstaller (goes away with it)
 tools/ios-simulator/helpers/sim-capture.swift   # private CoreSimulator/SimulatorKit framebuffer API, compiled at runtime by ios_simulator.rs
 tools/ios-simulator/helpers/sim-input.m         # private SimulatorKit Indigo HID API, compiled at runtime by ios_simulator.rs

@@ -52,6 +52,8 @@ ignore = "0.4"
 markdown = "1.0"
 uuid = { version = "1.23.3", features = ["v4", "serde"] }
 futures = "0.3.32"
+# Pure-Rust Chrome DevTools Protocol driver for the browser tools (tokio-only since 0.9; no runtime feature).
+chromiumoxide = "=0.9.1"
 url = "2.5"
 toml = "0.8"
 urlencoding = "2.1"

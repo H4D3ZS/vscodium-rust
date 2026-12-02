@@ -81,7 +81,7 @@ impl BrowserPanelState {
                                 format!("Navigated to {normalized} (HTTP {http})")
                             }
                             Err(e) => format!(
-                                "Navigate failed: {e}. Dev: pip install playwright invisible_playwright | Release: browser-agent.exe in binaries/"
+                                "Navigate failed: {e}. Ensure Chrome, Brave, or Chromium is installed (or set VSCODIUM_BROWSER_BIN)."
                             ),
                         }
                     }
@@ -98,7 +98,7 @@ impl BrowserPanelState {
     pub fn open_external(&mut self) {
         self.external_active = true;
         if let Ok(mut s) = self.status.lock() {
-            *s = "Launching external browser… first run may download Firefox.".to_string();
+            *s = "Launching browser…".to_string();
         }
         let backend = self.backend.clone();
         let headless = self.headless;
@@ -122,7 +122,7 @@ impl BrowserPanelState {
                                 }
                             ),
                             Err(e) => format!(
-                                "{e}. Release: browser-agent.exe should ship in binaries/ · Dev: pip install playwright invisible_playwright"
+                                "{e}. Ensure a Chromium-based browser (Chrome/Brave/Chromium/Edge) is installed, or set VSCODIUM_BROWSER_BIN."
                             ),
                         }
                     }

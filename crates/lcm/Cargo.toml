@@ -1,0 +1,14 @@
+[package]
+name = "lcm"
+version = "0.1.0"
+description = "Lossless context memory: SQLite+FTS5 message store with grep/recall/externalize and a bounded live context"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "lcm"
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"

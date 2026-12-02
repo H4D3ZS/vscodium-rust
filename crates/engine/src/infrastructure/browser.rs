@@ -1,8 +1,18 @@
-use crate::process_ext::{CommandExtHidden, TokioCommandExtHidden};
-use serde_json::{Value, json};
+//! Browser backend: a pure-Rust Chrome DevTools Protocol (CDP) driver.
+//!
+//! Drives a real Chrome/Brave/Chromium (headless by default) through
+//! `chromiumoxide`; no Python or sidecar process. Callers keep using
+//! [`BrowserState::cmd`] with the same JSON action protocol.
+mod actions;
+mod binary;
+mod session;
+
 use regex::Regex;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use serde_json::{json, Value};
+use session::BrowserProc;
+use std::time::Duration;
+
+pub use binary::resolve_browser;
 
 pub struct BrowserSession {
     pub url: String,
@@ -15,222 +25,14 @@ pub struct SendBrowser(pub BrowserSession);
 unsafe impl Send for SendBrowser {}
 unsafe impl Sync for SendBrowser {}
 
-// ───────────────────────── Real browser engine ──────────────────────────────
-// A long-lived Python sidecar drives invisible_playwright (stealth Firefox).
-// We talk to it over stdio with line-delimited JSON. The `browser` session
-// cache below mirrors the last page so existing readers keep working.
-
-/// The embedded sidecar script, written to a temp file and run on first use so
-/// it works in both `tauri dev` and a bundled build without path juggling.
-const SIDECAR_PY: &str = include_str!("../../sidecars/browser_agent.py");
-
-pub struct BrowserProc {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
-}
-
-fn sidecar_path() -> std::path::PathBuf {
-    std::env::temp_dir().join("vscodium_browser_agent.py")
-}
-
-/// Resolve `invisible_playwright/src` so dev runs import the in-repo package
-/// without requiring `pip install -e`. Bundled sidecars already embed the lib.
-fn invisible_playwright_pythonpath() -> Option<std::path::PathBuf> {
-    if let Ok(p) = std::env::var("INVISIBLE_PLAYWRIGHT_SRC") {
-        let path = std::path::PathBuf::from(p);
-        if path.join("invisible_playwright").exists() {
-            return Some(path);
-        }
-    }
-    let mut roots: Vec<std::path::PathBuf> = Vec::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        roots.push(cwd);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent().map(|p| p.to_path_buf());
-        for _ in 0..6 {
-            if let Some(d) = dir {
-                roots.push(d.clone());
-                dir = d.parent().map(|p| p.to_path_buf());
-            } else {
-                break;
-            }
-        }
-    }
-    for root in roots {
-        let src = root.join("invisible_playwright").join("src");
-        if src.join("invisible_playwright").exists() {
-            return Some(src);
-        }
-    }
-    None
-}
-
-/// Pick a python interpreter that exists. invisible_playwright must be importable
-/// from it (the user confirmed `python -c "import invisible_playwright"` works).
-fn python_exe() -> String {
-    let candidates: &[&str] = if cfg!(windows) {
-        // pythonw = no console window when sidecar script is used in dev
-        &["pythonw", "python", "py", "python3"]
-    } else {
-        &["python3", "python", "py"]
-    };
-    for cand in candidates {
-        let ok = std::process::Command::new(cand)
-            .hidden()
-            .arg("--version")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if ok {
-            return cand.to_string();
-        }
-    }
-    if cfg!(windows) {
-        "pythonw".to_string()
-    } else {
-        "python3".to_string()
-    }
-}
-
-/// Locate a bundled, frozen sidecar shipped with the installer (PyInstaller
-/// `browser-agent.exe` with invisible_playwright baked in) — so a released build
-/// drives the browser WITHOUT the user installing Python. Searched next to the
-/// IDE exe and in `resources/` / `binaries/` siblings. None in dev.
-fn bundled_sidecar() -> Option<std::path::PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let names = ["browser-agent.exe", "browser-agent", "browser_agent.exe", "browser_agent"];
-    let mut roots = Vec::new();
-    let mut curr = exe.parent();
-    for _ in 0..5 {
-        if let Some(dir) = curr {
-            roots.push(dir.to_path_buf());
-            roots.push(dir.join("resources"));
-            roots.push(dir.join("binaries"));
-            roots.push(dir.join("release-bundle"));
-            roots.push(dir.join("release-bundle").join("binaries"));
-            roots.push(dir.join("crates").join("engine").join("binaries"));
-            curr = dir.parent();
-        } else {
-            break;
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        roots.push(cwd.clone());
-        roots.push(cwd.join("binaries"));
-        roots.push(cwd.join("release-bundle"));
-        roots.push(cwd.join("release-bundle").join("binaries"));
-        roots.push(cwd.join("crates").join("engine").join("binaries"));
-    }
-    for root in roots {
-        for n in names {
-            let p = root.join(n);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    None
-}
-
-async fn start_sidecar() -> Result<BrowserProc, String> {
-    // Prefer the bundled frozen sidecar (no Python needed); fall back to system
-    // Python + the embedded script for dev / source runs.
-    let (cmd, arg): (String, Option<std::path::PathBuf>) = match bundled_sidecar() {
-        Some(exe) => (exe.to_string_lossy().to_string(), None),
-        None => {
-            let path = sidecar_path();
-            std::fs::write(&path, SIDECAR_PY).map_err(|e| format!("write sidecar: {e}"))?;
-            (python_exe(), Some(path))
-        }
-    };
-    let mut command = Command::new(&cmd);
-    command.hidden_sidecar();
-    if let Some(p) = &arg {
-        command.arg(p);
-        if let Some(ip_src) = invisible_playwright_pythonpath() {
-            let src = ip_src.to_string_lossy().to_string();
-            let merged = match std::env::var("PYTHONPATH") {
-                Ok(existing) if !existing.is_empty() => format!("{src};{existing}"),
-                _ => src,
-            };
-            command.env("PYTHONPATH", merged);
-        }
-    }
-    // Sidecar is headless — stderr is piped (not inherited) so Windows never
-    // flashes a console window. Playwright progress is logged to the IDE log.
-    let mut child = command
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("spawn browser sidecar ({cmd}): {e}. For source runs: pip install playwright invisible_playwright"))?;
-    if let Some(pid) = child.id() {
-        crate::process_ext::suppress_child_console_after_spawn(pid);
-    }
-    let stdin = child.stdin.take().ok_or("sidecar: no stdin")?;
-    let stdout = child.stdout.take().ok_or("sidecar: no stdout")?;
-    if let Some(stderr) = child.stderr.take() {
-        tokio::spawn(async move {
-            let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
-            while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
-                let t = line.trim();
-                if !t.is_empty() {
-                    eprintln!("[browser-sidecar] {t}");
-                }
-                line.clear();
-            }
-        });
-    }
-    Ok(BrowserProc { child, stdin, stdout: BufReader::new(stdout) })
-}
-
-/// Send one command and read exactly one JSON response. Commands are serialized
-/// by the `proc` mutex, so strict request/response is correct here.
-async fn send_cmd(proc: &mut BrowserProc, action: &str, args: Value, timeout_s: u64) -> Result<Value, String> {
-    let line = format!("{}\n", json!({ "action": action, "args": args }));
-    proc.stdin.write_all(line.as_bytes()).await.map_err(|e| format!("sidecar write: {e}"))?;
-    proc.stdin.flush().await.map_err(|e| format!("sidecar flush: {e}"))?;
-
-    let read_fut = async {
-        loop {
-            let mut buf = String::new();
-            let n = proc.stdout.read_line(&mut buf).await.map_err(|e| format!("sidecar read: {e}"))?;
-            if n == 0 {
-                return Err("sidecar closed (python/invisible_playwright missing or crashed)".to_string());
-            }
-            let t = buf.trim();
-            if t.is_empty() { continue; }
-            match serde_json::from_str::<Value>(t) {
-                Ok(v) if v.get("ok").is_some() => return Ok(v),
-                _ => continue, // skip any stray stdout noise
-            }
-        }
-    };
-    let v = tokio::time::timeout(std::time::Duration::from_secs(timeout_s), read_fut)
-        .await
-        .map_err(|_| format!("browser action '{action}' timed out after {timeout_s}s"))??;
-
-    if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false) {
-        Ok(v.get("result").cloned().unwrap_or_else(|| json!({})))
-    } else {
-        Err(v.get("error").and_then(|e| e.as_str()).unwrap_or("unknown sidecar error").to_string())
-    }
-}
-
 pub struct BrowserState {
     /// Cached view of the current page (kept in sync so existing readers work).
     pub browser: tokio::sync::Mutex<Option<SendBrowser>>,
-    /// The live stealth-browser sidecar process.
+    /// The live CDP session.
     pub proc: tokio::sync::Mutex<Option<BrowserProc>>,
-    /// Preferred launch mode: false = visible OS window, true = invisible desktop (off-screen).
+    /// Preferred launch mode: true = headless (default), false = visible window.
     pub headless: tokio::sync::Mutex<bool>,
-    /// Headless flag used for the currently running sidecar (if any).
+    /// Headless flag used for the currently running session (if any).
     active_headless: tokio::sync::Mutex<Option<bool>>,
 }
 
@@ -245,66 +47,99 @@ impl BrowserState {
         Self {
             browser: tokio::sync::Mutex::new(None),
             proc: tokio::sync::Mutex::new(None),
-            headless: tokio::sync::Mutex::new(false),
+            headless: tokio::sync::Mutex::new(true),
             active_headless: tokio::sync::Mutex::new(None),
         }
     }
 
+    /// Close the browser and drop the cached page.
     pub async fn stop_sidecar(&self) {
-        let mut guard = self.proc.lock().await;
-        if let Some(mut p) = guard.take() {
-            let _ = send_cmd(&mut p, "close", json!({}), 10).await;
-            let _ = p.child.kill().await;
+        if let Some(p) = self.proc.lock().await.take() {
+            p.shutdown().await;
         }
         *self.browser.lock().await = None;
         *self.active_headless.lock().await = None;
     }
 
-    /// Start the stealth browser if it isn't running yet. First launch downloads
-    /// the patched Firefox, so the open timeout is generous.
+    /// Start the browser if it isn't running yet, in the preferred mode.
     pub async fn ensure_started(&self) -> Result<(), String> {
         let headless = *self.headless.lock().await;
         self.ensure_started_with(headless).await
     }
 
+    /// Start (or restart on a mode change / crash) the browser.
     pub async fn ensure_started_with(&self, headless: bool) -> Result<(), String> {
         *self.headless.lock().await = headless;
-
         let needs_restart = {
             let guard = self.proc.lock().await;
-            guard.is_some()
-                && *self.active_headless.lock().await != Some(headless)
+            guard.as_ref().is_some_and(|p| !p.is_alive())
+                || (guard.is_some() && *self.active_headless.lock().await != Some(headless))
         };
         if needs_restart {
             self.stop_sidecar().await;
         }
-
         let mut guard = self.proc.lock().await;
         if guard.is_none() {
-            let mut p = start_sidecar().await?;
-            send_cmd(&mut p, "open", json!({ "headless": headless }), 180).await?;
-            *guard = Some(p);
+            *guard = Some(BrowserProc::start(headless).await?);
             *self.active_headless.lock().await = Some(headless);
         }
         Ok(())
     }
 
-    /// Run a browser command against the live sidecar (auto-starts it).
+    /// Run a browser action against the live session (auto-starts it).
     pub async fn cmd(&self, action: &str, args: Value, timeout_s: u64) -> Result<Value, String> {
+        match action {
+            "close" => {
+                self.stop_sidecar().await;
+                return Ok(json!({ "status": "closed" }));
+            }
+            "open" => {
+                let headless = args["headless"].as_bool();
+                let want = match headless {
+                    Some(h) => h,
+                    None => *self.headless.lock().await,
+                };
+                self.ensure_started_with(want).await?;
+                return Ok(json!({ "status": "ready" }));
+            }
+            _ => self.ensure_started().await?,
+        }
+        let guard = self.proc.lock().await;
+        let p = guard.as_ref().ok_or("browser session missing")?;
+        tokio::time::timeout(
+            Duration::from_secs(timeout_s),
+            actions::run(p, action, &args),
+        )
+        .await
+        .map_err(|_| format!("browser action '{action}' timed out after {timeout_s}s"))?
+    }
+
+    /// PNG bytes of the current page (viewport, or the full page).
+    pub async fn screenshot_png(&self, full_page: bool) -> Result<Vec<u8>, String> {
         self.ensure_started().await?;
-        let mut guard = self.proc.lock().await;
-        let p = guard.as_mut().ok_or("browser sidecar missing")?;
-        send_cmd(p, action, args, timeout_s).await
+        let guard = self.proc.lock().await;
+        let p = guard.as_ref().ok_or("browser session missing")?;
+        actions::screenshot_png(&p.page, full_page).await
     }
 
     /// Refresh the cached session from the live page so DOM/text readers see
     /// the real rendered content.
     pub async fn refresh_cache(&self, url_hint: &str) {
         if let Ok(content) = self.cmd("content", json!({}), 30).await {
-            let get = |k: &str| content.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let get = |k: &str| {
+                content
+                    .get(k)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string()
+            };
             let url = {
                 let u = get("url");
-                if u.is_empty() { url_hint.to_string() } else { u }
+                if u.is_empty() {
+                    url_hint.to_string()
+                } else {
+                    u
+                }
             };
             *self.browser.lock().await = Some(SendBrowser(BrowserSession {
                 url,
@@ -321,7 +156,7 @@ fn strip_html(html: &str) -> String {
     let mut in_tag = false;
     let mut in_script_or_style = false;
     let mut tag_buffer = String::new();
-    
+
     let chars = html.chars().peekable();
     for c in chars {
         if c == '<' {
@@ -339,10 +174,15 @@ fn strip_html(html: &str) -> String {
             } else if tag_lower.starts_with("/style") {
                 in_script_or_style = false;
             }
-            if tag_lower.starts_with("div") || tag_lower.starts_with("/div") || 
-               tag_lower.starts_with("p") || tag_lower.starts_with("/p") || 
-               tag_lower.starts_with("li") || tag_lower.starts_with("/li") ||
-               tag_lower.starts_with("br") || tag_lower.starts_with("h") {
+            if tag_lower.starts_with("div")
+                || tag_lower.starts_with("/div")
+                || tag_lower.starts_with("p")
+                || tag_lower.starts_with("/p")
+                || tag_lower.starts_with("li")
+                || tag_lower.starts_with("/li")
+                || tag_lower.starts_with("br")
+                || tag_lower.starts_with("h")
+            {
                 stripped.push(' ');
             }
         } else if in_tag {
@@ -351,7 +191,7 @@ fn strip_html(html: &str) -> String {
             stripped.push(c);
         }
     }
-    
+
     let mut clean = String::new();
     let mut last_was_space = false;
     for c in stripped.chars() {
@@ -403,23 +243,58 @@ fn get_content_summary_internal(html: &str, text: &str) -> Value {
     })
 }
 
-
-
-
-
-
-
-
-
-
 /// Tauri-free variant: callable by the engine via its `Arc<BrowserState>`
 /// (no `tauri::State`), so the native shell can use it too.
-pub async fn browser_content_summary_for(bs: &std::sync::Arc<BrowserState>) -> Result<Value, String> {
+pub async fn browser_content_summary_for(
+    bs: &std::sync::Arc<BrowserState>,
+) -> Result<Value, String> {
     let content = bs.cmd("content", json!({}), 30).await?;
     let html = content.get("html").and_then(|v| v.as_str()).unwrap_or("");
     let text = content.get("text").and_then(|v| v.as_str()).unwrap_or("");
     Ok(get_content_summary_internal(html, text))
 }
 
+#[cfg(test)]
+mod live_tests {
+    use super::*;
 
-
+    /// Needs a local Chrome/Brave/Chromium: `cargo test -p engine --lib browser::live_tests -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn drives_a_real_browser_over_cdp() {
+        let bs = BrowserState::new();
+        let page = "data:text/html,<title>T</title><input id=a><button onclick=\"document.title=document.getElementById('a').value\">go</button>";
+        let nav = bs
+            .cmd("navigate", json!({ "url": page }), 30)
+            .await
+            .unwrap();
+        assert_eq!(nav["title"], "T");
+        bs.cmd("fill", json!({ "selector": "#a", "value": "hello" }), 10)
+            .await
+            .unwrap();
+        bs.cmd("click", json!({ "selector": "button" }), 10)
+            .await
+            .unwrap();
+        let title = bs
+            .cmd("eval", json!({ "script": "document.title" }), 10)
+            .await
+            .unwrap();
+        assert_eq!(title["value"], "hello");
+        let stealth = bs
+            .cmd("eval", json!({ "script": "[navigator.webdriver, navigator.languages.length > 0, navigator.plugins.length > 0, typeof window.chrome, navigator.userAgent.includes('Headless')]" }), 10)
+            .await
+            .unwrap();
+        assert_eq!(
+            stealth["value"],
+            json!([false, true, true, "object", false])
+        );
+        let c = bs.cmd("content", json!({}), 10).await.unwrap();
+        assert!(c["html"].as_str().unwrap().contains("<input"));
+        assert!(bs
+            .screenshot_png(false)
+            .await
+            .unwrap()
+            .starts_with(&[0x89, b'P', b'N', b'G']));
+        bs.stop_sidecar().await;
+    }
+}
