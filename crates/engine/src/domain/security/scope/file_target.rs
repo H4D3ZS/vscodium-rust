@@ -90,8 +90,9 @@ impl HarnessPolicy for ReFilePolicy {
     ) -> Result<Reviewed, String> {
         let tier = match tool {
             "re_annotate" => Tier::Active, // writes the analysis database
+            "mobhunt_scan" => Tier::Passive, // static mobile-app analysis, read-only
             t if t.starts_with("re_") => Tier::Passive,
-            _ => return Err(format!("'{tool}' is not an RE tool")),
+            _ => return Err(format!("'{tool}' is not a static-analysis tool")),
         };
         let path = args
             .get("path")

@@ -291,6 +291,8 @@ impl AiTools {
                obj_schema(&["path"], json!({ "path": str_prop("Target path") }))),
             td("sec_distro_inventory", "Inventory security-relevant files in the project.",
                obj_schema(&[], json!({}))),
+            td("mobhunt_scan", "Full static mobile-app security audit of an .apk or .ipa: SSL-pinning, WebView/JS bridges, deeplinks, crypto, hardcoded secrets, insecure storage, content providers, Flutter, SDK risk — findings carry CVSS and a 7-question submit gate. Scope-guarded to an approved file inside your workspace.",
+               obj_schema(&["path"], json!({ "path": str_prop("Path to the .apk or .ipa file to audit (must be inside your workspace)") }))),
             td("deep_security_audit", "Perform a deep security audit of the codebase.",
                obj_schema(&["path"], json!({ "path": str_prop("Directory to audit") }))),
             td("web_security_audit", "Perform a web application security audit.",
