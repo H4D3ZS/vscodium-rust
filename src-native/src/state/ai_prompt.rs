@@ -200,6 +200,12 @@ impl HadesNativeState {
         // Mandatory plan approval (real setting): inject the sign-off directive
         // as a system message so the agent actually gates on it.
         if self.settings.require_plan_approval
+            // Auto-approve / YOLO makes "write a plan and WAIT for approval before
+            // editing" self-contradictory — and it derails the agent into writing
+            // plans/throwaway files instead of doing the task. In an autonomous run
+            // there is no approval step to wait for. Gate on the YOLO toggle too,
+            // since that is what the "Auto-approve" switch actually sets.
+            && !(self.settings.auto_approve_file_write || self.chat.yolo)
             && self.models.agent_mode != "Chat"
             && self.models.agent_mode != "Ask"
             && self.models.agent_mode != SOURCE_REVIEW_MODE

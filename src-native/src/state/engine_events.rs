@@ -122,6 +122,13 @@ impl HadesNativeState {
             }
             std::mem::take(&mut *q)
         };
+        // Autonomous (auto-approve / YOLO) mode: the edits are already applied by
+        // the tool and the user opted out of reviewing. Drain the queue (done above)
+        // but do not populate the review list — no "Mark reviewed" burden. Gate on
+        // the YOLO toggle too, since that is what the "Auto-approve" switch sets.
+        if self.settings.auto_approve_file_write || self.chat.yolo {
+            return false;
+        }
         let mut changed = false;
         for raw in incoming {
             if let Some(mut proposal) = crate::panels::proposals::EditProposal::from_json(&raw) {
