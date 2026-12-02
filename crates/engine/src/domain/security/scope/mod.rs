@@ -14,6 +14,7 @@ pub mod matcher;
 pub mod redact;
 pub mod target;
 pub mod tier;
+pub mod web_target;
 
 #[cfg(test)]
 pub(crate) mod tests;

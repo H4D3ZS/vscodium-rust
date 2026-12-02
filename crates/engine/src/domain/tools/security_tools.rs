@@ -902,6 +902,70 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
     /// DYNAMIC web-app audit against a live URL via the stealth browser. Audits
     /// headers, cookie flags, forms, and mixed content into CWE-tagged findings +
     /// a Markdown report. Authorized pentest / bug-bounty use only.
+    /// Parameterized brute-force / fuzzing (Burp-Intruder style). Scope-guarded:
+    /// the target host must be in an authorized, operator-approved engagement, and
+    /// the call is destructive-manual so the operator approves each exact run.
+    pub(crate) async fn handle_http_intruder(&self, args: Value) -> Result<Value> {
+        let url = args
+            .get("url")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("Missing url (use § to mark the injection point)"))?
+            .to_string();
+        let workspace = self.get_root_path();
+        let guard = &self.mcp_registry.guard;
+        crate::domain::security::scope::web_target::authorize_url(
+            guard,
+            &workspace,
+            "http_intruder",
+            &url,
+        )
+        .map_err(|e| anyhow!(e))?;
+
+        let payloads: Vec<String> = args
+            .get("payloads")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        if payloads.is_empty() {
+            return Err(anyhow!("`payloads` must be a non-empty array of strings"));
+        }
+        let headers: Vec<(String, String)> = args
+            .get("headers")
+            .and_then(|v| v.as_object())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let req = crate::intruder::IntruderRequest {
+            method: args
+                .get("method")
+                .and_then(|v| v.as_str())
+                .unwrap_or("GET")
+                .to_string(),
+            url,
+            headers,
+            body: args
+                .get("body")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            payloads,
+            grep: args.get("grep").and_then(|v| v.as_str()).map(String::from),
+            follow_redirects: args
+                .get("follow_redirects")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            concurrency: args
+                .get("concurrency")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize),
+        };
+        let result = crate::intruder::run(req).await.map_err(|e| anyhow!(e))?;
+        Ok(json!(result))
+    }
+
     pub(crate) async fn web_security_audit(&self, args: Value) -> Result<Value> {
         let url = args.get("url").and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing url"))?.to_string();

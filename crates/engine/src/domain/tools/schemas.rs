@@ -295,6 +295,17 @@ impl AiTools {
                obj_schema(&["path"], json!({ "path": str_prop("Directory to audit") }))),
             td("web_security_audit", "Perform a web application security audit.",
                obj_schema(&["url"], json!({ "url": str_prop("Target URL") }))),
+            td("http_intruder", "Parameterized brute-force / fuzz of one request (Burp-Intruder style): mark the injection point with § in the url/body/header, give a payload set, get back the results table with status/length anomalies flagged. Scope-guarded and per-call operator-approved — authorized in-scope targets only.",
+               obj_schema(&["url", "payloads"], json!({
+                   "method": str_prop("HTTP method (default GET)"),
+                   "url": str_prop("Target URL; put § where each payload substitutes, e.g. https://host/login?user=admin&pass=§"),
+                   "payloads": { "type": "array", "items": { "type": "string" }, "description": "Payload set substituted into §" },
+                   "headers": { "type": "object", "description": "Extra request headers (values may contain §)" },
+                   "body": str_prop("Request body (may contain §)"),
+                   "grep": str_prop("Flag responses whose body contains this substring"),
+                   "follow_redirects": { "type": "boolean" },
+                   "concurrency": { "type": "integer", "description": "Parallel requests 1-50 (default 10)" }
+               }))),
             td("ai_vuln_hunt", "AI-powered vulnerability hunting.",
                obj_schema(&["path"], json!({ "path": str_prop("Target path") }))),
             td("vega_dast_scan", "Run a DAST security scan.",
