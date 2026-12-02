@@ -1173,6 +1173,7 @@ impl AiTools {
             "deep_security_audit" => self.deep_security_audit(arguments).await,
             "web_security_audit" => self.web_security_audit(arguments).await,
             "http_intruder" => self.handle_http_intruder(arguments).await,
+            "http_repeater" => self.handle_http_repeater(arguments).await,
             "ai_vuln_hunt" => self.ai_vuln_hunt(arguments).await,
             "vega_dast_scan" => self.vega_dast_scan(arguments).await,
             "chunk_secret_scan" => self.chunk_secret_scan(arguments).await,

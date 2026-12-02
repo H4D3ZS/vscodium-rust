@@ -306,6 +306,14 @@ impl AiTools {
                    "follow_redirects": { "type": "boolean" },
                    "concurrency": { "type": "integer", "description": "Parallel requests 1-50 (default 10)" }
                }))),
+            td("http_repeater", "Send one crafted HTTP request and get the full response back (status, headers, body) — the manual request workbench for probing/replaying. Scope-guarded; authorized in-scope targets only.",
+               obj_schema(&["url"], json!({
+                   "method": str_prop("HTTP method (default GET)"),
+                   "url": str_prop("Target URL"),
+                   "headers": { "type": "object", "description": "Request headers" },
+                   "body": str_prop("Request body"),
+                   "follow_redirects": { "type": "boolean" }
+               }))),
             td("ai_vuln_hunt", "AI-powered vulnerability hunting.",
                obj_schema(&["path"], json!({ "path": str_prop("Target path") }))),
             td("vega_dast_scan", "Run a DAST security scan.",

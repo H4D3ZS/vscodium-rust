@@ -966,6 +966,55 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
         Ok(json!(result))
     }
 
+    /// Raw HTTP request workbench — send one crafted request, get the full
+    /// response. Scope-guarded (Active tier): the target host must be in an
+    /// authorized, operator-approved engagement.
+    pub(crate) async fn handle_http_repeater(&self, args: Value) -> Result<Value> {
+        let url = args
+            .get("url")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("Missing url"))?
+            .to_string();
+        let workspace = self.get_root_path();
+        let guard = &self.mcp_registry.guard;
+        crate::domain::security::scope::web_target::authorize_url(
+            guard,
+            &workspace,
+            "http_repeater",
+            &url,
+        )
+        .map_err(|e| anyhow!(e))?;
+        let headers: Vec<(String, String)> = args
+            .get("headers")
+            .and_then(|v| v.as_object())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let req = crate::repeater::ManualRequest {
+            method: args
+                .get("method")
+                .and_then(|v| v.as_str())
+                .unwrap_or("GET")
+                .to_string(),
+            url,
+            headers,
+            body: args
+                .get("body")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            follow_redirects: args
+                .get("follow_redirects")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        };
+        let resp = crate::repeater::send(req).await.map_err(|e| anyhow!(e))?;
+        Ok(json!(resp))
+    }
+
     pub(crate) async fn web_security_audit(&self, args: Value) -> Result<Value> {
         let url = args.get("url").and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing url"))?.to_string();
