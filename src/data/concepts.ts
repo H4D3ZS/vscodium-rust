@@ -1,0 +1,257 @@
+import { ConceptDefinition, ConceptId, LogoConfig } from '../types/logo';
+
+export const CONCEPTS: ConceptDefinition[] = [
+  {
+    id: 'velocity-shard',
+    indexLabel: '01',
+    title: 'The Velocity Shard',
+    focus: 'Speed & Cutting Bloat',
+    shapeSummary:
+      'A sharp, angular 3D geometric shard like a precision crystal or projectile slicing forward through space.',
+    meaningSummary:
+      'Cutting cleanly through the memory bloat of Electron—razor-sharp execution, minimal footprint, instant cold start.',
+    vibe: 'Aggressive · High-Performance · Modern',
+    colorBrief: 'Deep obsidian charcoal with bright machined copper or electric blue edge.',
+    renderImagePath: new URL('../assets/images/concept_velocity_shard_1796205589663.jpg', import.meta.url).href,
+    geometryLabel: 'Blade Rake Angle',
+    geometryUnit: '°',
+    geometryMin: -18,
+    geometryMax: 18,
+    variants: [
+      {
+        id: 'prism',
+        label: 'Prism Blade',
+        description: 'Single beveled crystal shard slicing diagonally with dual titanium facets.',
+      },
+      {
+        id: 'delta',
+        label: 'Twin Delta',
+        description: 'Split aerodynamic darts carving a razor-thin negative-space channel.',
+      },
+      {
+        id: 'wedge',
+        label: 'Stealth Wedge',
+        description: 'Forward-swept monoblade chevron with a precision-machined accent shear.',
+      },
+    ],
+    palettes: [
+      {
+        id: 'copper',
+        name: 'Machined Copper',
+        accent: '#E8834F',
+        accentSecondary: '#F8C49B',
+        surface: '#111317',
+        surfaceEdge: '#272C36',
+      },
+      {
+        id: 'electric-blue',
+        name: 'Electric Blue',
+        accent: '#38BDF8',
+        accentSecondary: '#BAE6FD',
+        surface: '#0C1119',
+        surfaceEdge: '#1E2D40',
+      },
+      {
+        id: 'titanium',
+        name: 'Raw Titanium',
+        accent: '#E4E7EC',
+        accentSecondary: '#FFFFFF',
+        surface: '#121316',
+        surfaceEdge: '#2A2D35',
+      },
+      {
+        id: 'forge-red',
+        name: 'Forge Crimson',
+        accent: '#F43F5E',
+        accentSecondary: '#FDA4AF',
+        surface: '#141013',
+        surfaceEdge: '#322229',
+      },
+    ],
+    defaultConfig: {
+      variant: 'prism',
+      paletteId: 'copper',
+      accent: '#E8834F',
+      accentSecondary: '#F8C49B',
+      surface: '#111317',
+      surfaceEdge: '#272C36',
+      enclosure: 'squircle',
+      scale: 80,
+      glow: 45,
+      contrast: 78,
+      geometryParam: 0,
+    },
+  },
+  {
+    id: 'silent-core',
+    indexLabel: '02',
+    title: 'The Silent Core',
+    focus: 'Low RAM & Efficiency',
+    shapeSummary:
+      'A smooth, minimalist satin sphere surrounded by a subtle glowing pulse ring—no gears, no brackets, pure contained energy.',
+    meaningSummary:
+      'Quiet, cool-running efficiency that sips RAM while housing a dense, high-torque native Rust engine underneath.',
+    vibe: 'Clean · Premium · Calm · Professional',
+    colorBrief: 'Matte dark graphite with a warm amber or rust-orange orbital glow.',
+    renderImagePath: new URL('../assets/images/concept_silent_core_1796205591318.jpg', import.meta.url).href,
+    geometryLabel: 'Orbital Ring Tilt',
+    geometryUnit: '°',
+    geometryMin: -36,
+    geometryMax: 36,
+    variants: [
+      {
+        id: 'eclipse',
+        label: 'Orbital Pulse',
+        description: 'Satin obsidian sphere encircled by a tilted glowing energy ring.',
+      },
+      {
+        id: 'halo',
+        label: 'Contained Halo',
+        description: 'Minimalist dark core nested inside a calibrated asymmetric crescent ring.',
+      },
+      {
+        id: 'lens',
+        label: 'Gravity Lens',
+        description: 'Balanced dual-arc containment field cradling a calm dark sphere.',
+      },
+    ],
+    palettes: [
+      {
+        id: 'warm-amber',
+        name: 'Warm Amber',
+        accent: '#F59E0B',
+        accentSecondary: '#FDE68A',
+        surface: '#1A1C20',
+        surfaceEdge: '#31353D',
+      },
+      {
+        id: 'rust-ember',
+        name: 'Rust Ember',
+        accent: '#EA580C',
+        accentSecondary: '#FDBA74',
+        surface: '#181617',
+        surfaceEdge: '#342B28',
+      },
+      {
+        id: 'pale-gold',
+        name: 'Tungsten Gold',
+        accent: '#EAB308',
+        accentSecondary: '#FEF08A',
+        surface: '#19191B',
+        surfaceEdge: '#32312B',
+      },
+      {
+        id: 'cool-pearl',
+        name: 'Graphite Pearl',
+        accent: '#CBD5E1',
+        accentSecondary: '#F8FAFC',
+        surface: '#17191E',
+        surfaceEdge: '#2E3440',
+      },
+    ],
+    defaultConfig: {
+      variant: 'eclipse',
+      paletteId: 'warm-amber',
+      accent: '#F59E0B',
+      accentSecondary: '#FDE68A',
+      surface: '#1A1C20',
+      surfaceEdge: '#31353D',
+      enclosure: 'squircle',
+      scale: 82,
+      glow: 62,
+      contrast: 72,
+      geometryParam: -26,
+    },
+  },
+  {
+    id: 'modular-nexus',
+    indexLabel: '03',
+    title: 'The Modular Nexus',
+    focus: 'Agentic Hub & Structure',
+    shapeSummary:
+      'Three or four sleek interlocking geometric planes forming a subtle abstract "V" or "C" with structural precision.',
+    meaningSummary:
+      'Unifies Laravel workflows, MCP servers, and lightweight extensions inside one memory-safe, rock-solid Rust hub.',
+    vibe: 'Technical · Structural · Reliable',
+    colorBrief: 'Monochromatic slate greys anchored by a single sharp teal or orange seam.',
+    renderImagePath: new URL('../assets/images/concept_modular_nexus_1796205590357.jpg', import.meta.url).href,
+    geometryLabel: 'Module Separation',
+    geometryUnit: 'px',
+    geometryMin: 0,
+    geometryMax: 16,
+    variants: [
+      {
+        id: 'interlock-v',
+        label: 'Sculpted V',
+        description: 'Three beveled anodized planes interlocking into an abstract V with a lit seam.',
+      },
+      {
+        id: 'tri-hub',
+        label: 'Tri-Plane Hub',
+        description: 'Three modular planes (Laravel · MCP · Extensions) locking around a central core.',
+      },
+      {
+        id: 'monolith-c',
+        label: 'Modular C',
+        description: 'Chamfered interlocking architectural blocks forming an understated C frame.',
+      },
+    ],
+    palettes: [
+      {
+        id: 'vibrant-teal',
+        name: 'Vibrant Teal',
+        accent: '#14B8A6',
+        accentSecondary: '#99F6E4',
+        surface: '#181C22',
+        surfaceEdge: '#2F3642',
+      },
+      {
+        id: 'signal-orange',
+        name: 'Safety Orange',
+        accent: '#F97316',
+        accentSecondary: '#FED7AA',
+        surface: '#1A1C20',
+        surfaceEdge: '#32353D',
+      },
+      {
+        id: 'cobalt-steel',
+        name: 'Cobalt Steel',
+        accent: '#3B82F6',
+        accentSecondary: '#BFDBFE',
+        surface: '#161A22',
+        surfaceEdge: '#2C3545',
+      },
+      {
+        id: 'signal-lime',
+        name: 'Terminal Lime',
+        accent: '#84CC16',
+        accentSecondary: '#D9F99D',
+        surface: '#171B19',
+        surfaceEdge: '#2B3530',
+      },
+    ],
+    defaultConfig: {
+      variant: 'interlock-v',
+      paletteId: 'vibrant-teal',
+      accent: '#14B8A6',
+      accentSecondary: '#99F6E4',
+      surface: '#181C22',
+      surfaceEdge: '#2F3642',
+      enclosure: 'squircle',
+      scale: 80,
+      glow: 40,
+      contrast: 80,
+      geometryParam: 4,
+    },
+  },
+];
+
+export const INITIAL_CONFIGS: Record<ConceptId, LogoConfig> = {
+  'velocity-shard': { ...CONCEPTS[0].defaultConfig },
+  'silent-core': { ...CONCEPTS[1].defaultConfig },
+  'modular-nexus': { ...CONCEPTS[2].defaultConfig },
+};
+
+export function getConceptById(id: ConceptId): ConceptDefinition {
+  return CONCEPTS.find((c) => c.id === id) ?? CONCEPTS[0];
+}

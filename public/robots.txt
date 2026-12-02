@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://h4d3zs.github.io/vscodium-rust/sitemap.xml

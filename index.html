@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>VSCodium Rust · Native IDE for Mobile, Web, and Desktop</title>
+    <meta
+      name="description"
+      content="Build mobile, web, and desktop apps in a native Rust IDE with GPUI, local AI, MCP, and Rust extensions."
+    />
+    <meta name="author" content="VSCodium-Rust Contributors" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#080b12" />
+    <link rel="canonical" href="https://h4d3zs.github.io/vscodium-rust/" />
+
+    <!-- OpenGraph / Social Share Metadata -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="VSCodium-Rust" />
+    <meta property="og:url" content="https://h4d3zs.github.io/vscodium-rust/" />
+    <meta
+      property="og:title"
+      content="VSCodium Rust · Native IDE for Mobile, Web, and Desktop"
+    />
+    <meta
+      property="og:description"
+      content="Build mobile, web, and desktop apps in a native Rust IDE with GPUI, local AI, MCP, and Rust extensions."
+    />
+
+    <!-- Twitter / X Card Metadata -->
+    <meta property="og:image" content="https://h4d3zs.github.io/vscodium-rust/assets/vscodium-rust-icon.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="VSCodium Rust Velocity Shard logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://h4d3zs.github.io/vscodium-rust/assets/vscodium-rust-icon.png" />
+    <meta name="twitter:image:alt" content="VSCodium Rust Velocity Shard logo" />
+    <meta
+      name="twitter:title"
+      content="VSCodium Rust · Native IDE for Mobile, Web, and Desktop"
+    />
+    <meta
+      name="twitter:description"
+      content="Build mobile, web, and desktop apps in a native Rust IDE with GPUI, local AI, MCP, and Rust extensions."
+    />
+
+    <link rel="icon" type="image/svg+xml" href="/assets/vscodium-rust-velocity-shard-prism.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+
+    <!-- JSON-LD Structured Data (SoftwareApplication Schema) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "VSCodium-Rust",
+        "alternateName": "vscodium-rust",
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "Integrated Development Environment",
+        "operatingSystem": "Linux, macOS, Windows",
+        "description": "A local-first AI IDE in pure Rust on gpui. No Electron, no WebView, no JS. Local models run through Lemonade (AMD-first) with no account or subscription needed, alongside ACP external agents, sandboxed .rs-vsix extensions, security tooling, and mobile development.",
+        "url": "https://github.com/H4D3ZS/vscodium-rust",
+        "downloadUrl": "https://github.com/H4D3ZS/vscodium-rust/releases",
+        "codeRepository": "https://github.com/H4D3ZS/vscodium-rust",
+        "license": "https://opensource.org/licenses/MIT",
+        "softwareRequirements": "Pure Rust native runtime on gpui (no Electron, no WebView, no JS)",
+        "keywords": "VSCodium-Rust, pure Rust IDE, gpui IDE, local-first AI IDE, low RAM IDE, Lemonade AMD local models, ACP agents, rs-vsix, security workbench, mobile dev",
+        "featureList": [
+          "Pure Rust editor on gpui with native Rust LSP, Open VSX servers, DAP debugger, git, terminal, and tab completion",
+          "Built-in local agent loop via Lemonade (AMD-first) plus external agents (Claude Code, Codex, Gemini) over ACP",
+          "Sandboxed .rs-vsix Rust extensions built locally",
+          "Security review and reverse-engineering workbench",
+          "Flutter and React Native build and run support with iOS device tools",
+          "Rust, Laravel, web, and desktop development",
+          "MCP server connections for workspace tools"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+
+    <!-- JSON-LD Structured Data (FAQPage Schema for Rich Search Snippets) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does VSCodium-Rust use Electron, WebView, or JavaScript?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. VSCodium-Rust is written in pure Rust on top of the GPU-accelerated gpui framework with zero Electron, zero WebView, and zero JavaScript runtime."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why did VSCodium-Rust choose Lemonade by AMD over SGLang or other local AI servers?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "VSCodium-Rust integrates Lemonade by AMD because it is genuinely open-source, community-driven, AMD-first, and private by design on port 13305 with no account or subscription required. Avoid 2-bit quants, as they fail at tool calling."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use Claude Code, Codex, or Gemini with VSCodium-Rust?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Alongside the built-in local agent loop powered by Lemonade, VSCodium-Rust connects external coding agents including Claude Code, Codex, and Gemini over ACP."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do .rs-vsix extensions and LSP language servers work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": ".rs-vsix extensions are native Rust extensions built locally and executed inside a sandbox. The editor also ships native Rust LSP servers for JSON, YAML, CSS, and HTML, plus support for Open VSX servers and DAP debugging."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What license does VSCodium-Rust use and what are the rules for the security tools?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The core IDE is licensed under MIT (LICENSE) while the mobile/ directory is licensed under GPLv3. Built-in bug-bounty, pentest, and reverse-engineering tools are strictly for authorized targets only as outlined in SECURITY.md."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <!-- Three-Zone Navigation Header -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="brand" aria-label="VSCodium-Rust home">
+          <img class="brand-mark" src="/assets/vscodium-rust-velocity-shard-prism.svg" width="26" height="26" alt="" />
+          <span>VSCodium-Rust</span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Primary Navigation">
+          <a href="#performance">Performance</a>
+          <a href="#features">Capabilities</a>
+          <a href="#local-ai">Local AI</a>
+          <a href="#build">Build</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            href="https://github.com/H4D3ZS/vscodium-rust/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-primary btn-sm header-cta"
+            >Download on GitHub</a
+          >
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-expanded="false"
+            aria-controls="mobile-menu"
+            aria-label="Toggle navigation menu"
+          >
+            <span class="menu-bar"></span>
+            <span class="menu-bar"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Accessible Mobile Drawer -->
+      <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile Navigation" hidden>
+        <div class="container mobile-menu-inner">
+          <a href="#performance">Performance</a>
+          <a href="#features">Capabilities</a>
+          <a href="#local-ai">Local AI</a>
+          <a href="#build">Build</a>
+          <a href="#faq">FAQ</a>
+          <a
+            href="https://github.com/H4D3ZS/vscodium-rust/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-primary"
+            >Download on GitHub</a
+          >
+        </div>
+      </nav>
+    </header>
+
+    <main id="main-content">
+      <!-- 1. Hero Section -->
+      <section class="hero" id="top" aria-labelledby="hero-heading">
+        <div class="hero-atmosphere" aria-hidden="true"></div>
+        <div class="container">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <p class="kicker">
+                Native Rust IDE · Local-first AI
+              </p>
+              <h1 id="hero-heading">
+                Build mobile, web, and desktop apps <span class="text-copper-gradient">in Rust.</span>
+              </h1>
+              <p class="hero-lead">
+                Edit, debug, and ship from one GPU-accelerated workspace. Use local models
+                through Lemonade, connect coding agents over ACP, and bring your tools
+                through MCP and Rust extensions.
+              </p>
+              <div class="hero-actions">
+                <a
+                  href="https://github.com/H4D3ZS/vscodium-rust/releases"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-primary"
+                >
+                  Download on GitHub
+                </a>
+                <a
+                  href="https://github.com/H4D3ZS/vscodium-rust#readme"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-secondary"
+                >
+                  View Documentation
+                </a>
+              </div>
+              <p class="hero-meta">
+                Open source on Linux, macOS, and Windows
+              </p>
+            </div>
+
+            <!-- Interactive Velocity Shard Emblem -->
+            <figure class="hero-visual" aria-label="VSCodium-Rust Velocity Shard emblem">
+              <div class="shard-stage" id="shard-stage">
+                <div class="shard-aura" aria-hidden="true"></div>
+                <img
+                  class="velocity-shard-svg"
+                  src="/assets/vscodium-rust-velocity-shard-prism.svg"
+                  width="512"
+                  height="512"
+                  alt="VSCodium Rust Velocity Shard"
+                  fetchpriority="high"
+                />
+              </div>
+            </figure>
+          </div>
+
+          <!-- Live Interactive Editor Preview Window -->
+          <div class="ide-showcase" aria-label="Interactive VSCodium-Rust workspace preview">
+            <div class="ide-chrome">
+              <div class="ide-title">
+                <svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true">
+                  <polygon points="54,10 40,40 10,54 24,24" fill="#f97316" />
+                  <polygon points="48,16 28,27 16,48 33,31" fill="#0f172a" />
+                </svg>
+                <span>vscodium-rust</span>
+                <span class="ide-workspace">gpui · native</span>
+              </div>
+
+              <div class="ide-tabs" role="tablist" aria-label="Workspace preview tabs">
+                <button
+                  type="button"
+                  role="tab"
+                  class="ide-tab is-active"
+                  aria-selected="true"
+                  id="ide-tab-agents"
+                  aria-controls="ide-panel-agents"
+                  tabindex="0"
+                >
+                  agents/acp.toml
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="ide-tab"
+                  aria-selected="false"
+                  id="ide-tab-extension"
+                  aria-controls="ide-panel-extension"
+                  tabindex="-1"
+                >
+                  ext/lib.rs (.rs-vsix)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="ide-tab"
+                  aria-selected="false"
+                  id="ide-tab-mobile"
+                  aria-controls="ide-panel-mobile"
+                  tabindex="-1"
+                >
+                  mobile/ios.toml
+                </button>
+              </div>
+
+              <div class="ide-readout" aria-hidden="true">
+                <span>gpui · pure Rust</span>
+                <span>lemonade :13305</span>
+              </div>
+            </div>
+
+            <div class="ide-body">
+              <div class="ide-editor">
+                <pre class="code-pane is-active" id="ide-panel-agents" role="tabpanel" aria-labelledby="ide-tab-agents" tabindex="0"><code><span class="ln" aria-hidden="true">01</span> <span class="cm"># Local-first model loop via Lemonade (AMD-first, no account needed)</span>
+<span class="ln" aria-hidden="true">02</span> [<span class="ty">local_agent</span>]
+<span class="ln" aria-hidden="true">03</span> <span class="kw">provider</span> = <span class="st">"lemonade"</span>
+<span class="ln" aria-hidden="true">04</span> <span class="kw">endpoint</span> = <span class="st">"http://127.0.0.1:13305"</span>
+<span class="ln" aria-hidden="true">05</span> <span class="kw">min_quant</span> = <span class="st">"Q4_K_M"</span>   <span class="cm"># avoid 2-bit quants; they fail tool calling</span>
+<span class="ln" aria-hidden="true">06</span>
+<span class="ln" aria-hidden="true">07</span> <span class="cm"># External agents bridged cleanly over ACP</span>
+<span class="ln" aria-hidden="true">08</span> [<span class="ty">acp.external</span>]
+<span class="ln" aria-hidden="true">09</span> <span class="kw">agents</span> = [<span class="st">"claude-code"</span>, <span class="st">"codex"</span>, <span class="st">"gemini"</span>]
+<span class="ln" aria-hidden="true">10</span> <span class="kw">tools</span>  = [<span class="st">"lsp"</span>, <span class="st">"dap"</span>, <span class="st">"git"</span>, <span class="st">"terminal"</span>]</code></pre>
+
+                <pre class="code-pane" id="ide-panel-extension" role="tabpanel" aria-labelledby="ide-tab-extension" tabindex="0" hidden><code><span class="ln" aria-hidden="true">01</span> <span class="cm">// .rs-vsix — Rust extension built locally and executed sandboxed</span>
+<span class="ln" aria-hidden="true">02</span> <span class="kw">use</span> <span class="ty">rs_vsix::prelude</span>::*;
+<span class="ln" aria-hidden="true">03</span>
+<span class="ln" aria-hidden="true">04</span> <span class="kw">#[extension(sandbox = <span class="st">"strict"</span>)]</span>
+<span class="ln" aria-hidden="true">05</span> <span class="kw">pub fn</span> <span class="fn">activate</span>(ctx: &amp;<span class="kw">mut</span> <span class="ty">ExtensionContext</span>) -&gt; <span class="ty">Result</span>&lt;()&gt; {
+<span class="ln" aria-hidden="true">06</span>     ctx.<span class="fn">register_lsp</span>(<span class="st">"native-rust-json"</span>)?;
+<span class="ln" aria-hidden="true">07</span>     ctx.<span class="fn">register_command</span>(<span class="st">"security.inspect_binary"</span>, <span class="fn">open_re_workbench</span>)?;
+<span class="ln" aria-hidden="true">08</span>     <span class="ty">Ok</span>(())
+<span class="ln" aria-hidden="true">09</span> }</code></pre>
+
+                <pre class="code-pane" id="ide-panel-mobile" role="tabpanel" aria-labelledby="ide-tab-mobile" tabindex="0" hidden><code><span class="ln" aria-hidden="true">01</span> <span class="cm"># Mobile dev: Flutter &amp; React Native build/run + iOS device tools</span>
+<span class="ln" aria-hidden="true">02</span> [<span class="ty">mobile</span>]
+<span class="ln" aria-hidden="true">03</span> <span class="kw">frameworks</span> = [<span class="st">"flutter"</span>, <span class="st">"react-native"</span>]
+<span class="ln" aria-hidden="true">04</span> <span class="kw">ios_bridge</span> = <span class="st">"go-ios"</span>
+<span class="ln" aria-hidden="true">05</span> <span class="kw">codesign</span>   = <span class="st">"ldid"</span>
+<span class="ln" aria-hidden="true">06</span>
+<span class="ln" aria-hidden="true">07</span> [<span class="ty">mobile.emulation</span>]
+<span class="ln" aria-hidden="true">08</span> <span class="kw">runtime</span> = [<span class="st">"vphone-cli"</span>, <span class="st">"darwin-vm"</span>]
+<span class="ln" aria-hidden="true">09</span> <span class="kw">license</span> = <span class="st">"GPLv3 (mobile/)"</span></code></pre>
+              </div>
+
+              <!-- Interactive Command Console -->
+              <aside class="ide-agent" aria-label="Interactive VSCodium-Rust command preview">
+                <p class="agent-heading">Interactive Command Preview</p>
+                <p class="agent-prompt" id="agent-output">
+                  Ready · Pure Rust on <strong>gpui</strong> with native LSP, DAP, git,
+                  terminal, and local AI support.
+                </p>
+                <div class="agent-actions">
+                  <button type="button" class="agent-btn" data-cmd="lemonade">
+                    lemonade serve --port 13305
+                  </button>
+                  <button type="button" class="agent-btn" data-cmd="acp">
+                    acp status (Claude Code · Codex · Gemini)
+                  </button>
+                  <button type="button" class="agent-btn" data-cmd="gates">
+                    sh scripts/push-main.sh
+                  </button>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Native performance -->
+      <section class="section" id="performance" aria-labelledby="performance-heading">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">Pure Rust on gpui</p>
+            <h2 id="performance-heading">Engineered for Efficiency.</h2>
+          </div>
+
+          <div class="metrics-grid" role="list">
+            <article class="metric-card" role="listitem">
+              <div class="metric-top">
+                <p class="metric-label">Rendering</p>
+                <p class="metric-value">Native GPU</p>
+              </div>
+              <p class="metric-detail">GPUI renders the editor and terminal on the GPU.</p>
+            </article>
+
+            <article class="metric-card" role="listitem">
+              <div class="metric-top">
+                <p class="metric-label">Runtime</p>
+                <p class="metric-value">Rust</p>
+              </div>
+              <p class="metric-detail">The workbench starts as a native process and loads local AI when you use it.</p>
+            </article>
+
+            <article class="metric-card" role="listitem">
+              <div class="metric-top">
+                <p class="metric-label">Language tools</p>
+                <p class="metric-value">Built in</p>
+              </div>
+              <p class="metric-detail">Native language services cover JSON, YAML, CSS, and HTML. Use Open VSX for additional servers.</p>
+            </article>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Core capabilities -->
+      <section class="section" id="features" aria-labelledby="features-heading">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker">Core Capabilities</p>
+            <h2 id="features-heading">Tools for every workspace</h2>
+          </div>
+
+          <div class="features-grid">
+            <!-- Row 1: 7 + 5 -->
+            <article class="feature-card span-7 spotlight-card">
+              <div class="feature-head">
+                <span class="feature-index">01. Native Editor</span>
+                <svg class="feature-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <polyline points="16 18 22 12 16 6" />
+                  <polyline points="8 6 2 12 8 18" />
+                </svg>
+              </div>
+              <h3>Full Editor, LSP &amp; DAP</h3>
+              <p>
+                Native Rust language servers for JSON, YAML, CSS, and HTML alongside Open VSX
+                server support, built-in DAP debugger, git integration, native terminal, and
+                fast tab completion—rendered directly on gpui.
+              </p>
+            </article>
+
+            <article class="feature-card span-5 spotlight-card">
+              <div class="feature-head">
+                <span class="feature-index">02. Local &amp; ACP Agents</span>
+                <svg class="feature-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83" />
+                </svg>
+              </div>
+              <h3>Local AI, ACP &amp; MCP</h3>
+              <p>
+                Run models on your machine with Lemonade, connect Claude Code, Codex,
+                and Gemini through ACP, and add workspace tools through MCP.
+              </p>
+            </article>
+
+            <!-- Row 2: 4 + 4 + 4 -->
+            <article class="feature-card span-4 spotlight-card">
+              <div class="feature-head">
+                <span class="feature-index">03. Extensions</span>
+                <svg class="feature-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+              </div>
+              <h3>Sandboxed .rs-vsix</h3>
+              <p>
+                Native Rust extensions built locally and executed inside a sandbox—keeping
+                your editor fast and safe without a JavaScript extension host.
+              </p>
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/extensions.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-link"
+                >Read docs/extensions.md &rarr;</a
+              >
+            </article>
+
+            <article class="feature-card span-4 spotlight-card">
+              <div class="feature-head">
+                <span class="feature-index">04. Security</span>
+                <svg class="feature-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                </svg>
+              </div>
+              <h3>Security &amp; RE Workbench</h3>
+              <p>
+                Review code and inspect binaries with the security and reverse-engineering
+                workbench. The project security policy covers disclosure and supported use.
+              </p>
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/SECURITY.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-link"
+                >Read SECURITY.md &rarr;</a
+              >
+            </article>
+
+            <article class="feature-card span-4 spotlight-card">
+              <div class="feature-head">
+                <span class="feature-index">05. Mobile Dev</span>
+                <svg class="feature-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <line x1="12" y1="18" x2="12.01" y2="18" />
+                </svg>
+              </div>
+              <h3>Flutter, RN &amp; iOS Tools</h3>
+              <p>
+                Build and run Flutter and React Native apps directly, backed by native iOS
+                device tools via go-ios, ldid, and iPhone emulation support.
+              </p>
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/mobile.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-link"
+                >Read docs/mobile.md &rarr;</a
+              >
+            </article>
+            <article class="feature-card span-6">
+              <h3>Web and backend</h3>
+              <p>
+                Work on Rust services and Laravel for Rust projects alongside HTML, CSS,
+                and TypeScript frontends. Run your server, queue worker, and Vite with
+                <code>laravel dev</code> in the integrated terminal.
+              </p>
+              <a href="https://laravel.com/rust/docs" class="card-link">Laravel for Rust docs &rarr;</a>
+            </article>
+            <article class="feature-card span-6">
+              <h3>Desktop apps</h3>
+              <p>
+                Edit Cargo workspaces, run tests, and debug native apps. Use Git,
+                the terminal, and the editor in the same workspace.
+              </p>
+              <a href="https://github.com/H4D3ZS/vscodium-rust/blob/main/CONTRIBUTING.md" class="card-link">Desktop build guide &rarr;</a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3.5. Local AI Spotlight: Lemonade by AMD -->
+      <section class="section" id="local-ai" aria-labelledby="lemonade-heading">
+        <div class="container lemonade-grid">
+          <div class="lemonade-copy">
+            <p class="section-kicker">Local AI Engine · Lemonade by AMD</p>
+            <h2 id="lemonade-heading">Powered by Lemonade. Built in the Open.</h2>
+            <p class="lemonade-lead">
+              VSCodium-Rust runs its built-in agent loop locally through
+              <strong>Lemonade by AMD</strong>—delivering AMD-first local inference on port
+              <code>13305</code> with no account, cloud lock-in, or subscription required.
+            </p>
+            <p class="lemonade-reason">
+              Why did we pick Lemonade over SGLang and other inference servers? Because
+              Lemonade is genuinely <strong>open-source and community-driven</strong>—free
+              to use, private by design, and built specifically to make local AI effortless
+              for desktop apps and coding agents.
+            </p>
+
+            <dl class="lemonade-points">
+              <div class="lemonade-point">
+                <dt>Open-Source &amp; Community-Driven</dt>
+                <dd>
+                  Developed in the open with an active community, matching VSCodium-Rust's
+                  own local-first, transparent philosophy.
+                </dd>
+              </div>
+              <div class="lemonade-point">
+                <dt>AMD-First Local Performance</dt>
+                <dd>
+                  Optimized local model execution with <code>lemonade serve</code> on port
+                  <code>13305</code>. Use 4-bit+ quants for reliable tool calling; avoid
+                  2-bit quants.
+                </dd>
+              </div>
+              <div class="lemonade-point">
+                <dt>Private by Design</dt>
+                <dd>
+                  Your repositories, prompts, and agent loops stay strictly on your own
+                  hardware with zero subscriptions.
+                </dd>
+              </div>
+            </dl>
+
+            <div class="lemonade-actions">
+              <a
+                href="https://lemonade-server.ai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-lemonade"
+              >
+                Explore Lemonade by AMD &rarr;
+              </a>
+              <span class="lemonade-url">lemonade-server.ai</span>
+            </div>
+          </div>
+
+          <figure class="lemonade-visual">
+            <div class="lemonade-browser">
+              <div class="lemonade-browser-bar" aria-hidden="true">
+                <span class="browser-url">https://lemonade-server.ai/</span>
+              </div>
+              <div class="lemonade-img-wrap">
+                <img
+                  src="/assets/lemonade-site.png"
+                  width="1123"
+                  height="682"
+                  decoding="async"
+                  alt="Lemonade by AMD website showing Refreshingly open intelligence — free to use, private by design, community-driven local AI server"
+                  referrerpolicy="no-referrer"
+                  loading="lazy"
+                />
+              </div>
+            </div>
+            <figcaption class="lemonade-caption">
+              Lemonade by AMD · Open-source, community-driven local AI server for apps and
+              agents.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 4. Build, Local AI & Architecture Section -->
+      <section class="section" id="build" aria-labelledby="build-heading">
+        <div class="container architecture-grid">
+          <div class="architecture-copy">
+            <p class="section-kicker">Build &amp; Under the Hood</p>
+            <h2 id="build-heading">Under the Hood.</h2>
+            <p>
+              VSCodium-Rust is built in pure Rust on gpui for compile-time memory safety and
+              native GPU rendering—with zero Electron, zero WebView, and zero JavaScript
+              overhead. Leaving system RAM free means you can run local AI models via
+              Lemonade, mobile emulators, and heavy compiles side by side.
+            </p>
+
+            <!-- Tabbed Interactive Quick-Start CLI -->
+            <div class="install-box" aria-label="Quick-start commands">
+              <div class="install-head">
+                <div class="cli-tabs" role="tablist" aria-label="Command presets">
+                  <button
+                    type="button"
+                    role="tab"
+                    class="cli-tab is-active"
+                    aria-selected="true"
+                    id="cli-tab-source"
+                    aria-controls="cli-panel-source"
+                    tabindex="0"
+                  >
+                    Source Build
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="cli-tab"
+                    aria-selected="false"
+                    id="cli-tab-lemonade"
+                    aria-controls="cli-panel-lemonade"
+                    tabindex="-1"
+                  >
+                    Local AI
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="cli-tab"
+                    aria-selected="false"
+                    id="cli-tab-gates"
+                    aria-controls="cli-panel-gates"
+                    tabindex="-1"
+                  >
+                    Checks
+                  </button>
+                </div>
+                <button type="button" class="copy-btn" id="copy-cmd-btn">
+                  Copy commands
+                </button>
+              </div>
+              <pre class="install-code" id="cli-panel-source" role="tabpanel" aria-labelledby="cli-tab-source" tabindex="0"><code>git clone --recursive https://github.com/H4D3ZS/vscodium-rust.git
+cd vscodium-rust
+cargo xtask setup      # pinned third-party tools, built from source
+cargo run              # the IDE (release: cargo build --release)</code></pre>
+              <pre class="install-code" id="cli-panel-lemonade" role="tabpanel" aria-labelledby="cli-tab-lemonade" tabindex="0" hidden><code># Optional local AI powered by Lemonade by AMD (port 13305)
+lemonade serve
+# Tip: use 4-bit+ quants for reliable tool calling; avoid 2-bit quants</code></pre>
+              <pre class="install-code" id="cli-panel-gates" role="tabpanel" aria-labelledby="cli-tab-gates" tabindex="0" hidden><code># Run local checks from the repository root
+cargo check -p vscodium-rust
+cargo test -p vscodium-rust --lib</code></pre>
+            </div>
+
+            <div class="notes-grid">
+              <div class="note-item">
+                <h3>Optional Local AI (Lemonade)</h3>
+                <p>
+                  Start local inference with <code>lemonade serve</code> on port
+                  <code>13305</code>. Avoid 2-bit quants—they fail at tool calling.
+                </p>
+              </div>
+              <div class="note-item">
+                <h3>Contributing Quality Gates</h3>
+                <p>
+                  Review the contribution guide for format, lint, and test commands.
+                </p>
+              </div>
+            </div>
+
+            <div class="doc-links">
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/third-party.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >docs/third-party.md</a
+              >
+              <span aria-hidden="true">·</span>
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/build-macos.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >docs/build-macos.md</a
+              >
+              <span aria-hidden="true">·</span>
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/release.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >docs/release.md</a
+              >
+              <span aria-hidden="true">·</span>
+              <a
+                href="https://github.com/H4D3ZS/vscodium-rust/blob/main/CONTRIBUTING.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >CONTRIBUTING.md</a
+              >
+            </div>
+          </div>
+
+          <div class="architecture-right">
+            <!-- Zero-Web Native Stack Diagram -->
+            <div class="stack-diagram" aria-label="Pure Rust native architecture stack">
+              <p class="stack-caption">Zero-Web Native Architecture</p>
+              <div class="stack-layer stack-layer-accent">
+                <span class="layer-name">gpui GPU Surface</span>
+                <span class="layer-meta">Direct native rendering · Zero Electron</span>
+              </div>
+              <div class="stack-layer">
+                <span class="layer-name">Pure Rust Editor Core</span>
+                <span class="layer-meta">Native LSP · DAP · Git · Terminal</span>
+              </div>
+              <div class="stack-layer">
+                <span class="layer-name">Sandboxed Modules</span>
+                <span class="layer-meta">.rs-vsix · Security RE · Mobile / iOS</span>
+              </div>
+              <div class="stack-layer">
+                <span class="layer-name">Local &amp; ACP Agent Layer</span>
+                <span class="layer-meta">Lemonade (:13305) · Claude · Codex · Gemini</span>
+              </div>
+            </div>
+
+            <div class="spec-panel" aria-label="Technical stack and licensing">
+              <dl class="spec-list">
+                <div class="spec-row">
+                  <dt>Core &amp; UI</dt>
+                  <dd>Pure Rust on gpui</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Web Stack Overhead</dt>
+                  <dd>No Electron · No WebView · No JS</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Local AI Runtime</dt>
+                  <dd>
+                    <a
+                      href="https://lemonade-server.ai/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-link"
+                      >Lemonade by AMD</a
+                    >
+                    (AMD-first · :13305)
+                  </dd>
+                </div>
+                <div class="spec-row">
+                  <dt>External Agents</dt>
+                  <dd>Claude Code, Codex, Gemini (ACP)</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Extension Format</dt>
+                  <dd>.rs-vsix (Local, Sandboxed)</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Mobile &amp; Emulation</dt>
+                  <dd>go-ios, ldid, vphone-cli, darwin-vm</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Licensing</dt>
+                  <dd>MIT (mobile/ is GPLv3)</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4.5. Frequently Asked Questions (Backed by FAQPage JSON-LD) -->
+      <section class="section" id="faq" aria-labelledby="faq-heading">
+        <div class="container faq-layout">
+          <div class="faq-intro">
+            <p class="section-kicker">Questions &amp; Answers</p>
+            <h2 id="faq-heading">Frequently Asked.</h2>
+            <p>
+              Straight answers on the pure Rust architecture, local AI via Lemonade,
+              extension sandboxing, security policy, and licensing.
+            </p>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>Does VSCodium-Rust use Electron, WebView, or JavaScript?</summary>
+              <p>
+                No. The entire editor and interface run in pure Rust on top of
+                <code>gpui</code>, compiling to a native binary with zero Electron, zero
+                WebView, and zero JavaScript overhead.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                Why choose Lemonade by AMD over SGLang or other local model servers?
+              </summary>
+              <p>
+                We chose
+                <a
+                  href="https://lemonade-server.ai/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-link"
+                  >Lemonade by AMD</a
+                >
+                because it is truly open-source and community-driven, AMD-first, private by
+                design, and requires no account or subscription. Run
+                <code>lemonade serve</code> on port <code>13305</code> and use 4-bit or
+                higher quants (avoid 2-bit quants, as they fail at tool calling).
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>Can I still connect Claude Code, Codex, or Gemini?</summary>
+              <p>
+                Yes. In addition to the built-in local agent loop running on Lemonade,
+                VSCodium-Rust connects external coding agents—including Claude Code, Codex,
+                and Gemini—over ACP.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>How do .rs-vsix extensions and language servers work?</summary>
+              <p>
+                <code>.rs-vsix</code> extensions are Rust extensions compiled locally and
+                executed inside a sandbox. Out of the box, VSCodium-Rust includes native
+                Rust LSP servers for JSON, YAML, CSS, and HTML alongside support for Open
+                VSX servers and DAP debugging.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                How is the project licensed and what are the security tooling rules?
+              </summary>
+              <p>
+                The core IDE is MIT-licensed (<code>LICENSE</code>), while the
+                <code>mobile/</code> directory (Flutter/React Native &amp; iOS tools) is
+                licensed under GPLv3. All bug-bounty, pentest, and reverse-engineering
+                tooling is strictly for authorized targets only—review
+                <code>SECURITY.md</code> before use.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4.8. Closing Open-Source Call to Action -->
+      <section class="cta-band" aria-labelledby="cta-heading">
+        <div class="container cta-inner">
+          <div>
+            <p class="section-kicker">Open-Source · MIT / GPLv3</p>
+            <h2 id="cta-heading">Build the native IDE</h2>
+            <p class="cta-lead">
+              Clone the repository, run <code>cargo xtask setup</code>, and experience a
+              pure Rust local-first AI IDE on your own hardware.
+            </p>
+          </div>
+          <div class="cta-actions">
+            <a
+              href="https://github.com/H4D3ZS/vscodium-rust"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-primary"
+              >Clone on GitHub</a
+            >
+            <a
+              href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/architecture-v2.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-secondary"
+              >Read Architecture v2</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 5. Quiet Footer with Upstream Credits -->
+    <footer class="site-footer">
+      <div class="container footer-stack">
+        <div class="footer-inner">
+          <div class="footer-brand">
+            <span class="footer-title">VSCodium-Rust</span>
+            <span aria-hidden="true">·</span>
+            <span>&copy; <span id="current-year">2026</span> VSCodium-Rust Contributors.</span>
+          </div>
+
+          <nav class="footer-links" aria-label="Footer Navigation">
+            <a
+              href="https://github.com/H4D3ZS/vscodium-rust"
+              target="_blank"
+              rel="noopener noreferrer"
+              >GitHub Repo</a
+            >
+            <a
+              href="https://github.com/H4D3ZS/vscodium-rust/blob/main/docs/architecture-v2.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Architecture</a
+            >
+            <a
+              href="https://github.com/H4D3ZS/vscodium-rust/blob/main/SECURITY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Security</a
+            >
+            <a href="./studio/">Logo Studio</a>
+            <a href="./assets/vscodium-rust-velocity-shard-prism.svg" download>Download logo (SVG)</a>
+            <a
+              href="https://github.com/H4D3ZS/vscodium-rust/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+              >License (MIT / GPLv3)</a
+            >
+          </nav>
+        </div>
+
+        <p class="footer-credits">
+          Built on gpui, VSCodium, Lemonade, go-ios, and ldid. Mobile builds reimplement
+          ideas from ios-builder (MIT, no code vendored). iPhone emulation builds on
+          vphone-cli by Lakr233 and darwin-vm by jprx (both MIT).
+        </p>
+      </div>
+    </footer>
+
+    <!-- Minimal Vanilla JS for Interactive IDE Preview, Copy Button & Mobile Menu -->
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "nodeModulesDir": "manual",
+  "tasks": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "deno lint script.js && tsc --noEmit",
+    "build": "vite build",
+    "build:pages": "vite build --outDir docs",
+    "preview": "vite preview --host 127.0.0.1 --strictPort"
+  }
+}
