@@ -24,22 +24,42 @@ pub struct ExternalAgent {
 /// `packages/cyberstrike/src/acp/` documents `cyberstrike acp` (JSON-RPC over
 /// stdio); its README says its own client side auto-approves, ours never does.
 pub fn catalog() -> Vec<ExternalAgent> {
-    let spec = AgentSpec {
-        id: "cyberstrike".into(),
-        name: "CyberStrike".into(),
-        command: "cyberstrike".into(),
-        args: vec!["acp".into()],
-        env: Default::default(),
-        install_hint: Some(
-            "Install it yourself: `npm i -g @cyberstrike-io/cyberstrike` (AGPL-3.0, not bundled)."
-                .into(),
-        ),
-    };
-    vec![ExternalAgent {
-        spec,
-        license: "AGPL-3.0-only",
-        notice: "AGPL, external, installed by you",
-    }]
+    vec![
+        // Anthropic Claude Code, driven through the Zed-maintained ACP adapter
+        // (`claude-code-acp`, which speaks JSON-RPC over stdio). Proprietary and
+        // installed by the user; it uses their own Claude auth (Max / API key).
+        ExternalAgent {
+            spec: AgentSpec {
+                id: "claude-code".into(),
+                name: "Claude Code".into(),
+                command: "claude-code-acp".into(),
+                args: vec![],
+                env: Default::default(),
+                install_hint: Some(
+                    "Install the ACP adapter: `npm i -g @zed-industries/claude-code-acp`, then sign \
+                     in once with the `claude` CLI (uses your Claude Max / API auth)."
+                        .into(),
+                ),
+            },
+            license: "Proprietary (Anthropic)",
+            notice: "Anthropic Claude Code via the Zed ACP adapter; external, installed by you",
+        },
+        ExternalAgent {
+            spec: AgentSpec {
+                id: "cyberstrike".into(),
+                name: "CyberStrike".into(),
+                command: "cyberstrike".into(),
+                args: vec!["acp".into()],
+                env: Default::default(),
+                install_hint: Some(
+                    "Install it yourself: `npm i -g @cyberstrike-io/cyberstrike` (AGPL-3.0, not bundled)."
+                        .into(),
+                ),
+            },
+            license: "AGPL-3.0-only",
+            notice: "AGPL, external, installed by you",
+        },
+    ]
 }
 
 fn read_config(path: &Path) -> Result<serde_json::Value, AcpError> {

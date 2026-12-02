@@ -100,7 +100,13 @@ fn cyberstrike_is_opt_in_external_and_not_a_builtin_preset() {
     assert!(has(&config));
     set_opted_in(&config, "cyberstrike", false).unwrap();
     assert!(!has(&config));
-    assert!(set_opted_in(&config, "claude-code", true).is_err());
+    // A genuinely unknown id is rejected; Claude Code is a known opt-in agent.
+    assert!(set_opted_in(&config, "not-a-real-agent", true).is_err());
+    set_opted_in(&config, "claude-code", true).unwrap();
+    assert!(all_agents(&config)
+        .unwrap()
+        .iter()
+        .any(|a| a.id == "claude-code" && a.command == "claude-code-acp"));
 }
 
 #[test]

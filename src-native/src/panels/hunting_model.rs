@@ -139,7 +139,9 @@ fn harness_rows(
     let mcp = |name: &str| rt.block_on(engine.harness_server_state(name));
     let oc = mcp(opencyber::preset::SERVER_NAME);
     let bb = mcp(bug_bounty::preset::SERVER_NAME);
-    let agent = external::catalog().into_iter().next();
+    let agent = external::catalog()
+        .into_iter()
+        .find(|a| a.spec.id == CYBERSTRIKE);
     let cs_on = external::opted_in(&registry::config_path())
         .iter()
         .any(|i| i == CYBERSTRIKE);
