@@ -101,58 +101,6 @@ impl HadesNativeState {
                 }
                 cx.notify();
             }
-            "up" => {
-                self.terminal.history_prev();
-                cx.notify();
-            }
-            "down" => {
-                self.terminal.history_next();
-                cx.notify();
-            }
-            "left" => {
-                self.terminal.caret_left();
-                cx.notify();
-            }
-            "right" => {
-                self.terminal.caret_right();
-                cx.notify();
-            }
-            "home" => {
-                self.terminal.caret_home();
-                cx.notify();
-            }
-            "end" => {
-                self.terminal.caret_end();
-                cx.notify();
-            }
-            "delete" => {
-                self.terminal.delete();
-                cx.notify();
-            }
-            "backspace" => {
-                self.terminal.backspace();
-                cx.notify();
-            }
-            "a" if ctrl => {
-                self.terminal.caret_home();
-                cx.notify();
-            }
-            "e" if ctrl => {
-                self.terminal.caret_end();
-                cx.notify();
-            }
-            "w" if ctrl => {
-                self.terminal.delete_word_back();
-                cx.notify();
-            }
-            "u" if ctrl => {
-                self.terminal.kill_to_start();
-                cx.notify();
-            }
-            "k" if ctrl => {
-                self.terminal.kill_to_end();
-                cx.notify();
-            }
             "c" if ctrl => {
                 // Interrupt the running block if any; else clear the line.
                 if !self.terminal.interrupt_running_block() {
@@ -160,11 +108,7 @@ impl HadesNativeState {
                 }
                 cx.notify();
             }
-            "l" if ctrl => {
-                self.terminal.clear();
-                self.terminal.clear_blocks();
-                cx.notify();
-            }
+            _ if self.handle_caret_edit_key(key, ctrl, cx) => {}
             "v" | "V" if paste => {
                 if let Some(item) = cx.read_from_clipboard() {
                     if let Some(text) = item.text() {
@@ -181,6 +125,38 @@ impl HadesNativeState {
                 cx.notify();
             }
         }
+        true
+    }
+
+    /// Caret movement and line editing (with their Ctrl combos). Returns true
+    /// when `key` matched one; the caller inserts text for anything else.
+    fn handle_caret_edit_key(
+        &mut self,
+        key: &str,
+        ctrl: bool,
+        cx: &mut Context<crate::HadesAppView>,
+    ) -> bool {
+        match key {
+            "up" => self.terminal.history_prev(),
+            "down" => self.terminal.history_next(),
+            "left" => self.terminal.caret_left(),
+            "right" => self.terminal.caret_right(),
+            "home" => self.terminal.caret_home(),
+            "end" => self.terminal.caret_end(),
+            "delete" => self.terminal.delete(),
+            "backspace" => self.terminal.backspace(),
+            "a" if ctrl => self.terminal.caret_home(),
+            "e" if ctrl => self.terminal.caret_end(),
+            "w" if ctrl => self.terminal.delete_word_back(),
+            "u" if ctrl => self.terminal.kill_to_start(),
+            "k" if ctrl => self.terminal.kill_to_end(),
+            "l" if ctrl => {
+                self.terminal.clear();
+                self.terminal.clear_blocks();
+            }
+            _ => return false,
+        }
+        cx.notify();
         true
     }
 }

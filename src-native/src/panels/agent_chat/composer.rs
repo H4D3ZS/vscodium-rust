@@ -103,13 +103,6 @@ fn render_actions(
     } else {
         model.clone().into()
     };
-    let send_label = if thinking { "Stop" } else { "Send" };
-    let send_color = if thinking || can_send {
-        theme.text_on_accent
-    } else {
-        theme.text_muted
-    };
-
     div()
         .flex()
         .items_center()
@@ -179,49 +172,63 @@ fn render_actions(
                         .child(icon_12(IconName::ChevronDown, theme.text_muted)),
                 ),
         )
-        .child(
-            button("chat-send", theme)
-                .flex_shrink_0()
-                .justify_center()
-                .min_w(px(28.0))
-                .gap_1()
-                .px_1p5()
-                .bg(if thinking {
-                    theme.status_red
-                } else if can_send {
-                    theme.accent
-                } else {
-                    theme.bg_raised
-                })
-                .text_color(send_color)
-                .tooltip(move |window, cx| Tooltip::new(send_label).build(window, cx))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, window, cx| {
-                        if this.state.chat.thinking {
-                            this.state.cancel_ai_turn();
-                        } else if !this.state.chat.composer.trim().is_empty() {
-                            let prompt = this.state.chat.composer.clone();
-                            if let Some(action) = this.state.slash_selection(&prompt) {
-                                this.state.chat.close_pickers();
-                                this.state.run_slash_command(action);
-                            } else {
-                                this.state.send_ai_prompt(&prompt);
-                            }
-                        }
-                        focus_composer(this, window, cx);
-                    }),
-                )
-                .child(icon_14(
-                    if thinking {
-                        IconName::Square
+        .child(send_button(panel, thinking, can_send, theme, cx))
+}
+
+fn send_button(
+    panel: PanelLayout,
+    thinking: bool,
+    can_send: bool,
+    theme: &Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let send_label = if thinking { "Stop" } else { "Send" };
+    let send_color = if thinking || can_send {
+        theme.text_on_accent
+    } else {
+        theme.text_muted
+    };
+    button("chat-send", theme)
+        .flex_shrink_0()
+        .justify_center()
+        .min_w(px(28.0))
+        .gap_1()
+        .px_1p5()
+        .bg(if thinking {
+            theme.status_red
+        } else if can_send {
+            theme.accent
+        } else {
+            theme.bg_raised
+        })
+        .text_color(send_color)
+        .tooltip(move |window, cx| Tooltip::new(send_label).build(window, cx))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, window, cx| {
+                if this.state.chat.thinking {
+                    this.state.cancel_ai_turn();
+                } else if !this.state.chat.composer.trim().is_empty() {
+                    let prompt = this.state.chat.composer.clone();
+                    if let Some(action) = this.state.slash_selection(&prompt) {
+                        this.state.chat.close_pickers();
+                        this.state.run_slash_command(action);
                     } else {
-                        IconName::Send
-                    },
-                    send_color,
-                ))
-                .children(panel.show_send_label.then_some(send_label)),
+                        this.state.send_ai_prompt(&prompt);
+                    }
+                }
+                focus_composer(this, window, cx);
+            }),
         )
+        .child(icon_14(
+            if thinking {
+                IconName::Square
+            } else {
+                IconName::Send
+            },
+            send_color,
+        ))
+        .children(panel.show_send_label.then_some(send_label))
 }
 
 pub(super) fn render_footer(
@@ -231,53 +238,12 @@ pub(super) fn render_footer(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let auto = state.chat.yolo;
-    let policy = if auto {
-        "Auto-approve"
-    } else {
-        "Require approval"
-    };
-    let policy_color = if auto {
-        theme.status_green
-    } else {
-        theme.text_muted
-    };
-    let status = state.inference_health.status.label();
-    let status_color = match state.inference_health.status {
-        InferenceStatus::Connected => theme.status_green,
-        InferenceStatus::Checking => theme.status_yellow,
-        InferenceStatus::Disconnected => theme.status_red,
-    };
-
     div()
         .flex()
         .items_center()
         .min_w_0()
         .gap_1()
-        .child(
-            button("chat-approval", theme)
-                .min_w_0()
-                .px_1()
-                .gap_1()
-                .text_color(policy_color)
-                .tooltip(move |window, cx| Tooltip::new(policy).build(window, cx))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.state.chat.yolo = !this.state.chat.yolo;
-                        this.state.sync_auto_mode();
-                        cx.notify();
-                    }),
-                )
-                .child(icon_12(
-                    if auto { IconName::Check } else { IconName::Eye },
-                    policy_color,
-                ))
-                .children(
-                    panel
-                        .show_policy_label
-                        .then(|| div().min_w_0().truncate().child(policy)),
-                ),
-        )
+        .child(approval_button(auto, panel, theme, cx))
         .child(div().flex_1().min_w_0())
         .child(
             icon_button(
@@ -338,22 +304,68 @@ pub(super) fn render_footer(
                 }),
             ),
         )
-        .child(
-            button("chat-connection", theme)
-                .flex_shrink_0()
-                .px_1p5()
-                .gap_1()
-                .tooltip(move |window, cx| Tooltip::new(status).build(window, cx))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.state.toggle_inference_health();
-                        cx.notify();
-                    }),
-                )
-                .child(div().size(px(6.0)).rounded_full().bg(status_color))
-                .children(panel.show_status_label.then_some(status)),
+        .child(connection_button(state, panel, theme, cx))
+}
+
+fn approval_button(
+    auto: bool,
+    panel: PanelLayout,
+    theme: &Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let policy = if auto { "Auto-approve" } else { "Require approval" };
+    let policy_color = if auto { theme.status_green } else { theme.text_muted };
+    button("chat-approval", theme)
+        .min_w_0()
+        .px_1()
+        .gap_1()
+        .text_color(policy_color)
+        .tooltip(move |window, cx| Tooltip::new(policy).build(window, cx))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.state.chat.yolo = !this.state.chat.yolo;
+                this.state.sync_auto_mode();
+                cx.notify();
+            }),
         )
+        .child(icon_12(
+            if auto { IconName::Check } else { IconName::Eye },
+            policy_color,
+        ))
+        .children(
+            panel
+                .show_policy_label
+                .then(|| div().min_w_0().truncate().child(policy)),
+        )
+}
+
+fn connection_button(
+    state: &HadesNativeState,
+    panel: PanelLayout,
+    theme: &Theme,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let status = state.inference_health.status.label();
+    let status_color = match state.inference_health.status {
+        InferenceStatus::Connected => theme.status_green,
+        InferenceStatus::Checking => theme.status_yellow,
+        InferenceStatus::Disconnected => theme.status_red,
+    };
+    button("chat-connection", theme)
+        .flex_shrink_0()
+        .px_1p5()
+        .gap_1()
+        .tooltip(move |window, cx| Tooltip::new(status).build(window, cx))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.state.toggle_inference_health();
+                cx.notify();
+            }),
+        )
+        .child(div().size(px(6.0)).rounded_full().bg(status_color))
+        .children(panel.show_status_label.then_some(status))
 }
 
 pub(super) fn render_context_picker(

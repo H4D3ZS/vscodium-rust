@@ -42,54 +42,7 @@ pub fn render_marketplace(
         "Suggested language tools"
     };
 
-    let rows: Vec<_> = if searched.is_some() {
-        p.results
-            .iter()
-            .map(|entry| {
-                let name = entry
-                    .display_name
-                    .as_deref()
-                    .filter(|name| !name.is_empty())
-                    .unwrap_or(&entry.name);
-                let mut details = entry.namespace.clone();
-                if entry.download_count > 0 {
-                    details.push_str(&format!(
-                        " · {} downloads",
-                        format_downloads(entry.download_count)
-                    ));
-                }
-                if let Some(rating) = entry.average_rating.filter(|rating| *rating > 0.0) {
-                    details.push_str(&format!(" · ★ {}", format_rating(rating)));
-                }
-                package_row(
-                    entry.id(),
-                    name,
-                    entry.description.as_deref(),
-                    details,
-                    state,
-                    &p.rows,
-                    cx,
-                )
-            })
-            .collect()
-    } else {
-        p.known_ids
-            .iter()
-            .take(16)
-            .filter_map(|id| {
-                let (publisher, name) = id.split_once('.')?;
-                Some(package_row(
-                    id.clone(),
-                    name,
-                    None,
-                    publisher.to_owned(),
-                    state,
-                    &p.rows,
-                    cx,
-                ))
-            })
-            .collect()
-    };
+    let rows = marketplace_rows(state, cx);
 
     div()
         .flex()
@@ -134,6 +87,54 @@ pub fn render_marketplace(
                 .child(p.search_message.clone())
         }))
         .children(rows)
+}
+
+fn marketplace_rows(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> Vec<AnyElement> {
+    let p = panel();
+    if p.searched_query.is_some() {
+        p.results
+            .iter()
+            .map(|entry| {
+                let name = entry
+                    .display_name
+                    .as_deref()
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(&entry.name);
+                let mut details = entry.namespace.clone();
+                if entry.download_count > 0 {
+                    details.push_str(&format!(
+                        " · {} downloads",
+                        format_downloads(entry.download_count)
+                    ));
+                }
+                if let Some(rating) = entry.average_rating.filter(|rating| *rating > 0.0) {
+                    details.push_str(&format!(" · ★ {}", format_rating(rating)));
+                }
+                package_row(
+                    entry.id(),
+                    name,
+                    entry.description.as_deref(),
+                    details,
+                    state,
+                    &p.rows,
+                    cx,
+                )
+                .into_any_element()
+            })
+            .collect()
+    } else {
+        p.known_ids
+            .iter()
+            .take(16)
+            .filter_map(|id| {
+                let (publisher, name) = id.split_once('.')?;
+                Some(
+                    package_row(id.clone(), name, None, publisher.to_owned(), state, &p.rows, cx)
+                        .into_any_element(),
+                )
+            })
+            .collect()
+    }
 }
 
 fn package_row(
