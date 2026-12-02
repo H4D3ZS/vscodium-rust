@@ -94,12 +94,17 @@ pub fn render_right_sidebar_panel(
                 .items_center()
                 .justify_between()
                 .h(px(32.0))
+                .flex_shrink_0()
                 .px_2()
                 .bg(theme.bg_titlebar)
                 .border_b_1()
                 .border_color(theme.border_subtle)
                 .child(
                     div()
+                        .id("agent-thread-tabs")
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_x_scroll()
                         .flex()
                         .flex_row()
                         .items_center()
@@ -108,6 +113,7 @@ pub fn render_right_sidebar_panel(
                             let is_current = idx == state.chat.active_thread;
                             let title = thread.title.clone();
                             div()
+                                .flex_shrink_0()
                                 .flex()
                                 .flex_row()
                                 .items_center()
@@ -142,7 +148,7 @@ pub fn render_right_sidebar_panel(
                                         cx.notify();
                                     }),
                                 )
-                                .child(div().child(title))
+                                .child(div().max_w(px(120.0)).truncate().child(title))
                                 .child(
                                     div()
                                         .p_0p5()
@@ -165,6 +171,14 @@ pub fn render_right_sidebar_panel(
                                 .px_2()
                                 .child("New Chat")
                         }))
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
                         .child(
                             div()
                                 .p_1()
@@ -180,14 +194,7 @@ pub fn render_right_sidebar_panel(
                                     }),
                                 )
                                 .child(icon_14(IconName::Plus, theme.text_subtle)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
+                        )
                         .child(
                             div()
                                 .p_1()

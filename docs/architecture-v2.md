@@ -24,10 +24,11 @@ crates/
   core/        shared types, errors, config, event bus, Capped<T>, safe_io
   ai/          InferenceBackend trait: Lemonade (primary, AMD-first), UnslothMlx (Mac), LlamaCpp (fallback)
                agent loop split into plan / act / observe / verify steps; Tool trait + registry
-  acp/         ACP client (host Claude Code / Gemini / Codex) + server (expose built-in agent)
+  acp/         ACP client (host installed harnesses) + server (expose built-in agent)
   mcp/         MCP client for tool servers (OpenCyber)
   knowledge/   KnowledgeProvider trait: Akashic, Kortex retrieval, turbovec index
-  editor/      buffer, undo, LanguageService trait (LSP), CompletionProvider trait (LSP + AI)
+  editor/      document buffer, undo, cursor, tokenizer, LSP and completion providers
+               headless crate, consumed directly by src-native
   terminal/    pty, vt parser, blocks
   vcs/         git
   search/      tgrep core
@@ -43,6 +44,11 @@ mobile/        Flutter app (GPLv3), talks to the same backends over HTTP/ACP
 ```
 
 Dependency direction: `app → feature crates → core`. Feature crates never depend on `app` or on each other's internals; shared contracts live in `core`.
+
+The editor crate owns document revisions. Native formatting jobs carry the path,
+editor pane, and revision of the document they started from. The native shell
+applies the result only if that snapshot still exists. The engine re-exports
+the editor crate for existing consumers of `engine::domain::shell::editor_engine`.
 
 ## State management
 

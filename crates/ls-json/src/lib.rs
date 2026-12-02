@@ -15,6 +15,7 @@ fn is_jsonc(path: &str) -> bool {
     let name = p.rsplit('/').next().unwrap_or("");
     p.ends_with(".jsonc")
         || p.ends_with(".json5")
+        || p.ends_with(".code-workspace")
         || name.starts_with("tsconfig")
         || name.starts_with("jsconfig")
         || name.starts_with(".eslintrc")

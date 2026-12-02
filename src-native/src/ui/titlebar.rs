@@ -8,6 +8,10 @@ pub fn render_titlebar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
+    let window_width = state.layout.last_window_w;
+    use crate::ui::responsive::SizeClass;
+    let compact = SizeClass::from_width(window_width) != SizeClass::Expanded;
+    let search_hint = window_width >= 1440.0;
     let workspace_label = state
         .workspace
         .root
@@ -21,6 +25,8 @@ pub fn render_titlebar(
         .flex_row()
         .items_center()
         .justify_between()
+        .gap_2()
+        .flex_shrink_0()
         .h(px(36.0))
         .w_full()
         .bg(theme.bg_titlebar)
@@ -46,12 +52,15 @@ pub fn render_titlebar(
                 .flex_row()
                 .items_center()
                 .gap_2()
+                .min_w_0()
+                .max_w(relative(if compact { 0.32 } else { 0.42 }))
                 // App Logo Icon
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .justify_center()
+                        .flex_shrink_0()
                         .w(px(20.0))
                         .h(px(20.0))
                         .child(img(get_app_icon()).w(px(18.0)).h(px(18.0))),
@@ -59,12 +68,16 @@ pub fn render_titlebar(
                 // Menus
                 .child(
                     div()
+                        .id("titlebar-menus")
+                        .min_w_0()
+                        .overflow_x_scroll()
                         .flex()
                         .flex_row()
                         .items_center()
                         .gap_0p5()
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -135,6 +148,7 @@ pub fn render_titlebar(
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -142,15 +156,19 @@ pub fn render_titlebar(
                                 .cursor_pointer()
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.toggle_find_bar();
-                                        cx.notify();
+                                    cx.listener(|this, _event, window, cx| {
+                                        if this.state.find.open {
+                                            this.close_editor_find(window, cx);
+                                        } else {
+                                            this.open_editor_find(window, cx);
+                                        }
                                     }),
                                 )
                                 .child("Edit"),
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -173,6 +191,8 @@ pub fn render_titlebar(
                                                     "Cut",
                                                 )
                                                 .with_shortcut("Ctrl+X"),
+                                                crate::ui::context_menu::ContextMenuItem::action("Paste")
+                                                    .with_shortcut(if cfg!(target_os = "macos") { "⌘V" } else { "Ctrl+V" }),
                                                 crate::ui::context_menu::ContextMenuItem::separator(
                                                 ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
@@ -188,6 +208,7 @@ pub fn render_titlebar(
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -237,6 +258,7 @@ pub fn render_titlebar(
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -253,6 +275,7 @@ pub fn render_titlebar(
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -292,6 +315,7 @@ pub fn render_titlebar(
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -337,6 +361,7 @@ pub fn render_titlebar(
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .px_2()
                                 .py_0p5()
                                 .rounded(px(4.0))
@@ -354,7 +379,7 @@ pub fn render_titlebar(
                 ),
         )
         // Draggable spacer between Left menus and Center pill
-        .child(div().flex_1().h_full().cursor_move().on_mouse_down(
+        .child(div().flex_1().min_w_0().h_full().cursor_move().on_mouse_down(
             MouseButton::Left,
             cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
                 if event.click_count == 2 {
@@ -371,7 +396,10 @@ pub fn render_titlebar(
                 .flex_row()
                 .items_center()
                 .justify_center()
-                .w(px(440.0))
+                .flex_1()
+                .flex_basis(px(340.0))
+                .min_w(px(80.0))
+                .max_w(px(440.0))
                 .h(px(26.0))
                 .bg(theme.pill_bg)
                 .border_1()
@@ -393,27 +421,35 @@ pub fn render_titlebar(
                         .flex_row()
                         .items_center()
                         .justify_between()
+                        .gap_2()
                         .w_full()
+                        .min_w_0()
                         .child(
                             div()
                                 .flex()
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(ui_icon(IconName::Search, 12.0, theme.text_muted))
+                                .min_w_0()
+                                .flex_1()
+                                .child(div().flex_shrink_0().child(ui_icon(IconName::Search, 12.0, theme.text_muted)))
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme.text_primary)
+                                        .min_w_0()
+                                        .truncate()
                                         .child(workspace_label),
                                 )
-                                .child(
+                                .children(search_hint.then(|| {
                                     div()
+                                        .min_w_0()
+                                        .truncate()
                                         .text_xs()
                                         .text_color(theme.text_subtle)
-                                        .child("Search files, symbols, commands"),
-                                ),
+                                        .child("Search files, symbols, commands")
+                                })),
                         )
                         .child(
                             div()
@@ -423,12 +459,13 @@ pub fn render_titlebar(
                                 .bg(rgba(0xffffff14))
                                 .text_xs()
                                 .text_color(theme.text_muted)
+                                .flex_shrink_0()
                                 .child("Ctrl+P"),
                         ),
                 ),
         )
         // Draggable spacer between Center pill and Right controls
-        .child(div().flex_1().h_full().cursor_move().on_mouse_down(
+        .child(div().flex_1().min_w_0().h_full().cursor_move().on_mouse_down(
             MouseButton::Left,
             cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
                 if event.click_count == 2 {
@@ -443,6 +480,7 @@ pub fn render_titlebar(
             div()
                 .flex()
                 .flex_row()
+                .flex_shrink_0()
                 .items_center()
                 .gap_2()
                 // Settings / Manage Gear Icon (exact TypeScript TitleBar parity)
@@ -673,13 +711,13 @@ pub fn render_titlebar(
                             }),
                         )
                         .child(icon_12(IconName::Bot, theme.accent))
-                        .child(
+                        .children((!compact).then(|| {
                             div()
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_primary)
-                                .child("AI Agent"),
-                        )
+                                .child("AI Agent")
+                        }))
                         .child(icon_12(IconName::Plus, theme.text_muted)),
                 )
                 // Window Control Buttons (Minimize, Maximize, Close)

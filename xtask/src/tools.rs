@@ -4,7 +4,7 @@
 
 use crate::{fail, on_path, repo_root, run};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Build our tgrep fork from the submodule and stage it for the installer
@@ -25,7 +25,7 @@ pub fn tgrep() {
         let stage = root.join("crates/engine/bundles/tgrep");
         std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
         let dest = stage.join(name);
-        std::fs::copy(&built, &dest).map_err(|e| format!("copy {}: {e}", built.display()))?;
+        crate::staging::copy_for_release(&built, &dest).map_err(|e| format!("copy {}: {e}", built.display()))?;
         println!("OK: {}", dest.display());
         run(Command::new(&dest).arg("--version"))
     })();
@@ -34,45 +34,70 @@ pub fn tgrep() {
     }
 }
 
-/// Native language servers staged for the IDE (`crates/engine/binaries/lsp/`), where
-/// `lsp_native::resolve_exe` finds them: `(crate dir, binary name)`.
+/// Workspace packages and their standalone Rust language-server binaries.
 const NATIVE_LS: &[(&str, &str)] = &[
-    ("crates/ls-json", "vscodium-json-ls"),
-    ("crates/ls-yaml", "vscodium-yaml-ls"),
-    ("crates/ls-css", "vscodium-css-ls"),
-    ("crates/ls-html", "vscodium-html-ls"),
+    ("ls-json", "vscodium-json-ls"),
+    ("ls-yaml", "vscodium-yaml-ls"),
+    ("ls-css", "vscodium-css-ls"),
+    ("ls-html", "vscodium-html-ls"),
 ];
 
-/// `cargo xtask build-ls`: release-build the native JSON, YAML, CSS and HTML servers
-/// (workspace members) and copy them next to the other
-/// bundled servers. Pure Rust, no Node.
-pub fn build_ls() {
-    let root = repo_root();
-    let stage = root.join("crates/engine/binaries/lsp");
-    let r = (|| {
-        std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
-        for (dir, bin) in NATIVE_LS {
-            let out = Command::new("cargo")
-                .args(["build", "--release", "--message-format=json-render-diagnostics", "--manifest-path"])
-                .arg(root.join(dir).join("Cargo.toml"))
-                .env("CARGO_SHARED_DEPS", "0")
-                .stderr(std::process::Stdio::inherit())
-                .output()
-                .map_err(|e| format!("cargo: {e}"))?;
-            if !out.status.success() {
-                return Err(format!("cargo build failed for {dir}"));
+/// Build all native servers once for a host or release target. The compiler
+/// message stream is authoritative even when Cargo changes its target directory.
+pub(crate) fn build_ls_artifacts(
+    root: &Path,
+    target: Option<&str>,
+) -> Result<Vec<(String, PathBuf)>, String> {
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let mut cargo = Command::new("cargo");
+    cargo
+        .args(["build", "--locked", "--release", "--bins", "--message-format=json-render-diagnostics"])
+        .current_dir(root)
+        .env("CARGO_SHARED_DEPS", "0")
+        .stderr(std::process::Stdio::inherit());
+    for (package, _) in NATIVE_LS {
+        cargo.args(["-p", package]);
+    }
+    if let Some(target) = target {
+        cargo.args(["--target", target]);
+    }
+    let out = cargo.output().map_err(|e| format!("cargo: {e}"))?;
+    if !out.status.success() {
+        // Render compiler errors from Cargo's JSON message stream.
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            if let Ok(message) = serde_json::from_str::<Value>(line) {
+                if let Some(rendered) = message["message"]["rendered"].as_str() {
+                    eprint!("{rendered}");
+                }
             }
-            let built = executable_of(&String::from_utf8_lossy(&out.stdout), bin).ok_or_else(|| format!("no `{bin}` artifact reported by cargo"))?;
-            let name = format!("{bin}{}", std::env::consts::EXE_SUFFIX);
-            let dest = stage.join(&name);
-            std::fs::copy(&built, &dest).map_err(|e| format!("copy {built}: {e}"))?;
-            println!("OK: {}", dest.display());
-            // stdin closed: a server that ignores --version sees EOF and exits instead of blocking.
-            run(Command::new(&dest).arg("--version").stdin(std::process::Stdio::null()))?;
         }
-        Ok(())
-    })();
-    if let Err(e) = r {
+        return Err("cargo build failed for native language servers".into());
+    }
+    let messages = String::from_utf8_lossy(&out.stdout);
+    NATIVE_LS.iter().map(|&(_, bin)| {
+        let built = executable_of(&messages, bin)
+            .ok_or_else(|| format!("no `{bin}` artifact reported by cargo"))?;
+        Ok((format!("{bin}{suffix}"), PathBuf::from(built)))
+    }).collect()
+}
+
+pub(crate) fn stage_native_ls(root: &Path) -> Result<(), String> {
+    let artifacts = build_ls_artifacts(root, None)?;
+    let stage = root.join("crates/engine/binaries/lsp");
+    std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+    for (name, built) in artifacts {
+        let dest = stage.join(name);
+        crate::staging::copy_for_release(&built, &dest)
+            .map_err(|e| format!("copy {}: {e}", built.display()))?;
+        println!("OK: {}", dest.display());
+        run(Command::new(&dest).arg("--version").stdin(std::process::Stdio::null()))?;
+    }
+    Ok(())
+}
+
+/// `cargo xtask build-ls` stages the native servers next to the IDE's other bundled tools.
+pub fn build_ls() {
+    if let Err(e) = stage_native_ls(&repo_root()) {
         fail(&e);
     }
 }

@@ -139,7 +139,6 @@ impl HadesNativeState {
             self.terminal.sessions.clear();
             self.terminal.pty = None;
             self.terminal.active_idx = 0;
-            self.terminal.lines.clear();
             self.terminal.clear_blocks();
             self.spawn_terminal(None);
 
@@ -200,7 +199,6 @@ impl HadesNativeState {
         self.terminal.sessions.clear();
         self.terminal.pty = None;
         self.terminal.active_idx = 0;
-        self.terminal.lines.clear();
         self.terminal.clear_blocks();
         if home.is_dir() {
             self.spawn_terminal(None);

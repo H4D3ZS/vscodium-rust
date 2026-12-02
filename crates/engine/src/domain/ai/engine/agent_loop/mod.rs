@@ -13,6 +13,7 @@ mod prompt;
 mod prompt_parts;
 mod route;
 mod setup;
+mod source_review;
 pub(crate) mod slash;
 mod state;
 mod stream;

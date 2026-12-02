@@ -22,4 +22,7 @@
 #[path = "app.rs"]
 mod app;
 mod input_box_exec;
+mod theme_import;
+mod theme_ports;
+mod workspace_tasks;
 pub use app::*;

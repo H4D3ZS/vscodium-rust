@@ -146,9 +146,8 @@ impl TerminalState {
     }
 
     pub fn clear(&mut self) {
-        self.lines.clear();
+        self.reset_screen();
         self.input.clear();
-        self.active_prompt.clear();
         if let Some(pty) = self.active_pty() {
             pty.clear();
         }
@@ -162,27 +161,27 @@ impl TerminalState {
     }
 
     pub fn kill_idx(&mut self, idx: usize) {
-        if self.sessions.len() > 1 && idx < self.sessions.len() {
-            self.sessions.remove(idx);
-            if self.active_idx >= self.sessions.len() {
-                self.active_idx = self.sessions.len().saturating_sub(1);
-            }
-            self.pty = self.sessions.get(self.active_idx).cloned();
-            self.lines.clear();
-            self.synced_revision = 0;
-        } else if let Some(sess) = self.sessions.first() {
-            sess.clear();
-            self.lines.clear();
+        if idx >= self.sessions.len() {
+            return;
         }
+        self.sessions.remove(idx);
+        if idx < self.active_idx || self.active_idx == self.sessions.len() {
+            self.active_idx = self.active_idx.saturating_sub(1);
+        }
+        self.pty = self.sessions.get(self.active_idx).cloned();
+        self.reset_screen();
     }
 
     pub fn select(&mut self, idx: usize) {
-        if idx < self.sessions.len() {
+        if let Some(session) = self.sessions.get(idx) {
             self.active_idx = idx;
-            self.pty = Some(self.sessions[idx].clone());
-            self.lines.clear();
-            self.synced_revision = 0;
+            self.pty = Some(session.clone());
+            self.reset_screen();
         }
+    }
+
+    fn reset_screen(&mut self) {
+        self.synced_revision = 0;
     }
 
     /// Apply background command output: live snapshots, then final output and

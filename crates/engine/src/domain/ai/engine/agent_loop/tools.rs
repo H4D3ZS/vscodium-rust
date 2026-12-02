@@ -291,6 +291,14 @@ impl Sentient {
             sub!(self.record_result(st, &mut tr, iteration).await?);
 
             sub!(self.track_edits(st, &mut tr).await?);
+
+            if tool_calls.len() == 1 && tr.tool_name == "write_to_file"
+                && tr.tool_result.as_ref().is_ok_and(|result| result["changed"].as_bool() == Some(false))
+                && crate::agent_harness::detect_stuck_loop(&st.recent_tool_calls)
+            {
+                st.final_text = "I stopped after the model repeatedly requested a write that left the file unchanged. Review any edits already made before retrying.".into();
+                return self.finalize_answer(st).await;
+            }
         }
 
         // Compress old tool results for small models to prevent context overflow.

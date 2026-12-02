@@ -19,9 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [src-native, crates/engine, crates/core, crates/terminal, crates/sentinel, crates/mobhunt, crates/mobile-tools]
+        crate: [src-native, crates/engine, crates/editor, crates/core, crates/terminal, crates/sentinel, crates/mobhunt, crates/mobile-tools]
     steps:
       - uses: actions/checkout@v4.2.2
+      - name: Initialize the Cargo path dependency
+        run: git submodule update --init --depth 1 -- third_party/craft-anything
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -37,6 +39,14 @@ jobs:
         run: cargo xtask setup --only hermes-skills,bounty-skills,cyber-skills
       - name: test
         run: cargo test --manifest-path ${{ matrix.crate }}/Cargo.toml ${{ matrix.crate == 'crates/engine' && '--lib' || '' }}
+      - name: native language server smoke test
+        if: matrix.crate == 'crates/editor'
+        env:
+          VSCODIUM_TEST_NATIVE_LSP: '1'
+          VSCODIUM_LS_OFFLINE: '1'
+        run: |
+          cargo xtask build-ls
+          cargo test -p editor --locked --test language_servers
       - name: engine binaries + ACP server test
         if: matrix.crate == 'crates/engine'
         run: |

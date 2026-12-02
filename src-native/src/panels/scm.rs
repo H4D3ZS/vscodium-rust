@@ -736,6 +736,12 @@ fn render_changes_tab(
                             div()
                                 .flex_1()
                                 .text_xs()
+                                .cursor_text()
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                    this.state.layout.focused = crate::app_state::FocusedPanel::Explorer;
+                                    window.focus(&this.focus_handle, cx);
+                                    cx.notify();
+                                }))
                                 .text_color(if scm.commit_message.is_empty() {
                                     theme.text_subtle
                                 } else {

@@ -4,12 +4,12 @@ Any AI coding agent can do the port: copy `docs/extension-port/AGENTS.md` into t
 
 ## Decision tree
 
-1. **Only data contributions (themes, icon themes, grammars, snippets, language configuration, keybindings), no `main`.** No port. Tier 1 loads it from Open VSX.
+1. **Only data contributions (themes, icon themes, grammars, snippets, language configuration, keybindings), no `main`.** For a built-in native theme, map the licensed upstream palette by hand into `src-native/src/theme_ports.rs`. Keep stable settings IDs, test key colors, and record the source revision and license in `NOTICE`. The Open VSX loader also handles supported data contributions.
 2. **Starts a language server** (`vscode-languageclient`). No port. Tier 2 launches the server; make sure it is declared or bundled.
 3. **Logic in the `vscode` JS API** (commands, providers, diagnostics, status bar). Port to a `.rs-vsix`.
 4. **Needs webviews, terminals, debug adapters, SCM providers or notebooks.** Not supported (last table).
 
-Tiers 1 and 2 are planned, not shipped.
+Color themes and approved language servers are available. Check [extension compatibility](extensions.md#vs-code-compatibility) for the status of other data contributions.
 
 ## License first
 

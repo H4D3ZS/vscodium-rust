@@ -37,15 +37,19 @@ pub fn render_editor_pane(
             .size_full()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _event, _window, cx| {
-                    this.state.layout.focused = FocusedPanel::Editor;
-                    this.state.focus_pane(pane_idx);
+                cx.listener(move |this, _event, window, cx| {
+                    this.dismiss_signature_help(cx);
+                    this.focus_editor_pane(pane_idx, window, cx);
                     cx.notify();
                 }),
             )
             .child(render_active_editor_tab(
                 tab,
+                pane_idx,
                 is_focused,
+                state.lang.signature_help.as_ref()
+                    .filter(|_| is_focused)
+                    .and_then(|help| help.render(tab, pane_idx, theme)),
                 &state.lang.hover_info,
                 state.lang.hover_row,
                 &state.lang.code_actions,
@@ -56,7 +60,6 @@ pub fn render_editor_pane(
                 &state.lang.bracket_pairs,
                 &state.lang.multi_cursor,
                 &state.debug,
-                &state.find.query,
                 &state.markdown_preview,
                 &state.lang.minimap_hover,
                 theme,
@@ -69,9 +72,8 @@ pub fn render_editor_pane(
         .size_full()
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |this, _event, _window, cx| {
-                this.state.layout.focused = FocusedPanel::Editor;
-                this.state.focus_pane(pane_idx);
+            cx.listener(move |this, _event, window, cx| {
+                this.focus_editor_pane(pane_idx, window, cx);
                 cx.notify();
             }),
         )
@@ -81,7 +83,9 @@ pub fn render_editor_pane(
 
 fn render_active_editor_tab(
     tab: &OpenTab,
+    pane_idx: usize,
     is_focused: bool,
+    signature_help: Option<AnyElement>,
     hover_info: &Option<HoverInfo>,
     hover_row: usize,
     code_actions: &crate::editor::engine::code_actions::CodeActionState,
@@ -92,7 +96,6 @@ fn render_active_editor_tab(
     bracket_pair_state: &BracketPairState,
     multi_cursor_state: &MultiCursorState,
     debug: &crate::panels::DebugState,
-    find_query: &str,
     markdown_preview: &crate::panels::MarkdownPreviewState,
     minimap_hover: &Option<(usize, f32)>,
     theme: &Theme,
@@ -566,7 +569,7 @@ fn render_active_editor_tab(
                                 .pr_2()
                                 .items_end()
                                 .text_sm()
-                                .font_family("Cascadia Code, Consolas, monospace")
+                                .font_family(crate::ui::fonts::EDITOR_FAMILY)
                                 .text_color(theme.text_subtle)
                                 .children((scroll_row..end_row).map(|line_idx| {
                                     let num = line_idx + 1;
@@ -683,8 +686,9 @@ fn render_active_editor_tab(
                                 .flex_col()
                                 .flex_1()
                                 .pl_2()
-                                .text_sm()
-                                .font_family("Cascadia Code, Consolas, monospace")
+                                .text_size(px(crate::ui::fonts::EDITOR_FONT_SIZE))
+                                .font_family(crate::ui::fonts::EDITOR_FAMILY)
+                                .font_features(crate::ui::fonts::editor_features())
                                 .children((scroll_row..end_row).map(|line_idx| {
                                     if tab.model.folding.is_line_hidden(line_idx) {
                                         return div().into_any_element();
@@ -831,7 +835,7 @@ fn render_active_editor_tab(
                                                         .top(px(1.0))
                                                         .bottom(px(1.0))
                                                         .w(px(sel_width.max(3.0)))
-                                                        .bg(rgba(0x3b82f644))
+                                                        .bg(theme.editor_selection)
                                                         .rounded(px(2.0))
                                                 }))
                                                 // Passive Word Occurrence Highlights
@@ -887,8 +891,9 @@ fn render_active_editor_tab(
                 )
                 // Floating IntelliSense Completion Popup
                 .children(tab.model.completions.is_open.then(|| {
-                    render_completion_popup(&tab.model.completions, cursor_row, cursor_col, scroll_row, theme, cx)
+                    render_completion_popup(&tab.model.completions, pane_idx, cursor_row, cursor_col, scroll_row, theme, cx)
                 }))
+                .children(signature_help)
                 // Floating Quick Fix / Code Action Menu (Ctrl+.)
                 .children(code_actions.is_open.then(|| {
                     render_code_action_menu(code_actions, cursor_row, cursor_col, scroll_row, theme, cx)
@@ -945,42 +950,17 @@ fn render_active_editor_tab(
                 )
                 // Interactive Monaco Minimap Column
                 .children((minimap.enabled).then(|| {
-                    let (error_lines, warning_lines): (Vec<usize>, Vec<usize>) = {
-                        let mut errs = Vec::new();
-                        let mut warns = Vec::new();
-                        for d in &tab.model.diagnostics {
-                            match d.severity {
-                                crate::editor::engine::DiagnosticSeverity::Error => errs.push(d.row),
-                                crate::editor::engine::DiagnosticSeverity::Warning => warns.push(d.row),
-                                _ => {}
-                            }
-                        }
-                        (errs, warns)
-                    };
-
-                    let search_match_lines: Vec<usize> = if !find_query.is_empty() {
-                        let q = find_query.to_lowercase();
-                        tab.lines
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(idx, line)| {
-                                if line.to_lowercase().contains(&q) {
-                                    Some(idx)
-                                } else {
-                                    None
-                                }
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
+                    let error_lines: Vec<_> = tab.model.diagnostics.iter()
+                        .filter(|marker| marker.severity == crate::editor::engine::DiagnosticSeverity::Error)
+                        .map(|marker| marker.row)
+                        .collect();
 
                     let track_lines = minimap.compute_lines(
                         &tab.lines,
                         cursor_row,
                         &error_lines,
-                        &warning_lines,
-                        &search_match_lines,
+                        &[],
+                        &[],
                         80,
                     );
 
@@ -1091,7 +1071,7 @@ fn render_active_editor_tab(
                                             .overflow_hidden()
                                             .text_size(px(3.5))
                                             .line_height(px(4.0))
-                                            .font_family("Cascadia Code, Consolas, monospace")
+                                            .font_family(crate::ui::fonts::EDITOR_FAMILY)
                                             .children(toks.iter().map(|tok| {
                                                 let col = match tok.token_type {
                                                     crate::editor::engine::tokenizer::TokenType::Keyword => theme.syn_keyword,
@@ -1100,7 +1080,7 @@ fn render_active_editor_tab(
                                                     crate::editor::engine::tokenizer::TokenType::String => theme.syn_string,
                                                     crate::editor::engine::tokenizer::TokenType::Comment => theme.syn_comment,
                                                     crate::editor::engine::tokenizer::TokenType::Number => theme.syn_number,
-                                                    crate::editor::engine::tokenizer::TokenType::Plain => theme.text_primary,
+                                                    crate::editor::engine::tokenizer::TokenType::Plain => theme.editor_foreground,
                                                     _ => theme.text_muted,
                                                 };
                                                 div()
@@ -1113,7 +1093,7 @@ fn render_active_editor_tab(
                                             .overflow_hidden()
                                             .text_size(px(3.5))
                                             .line_height(px(4.0))
-                                            .font_family("Cascadia Code, Consolas, monospace")
+                                            .font_family(crate::ui::fonts::EDITOR_FAMILY)
                                             .text_color(if is_curr { theme.accent } else { theme.text_muted.opacity(0.7) })
                                             .child(line_text.to_string())
                                             .into_any_element()
@@ -1227,7 +1207,7 @@ fn render_monaco_line(
             TokenType::Comment => theme.syn_comment,
             TokenType::Macro => theme.accent,
             TokenType::Operator | TokenType::Punctuation => theme.text_muted,
-            TokenType::Plain => theme.text_primary,
+            TokenType::Plain => theme.editor_foreground,
         };
 
         if !has_bracket && !has_inlay && !has_ghost && !has_squiggle {
@@ -1346,6 +1326,7 @@ fn render_monaco_line(
 
 fn render_completion_popup(
     completions: &crate::editor::engine::CompletionState,
+    pane_idx: usize,
     cursor_row: usize,
     cursor_col: usize,
     scroll_row: usize,
@@ -1410,7 +1391,6 @@ fn render_completion_popup(
                         );
                     }
                     let is_sel = idx == completions.selected_index;
-                    let insert_text = item.insert_text.clone();
                     children.push(
                         div()
                             .flex()
@@ -1434,11 +1414,12 @@ fn render_completion_popup(
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _e, _w, cx| {
+                                    this.state.layout.focused = FocusedPanel::Editor;
+                                    this.state.focus_pane(pane_idx);
                                     if let Some(tab) = this.state.active_tab_mut() {
-                                        tab.insert_char(' ');
-                                        tab.model.insert_text(&insert_text);
-                                        tab.model.completions.close();
+                                        tab.accept_completion(idx);
                                     }
+                                    cx.stop_propagation();
                                     cx.notify();
                                 }),
                             )
@@ -1559,7 +1540,7 @@ fn render_hover_tooltip(
                 .px_3()
                 .py_1()
                 .text_xs()
-                .font_family("Cascadia Code, Consolas, monospace")
+                .font_family(crate::ui::fonts::EDITOR_FAMILY)
                 .text_color(theme.syn_function)
                 .bg(theme.bg_card)
                 .border_b_1()
@@ -1708,7 +1689,7 @@ fn render_empty_editor(theme: &Theme) -> AnyElement {
                                         .border_1()
                                         .border_color(theme.border_subtle)
                                         .text_xs()
-                                        .font_family("Cascadia Code, Consolas, monospace")
+                                        .font_family(crate::ui::fonts::EDITOR_FAMILY)
                                         .text_color(theme.text_subtle)
                                         .child(shortcut),
                                 )
@@ -2207,7 +2188,7 @@ fn render_minimap_magnifier(
                 .flex_col()
                 .p_2()
                 .bg(theme.bg_editor)
-                .font_family("Cascadia Code, Consolas, monospace")
+                .font_family(crate::ui::fonts::EDITOR_FAMILY)
                 .text_sm()
                 .children((start_row..end_row).map(|r| {
                     let is_target = r == hover_line;
@@ -2318,7 +2299,7 @@ fn render_sticky_scroll_headers(
                         .justify_end()
                         .bg(theme.bg_editor)
                         .text_sm()
-                        .font_family("Cascadia Code, Consolas, monospace")
+                        .font_family(crate::ui::fonts::EDITOR_FAMILY)
                         .text_color(theme.text_subtle)
                         .child(format!("{}", row + 1)),
                 )
@@ -2343,7 +2324,7 @@ fn render_sticky_scroll_headers(
                         .child(
                             div()
                                 .text_sm()
-                                .font_family("Cascadia Code, Consolas, monospace")
+                                .font_family(crate::ui::fonts::EDITOR_FAMILY)
                                 .text_color(theme.text_primary)
                                 .child(text),
                         ),

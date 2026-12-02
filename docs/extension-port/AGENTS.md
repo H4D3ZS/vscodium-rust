@@ -16,9 +16,9 @@ A `.rs-vsix` is a zip of Rust source (a Cargo package depending on `extension-sd
 
 ## 3. Classify the tier
 
-- Only data contributions (themes, icon themes, grammars, snippets, language configuration, keybindings), no `main`: STOP. No port needed (tier 1, Open VSX). Say so in `PORTING.md`.
+- Only data contributions (themes, icon themes, grammars, snippets, language configuration, keybindings), no `main`: check the native compatibility list. For a requested built-in color theme, hand-map the upstream palette in `src-native/src/theme_ports.rs`, preserve a stable ID and record the license. Supported Open VSX data contributions can also be imported.
 - Only starts a language server: STOP. Tier 2 (LSP). Check the server is declared or bundled; say so in `PORTING.md`.
-- Logic in the `vscode` API: continue.
+- Logic in the `vscode` API: continue. When an editor operation needs an API the SDK lacks, consider a native workbench command and preserve the upstream ID when the behavior matches.
 - Webviews, terminal, debug adapters, SCM providers, notebooks: unsupported. Port the rest and list them.
 
 ## 4. Scaffold

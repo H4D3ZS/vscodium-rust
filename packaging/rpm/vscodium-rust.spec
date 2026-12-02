@@ -48,10 +48,13 @@ Features include:
 %autosetup -n %{name}-%{version}
 
 %build
-cargo build --release -p vscodium-rust
+cargo build --release -p vscodium-rust -p ls-json -p ls-yaml -p ls-css -p ls-html
 
 %install
 install -Dm 755 target/release/vscodium-rust %{buildroot}%{_bindir}/vscodium-rust
+for lang in json yaml css html; do
+    install -Dm 755 target/release/vscodium-${lang}-ls %{buildroot}%{_bindir}/vscodium-${lang}-ls
+done
 
 # IP Panel wrapper script
 install -Dm 755 /dev/stdin %{buildroot}%{_bindir}/vscodium-ip-panel << 'EOF'
@@ -70,9 +73,11 @@ install -Dm 644 packaging/debian/vscodium-rust.metainfo.xml %{buildroot}%{_datad
 
 %files
 %license LICENSE
+%license src-native/assets/fonts/licenses/*.txt
 %doc README.md
 %{_bindir}/vscodium-rust
 %{_bindir}/vscodium-ip-panel
+%{_bindir}/vscodium-*-ls
 %{_datadir}/applications/vscodium-rust.desktop
 %{_datadir}/icons/hicolor/512x512/apps/vscodium-rust.png
 %{_datadir}/metainfo/vscodium-rust.metainfo.xml

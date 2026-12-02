@@ -1,10 +1,10 @@
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
-use ::engine::domain::terminal::vt::Color;
 use crate::domain::terminal::{WarpEvent, WARP_EVENT_QUEUE};
+use ::engine::domain::terminal::vt::Terminal;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -47,41 +47,25 @@ fn signal_group(pgrp: Option<i32>, signal: i32) {
     }
 }
 
-/// A run of text sharing one style, as the renderer wants it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextRun {
-    pub text: String,
-    pub fg: Color,
-    /// Packed `vt::Attrs` bits.
-    pub attrs: u8,
-}
+mod screen;
 
 pub struct NativePtySession {
     pub id: String,
     pub title: String,
     pub writer: Arc<Mutex<Box<dyn Write + Send>>>,
-    /// The bundled **session** — which owns the emulator.
-    ///
-    /// Was a bare `vt::Terminal`, which meant a full-screen program running on
-    /// this PTY had a *second* emulator and a second scrollback, separate from
-    /// the session's. One session, one screen.
-    ///
-    /// This replaced a hand-rolled line accumulator that locked a mutex and
-    /// cloned a `String` for *every character* of output, dropped multi-byte
-    /// characters split across reads, and could not interpret an escape
-    /// sequence — so `cargo`'s progress bars and anything coloured arrived as
-    /// visible `[2K[1G` garbage.
-    pub session: Arc<Mutex<::engine::domain::terminal::session::Session>>,
-    /// The line being typed, kept for the callers that read it directly.
-    pub active_prompt: Arc<Mutex<String>>,
+    /// The PTY child owns the prompt and line editing.
+    pub(crate) grid: Arc<Mutex<Terminal>>,
+    pub(crate) initial_directory: PathBuf,
+    connected: Arc<AtomicBool>,
     /// Changes whenever the screen does, so the UI can skip copying it.
     revision: Arc<AtomicU64>,
-    process: Option<PtyChild>,
+    process: Option<Mutex<PtyChild>>,
 }
 
 impl Drop for NativePtySession {
     fn drop(&mut self) {
         if let Some(process) = self.process.take() {
+            let process = process.into_inner().unwrap_or_else(|error| error.into_inner());
             let _ = thread::Builder::new()
                 .name("pty-reaper".to_string())
                 .spawn(move || process.shutdown());
@@ -93,8 +77,8 @@ impl Drop for NativePtySession {
 fn spawn_pty_reader(
     title: &str,
     mut reader: Box<dyn Read + Send>,
-    session: Arc<Mutex<::engine::domain::terminal::session::Session>>,
-    active_prompt: Arc<Mutex<String>>,
+    grid: Arc<Mutex<Terminal>>,
+    connected: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
 ) -> Result<(), String> {
     thread::Builder::new()
@@ -108,22 +92,27 @@ fn spawn_pty_reader(
                         // character. The emulator carries an incomplete
                         // UTF-8 sequence or a half-finished escape across
                         // chunk boundaries itself.
-                        if let Ok(mut t) = session.lock() {
+                        if let Ok(mut t) = grid.lock() {
                             t.feed(&buf[..n]);
-                            let (row, _) = t.term.cursor();
-                            let line = t.term.row_text(row);
-                            if let Ok(mut p) = active_prompt.lock() {
-                                *p = line;
-                            }
                             revision.store(next_revision(), Ordering::Release);
                         }
                     }
                     _ => break,
                 }
             }
+            connected.store(false, Ordering::Release);
+            revision.store(next_revision(), Ordering::Release);
         })
         .map(|_| ())
         .map_err(|e| format!("Failed to spawn reader thread: {e}"))
+}
+
+fn set_terminal_environment(cmd: &mut CommandBuilder) {
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    cmd.env("TERM_PROGRAM", "vscodium-rust");
+    cmd.env_remove("TERM_PROGRAM_VERSION");
+    cmd.env_remove("TERM_SESSION_ID");
 }
 
 impl NativePtySession {
@@ -149,16 +138,6 @@ impl NativePtySession {
     }
 
     pub fn spawn_with_shell(cwd: &Path, shell_cmd: &str, title: &str) -> Result<Self, String> {
-        let pty_system = native_pty_system();
-        let pair = pty_system
-            .openpty(PtySize {
-                rows: 30,
-                cols: 120,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| format!("Failed to open PTY: {e}"))?;
-
         let mut cmd = CommandBuilder::new(shell_cmd);
         cmd.cwd(cwd.as_os_str());
 
@@ -170,18 +149,49 @@ impl NativePtySession {
             cmd.arg("-NoLogo");
         }
 
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
+        set_terminal_environment(&mut cmd);
         cmd.env("LANG", "en_US.UTF-8");
 
         if let Some(path) = ::engine::domain::workspace::ide_shell::augmented_path_for_git_bash() {
             cmd.env("PATH", path);
         }
 
+        Self::spawn_command(cwd, cmd, title)
+    }
+
+    pub(crate) fn spawn_harness(
+        cwd: &Path,
+        binary: &Path,
+        args: &[&str],
+        title: &str,
+    ) -> Result<Self, String> {
+        let mut cmd = CommandBuilder::new(binary.as_os_str());
+        cmd.cwd(cwd);
+        cmd.args(args);
+        set_terminal_environment(&mut cmd);
+        cmd.env("PATH", core_kit::runtime_env::augmented_path());
+        Self::spawn_command(cwd, cmd, title)
+    }
+
+    fn spawn_command(
+        cwd: &Path,
+        cmd: CommandBuilder,
+        title: &str,
+    ) -> Result<Self, String> {
+        let pty_system = native_pty_system();
+        let pair = pty_system
+            .openpty(PtySize {
+                rows: 30,
+                cols: 120,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| format!("Failed to open PTY: {e}"))?;
+
         let child = pair
             .slave
             .spawn_command(cmd)
-            .map_err(|e| format!("Failed to spawn shell '{shell_cmd}': {e}"))?;
+            .map_err(|e| format!("Failed to start {title}: {e}"))?;
 
         let writer = pair
             .master
@@ -192,25 +202,15 @@ impl NativePtySession {
             .try_clone_reader()
             .map_err(|e| format!("Failed to clone reader: {e}"))?;
 
-        // 24x80 until the panel reports its real size; `resize` follows.
-        // The PTY child drives the screen, so the session starts in raw mode;
-        // its own line editor would otherwise compete with the program for
-        // keystrokes.
-        let session = Arc::new(Mutex::new(
-            ::engine::domain::terminal::session::Session::new(
-                cwd.to_path_buf(),
-                24,
-                80,
-            ),
-        ));
-        let active_prompt = Arc::new(Mutex::new(String::new()));
+        let grid = Arc::new(Mutex::new(Terminal::new(30, 120)));
+        let connected = Arc::new(AtomicBool::new(true));
         let revision = Arc::new(AtomicU64::new(next_revision()));
 
         spawn_pty_reader(
             title,
             reader,
-            session.clone(),
-            active_prompt.clone(),
+            grid.clone(),
+            connected.clone(),
             revision.clone(),
         )?;
 
@@ -218,14 +218,19 @@ impl NativePtySession {
             id: title.to_string(),
             title: title.to_string(),
             writer: Arc::new(Mutex::new(writer)),
-            session,
-            active_prompt,
+            grid,
+            initial_directory: cwd.to_path_buf(),
+            connected,
             revision,
-            process: Some(PtyChild {
+            process: Some(Mutex::new(PtyChild {
                 child,
                 master: pair.master,
-            }),
+            })),
         })
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Acquire)
     }
 
     pub fn revision(&self) -> u64 {
@@ -268,15 +273,12 @@ impl NativePtySession {
     }
 
     pub fn clear(&self) {
-        if let Ok(mut t) = self.session.lock() {
+        if let Ok(mut t) = self.grid.lock() {
             // The same sequences `clear` sends, so the emulator is the only
             // thing that knows how a screen is wiped.
             t.feed(b"\x1b[H\x1b[2J\x1b[3J");
+            self.touch();
         }
-        if let Ok(mut ap) = self.active_prompt.lock() {
-            ap.clear();
-        }
-        self.touch();
     }
 
     /// Everything the user can scroll through: history then the live screen.
@@ -285,92 +287,22 @@ impl NativePtySession {
     /// 24 lines with the prompt buried in the middle.
     /// At most the last `max` of those lines are copied.
     pub fn poll_tail(&self, max: usize) -> Vec<String> {
-        let Ok(t) = self.session.lock() else {
+        let Ok(t) = self.grid.lock() else {
             return Vec::new();
         };
-        let screen = t.term.screen_text();
+        let screen = t.screen_text();
         let last = screen
             .iter()
             .rposition(|l| !l.is_empty())
             .map(|i| i + 1)
             .unwrap_or(0);
-        let mut out = t.term.scrollback_tail_text(max.saturating_sub(last));
+        let mut out = t.scrollback_tail_text(max.saturating_sub(last));
         out.extend(screen.into_iter().take(last));
         out.drain(..out.len().saturating_sub(max));
         out
     }
 
-    /// The visible grid with its colours, for the renderer.
-    ///
-    /// Returned as runs of identically-styled text rather than per cell: a
-    /// 80x24 screen is 1,920 cells but only a handful of style changes, and one
-    /// element per cell would be the slowest possible way to draw it.
-    pub fn screen_spans(&self) -> Vec<Vec<TextRun>> {
-        let Ok(t) = self.session.lock() else {
-            return Vec::new();
-        };
-        let (rows, cols) = t.term.size();
-        let mut out: Vec<Vec<TextRun>> = Vec::with_capacity(rows);
-        for r in 0..rows {
-            let mut runs: Vec<TextRun> = Vec::new();
-            let mut current: Option<TextRun> = None;
-            for c in 0..cols {
-                let Some(cell) = t.term.cell(r, c) else { continue };
-                match current.as_mut() {
-                    Some(run) if run.fg == cell.fg && run.attrs == cell.attrs.bits() => {
-                        run.text.push(cell.ch);
-                    }
-                    _ => {
-                        if let Some(run) = current.take() {
-                            runs.push(run);
-                        }
-                        current = Some(TextRun {
-                            text: cell.ch.to_string(),
-                            fg: cell.fg,
-                            attrs: cell.attrs.bits(),
-                        });
-                    }
-                }
-            }
-            if let Some(run) = current.take() {
-                runs.push(run);
-            }
-            // Trim a trailing run of blanks so the row does not carry 80
-            // spaces of padding into the layout.
-            while runs
-                .last()
-                .is_some_and(|r| r.text.trim().is_empty() && r.fg == Color::Default)
-            {
-                runs.pop();
-            }
-            out.push(runs);
-        }
-        out
-    }
 
-    /// Tell the emulator the panel's size, so a program that asks gets the
-    /// truth and wrapping matches what is drawn.
-    pub fn resize(&self, rows: usize, cols: usize) {
-        if let Ok(mut t) = self.session.lock() {
-            t.resize(rows, cols);
-        }
-        self.touch();
-    }
-
-    pub fn cursor(&self) -> (usize, usize) {
-        self.session
-            .lock()
-            .map(|t| t.term.cursor())
-            .unwrap_or((0, 0))
-    }
-
-    pub fn get_active_prompt(&self) -> String {
-        if let Ok(ap) = self.active_prompt.lock() {
-            ap.clone()
-        } else {
-            String::new()
-        }
-    }
 }
 
 // ───────────────────────── Warp command blocks ─────────────────────────────
@@ -499,9 +431,9 @@ pub fn run_warp_block(block_id: String, exec_path: String, exec_args: Vec<String
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("LANG", "en_US.UTF-8");
-    if let Some(path) = ::engine::domain::workspace::ide_shell::augmented_path_for_git_bash() {
-        cmd.env("PATH", path);
-    }
+    let path = ::engine::domain::workspace::ide_shell::augmented_path_for_git_bash()
+        .unwrap_or_else(core_kit::runtime_env::augmented_path);
+    cmd.env("PATH", path);
 
     let child = match pair.slave.spawn_command(cmd) {
         Ok(c) => c,
@@ -610,36 +542,4 @@ fn escalate_kill(id: String, proc: Arc<WarpProc>) {
 }
 
 #[cfg(test)]
-mod tests {
-    #[cfg(unix)]
-    #[test]
-    fn dropping_a_session_kills_and_reaps_the_shell() {
-        let session = super::NativePtySession::spawn_with_shell(
-            &std::env::temp_dir(),
-            "/bin/sh",
-            "test",
-        )
-        .unwrap();
-        let pid = session.process.as_ref().unwrap().child.process_id().unwrap() as i32;
-        // A foreground job that ignores hangup, as a dev server might.
-        session.send_line("trap '' HUP; sleep 60").unwrap();
-        let pause = || std::thread::sleep(std::time::Duration::from_millis(50));
-        let master = &session.process.as_ref().unwrap().master;
-        let job = (0..100)
-            .find_map(|_| {
-                pause();
-                master.process_group_leader().filter(|group| *group != pid)
-            })
-            .expect("the job never reached the foreground");
-        drop(session);
-        // An unreaped zombie would still accept signal 0.
-        let gone = |target: i32| {
-            (0..100).any(|_| {
-                pause();
-                unsafe { libc::kill(target, 0) != 0 }
-            })
-        };
-        assert!(gone(pid), "shell {pid} survived");
-        assert!(gone(-job), "foreground job group {job} survived");
-    }
-}
+mod tests;

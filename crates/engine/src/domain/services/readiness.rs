@@ -117,9 +117,7 @@ pub fn evaluate(f: &Facts) -> Vec<Check> {
                 "Inference server",
                 Status::Fail,
                 &detail,
-                "Start a local OpenAI-compatible server (Lemonade, llama-server, Ollama, \
-                 LM Studio) and load a model with at least 32k context. The default endpoint \
-                 is 127.0.0.1:13305.",
+                &format!("Start the configured server at {endpoint}, or select a running backend in Settings."),
             ));
             return out;
         }
@@ -285,6 +283,7 @@ mod tests {
         // Nothing downstream is knowable, and listing "no model loaded" as a
         // second failure would send the user chasing two problems.
         let f = Facts {
+            endpoint: "http://127.0.0.1:8001".into(),
             server_reachable: Some(false),
             error: Some("connection refused".into()),
             ..Facts::default()
@@ -294,7 +293,7 @@ mod tests {
         assert_eq!(cs[0].id, "server");
         assert_eq!(cs[0].status, Status::Fail);
         assert!(cs[0].detail.contains("connection refused"));
-        assert!(cs[0].remedy.contains("13305"));
+        assert!(cs[0].remedy.contains("http://127.0.0.1:8001"));
         assert!(!ready(&cs));
     }
 

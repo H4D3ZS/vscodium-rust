@@ -4,23 +4,7 @@ use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::path::{Path, PathBuf};
 
-/// A VS Code task defined in `.vscode/tasks.json`.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct VsCodeTask {
-    pub label: String,
-    #[serde(rename = "type", default)]
-    pub task_type: Option<String>,
-    #[serde(default)]
-    pub command: Option<String>,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub cwd: Option<String>,
-    #[serde(default)]
-    pub group: Option<String>,
-    #[serde(rename = "isDefault", default)]
-    pub is_default: bool,
-}
+pub use crate::domain::project_tasks::VsCodeTask;
 
 /// A VS Code launch configuration defined in `.vscode/launch.json`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -270,12 +254,34 @@ pub fn parse_tasks_json(raw: &str) -> Vec<VsCodeTask> {
     #[derive(serde::Deserialize)]
     struct TasksFile {
         #[serde(default)]
-        tasks: Vec<VsCodeTask>,
+        tasks: Vec<serde_json::Value>,
     }
 
-    serde_json::from_str::<TasksFile>(&sanitized)
-        .map(|f| f.tasks)
-        .unwrap_or_default()
+    let Ok(file) = serde_json::from_str::<TasksFile>(&sanitized) else {
+        return Vec::new();
+    };
+    file.tasks.into_iter().filter_map(parse_task).collect()
+}
+
+fn parse_task(mut value: serde_json::Value) -> Option<VsCodeTask> {
+    let task = value.as_object_mut()?;
+    if let Some(cwd) = task
+        .get("options")
+        .and_then(|options| options.get("cwd"))
+        .cloned()
+    {
+        task.entry("cwd").or_insert(cwd);
+    }
+    if let Some(serde_json::Value::Object(group)) = task.get("group").cloned() {
+        if let Some(default) = group.get("isDefault") {
+            task.entry("isDefault").or_insert_with(|| default.clone());
+        }
+        task.insert(
+            "group".into(),
+            group.get("kind").cloned().unwrap_or_default(),
+        );
+    }
+    serde_json::from_value(value).ok()
 }
 
 /// Parse `.vscode/launch.json` string into a list of launch configs.
@@ -321,15 +327,21 @@ impl RunConfigsState {
         let tasks_path = vscode_dir.join("tasks.json");
         let launch_path = vscode_dir.join("launch.json");
 
-        if tasks_path.exists() {
-            self.tasks_are_generated = false;
-            if let Ok(content) = std::fs::read_to_string(&tasks_path) {
-                self.tasks = parse_tasks_json(&content);
+        self.tasks = std::fs::read_to_string(&tasks_path)
+            .map(|content| parse_tasks_json(&content))
+            .unwrap_or_default();
+        self.tasks_are_generated = self.tasks.is_empty();
+        for mut task in Self::discovered_default_tasks(workspace_root) {
+            if !self
+                .tasks
+                .iter()
+                .any(|existing| existing.label == task.label)
+            {
+                task.is_default &= self.tasks_are_generated;
+                self.tasks.push(task);
             }
-        } else {
-            self.tasks = Self::discovered_default_tasks(workspace_root);
-            self.tasks_are_generated = !self.tasks.is_empty();
         }
+        self.tasks_are_generated &= !self.tasks.is_empty();
 
         if launch_path.exists() {
             self.launch_configs_are_generated = false;
@@ -351,47 +363,18 @@ impl RunConfigsState {
     }
 
     pub fn discovered_default_tasks(root: &Path) -> Vec<VsCodeTask> {
-        let is_rust =
-            root.join("Cargo.toml").exists() || root.join("src-native").join("Cargo.toml").exists();
-        if is_rust {
-            vec![
-                VsCodeTask {
-                    label: "cargo check (vscodium-rust)".to_string(),
-                    task_type: Some("shell".to_string()),
-                    command: Some("cargo check --bin vscodium-rust".to_string()),
-                    args: Vec::new(),
-                    cwd: Some("${workspaceFolder}/src-native".to_string()),
-                    group: Some("build".to_string()),
-                    is_default: true,
-                },
-                VsCodeTask {
-                    label: "cargo test (vscodium-rust)".to_string(),
-                    task_type: Some("shell".to_string()),
-                    command: Some("cargo test --bin vscodium-rust".to_string()),
-                    args: Vec::new(),
-                    cwd: Some("${workspaceFolder}/src-native".to_string()),
-                    group: Some("test".to_string()),
-                    is_default: false,
-                },
-                VsCodeTask {
-                    label: "cargo build --release".to_string(),
-                    task_type: Some("shell".to_string()),
-                    command: Some("cargo build --release --bin vscodium-rust".to_string()),
-                    args: Vec::new(),
-                    cwd: Some("${workspaceFolder}/src-native".to_string()),
-                    group: Some("build".to_string()),
-                    is_default: false,
-                },
-            ]
-        } else {
-            Vec::new()
-        }
+        crate::domain::project_tasks::discovered_tasks(root)
+    }
+
+    pub fn default_task(&self) -> Option<&VsCodeTask> {
+        self.tasks
+            .iter()
+            .find(|task| task.is_default)
+            .or_else(|| self.tasks.first())
     }
 
     pub fn discovered_default_launch_configs(root: &Path) -> Vec<VsCodeLaunchConfig> {
-        let is_rust =
-            root.join("Cargo.toml").exists() || root.join("src-native").join("Cargo.toml").exists();
-        if is_rust {
+        if crate::domain::project_tasks::is_vscodium(root) {
             vec![VsCodeLaunchConfig {
                 name: "Cargo Run (generated)".to_string(),
                 config_type: Some("lldb".to_string()),
@@ -408,33 +391,40 @@ impl RunConfigsState {
     }
 
     pub fn write_sample_tasks_json(workspace_root: &Path) -> Result<PathBuf, String> {
-        let vscode_dir = workspace_root.join(".vscode");
-        std::fs::create_dir_all(&vscode_dir).map_err(|e| e.to_string())?;
-        let tasks_file = vscode_dir.join("tasks.json");
-        let content = r#"{
-    // See https://go.microsoft.com/fwlink/?LinkId=733558
-    // for the documentation about the tasks.json format
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "label": "cargo check (vscodium-rust)",
-            "type": "shell",
-            "command": "cargo check --bin vscodium-rust",
-            "cwd": "${workspaceFolder}/src-native",
-            "group": "build",
-            "problemMatcher": ["$rustc"]
-        },
-        {
-            "label": "cargo test (vscodium-rust)",
-            "type": "shell",
-            "command": "cargo test --bin vscodium-rust",
-            "cwd": "${workspaceFolder}/src-native",
-            "group": "test"
+        let tasks = Self::discovered_default_tasks(workspace_root);
+        if tasks.is_empty() {
+            return Err("No Cargo tasks were found in this workspace".into());
         }
-    ]
-}
-"#;
-        std::fs::write(&tasks_file, content).map_err(|e| e.to_string())?;
+        let vscode_dir = workspace_root.join(".vscode");
+        std::fs::create_dir_all(&vscode_dir).map_err(|error| error.to_string())?;
+        let tasks_file = vscode_dir.join("tasks.json");
+        let tasks: Vec<_> = tasks
+            .into_iter()
+            .map(|task| {
+                let mut entry = serde_json::json!({
+                    "label": task.label,
+                    "type": task.task_type,
+                    "command": task.command,
+                    "args": task.args,
+                    "options": {"cwd": task.cwd},
+                });
+                if let Some(group) = task.group {
+                    entry["group"] = if task.is_default {
+                        serde_json::json!({"kind": group, "isDefault": true})
+                    } else {
+                        serde_json::json!(group)
+                    };
+                }
+                entry
+            })
+            .collect();
+        let content = serde_json::to_vec_pretty(&serde_json::json!({
+            "version": "2.0.0",
+            "tasks": tasks,
+        }))
+        .map_err(|error| error.to_string())?;
+        let mut file = std::fs::File::create_new(&tasks_file).map_err(|error| error.to_string())?;
+        std::io::Write::write_all(&mut file, &content).map_err(|error| error.to_string())?;
         Ok(tasks_file)
     }
 
@@ -442,25 +432,13 @@ impl RunConfigsState {
         let vscode_dir = workspace_root.join(".vscode");
         std::fs::create_dir_all(&vscode_dir).map_err(|e| e.to_string())?;
         let launch_file = vscode_dir.join("launch.json");
-        let content = r#"{
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
-    "version": "0.2.0",
-    "configurations": [
-        {
-            "name": "Cargo Run (vscodium-rust)",
-            "type": "lldb",
-            "request": "launch",
-            "program": "${workspaceFolder}/target/debug/vscodium-rust",
-            "args": [],
-            "cwd": "${workspaceFolder}/src-native",
-            "preLaunchTask": "cargo check (vscodium-rust)"
-        }
-    ]
-}
-"#;
-        std::fs::write(&launch_file, content).map_err(|e| e.to_string())?;
+        let content = serde_json::to_vec_pretty(&serde_json::json!({
+            "version": "0.2.0",
+            "configurations": Self::discovered_default_launch_configs(workspace_root),
+        }))
+        .map_err(|error| error.to_string())?;
+        let mut file = std::fs::File::create_new(&launch_file).map_err(|error| error.to_string())?;
+        std::io::Write::write_all(&mut file, &content).map_err(|error| error.to_string())?;
         Ok(launch_file)
     }
 }
@@ -686,7 +664,6 @@ pub fn render_run_configs_section(
                                 .map(|task| {
                                     let task_clone = task.clone();
                                     let task_label = task.label.clone();
-                                    let task_label_click = task.label.clone();
                                     let cmd_preview = format!(
                                         "{} {}",
                                         task.command.as_deref().unwrap_or(""),
@@ -708,37 +685,7 @@ pub fn render_run_configs_section(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _event, _window, cx| {
-                                                let ctx = VarContext {
-                                                    workspace_folder: Some(
-                                                        this.state
-                                                            .workspace.root
-                                                            .to_string_lossy()
-                                                            .to_string(),
-                                                    ),
-                                                    file: this
-                                                        .state
-                                                        .active_tab()
-                                                        .map(|t| t.path.clone()),
-                                                    line_number: this
-                                                        .state
-                                                        .active_tab()
-                                                        .map(|t| t.cursor_row + 1),
-                                                    selected_text: None,
-                                                    exec_path: std::env::current_exe()
-                                                        .ok()
-                                                        .map(|p| p.to_string_lossy().to_string()),
-                                                };
-                                                let full_cmd = build_task_command(&task_clone, &ctx);
-                                                this.execute_terminal_command(&full_cmd);
-                                                this.state.layout.bottom_open = true;
-                                                this.state.run_configs.last_status = Some((
-                                                    task_label_click.clone(),
-                                                    true,
-                                                    format!("Running in terminal: {}", full_cmd),
-                                                ));
-                                                this.state
-                                                    .toast_manager
-                                                    .push_info(&format!("Running task: {}", task_label_click));
+                                                this.run_workspace_task(&task_clone);
                                                 cx.notify();
                                             }),
                                         )

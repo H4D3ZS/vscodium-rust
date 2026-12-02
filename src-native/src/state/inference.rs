@@ -19,6 +19,14 @@ pub struct InferenceState {
 }
 
 impl HadesNativeState {
+    pub(crate) fn inference_probe_target(&self) -> (&'static str, &str) {
+        if self.inference.server_running || self.inference.backend == "kortex" {
+            ("Kortex", "http://127.0.0.1:8001")
+        } else {
+            ("Lemonade", &self.inference_health.lemonade_endpoint)
+        }
+    }
+
     pub fn toggle_inference_health(&mut self) {
         self.inference_health.toggle_visibility();
     }
@@ -65,7 +73,6 @@ impl HadesNativeState {
         if is_up {
             self.inference.server_running = true;
             self.inference.backend = "kortex".to_string();
-            self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
             return true;
         }
 
@@ -87,7 +94,6 @@ impl HadesNativeState {
                 {
                     self.inference.server_running = true;
                     self.inference.backend = "kortex".to_string();
-                    self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
                     return true;
                 }
             }
@@ -255,7 +261,6 @@ impl HadesNativeState {
                 self.inference.server_pid = Some(child.id());
                 self.inference.server_running = true;
                 self.inference.backend = "kortex".to_string();
-                self.inference_health.endpoint = "http://127.0.0.1:8001".to_string();
                 self.toast_manager
                     .push_info(&format!("Kortex active on :8001 · {}", model_name));
             }

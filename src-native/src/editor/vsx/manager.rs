@@ -1,15 +1,18 @@
-// VSX Extension Manager: search Open VSX, download/install/uninstall .vsix packages,
-// and register contributed themes, snippets, languages, and commands into Monaco.
+//! VSIX installation and declarative editor contributions.
 
 use anyhow::{anyhow, Context, Result};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{copy, Read, Seek};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
+use crate::editor::engine::completion::{CompletionItem, CompletionKind};
 use crate::editor::engine::vsx::languages::LanguageServiceRegistry;
+use openvsx::manifest::SnippetContribution;
+use openvsx::themes::{ThemeContribution, ThemeSource};
 use super::manifest::{
-    load_manifest_from_dir, load_snippets_from_file, scan_installed_extensions, ExtensionManifest,
+    load_manifest_from_dir, scan_installed_extensions, ExtensionManifest,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +40,7 @@ pub struct MarketplaceEntry {
 pub struct VsxManager {
     pub extensions_dir: PathBuf,
     pub installed: Vec<ExtensionManifest>,
+    pub themes: Vec<openvsx::themes::ThemeSource>,
     pub marketplace_results: Vec<MarketplaceEntry>,
     pub search_query: String,
     pub is_searching: bool,
@@ -50,31 +54,55 @@ impl VsxManager {
             let _ = fs::create_dir_all(&extensions_dir);
         }
 
-        let installed = scan_installed_extensions(&extensions_dir);
+        let mut installed = scan_installed_extensions(&extensions_dir);
+        installed.sort_by(|a, b| a.dir_path.cmp(&b.dir_path));
 
-        let mut lang_svc = LanguageServiceRegistry::new();
-
-        // Load contributed snippets from all installed extensions
-        for manifest in &installed {
-            if let (Some(dir), Some(contribs)) = (&manifest.dir_path, &manifest.contributes) {
-                for snippet_contrib in &contribs.snippets {
-                    let snippet_path = dir.join(&snippet_contrib.path);
-                    if let Ok(items) = load_snippets_from_file(&snippet_path) {
-                        lang_svc.register_snippets(&snippet_contrib.language, items);
-                    }
-                }
-            }
-        }
-
-        Self {
+        let mut manager = Self {
             extensions_dir,
             installed,
+            themes: Vec::new(),
             marketplace_results: Vec::new(),
             search_query: String::new(),
             is_searching: false,
             error_message: None,
-            language_services: lang_svc,
+            language_services: LanguageServiceRegistry::new(),
+        };
+        manager.refresh_contributions();
+        manager
+    }
+
+    pub fn refresh_contributions(&mut self) {
+        self.load_contributions(&crate::editor::engine::lsp::ext_servers::cache_dir());
+    }
+
+    fn load_contributions(&mut self, cache: &Path) {
+        let mut themes = Vec::new();
+        let mut snippets = HashMap::new();
+        for (id, dir, manifest) in openvsx::installed::enabled_manifests(cache) {
+            themes.extend(theme_sources(&id, &dir, &manifest.themes));
+            load_snippets(&mut snippets, &dir, &manifest.snippets);
         }
+        if let Ok(root) = self.extensions_dir.canonicalize() {
+            for manifest in self.installed.iter().filter(|manifest| manifest.is_enabled) {
+                let Some(dir) = manifest
+                    .dir_path
+                    .as_ref()
+                    .and_then(|dir| dir.canonicalize().ok())
+                    .filter(|dir| *dir != root && dir.starts_with(&root))
+                else {
+                    continue;
+                };
+                if let Some(contributes) = &manifest.contributes {
+                    themes.extend(theme_sources(&manifest.id(), &dir, &contributes.themes));
+                    load_snippets(&mut snippets, &dir, &contributes.snippets);
+                }
+            }
+        }
+        themes.sort_by(|a, b| a.key.cmp(&b.key));
+        themes.dedup_by(|a, b| a.key == b.key);
+        themes.sort_by(|a, b| a.label.cmp(&b.label));
+        self.themes = themes;
+        self.language_services.replace_snippets(snippets);
     }
 
     pub fn apply_search_results(&mut self, query: &str, mut results: Vec<MarketplaceEntry>) {
@@ -124,11 +152,10 @@ impl VsxManager {
         publisher: &str,
         name: &str,
     ) -> Result<String> {
-        // Load manifest and register contributions
-        if let Ok(manifest) = load_manifest_from_dir(target_dir) {
-            self.register_extension_contributions(&manifest);
-            self.installed.push(manifest);
-        }
+        let manifest = load_manifest_from_dir(target_dir)?;
+        self.installed.retain(|installed| installed.dir_path != manifest.dir_path);
+        self.installed.push(manifest);
+        self.refresh_contributions();
 
         // Update marketplace status
         for entry in &mut self.marketplace_results {
@@ -165,6 +192,7 @@ impl VsxManager {
                 }
             }
             self.installed.remove(idx);
+            self.refresh_contributions();
 
             // Update marketplace status
             for entry in &mut self.marketplace_results {
@@ -180,19 +208,6 @@ impl VsxManager {
                 "Extension {} not found in installed list",
                 extension_id
             ))
-        }
-    }
-
-    /// Register all contributions from an extension manifest into language services
-    fn register_extension_contributions(&mut self, manifest: &ExtensionManifest) {
-        if let (Some(dir), Some(contribs)) = (&manifest.dir_path, &manifest.contributes) {
-            for snippet_contrib in &contribs.snippets {
-                let snippet_path = dir.join(&snippet_contrib.path);
-                if let Ok(items) = load_snippets_from_file(&snippet_path) {
-                    self.language_services
-                        .register_snippets(&snippet_contrib.language, items);
-                }
-            }
         }
     }
 
@@ -240,6 +255,44 @@ fn extract_vsix_entries(
 }
 
 /// Standalone function to fetch marketplace entries from Open VSX (run on background executor)
+fn theme_sources<'a>(
+    id: &'a str,
+    directory: &'a Path,
+    themes: &'a [ThemeContribution],
+) -> impl Iterator<Item = ThemeSource> + 'a {
+    themes.iter().filter_map(move |theme| ThemeSource::new(id, directory, theme))
+}
+
+fn load_snippets(
+    index: &mut HashMap<String, Vec<CompletionItem>>,
+    directory: &Path,
+    contributions: &[SnippetContribution],
+) {
+    for contribution in contributions {
+        let Ok(snippets) = openvsx::snippets::load(directory, contribution) else {
+            continue;
+        };
+        for snippet in snippets {
+            let items: Vec<_> = snippet.prefixes.into_iter().map(|label| CompletionItem {
+                label,
+                kind: CompletionKind::Snippet,
+                detail: snippet.description.clone(),
+                insert_text: snippet.body.clone(),
+                replace_start: None,
+                docs: String::new(),
+                source: "Snippets".into(),
+            }).collect();
+            if snippet.languages.is_empty() {
+                index.entry(String::new()).or_default().extend(items);
+            } else {
+                for language in snippet.languages {
+                    index.entry(language).or_default().extend(items.iter().cloned());
+                }
+            }
+        }
+    }
+}
+
 pub fn fetch_marketplace_raw(query: &str) -> Result<Vec<MarketplaceEntry>> {
     let url = if query.is_empty() {
         "https://open-vsx.org/api/-/search?size=20&sortBy=downloadCount".to_string()

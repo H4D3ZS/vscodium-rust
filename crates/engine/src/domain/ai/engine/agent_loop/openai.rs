@@ -115,13 +115,6 @@ impl Sentient {
                     st.final_messages = trim_assistant_prefill(&st.final_messages);
                 }
 
-                let final_text = st.messages.last().and_then(|m| m.content.as_ref()).map(|c| c.as_str()).unwrap_or("");
-                let has_completion_keyword = final_text.contains("MISSION_ACCOMPLISHED");
-
-                if has_completion_keyword {
-                    println!("[Harness] Mission accomplished signal detected.");
-                }
-
                 st.use_top_level_system =
                     is_highway_family(&st.active_provider) || is_opus_48_model(&st.active_model);
 

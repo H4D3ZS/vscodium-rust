@@ -212,10 +212,12 @@ impl Sentient {
             // DEBUG: log the exact payload being sent to the server
             {
                 let payload_str = serde_json::to_string(&st.payload).unwrap_or_default();
-                println!("[AI] REQUEST PAYLOAD ({} chars): model={}, tools={}, stream={}, temperature={:?}",
+                println!("[AI] REQUEST PAYLOAD ({} chars): mode={}, model={}, tools={}, custom_grammar={}, stream={}, temperature={:?}",
                     payload_str.len(),
+                    st.mode_str,
                     st.payload.get("model").and_then(|m| m.as_str()).unwrap_or(""),
                     st.payload.get("tools").and_then(|t| t.as_array()).map(|a| a.len()).unwrap_or(0),
+                    st.payload.get("grammar").is_some_and(|grammar| !grammar.is_null()),
                     st.payload.get("stream").and_then(|s| s.as_bool()).unwrap_or(false),
                     st.payload.get("temperature").and_then(|t| t.as_f64()),
                 );
@@ -340,6 +342,15 @@ impl Sentient {
                 let status = response.status();
                 let body = response.text().await.unwrap_or_default();
                 
+                if status == reqwest::StatusCode::BAD_REQUEST
+                    && body.to_ascii_lowercase().contains("cannot use custom grammar constraints with tools")
+                {
+                    return Err(anyhow!(
+                        "{} rejected the tool request because it cannot combine custom grammar constraints with tools.",
+                        st.active_provider
+                    ));
+                }
+
                 // Lemonade returns HTTP 200 with JSON error for context overflow.
                 // But this block handles non-2xx. For Lemonade, the error comes as
                 // HTTP 200 — we handle that in the peek-first-chunk block below.

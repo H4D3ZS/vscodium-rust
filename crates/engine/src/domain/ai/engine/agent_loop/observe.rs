@@ -17,7 +17,7 @@ impl Sentient {
         };
 
         // Continuous Dev Persistence: Store assistant message and task outcome in Kortex
-        if !final_res.trim().is_empty() {
+        if !st.is_chat_mode && !final_res.trim().is_empty() {
             let assistant_msg = ChatMessage {
                 role: "assistant".to_string(),
                 content: Some(MessageContent::Text(final_res.clone())),
@@ -301,6 +301,10 @@ impl Sentient {
             .as_ref()
             .map(|c| c.as_str().to_string())
             .unwrap_or_default();
+
+        if st.is_chat_mode {
+            return self.finalize_answer(st).await;
+        }
 
         sub!(self.refusal_recovery(st).await?);
 

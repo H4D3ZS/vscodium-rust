@@ -4,7 +4,7 @@
 //! OS (macOS universal .dmg, Windows Inno Setup .exe, Linux .deb/.rpm/AppImage)
 //! and write `dist/SHA256SUMS.txt`. `VERSION` (default 1.0.0) names the output.
 
-use crate::{fail, on_path, output, repo_root, run};
+use crate::{fail, on_path, output, repo_root, run, staging::copy_for_release};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
         if e.file_type()?.is_dir() {
             copy_tree(&e.path(), &to)?;
         } else {
-            fs::copy(e.path(), to)?;
+            copy_for_release(&e.path(), &to)?;
         }
     }
     Ok(())
@@ -44,6 +44,11 @@ fn copy_engine_dirs(root: &Path, dirs: &[&str], dst: &Path) -> Result<(), String
         }
     }
     Ok(())
+}
+
+fn copy_font_licenses(root: &Path, destination: &Path) -> Result<(), String> {
+    copy_tree(&root.join("src-native/assets/fonts/licenses"), destination)
+        .map_err(|e| format!("copy font licenses to {}: {e}", destination.display()))
 }
 
 fn cargo_build(root: &Path, target: Option<&str>) -> Result<(), String> {
@@ -67,14 +72,15 @@ fn stage_bundle(root: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(&bundle).map_err(|e| e.to_string())?;
     // The IP panel is the same binary launched with --device-window.
     for name in [BIN, "vscodium-ip-panel"] {
-        fs::copy(&bin, bundle.join(format!("{name}{ext}"))).map_err(|e| e.to_string())?;
+        copy_for_release(&bin, &bundle.join(format!("{name}{ext}"))).map_err(|e| e.to_string())?;
     }
     for item in [format!("ios{ext}"), format!("frida{ext}"), "mcp_config.json".to_string()] {
         if root.join(&item).is_file() {
-            fs::copy(root.join(&item), bundle.join(&item)).map_err(|e| e.to_string())?;
+            copy_for_release(&root.join(&item), &bundle.join(&item)).map_err(|e| e.to_string())?;
         }
     }
     copy_engine_dirs(root, &["binaries", "bundles", "devimages"], &bundle)?;
+    copy_font_licenses(root, &bundle.join("font-licenses"))?;
     println!("release bundle assembled -> {}", bundle.display());
     Ok(bin)
 }
@@ -93,6 +99,7 @@ pub fn package(args: &[String]) {
         // The macOS packager builds both architectures itself.
         if !skip_build && (stage_only || !cfg!(target_os = "macos")) {
             cargo_build(&root, None)?;
+            crate::tools::stage_native_ls(&root)?;
         }
         if cfg!(target_os = "macos") && !stage_only {
             let dist = root.join("dist");
@@ -239,6 +246,7 @@ fn appimage(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
     fs::copy(root.join("packaging/appimage/vscodium-rust.desktop"), apps.join("vscodium-rust.desktop")).map_err(|e| e.to_string())?;
     fs::copy(root.join("crates/engine/icons/icon.png"), icons.join("vscodium-rust.png")).map_err(|e| e.to_string())?;
     copy_engine_dirs(root, &["binaries"], &appdir.join("usr/bin"))?;
+    copy_font_licenses(root, &appdir.join("usr/share/doc/vscodium-rust/font-licenses"))?;
     let arch = match std::env::consts::ARCH {
         "x86_64" => "x64",
         "aarch64" => "arm64",
@@ -265,15 +273,28 @@ fn appimage(root: &Path, dist: &Path, bin: &Path) -> Result<(), String> {
 /// Universal (x86_64 + aarch64) `.app` bundle in a compressed `.dmg`.
 fn macos_dmg(root: &Path, dist: &Path) -> Result<(), String> {
     let v = version();
-    let targets = ["x86_64-apple-darwin", "aarch64-apple-darwin"];
-    for t in targets {
-        cargo_build(root, Some(t))?;
+    // Universal when both arch toolchains are installed; otherwise package the
+    // installed arch alone (an Apple-Silicon-only machine ships an arm64 .dmg).
+    let installed = Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut targets: Vec<&str> = ["x86_64-apple-darwin", "aarch64-apple-darwin"]
+        .into_iter()
+        .filter(|t| installed.contains(*t))
+        .collect();
+    if targets.is_empty() {
+        targets.push("aarch64-apple-darwin");
+    }
+    for t in &targets {
+        cargo_build(root, Some(*t))?;
     }
     let universal = root.join("target/universal-release");
     fs::create_dir_all(&universal).map_err(|e| e.to_string())?;
     let mut lipo = Command::new("lipo");
     lipo.arg("-create");
-    for t in targets {
+    for t in &targets {
         lipo.arg(root.join(format!("target/{t}/release/{BIN}")));
     }
     run(lipo.arg("-output").arg(universal.join(BIN)))?;
@@ -288,7 +309,9 @@ fn macos_dmg(root: &Path, dist: &Path) -> Result<(), String> {
     let plist = fs::read_to_string(root.join("packaging/macos/Info.plist")).map_err(|e| e.to_string())?;
     fs::write(app.join("Contents/Info.plist"), plist.replace("1.0.0", &v)).map_err(|e| e.to_string())?;
     app_icon(root, &res);
+    copy_font_licenses(root, &res.join("font-licenses"))?;
     copy_engine_dirs(root, &["binaries"], &res)?;
+    stage_universal_ls(root, &targets, &res.join("binaries/lsp"))?;
     if root.join("mcp_config.json").is_file() {
         fs::copy(root.join("mcp_config.json"), res.join("mcp_config.json")).map_err(|e| e.to_string())?;
     }
@@ -303,6 +326,32 @@ fn macos_dmg(root: &Path, dist: &Path) -> Result<(), String> {
     run(Command::new("hdiutil").args(["create", "-volname", APP_NAME, "-ov", "-format", "UDZO"]).arg("-srcfolder").arg(&staging).arg(&dmg))?;
     let _ = fs::remove_dir_all(&staging);
     println!("DMG -> {}", dmg.display());
+    Ok(())
+}
+
+fn stage_universal_ls(
+    root: &Path,
+    targets: &[&str],
+    dest: &Path,
+) -> Result<(), String> {
+    fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    // Single arch: copy each language server straight across (no lipo needed).
+    if targets.len() < 2 {
+        for (name, path) in crate::tools::build_ls_artifacts(root, Some(targets[0]))? {
+            fs::copy(&path, dest.join(&name)).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    let intel = crate::tools::build_ls_artifacts(root, Some(targets[0]))?;
+    let arm = crate::tools::build_ls_artifacts(root, Some(targets[1]))?;
+    for ((name, intel), (_, arm)) in intel.into_iter().zip(arm) {
+        run(Command::new("lipo")
+            .arg("-create")
+            .arg(&intel)
+            .arg(&arm)
+            .arg("-output")
+            .arg(dest.join(name)))?;
+    }
     Ok(())
 }
 

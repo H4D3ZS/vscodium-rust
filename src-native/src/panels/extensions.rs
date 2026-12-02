@@ -1,5 +1,4 @@
-use crate::app_state::HadesNativeState;
-use crate::editor::vsx::manager::{ExtensionStatus, MarketplaceEntry};
+use crate::app_state::{FocusedPanel, HadesNativeState};
 use crate::editor::vsx::manifest::ExtensionManifest;
 use crate::theme::Theme;
 use crate::ui::icons::{icon_12, icon_14, IconName};
@@ -20,7 +19,7 @@ pub fn format_rating(rating: f64) -> String {
     if rating <= 0.0 {
         "—".to_string()
     } else {
-        format!("{:.1}", rating)
+        format!("{rating:.1}")
     }
 }
 
@@ -35,14 +34,13 @@ pub fn render_extensions_panel(
     let workflows = state.workspace_workflows();
     let skills = ::engine::domain::extensions::hermes_skills::catalog();
 
-    let marketplace_count = state.vsx.marketplace_results.len();
-    let installed_count = state.vsx.installed.len();
+    let installed_count = state.vsx.installed.len() + crate::panels::openvsx::installed_count();
     let mcp_count = mcp_servers.len();
     let workflow_count = workflows.len();
     let skills_count = skills.len();
 
     let categories = [
-        format!("Marketplace ({marketplace_count})"),
+        "Browse".to_string(),
         format!("Installed ({installed_count})"),
         format!("MCP Servers ({mcp_count})"),
         format!("Workflows ({workflow_count})"),
@@ -50,296 +48,64 @@ pub fn render_extensions_panel(
         format!(".rs-vsix ({})", state.lang.ext_host.entries().len()),
     ];
 
-    let quick_tags = [
-        ("Themes", "tag:theme"),
-        ("Rust", "rust"),
-        ("Python", "python"),
-        ("Prettier", "prettier"),
-        ("TOML", "toml"),
-        ("Git", "git"),
-    ];
-
     let active_cat = state.extensions_category;
+    let query = &state.vsx.search_query;
+    let search_focused = state.layout.focused == FocusedPanel::Explorer;
 
     div()
         .flex()
         .flex_col()
         .size_full()
+        .min_w_0()
         .bg(theme.bg_sidebar)
-        // Top Header & Search
         .child(
             div()
                 .flex()
                 .flex_col()
-                .p_3()
+                .flex_shrink_0()
+                .p_2()
                 .gap_2()
                 .border_b_1()
                 .border_color(theme.border_subtle)
-                // Header Row
                 .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .child(icon_14(IconName::Blocks, theme.accent))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme.text_primary)
-                                        .child("EXTENSIONS & OPEN VSX"),
-                                ),
-                        )
-                        .child({
-                            let searching = state.vsx.is_searching;
-                            let query = state.vsx.search_query.trim().to_string();
-                            let results = state.vsx.marketplace_results.len();
-                            let (label, color, icon) = if searching {
-                                ("Searching…".to_string(), theme.status_yellow, IconName::RefreshCw)
-                            } else if results > 0 {
-                                (
-                                    format!("{results} result{} for \"{query}\"", if results == 1 { "" } else { "s" }),
-                                    theme.text_subtle,
-                                    IconName::Blocks,
-                                )
-                            } else if !query.is_empty() {
-                                (
-                                    format!("No results for \"{query}\""),
-                                    theme.text_subtle,
-                                    IconName::Search,
-                                )
-                            } else {
-                                (
-                                    "Not searched yet".to_string(),
-                                    theme.text_subtle,
-                                    IconName::Search,
-                                )
-                            };
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1p5()
-                                .text_xs()
-                                .text_color(color)
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .child(icon_12(icon, color))
-                                .child(label)
-                                .child(icon_12(IconName::RefreshCw, theme.text_subtle))
-                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _e, window, cx| {
-                                    let query = this.state.vsx.search_query.trim().to_string();
-                                    if query.is_empty() {
-                                        this.state
-                                            .toast_manager
-                                            .push_warning("Type a marketplace search first");
-                                        return;
-                                    }
-                                    this.state.vsx.is_searching = true;
-                                    cx.notify();
-                                    let q = query.clone();
-                                    cx.spawn_in(window, async move |this, cx| {
-                                        let res = cx.background_executor().spawn(async move {
-                                            crate::editor::vsx::manager::fetch_marketplace_raw(&q)
-                                        }).await;
-                                        let _ = this.update_in(cx, |this, _w, cx| {
-                                            match res {
-                                                Ok(entries) => {
-                                                    let found = entries.len();
-                                                    this.state.vsx.apply_search_results(&query, entries);
-                                                    let msg = if found == 0 {
-                                                        format!("No marketplace results for \"{query}\"")
-                                                    } else {
-                                                        format!("{found} result{} for \"{query}\"", if found == 1 { "" } else { "s" })
-                                                    };
-                                                    this.state.toast_manager.push_info(&msg);
-                                                }
-                                                Err(e) => {
-                                                    this.state.vsx.is_searching = false;
-                                                    this.state.vsx.error_message = Some(e.to_string());
-                                                    this.state
-                                                        .toast_manager
-                                                        .push_error(&format!("Search failed: {e}"));
-                                                }
-                                            }
-                                            cx.notify();
-                                        });
-                                    }).detach();
-                                }))
-                        }),
+                    div().flex().items_center().gap_2()
+                        .child(icon_14(IconName::Blocks, theme.accent))
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text_primary).child("Extensions")),
                 )
-                // Interactive Filter / Search Bar
                 .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .h(px(28.0))
-                        .px_2()
-                        .gap_1p5()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(if state.vsx.search_query.is_empty() {
-                            theme.border_subtle
-                        } else {
-                            theme.accent
-                        })
-                        .child(icon_12(
-                            IconName::Search,
-                            if state.vsx.search_query.is_empty() {
-                                theme.text_subtle
-                            } else {
-                                theme.accent
-                            },
-                        ))
+                    div().flex().items_center().min_w_0().gap_1().h(px(29.0))
+                        .px_1p5().rounded(px(5.0)).border_1()
+                        .border_color(if search_focused { theme.border_focus } else { theme.border_subtle })
+                        .bg(theme.bg_input)
                         .child(
-                            div()
-                                .flex_1()
-                                .text_xs()
-                                .text_color(if state.vsx.search_query.is_empty() {
-                                    theme.text_subtle
-                                } else {
-                                    theme.text_primary
-                                })
-                                .child(if state.vsx.search_query.is_empty() {
-                                    "Type to search Open VSX marketplace (Enter)...".to_string()
-                                } else {
-                                    state.vsx.search_query.clone()
-                                }),
+                            div().flex_1().min_w_0().truncate().text_xs().cursor_text()
+                                .text_color(if query.is_empty() { theme.text_muted } else { theme.text_primary })
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                    this.state.layout.focused = FocusedPanel::Explorer;
+                                    window.focus(&this.focus_handle, cx);
+                                    cx.notify();
+                                }))
+                                .child(if query.is_empty() { "Search Open VSX".to_owned() } else { query.clone() }),
                         )
-                        .children((!state.vsx.search_query.is_empty()).then(|| {
-                            div()
-                                .cursor_pointer()
-                                .p_0p5()
-                                .rounded(px(2.0))
-                                .hover(|s| s.bg(theme.bg_card))
+                        .children((!query.is_empty()).then(|| {
+                            div().flex_shrink_0().p_1().cursor_pointer()
                                 .child(icon_12(IconName::X, theme.text_muted))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.vsx.search_query.clear();
-                                        cx.notify();
-                                    }),
-                                )
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                                    this.state.vsx.search_query.clear();
+                                    crate::panels::openvsx::clear_search();
+                                    cx.notify();
+                                }))
                         }))
                         .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.accent)
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .cursor_pointer()
-                                .hover(|s| s.opacity(0.85))
-                                .child("Search")
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, window, cx| {
-                                        let q = this.state.vsx.search_query.clone();
-                                        this.state.extensions_category = 0;
-                                        this.state.vsx.is_searching = true;
-                                        cx.notify();
-                                        cx.spawn_in(window, async move |this, cx| {
-                                            let query = q.clone();
-                                            let res = cx.background_executor().spawn(async move {
-                                                crate::editor::vsx::manager::fetch_marketplace_raw(&query)
-                                            }).await;
-                                            let _ = this.update_in(cx, |this, _w, cx| {
-                                                match res {
-                                                    Ok(entries) => {
-                                                        this.state.vsx.apply_search_results(&q, entries);
-                                                        this.state
-                                                            .toast_manager
-                                                            .push_success("Open VSX search completed");
-                                                    }
-                                                    Err(e) => {
-                                                        this.state.vsx.is_searching = false;
-                                                        this.state.vsx.error_message = Some(e.to_string());
-                                                        this.state
-                                                            .toast_manager
-                                                            .push_error(&format!("Search failed: {e}"));
-                                                    }
-                                                }
-                                                cx.notify();
-                                            });
-                                        }).detach();
-                                    }),
-                                ),
+                            div().id("openvsx-search").flex_shrink_0().p_1().rounded(px(4.0))
+                                .cursor_pointer().hover(|s| s.bg(theme.bg_hover))
+                                .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Search Open VSX").build(window, cx))
+                                .child(icon_12(IconName::Search, theme.accent))
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                    this.search_openvsx(window, cx);
+                                })),
                         ),
-                )
-                // Quick Filter Tag Chips
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(quick_tags.into_iter().map(|(label, tag_query)| {
-                            let is_active = state.vsx.search_query == tag_query;
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if is_active {
-                                    theme.accent
-                                } else {
-                                    theme.bg_card
-                                })
-                                .border_1()
-                                .border_color(if is_active {
-                                    theme.accent
-                                } else {
-                                    theme.border_subtle
-                                })
-                                .text_xs()
-                                .text_color(if is_active {
-                                    theme.text_primary
-                                } else {
-                                    theme.text_muted
-                                })
-                                .child(label)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener({
-                                        let tag_query = tag_query.to_string();
-                                        move |this, _e, window, cx| {
-                                            let tq_for_search = tag_query.clone();
-                                            let tq_for_apply = tag_query.clone();
-                                            this.state.vsx.search_query = tq_for_search.clone();
-                                            this.state.extensions_category = 0;
-                                            this.state.vsx.is_searching = true;
-                                            cx.notify();
-                                            cx.spawn_in(window, async move |this, cx| {
-                                                let res = cx.background_executor().spawn(async move {
-                                                    crate::editor::vsx::manager::fetch_marketplace_raw(&tq_for_search)
-                                                }).await;
-                                                let _ = this.update_in(cx, |this, _w, cx| {
-                                                    match res {
-                                                        Ok(entries) => {
-                                                            this.state.vsx.apply_search_results(&tq_for_apply, entries);
-                                                        }
-                                                        Err(e) => {
-                                                            this.state.vsx.is_searching = false;
-                                                            this.state.vsx.error_message = Some(e.to_string());
-                                                        }
-                                                    }
-                                                    cx.notify();
-                                                });
-                                            }).detach();
-                                        }
-                                    }),
-                                )
-                        })),
                 ),
         )
         // Category Pills (Marketplace, Installed, MCP, Skills) with dynamic counts
@@ -398,6 +164,7 @@ pub fn render_extensions_panel(
         .child(
             div()
                 .id("extensions_list_scroll")
+                .min_h_0()
                 .flex()
                 .flex_col()
                 .flex_1()
@@ -405,8 +172,11 @@ pub fn render_extensions_panel(
                 .p_2()
                 .gap_2()
                 .child(match active_cat {
-                    0 => div().flex().flex_col().child(render_marketplace_category(state, theme, cx)).child(crate::panels::openvsx::render(state, cx)).into_any_element(),
-                    1 => render_installed_category(state, theme, cx).into_any_element(),
+                    0 => crate::panels::openvsx::render_marketplace(state, cx).into_any_element(),
+                    1 => div().flex().flex_col().gap_2()
+                        .child(crate::panels::openvsx::render_installed(state, cx))
+                        .children((!state.vsx.installed.is_empty()).then(|| render_installed_category(state, theme, cx)))
+                        .into_any_element(),
                     2 => render_mcp_category(mcp_servers, theme).into_any_element(),
                     3 => render_hermes_category(&workflows, state.workflow_runs(), theme, cx).into_any_element(),
                     4 => render_skills_category(&skills, theme).into_any_element(),
@@ -416,290 +186,6 @@ pub fn render_extensions_panel(
         )
 }
 
-/// Category 0: Marketplace / Open VSX Search Results & Featured Extensions
-fn render_marketplace_category(
-    state: &HadesNativeState,
-    theme: &Theme,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let results = &state.vsx.marketplace_results;
-
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .px_1()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(icon_12(IconName::Package, theme.accent))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.accent)
-                                .child(if state.vsx.search_query.is_empty() {
-                                    "POPULAR OPEN VSX PACKAGES"
-                                } else {
-                                    "SEARCH RESULTS"
-                                }),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.text_subtle)
-                        .child(format!("{} found", results.len())),
-                ),
-        )
-        // Error banner if search had an issue
-        .children(state.vsx.error_message.as_ref().map(|err| {
-            div()
-                .p_2()
-                .rounded(px(4.0))
-                .bg(theme.bg_raised)
-                .border_1()
-                .border_color(theme.status_red)
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .child(icon_12(IconName::CircleAlert, theme.status_red))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.status_red)
-                        .child(err.clone()),
-                )
-        }))
-        // Results cards
-        .children(
-            results
-                .iter()
-                .map(|entry| render_marketplace_card(entry, theme, cx)),
-        )
-        .children(
-            (results.is_empty() && state.vsx.error_message.is_none()).then(|| {
-                div()
-                    .p_4()
-                    .text_xs()
-                    .text_color(theme.text_muted)
-                    .child("Search Open VSX above to browse and install extensions.")
-            }),
-        )
-}
-
-fn render_marketplace_card(
-    entry: &MarketplaceEntry,
-    theme: &Theme,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let is_installed = matches!(entry.status, ExtensionStatus::Installed);
-    let downloads_str = format_downloads(entry.download_count);
-    let rating_str = format_rating(entry.average_rating);
-
-    div()
-        .flex()
-        .flex_col()
-        .p_2p5()
-        .rounded(px(5.0))
-        .bg(theme.bg_card)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .gap_1p5()
-        .hover(|s| s.border_color(theme.border_focus))
-        // Top row: Name, namespace badge, version
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
-                        .child(icon_14(IconName::Package, theme.accent))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(entry.display_name.clone()),
-                        )
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.bg_raised)
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(entry.namespace.clone()),
-                        ),
-                )
-                .child(
-                    div()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_raised)
-                        .text_xs()
-                        .text_color(theme.text_muted)
-                        .child(format!("v{}", entry.version)),
-                ),
-        )
-        // Description
-        .child(
-            div()
-                .text_xs()
-                .text_color(theme.text_muted)
-                .line_clamp(2)
-                .child(entry.description.clone()),
-        )
-        // Bottom row: stats (downloads, rating) + action button
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .pt_1()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2p5()
-                        .text_xs()
-                        .text_color(theme.text_subtle)
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1()
-                                .child(icon_12(IconName::Download, theme.text_subtle))
-                                .child(downloads_str),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1()
-                                .child(icon_12(IconName::Star, theme.status_yellow))
-                                .child(rating_str),
-                        ),
-                )
-                // Action Button: Install vs Installed
-                .child(if is_installed {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .px_2()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.status_green)
-                        .text_xs()
-                        .text_color(theme.status_green)
-                        .child(icon_12(IconName::Check, theme.status_green))
-                        .child("Installed")
-                } else {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .px_2()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .bg(theme.accent)
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.text_primary)
-                        .cursor_pointer()
-                        .hover(|s| s.opacity(0.85))
-                        .child(icon_12(IconName::Download, theme.text_primary))
-                        .child("Install")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener({
-                                let publisher = entry.namespace.clone();
-                                let name = entry.name.clone();
-                                let version = entry.version.clone();
-                                move |this, _e, window, cx| {
-                                    let pub_for_dl = publisher.clone();
-                                    let name_for_dl = name.clone();
-                                    let ver_for_dl = version.clone();
-                                    let pub_for_inst = publisher.clone();
-                                    let name_for_inst = name.clone();
-                                    let ext_dir = this.state.vsx.extensions_dir.clone();
-                                    this.state
-                                        .toast_manager
-                                        .push_info(&format!("Downloading {}.{}...", publisher, name));
-                                    cx.notify();
-                                    cx.spawn_in(window, async move |this, cx| {
-                                        let res = cx.background_executor().spawn(async move {
-                                            crate::editor::vsx::manager::download_and_extract_vsix(
-                                                &pub_for_dl,
-                                                &name_for_dl,
-                                                &ver_for_dl,
-                                                &ext_dir,
-                                            )
-                                        }).await;
-                                        let _ = this.update_in(cx, |this, _w, cx| {
-                                            match res {
-                                                Ok(target_dir) => {
-                                                    match this
-                                                        .state
-                                                        .vsx
-                                                        .finish_extension_install(&target_dir, &pub_for_inst, &name_for_inst)
-                                                    {
-                                                        Ok(id) => {
-                                                            this.state
-                                                                .toast_manager
-                                                                .push_success(&format!("Installed {}", id));
-                                                        }
-                                                        Err(e) => {
-                                                            this.state
-                                                                .toast_manager
-                                                                .push_error(&format!("Install registration failed: {e}"));
-                                                        }
-                                                    }
-                                                }
-                                                Err(e) => {
-                                                    this.state
-                                                        .toast_manager
-                                                        .push_error(&format!("Install failed: {e}"));
-                                                }
-                                            }
-                                            cx.notify();
-                                        });
-                                    }).detach();
-                                }
-                            }),
-                        )
-                }),
-        )
-}
-
-/// Category 1: Installed (.vsix extensions)
 fn render_installed_category(
     state: &HadesNativeState,
     theme: &Theme,
@@ -966,7 +452,7 @@ fn render_installed_card(
                             cx.listener({
                                 let ext_id = id.clone();
                                 move |this, _e, _w, cx| {
-                                    match this.state.vsx.uninstall_extension(&ext_id) {
+                                    match this.state.uninstall_legacy_extension(&ext_id) {
                                         Ok(()) => {
                                             this.state
                                                 .toast_manager

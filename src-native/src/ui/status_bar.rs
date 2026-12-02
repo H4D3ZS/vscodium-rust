@@ -8,6 +8,8 @@ pub fn render_status_bar(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
+    let show_details = state.layout.last_window_w >= 1440.0;
+    let has_document = state.active_tab().is_some();
 
     let workspace_name = state
         .workspace.root
@@ -19,18 +21,10 @@ pub fn render_status_bar(
     } else {
         state.scm.branch.clone()
     };
-    let (chat_tokens, ctx_tokens) = {
-        let est: usize = state
-            .chat.messages
-            .iter()
-            .map(|m| m.text.chars().count() / 4 + 1)
-            .sum();
-        let ctx = state
-            .inference_health
-            .active_model()
-            .map(|m| m.context_length)
-            .unwrap_or(0);
-        (est, ctx)
+    let ctx_tokens = if show_details {
+        state.inference_health.active_model().map_or(0, |model| model.context_length)
+    } else {
+        0
     };
 
     div()
@@ -38,6 +32,8 @@ pub fn render_status_bar(
         .flex_row()
         .items_center()
         .justify_between()
+        .gap_2()
+        .flex_shrink_0()
         .h(px(22.0))
         .w_full()
         .bg(theme.bg_status_bar)
@@ -49,6 +45,10 @@ pub fn render_status_bar(
         // Left Section
         .child(
             div()
+                .id("status-bar-workspace")
+                .min_w_0()
+                .flex_1()
+                .overflow_x_scroll()
                 .flex()
                 .flex_row()
                 .items_center()
@@ -81,6 +81,8 @@ pub fn render_status_bar(
                     div()
                         .text_color(theme.text_primary)
                         .font_weight(FontWeight::MEDIUM)
+                        .max_w(px(150.0))
+                        .truncate()
                         .child(workspace_name)
                 )
                 // Git Branch
@@ -103,6 +105,8 @@ pub fn render_status_bar(
                         .child(
                             div()
                                 .text_color(theme.text_primary)
+                                .max_w(px(110.0))
+                                .truncate()
                                 .child(git_branch)
                         )
                 )
@@ -168,7 +172,7 @@ pub fn render_status_bar(
                         ))
                 )
                 // Cursor AI Agent Status Pill
-                .child(
+                .children(show_details.then(|| {
                     div()
                         .flex()
                         .items_center()
@@ -199,7 +203,7 @@ pub fn render_status_bar(
                                 .text_color(if state.chat.thinking { theme.accent } else { rgb(0x22c55e) })
                                 .child(if state.chat.thinking { "✦ Agent Thinking..." } else { "✦ AI Agent: Ready" })
                         )
-                )
+                }))
                 // Problems / Diagnostics (Clickable: opens bottom panel PROBLEMS tab)
                 .child({
                     let err_count = state.active_tab().map(|t| {
@@ -229,25 +233,25 @@ pub fn render_status_bar(
                 // LSP Status — real detected servers and live clients, never a
                 // fixed "rust-analyzer active" claim.
                 .child({
-                    let (detected, running) = match state.lang.lsp.lock() {
-                        Ok(lsp) => (
-                            lsp.detected_servers
-                                .iter()
-                                .map(|d| d.command.clone())
-                                .collect::<Vec<String>>(),
-                            lsp.clients.keys().cloned().collect::<Vec<String>>(),
-                        ),
-                        Err(_) => (Vec::new(), Vec::new()),
-                    };
-                    let (label, color) = if !running.is_empty() {
-                        (format!("LSP: {}", running.join(", ")), theme.status_green)
-                    } else if !detected.is_empty() {
-                        (
-                            format!("LSP: {} detected, not started", detected.join(", ")),
-                            theme.status_yellow,
-                        )
-                    } else {
-                        ("LSP: none detected".to_string(), theme.text_subtle)
+                    let (label, color) = match state.lang.lsp.lock() {
+                        Ok(lsp) => match state.active_tab().and_then(|tab| {
+                            state.vsx.language_services.active_lsp.as_ref().map(|client| (&tab.model.language, client))
+                        }) {
+                            Some((language, client)) if client.is_ready() => {
+                                (format!("LSP: {language}"), theme.status_green)
+                            }
+                            Some((language, _)) => (format!("LSP: {language} starting"), theme.status_yellow),
+                            None => {
+                                let count = lsp.detected_servers.len();
+                                let label = if count == 0 {
+                                    "LSP: none detected".to_string()
+                                } else {
+                                    format!("LSP: {count} detected")
+                                };
+                                (label, theme.text_subtle)
+                            }
+                        },
+                        Err(_) => ("LSP: unavailable".to_string(), theme.text_subtle),
                     };
                     let label_for_click = label.clone();
                     div()
@@ -325,7 +329,7 @@ pub fn render_status_bar(
                         )
                 )
                 // BugBot
-                .child(
+                .children(show_details.then(|| {
                     div()
                         .flex()
                         .items_center()
@@ -341,9 +345,9 @@ pub fn render_status_bar(
                         }))
                         .child(ui_icon(IconName::Bot, 10.0, theme.text_subtle))
                         .child(div().child("BugBot"))
-                )
+                }))
                 // Indexed Status
-                .child({
+                .children(show_details.then(|| {
                     let chunks = state.inference.chunks_indexed;
                     let indexing = state.inference.indexing_status.to_lowercase().contains("indexing");
                     let display = if indexing {
@@ -378,7 +382,7 @@ pub fn render_status_bar(
                                 .text_color(if indexing { rgb(0x00c6ff) } else { theme.text_muted })
                                 .child(display),
                         )
-                })
+                }))
                 // Model Pill: with Sparkles & live connected status dot (toggles Inference Health Dashboard)
                 .child({
                     // Show the identifier the backend actually reported, trimmed
@@ -432,10 +436,14 @@ pub fn render_status_bar(
             div()
                 .flex()
                 .flex_row()
+                .flex_shrink_0()
                 .items_center()
                 .gap_2()
                 // Token Budget progress bar (estimated from real chat + active model context)
-                .children((!state.chat.messages.is_empty() && ctx_tokens > 0).then(|| {
+                .children((show_details && !state.chat.messages.is_empty() && ctx_tokens > 0).then(|| {
+                    let chat_tokens: usize = state.chat.messages.iter()
+                        .map(|message| message.text.chars().count() / 4 + 1)
+                        .sum();
                     let ratio = (chat_tokens as f32 / ctx_tokens as f32).clamp(0.0, 1.0);
                     let bar_w = (ratio * 36.0).max(1.0);
                     let bar_color = if ratio > 0.85 {
@@ -473,7 +481,7 @@ pub fn render_status_bar(
                         )
                 }))
                 // Line & Column indicator (interactive: click opens Go to Line)
-                .child({
+                .children(has_document.then(|| {
                     let (row, col, sel_info) = state.active_tab().map(|t| {
                         let r = t.cursor_row + 1;
                         let c = t.cursor_col + 1;
@@ -500,10 +508,12 @@ pub fn render_status_bar(
                             cx.notify();
                         }))
                         .child(format!("Ln {row}, Col {col}{sel_info}"))
-                })
+                }))
                 // Indentation (interactive: click toggles 2 / 4 spaces)
-                .child({
-                    let tab_size = state.active_tab().map(|t| t.model.tab_size).unwrap_or(4);
+                .children(has_document.then(|| {
+                    let (style, tab_size) = state.active_tab().map_or(("Spaces", 4), |tab| {
+                        (if tab.model.insert_spaces() { "Spaces" } else { "Tabs" }, tab.model.tab_size)
+                    });
                     div()
                         .cursor_pointer()
                         .px_1p5()
@@ -514,14 +524,14 @@ pub fn render_status_bar(
                             if let Some(tab) = this.state.active_tab_mut() {
                                 tab.model.tab_size = if tab.model.tab_size == 4 { 2 } else { 4 };
                                 let new_size = tab.model.tab_size;
-                                this.state.toast_manager.push_info(&format!("Indentation changed to Spaces: {new_size}"));
+                                this.state.toast_manager.push_info(&format!("Indentation width changed to {new_size}"));
                             }
                             cx.notify();
                         }))
-                        .child(format!("Spaces: {tab_size}"))
-                })
+                        .child(format!("{style}: {tab_size}"))
+                }))
                 // File Encoding (interactive: click notifies UTF-8)
-                .child(
+                .children(has_document.then(|| {
                     div()
                         .cursor_pointer()
                         .px_1p5()
@@ -533,19 +543,10 @@ pub fn render_status_bar(
                             cx.notify();
                         }))
                         .child("UTF-8")
-                )
+                }))
                 // Line Endings sequence (detected from the active buffer)
-                .child({
-                    let eol = state
-                        .active_tab()
-                        .map(|t| {
-                            if t.lines.iter().any(|l| l.ends_with('\r')) {
-                                "CRLF"
-                            } else {
-                                "LF"
-                            }
-                        })
-                        .unwrap_or("LF");
+                .children(has_document.then(|| {
+                    let eol = active_line_ending(state);
                     div()
                         .cursor_pointer()
                         .px_1p5()
@@ -553,25 +554,15 @@ pub fn render_status_bar(
                         .rounded(px(3.0))
                         .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            let eol = this
-                                .state
-                                .active_tab()
-                                .map(|t| {
-                                    if t.lines.iter().any(|l| l.ends_with('\r')) {
-                                        "CRLF"
-                                    } else {
-                                        "LF"
-                                    }
-                                })
-                                .unwrap_or("LF");
+                            let eol = active_line_ending(&this.state);
                             this.state.toast_manager.push_info(&format!("End of Line Sequence: {eol}"));
                             cx.notify();
                         }))
                         .child(eol)
-                })
+                }))
                 .children(crate::panels::visual::status_action(state, cx))
                 // Language Mode (interactive: click opens Command Palette / language mode)
-                .child({
+                .children(has_document.then(|| {
                     let lang_mode: String = state.active_tab().map(|t| {
                         match t.model.language.as_str() {
                             "rust" => "Rust".to_string(),
@@ -600,7 +591,7 @@ pub fn render_status_bar(
                             cx.notify();
                         }))
                         .child(lang_mode)
-                })
+                }))
                 // Notifications indicator
                 .child(
                     div()
@@ -616,4 +607,15 @@ pub fn render_status_bar(
                         .child(ui_icon(IconName::Info, 11.0, theme.text_muted))
                 )
         )
+}
+
+fn active_line_ending(state: &HadesNativeState) -> &'static str {
+    if state
+        .active_tab()
+        .is_some_and(|tab| tab.lines.iter().any(|line| line.ends_with('\r')))
+    {
+        "CRLF"
+    } else {
+        "LF"
+    }
 }

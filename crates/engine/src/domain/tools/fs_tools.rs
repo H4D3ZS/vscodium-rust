@@ -237,6 +237,18 @@ impl AiTools {
         let root = self.root_path.lock().await.clone();
         let full_path = self.validate_path(&root, &path_str)?;
 
+        if core_kit::read_searchable_text(&full_path, content.len() as u64).as_deref()
+            == Some(content)
+        {
+            return Ok(json!({
+                "status": "success",
+                "file": path_str,
+                "changed": false,
+                "bytes_written": 0,
+                "message": "The file already contains this content."
+            }));
+        }
+
         if let Some(parent) = full_path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -267,6 +279,7 @@ impl AiTools {
         Ok(serde_json::json!({
             "status": "success",
             "file": path_str,
+            "changed": true,
             "bytes_written": bytes,
             "preview_start": preview
         }))

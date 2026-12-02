@@ -7,6 +7,17 @@ docs/third-party.md. Each pack's own licence text is kept unmodified at
 third_party/<pack>/LICENSE and is part of that pack's hash in
 third_party/skills.lock.
 
+Bundled fonts
+-------------
+
+Commit Mono v1.143, copyright 2023 Commit Mono authors, is licensed under SIL OFL 1.1.
+Source: https://github.com/eigilnikolajsen/commit-mono/releases/tag/v1.143
+
+Cascadia Code NF v2407.24, copyright Microsoft Corporation, is licensed under SIL OFL 1.1.
+Source: https://github.com/microsoft/cascadia-code/releases/tag/v2407.24
+
+The upstream license texts are in src-native/assets/fonts/licenses/.
+
 Cybersecurity skill packs
 -------------------------
 
@@ -65,3 +76,39 @@ pack's LICENSE file)
    m4vic/bug-hunting                      Copyright (c) 2026 m4vic
    ivan-sincek/threat-modeling-agent-skills  Copyright (c) 2026 Ivan Sincek
    SnailSploit/claude-red                 Copyright (c) 2024-2025 SnailSploit / Kai Aizen
+
+Native theme and extension ports
+--------------------------------
+
+The following works are adapted into first-party Rust code. Their original
+MIT notices are preserved in third_party/native-ports/.
+
+- Visual Studio Code built-in Dark Modern and Light Modern palettes
+  (Copyright 2015-present Microsoft Corporation)
+  https://github.com/microsoft/vscode/tree/15aafc06dd870359679e32145810c6248c50f2aa/extensions/theme-defaults
+  License: third_party/native-ports/vscode.LICENSE
+- Dracula for VS Code 2.25.1 (Copyright 2016 Dracula Theme)
+  https://github.com/dracula/visual-studio-code/tree/b50e62e320906d5f57a8bf05fd6ddf23b890d6dd
+  License: third_party/native-ports/dracula.LICENSE
+- Nord for VS Code 0.19.0 (Copyright 2016-present Sven Greb)
+  https://github.com/nordtheme/visual-studio-code/tree/8ead09822c02d0d49d0f764104505e5a34d3689f
+  License: third_party/native-ports/nord.LICENSE
+- Catppuccin Palette 1.8.0 (Copyright 2021 Catppuccin)
+  https://github.com/catppuccin/palette/tree/07d02aa110ef9eb7e7427afca5c73ba9cf7f8ebd
+  License: third_party/native-ports/catppuccin.LICENSE
+- Sort Lines 1.12.0 (Copyright 2015 Daniel Imms)
+  https://github.com/Tyriar/vscode-sort-lines/tree/eaf02bb141f1853d571b1e97574c6857e80a727c
+  License: third_party/native-ports/sort-lines.LICENSE
+  Includes upstream fixture strings for the commands covered by the Rust port.
+- One Dark Pro 3.20.7 (Copyright 2013-2022 Binaryify)
+  https://github.com/Binaryify/OneDark-Pro/tree/c2f18e25bd971c25dbbdb15df153d5fefd62b5cf
+  License: third_party/native-ports/one-dark-pro.LICENSE
+- GitHub VS Code Theme 6.3.5 (Copyright 2020 Primer), with Primer Primitives 7.10.0
+  https://github.com/primer/github-vscode-theme/tree/f8ae43e0e48946b4eaa688811c792f78d49b137d
+  https://www.npmjs.com/package/@primer/primitives/v/7.10.0
+  Licenses: third_party/native-ports/github-theme.LICENSE and
+  third_party/native-ports/primer-primitives.LICENSE
+- EditorConfig for VS Code 0.18.2 (Copyright EditorConfig Team)
+  https://github.com/editorconfig/editorconfig-vscode/tree/4da6dd253eccf6182f384d3518c3dd72bd197ac4
+  License: third_party/native-ports/editorconfig.LICENSE
+  Behavior reference for the native Rust implementation.

@@ -164,32 +164,14 @@ impl Sentient {
             st.full_content.len()
         );
 
-        // Empty-stream detection: if the provider returned a 2xx response but
-        // ZERO data lines (no content, no reasoning, no tool calls), the model
-        if st.stream.sse_lines_seen == 0
-            && st.full_content.trim().is_empty()
-            && st.reasoning_buf.trim().is_empty()
-            && st.native_tool_calls.is_empty()
+        // SSE role, reasoning, and finish frames can arrive without an answer.
+        // Require visible text or a named tool call before advancing the turn.
+        if st.full_content.trim().is_empty()
+            && !st.native_tool_calls.iter().any(|call| !call.function.name.trim().is_empty())
         {
-            let lc_provider = st.active_provider.to_lowercase();
-            let hint = match lc_provider.as_str() {
-                    "lemonade" => format!(
-                        "Lemonade server returned an empty stream for model {:?} \
-                         (HTTP 2xx, zero data lines). Verify the model is actually loaded — \
-                         local servers accept the request but stream nothing when the named model \
-                         isn't available. Check the Lemonade UI / server log and the exact model ID.",
-                        st.active_model
-                    ),
-                    _ => format!(
-                        "Provider {:?} returned an empty stream for model {:?} \
-                         (2xx with zero data lines). The model may not be loaded on the server or \
-                         the request format may be unsupported.",
-                        st.active_provider, st.active_model
-                    ),
-                };
-            println!(
-                "[AI] Empty stream from {} — failing loudly.",
-                st.active_provider
+            let hint = format!(
+                "Provider {:?} returned no reply for model {:?}. Check that the selected model is loaded and review the backend logs.",
+                st.active_provider, st.active_model
             );
             self.emit_event(
                 "ai-error",
@@ -391,6 +373,10 @@ impl Sentient {
             tool_call_id: None,
             metadata: None,
         };
+
+        if st.is_chat_mode {
+            return;
+        }
 
         st.messages.push(st.chat_message.clone());
         self.memory_store.store_message(&st.chat_message).await;

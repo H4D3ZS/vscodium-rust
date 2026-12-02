@@ -43,6 +43,17 @@ impl SizeClass {
     }
 }
 
+/// Reserve more editor space as the window grows. Interpolate around the
+/// breakpoints so growing the window never makes its docks narrower.
+pub fn editor_reserve(window_w: f32) -> f32 {
+    let transition = |start: f32, end: f32| ((window_w - start) / (end - start)).clamp(0.0, 1.0);
+    let compact = SizeClass::Compact.min_editor();
+    let medium = SizeClass::Medium.min_editor();
+    let expanded = SizeClass::Expanded.min_editor();
+    compact + (medium - compact) * transition(COMPACT - 30.0, COMPACT + 110.0)
+        + (expanded - medium) * transition(MEDIUM - 140.0, MEDIUM)
+}
+
 /// Rendered left/right sidebar widths for `window_w`, honoring which panels are
 /// open and keeping the editor at least [`SizeClass::min_editor`] wide. When the
 /// two open sidebars would crowd the editor, they shrink proportionally; a
@@ -55,8 +66,7 @@ pub fn docked_widths(
     right_w: f32,
     reserved: f32,
 ) -> (f32, f32) {
-    let class = SizeClass::from_width(window_w);
-    let avail = (window_w - ACTIVITY - reserved - class.min_editor()).max(0.0);
+    let avail = (window_w - ACTIVITY - reserved - editor_reserve(window_w)).max(0.0);
     let left = if left_open { left_w } else { 0.0 };
     let right = if right_open { right_w } else { 0.0 };
     let want = left + right;
@@ -77,6 +87,17 @@ mod tests {
         assert_eq!(SizeClass::from_width(1000.0), SizeClass::Medium);
         assert_eq!(SizeClass::from_width(1600.0), SizeClass::Expanded);
         assert!(SizeClass::Compact.min_editor() < SizeClass::Expanded.min_editor());
+    }
+
+    #[test]
+    fn widening_never_shrinks_the_docks_at_breakpoints() {
+        let mut previous_right = 0.0;
+        for width in 800..=1600 {
+            let (left, right) = docked_widths(width as f32, true, 500.0, true, 500.0, 5.0);
+            assert!(right >= previous_right);
+            assert!(left + right + ACTIVITY + 5.0 + editor_reserve(width as f32) <= width as f32 + 0.1);
+            previous_right = right;
+        }
     }
 
     #[test]

@@ -6,11 +6,12 @@ export CARGO_HOME = $(CURDIR)/debian/cargo_home
 	dh $@
 
 override_dh_auto_build:
-	cargo build --release --manifest-path src-native/Cargo.toml
+	cargo build --release -p vscodium-rust -p ls-json -p ls-yaml -p ls-css -p ls-html
 
 override_dh_auto_install:
 	install -d $(DESTDIR)/usr/bin
 	install -m 755 target/release/vscodium-rust $(DESTDIR)/usr/bin/vscodium-rust
+	install -m 755 $(addprefix target/release/vscodium-,json-ls yaml-ls css-ls html-ls) $(DESTDIR)/usr/bin/
 	install -m 755 debian/vscodium-ip-panel $(DESTDIR)/usr/bin/vscodium-ip-panel
 	install -d $(DESTDIR)/usr/share/applications
 	install -m 644 debian/vscodium-rust.desktop $(DESTDIR)/usr/share/applications/vscodium-rust.desktop

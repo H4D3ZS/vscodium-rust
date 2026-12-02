@@ -1,6 +1,7 @@
 pub mod activity_bar;
 pub mod components;
 pub mod context_menu;
+pub(crate) mod fonts;
 pub mod icons;
 pub mod inference_health;
 pub mod inline_edit;
@@ -19,6 +20,7 @@ pub mod toast;
 pub mod welcome;
 pub mod welcome_row;
 pub mod workspace;
+pub(crate) mod workspace_tabs;
 
 pub use components::empty_state;
 pub use context_menu::{ContextMenuItem, ContextMenuState};
@@ -31,4 +33,4 @@ pub use quick_open::QuickOpenState;
 pub use thought_process::{render_thought_process_hud, AiThought};
 pub use toast::{Toast, ToastManager};
 pub use welcome::render_branded_welcome_screen;
-pub use workspace::render_workspace;
+pub(crate) use workspace::render_workspace;

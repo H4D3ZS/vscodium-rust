@@ -45,6 +45,26 @@ pub fn load_all(cache: &Path, reg: &Registry, which: Which) -> Vec<Loaded> {
     store.extensions.values().filter_map(|e| load_one(cache, e, reg, which)).collect()
 }
 
+/// Read enabled declarative contributions without probing for server executables.
+pub fn enabled_manifests(cache: &Path) -> Vec<(String, PathBuf, Manifest)> {
+    let Ok(root) = cache.canonicalize() else {
+        return Vec::new();
+    };
+    Store::load(&root)
+        .extensions
+        .into_values()
+        .filter(|entry| entry.enabled)
+        .filter_map(|entry| {
+            let dir = Store::ext_dir(&root, &entry).canonicalize().ok()?;
+            if dir == root || !dir.starts_with(&root) {
+                return None;
+            }
+            let manifest = Manifest::load(&dir).ok()?;
+            Some((entry.id, dir, manifest))
+        })
+        .collect()
+}
+
 fn load_one(cache: &Path, e: &Entry, reg: &Registry, which: Which) -> Option<Loaded> {
     let dir = Store::ext_dir(cache, e);
     let manifest = Manifest::load(&dir).ok()?;

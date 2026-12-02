@@ -198,7 +198,7 @@ impl HadesNativeState {
             .to_string_lossy()
             .to_string();
         let mut tab = OpenTab::new(resolved.to_string_lossy().to_string(), title, content);
-        tab.model.tab_size = self.settings.tab_size;
+        tab.configure_document(self.settings.tab_size);
         tab.cursor_row = ts.cursor_row;
         tab.cursor_col = ts.cursor_col;
         tab.scroll_row = ts.scroll_row;

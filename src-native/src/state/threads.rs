@@ -87,6 +87,7 @@ impl HadesNativeState {
     }
 
     pub fn create_agent_thread(&mut self) {
+        self.chat.close_pickers();
         // Save current messages to active thread before creating new one
         self.sync_active_thread();
 
@@ -108,6 +109,7 @@ impl HadesNativeState {
 
     pub fn select_agent_thread(&mut self, idx: usize) {
         if idx < self.chat.threads.len() {
+            self.chat.close_pickers();
             self.sync_active_thread();
             self.chat.active_thread = idx;
             self.chat.messages = self.chat.threads[idx].messages.clone();

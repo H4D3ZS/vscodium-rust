@@ -29,6 +29,7 @@ mod automations;
 mod chats;
 mod cursor_ops;
 mod devices;
+mod document_style;
 mod engine_events;
 mod find;
 mod inference;
@@ -46,6 +47,8 @@ mod settings;
 mod tabs;
 mod terminal;
 mod terminal_blocks;
+mod terminal_harnesses;
+mod terminal_keyboard;
 mod terminal_input;
 mod watch;
 pub use watch::{refresh_dir, ConflictChoice};
@@ -89,7 +92,6 @@ const STREAM_VIEW_BYTES: usize = 32 * 1024;
 /// Chat messages drawn before "Show earlier messages".
 const CHAT_WINDOW_MESSAGES: usize = 30;
 /// Scrollback lines copied out of the emulator for the classic terminal view.
-const CLASSIC_VISIBLE_LINES: usize = 2000;
 
 /// Append `s` to the mutex-guarded buffer, but never past `cap` bytes. Once the
 /// cap is reached a one-time truncation marker is written and further input is

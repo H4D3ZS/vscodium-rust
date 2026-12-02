@@ -66,35 +66,27 @@ fn preset(id: &str, name: &str, command: &str, args: &[&str], hint: &str) -> Age
     }
 }
 
-/// Built-in presets. npx packages are pinned to exact versions (checked on npm
-/// 2026-12-01) so a hijacked `latest` is never run. Commands verified against npm and `gemini --help`:
-/// the `@zed-industries/*-acp` packages are deprecated in favour of
-/// `@agentclientprotocol/*`, and Gemini's `--experimental-acp` is now `--acp`.
+/// Integrated Rust ACP harnesses. Each launches an installed executable.
 pub fn presets() -> Vec<AgentSpec> {
-    const NODE: &str = "Install Node.js (provides `npx`) from https://nodejs.org.";
-    vec![
-        preset(
-            "claude-code",
-            "Claude Code",
-            "npx",
-            &["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"],
-            NODE,
-        ),
-        preset(
-            "gemini-cli",
-            "Gemini CLI",
-            "gemini",
-            &["--acp"],
-            "Install with `npm install -g @google/gemini-cli`.",
-        ),
-        preset(
+    super::harnesses::RUST_HARNESSES
+        .iter()
+        .filter_map(|harness| {
+            Some(preset(
+                harness.id,
+                harness.name,
+                harness.binary,
+                harness.acp_args?,
+                &format!("Install {} from {}.", harness.name, harness.upstream),
+            ))
+        })
+        .chain(std::iter::once(preset(
             "codex",
             "Codex",
-            "npx",
-            &["-y", "@agentclientprotocol/codex-acp@2.12.1"],
-            NODE,
-        ),
-    ]
+            "cmux-codex-acp",
+            &["--mode", "ask"],
+            "Install Codex and the Rust adapter from https://github.com/manaflow-ai/cmux-codex-acp.",
+        )))
+        .collect()
 }
 
 pub fn config_path() -> PathBuf {
@@ -142,30 +134,17 @@ pub fn all_agents(config: &Path) -> Result<Vec<AgentSpec>, AcpError> {
     Ok(agents)
 }
 
-/// Finds `command` as a path or on `PATH` (honouring `PATHEXT` on Windows).
-fn find_executable(command: &str) -> Option<PathBuf> {
-    let is_file = |p: &Path| p.is_file().then(|| p.to_path_buf());
-    let direct = Path::new(command);
-    if direct.components().count() > 1 {
-        return is_file(direct);
-    }
-    let exts: Vec<String> = if cfg!(windows) {
-        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT".into());
-        std::iter::once(String::new())
-            .chain(pathext.split(';').map(str::to_string))
-            .collect()
-    } else {
-        vec![String::new()]
-    };
-    let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths)
-        .flat_map(|dir| exts.iter().map(move |e| dir.join(format!("{command}{e}"))))
-        .find_map(|p| is_file(&p))
-}
-
 /// Resolves `spec.command` to an executable, with a clear error when missing.
 pub fn resolve_binary(spec: &AgentSpec) -> Result<PathBuf, AcpError> {
-    find_executable(&spec.command).ok_or_else(|| AcpError::BinaryNotFound {
+    let direct = Path::new(&spec.command);
+    let resolved = if direct.components().count() > 1 {
+        std::path::absolute(direct)
+            .ok()
+            .and_then(|p| super::harnesses::find_harness_binary(p.to_str()?))
+    } else {
+        super::harnesses::find_harness_binary(&spec.command)
+    };
+    resolved.ok_or_else(|| AcpError::BinaryNotFound {
         command: spec.command.clone(),
         hint: spec.install_hint.clone(),
     })

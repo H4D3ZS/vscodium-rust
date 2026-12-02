@@ -302,7 +302,11 @@ pub struct MobileBuildState {
 impl MobileBuildState {
     /// Append a line, keeping only the most recent 1000.
     pub fn push_line(&mut self, text: String, is_stderr: bool) {
-        self.output.push((text, is_stderr));
+        self.extend_output(std::iter::once((text, is_stderr)));
+    }
+
+    pub(crate) fn extend_output(&mut self, lines: impl IntoIterator<Item = (String, bool)>) {
+        self.output.extend(lines);
         let overflow = self.output.len().saturating_sub(1000);
         if overflow > 0 {
             self.output.drain(0..overflow);

@@ -142,11 +142,26 @@ pub fn shift_indent(
     tab_size: usize,
     out: bool,
 ) -> Option<LineEdit> {
+    shift_indent_with_style(lines, sel, tab_size, out, None)
+}
+
+pub(crate) fn shift_indent_with_style(
+    lines: &[String],
+    sel: Selection,
+    tab_size: usize,
+    out: bool,
+    insert_spaces: Option<bool>,
+) -> Option<LineEdit> {
     let (a, b) = touched_rows(sel);
-    let tabs = lines[a..=b]
-        .iter()
-        .find(|l| !strip(l).trim().is_empty())
-        .is_some_and(|l| l.starts_with('\t'));
+    let tabs = insert_spaces.map_or_else(
+        || {
+            lines[a..=b]
+                .iter()
+                .find(|l| !strip(l).trim().is_empty())
+                .is_some_and(|l| l.starts_with('\t'))
+        },
+        |spaces| !spaces,
+    );
     let unit = if tabs {
         "\t".to_string()
     } else {

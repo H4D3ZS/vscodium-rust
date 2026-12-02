@@ -265,7 +265,15 @@ fn test_markdown_preview_state_toggle() {
 #[test]
 fn test_run_configs_state_lifecycle() {
     let mut state = HadesNativeState::new();
-    // Discovered default tasks or parsed workspace tasks should exist
+    let directory = tempfile::tempdir().unwrap();
+    let native = directory.path().join("src-native");
+    std::fs::create_dir(&native).unwrap();
+    std::fs::write(
+        native.join("Cargo.toml"),
+        "[package]\nname = \"vscodium-rust\"",
+    )
+    .unwrap();
+    state.run_configs.reload(directory.path());
     assert!(!state.run_configs.tasks.is_empty());
     assert!(!state.run_configs.launch_configs.is_empty());
 

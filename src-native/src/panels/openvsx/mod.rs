@@ -7,6 +7,8 @@
 mod actions;
 mod view;
 
+pub use actions::search;
+
 use crate::app_state::HadesNativeState;
 use crate::HadesAppView;
 use ::engine::domain::shell::editor_engine::lsp::ext_servers;
@@ -31,8 +33,13 @@ pub struct Row {
 #[derive(Default)]
 pub struct PanelState {
     pub results: Vec<SearchEntry>,
+    pub searched_query: Option<String>,
+    pub search_generation: u64,
+    pub searching: bool,
+    pub search_message: String,
     pub rows: Vec<Row>,
     pub loaded: bool,
+    pub known_ids: Vec<String>,
     /// Non-empty while a network action runs.
     pub busy: String,
     pub message: String,
@@ -48,7 +55,8 @@ pub fn panel() -> MutexGuard<'static, PanelState> {
 /// Re-read the extension cache into `rows`.
 pub fn refresh_rows() {
     let cache = ext_servers::cache_dir();
-    let loaded = load_all(&cache, &ext_servers::registry(&cache), &ext_servers::which);
+    let registry = ext_servers::registry(&cache);
+    let loaded = load_all(&cache, &registry, &ext_servers::which);
     let rows = loaded
         .iter()
         .map(|l| {
@@ -67,12 +75,30 @@ pub fn refresh_rows() {
         .collect();
     let mut p = panel();
     p.rows = rows;
+    p.known_ids = registry.ids().into_iter().map(ToOwned::to_owned).collect();
     p.loaded = true;
 }
 
-pub fn render(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+pub fn clear_search() {
+    let mut state = panel();
+    state.search_generation = state.search_generation.wrapping_add(1);
+    state.searched_query = None;
+    state.searching = false;
+    state.search_message.clear();
+    state.results.clear();
+}
+
+pub fn installed_count() -> usize {
     if !panel().loaded {
         refresh_rows();
     }
-    view::render(state, cx)
+    panel().rows.len()
+}
+
+pub fn render_marketplace(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    view::render_marketplace(state, cx)
+}
+
+pub fn render_installed(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+    view::render_installed(state, cx)
 }

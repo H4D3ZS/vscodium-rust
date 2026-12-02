@@ -11,11 +11,13 @@ mod commands;
 mod detect;
 mod runner;
 
-pub use commands::{build_command, dev_server_command, run_command, CommandSpec, Platform, Profile};
+pub use commands::{
+    build_command, dev_server_command, run_command, CommandSpec, Platform, Profile,
+};
 pub use detect::{detect, DetectedProject, MobileFramework};
 pub use runner::{resolve_program, run_streaming, DevServer};
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use std::path::Path;
 
 /// Detect the project at `root` or return a clear error.
@@ -38,7 +40,8 @@ pub fn build(
 ) -> Result<std::process::ExitStatus> {
     let project = require_project(root)?;
     let spec = build_command(project.framework, platform, profile);
-    Ok(run_streaming(&spec, root, on_line)?)
+    run_streaming(&spec, root, on_line)
+        .with_context(|| format!("Could not run {} in {}", spec.program, root.display()))
 }
 
 /// Build and launch the detected project on a connected device/simulator,
@@ -50,7 +53,8 @@ pub fn run(
 ) -> Result<std::process::ExitStatus> {
     let project = require_project(root)?;
     let spec = run_command(project.framework, platform);
-    Ok(run_streaming(&spec, root, on_line)?)
+    run_streaming(&spec, root, on_line)
+        .with_context(|| format!("Could not run {} in {}", spec.program, root.display()))
 }
 
 /// Start the JS dev server (Metro/Expo) for a hot-reload project, if the
@@ -80,7 +84,11 @@ mod tests {
     #[test]
     fn flutter_has_no_dev_server() {
         let d = tempfile::tempdir().unwrap();
-        std::fs::write(d.path().join("pubspec.yaml"), "name: a\ndependencies:\n  flutter:\n").unwrap();
+        std::fs::write(
+            d.path().join("pubspec.yaml"),
+            "name: a\ndependencies:\n  flutter:\n",
+        )
+        .unwrap();
         assert!(start_dev_server(d.path()).unwrap().is_none());
     }
 }

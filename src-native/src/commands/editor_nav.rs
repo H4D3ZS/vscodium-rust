@@ -89,7 +89,17 @@ fn specs() -> Vec<Spec> {
 }
 
 pub fn register(registry: &mut CommandRegistry) {
-    for sp in specs() {
+    let sort_commands = crate::editor::sort_lines::COMMANDS
+        .iter()
+        .map(|&(id, title, mode)| Spec {
+            id,
+            title,
+            category: "Edit",
+            shortcut: None,
+            icon: IconName::ListChecks,
+            action: Action::Line(LineOp::Sort(mode)),
+        });
+    for sp in specs().into_iter().chain(sort_commands) {
         let action = sp.action;
         registry.register(Command {
             id: sp.id,

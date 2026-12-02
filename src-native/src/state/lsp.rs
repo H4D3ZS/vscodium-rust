@@ -17,50 +17,60 @@ pub struct LanguageState {
     // Hover Tooltip State
     pub hover_info: Option<crate::editor::engine::vsx::languages::HoverInfo>,
     pub hover_row: usize,
+    pub(crate) signature_help: Option<crate::app::signature_help::EditorSignatureHelp>,
     pub minimap_hover: Option<(usize, f32)>,
 }
 
 impl HadesNativeState {
     /// Synchronize active LSP client and notify didOpen for active tab
     pub fn sync_lsp_for_active_tab(&mut self) {
-        let (lang, path, content) = match self.active_tab() {
-            Some(tab) => {
-                if tab.model.language == "plaintext" || tab.model.language.is_empty() {
-                    self.vsx.language_services.active_lsp = None;
-                    return;
-                }
-                (
-                    tab.model.language.clone(),
-                    PathBuf::from(&tab.path),
-                    tab.lines.join("\n"),
-                )
+        let tab = self.active_tab().filter(|tab| {
+            !tab.path.contains("://")
+                && tab.preview.is_none()
+                && tab.model.language != "plaintext"
+                && tab.model.buffer.len() <= 1_000_000
+        });
+        let active_lsp = tab.and_then(|tab| {
+            let path = Path::new(&tab.path);
+            let lang = &tab.model.language;
+            let mut manager = self.lang.lsp.lock().ok()?;
+            let client = manager.ensure_client(lang)?;
+            drop(manager);
+            client.did_open(path, lang, &tab.content()).ok()?;
+            Some(client)
+        });
+        if active_lsp.is_some() {
+            if let Some(tab) = self.active_tab_mut() {
+                tab.lsp_dirty_at.get_or_insert_with(std::time::Instant::now);
             }
-            None => {
-                self.vsx.language_services.active_lsp = None;
-                return;
-            }
-        };
+        }
+        self.vsx.language_services.active_lsp = active_lsp;
+    }
 
-        if lang == "plaintext" || content.len() > 1_000_000 {
-            self.vsx.language_services.active_lsp = None;
+    pub(super) fn close_lsp_document(&self, tab: &OpenTab) {
+        if self
+            .editor
+            .tabs
+            .iter()
+            .chain(&self.editor.secondary_tabs)
+            .any(|open| open.path == tab.path)
+        {
             return;
         }
-
-        if let Ok(mut mgr) = self.lang.lsp.lock() {
-            if let Some(client) = mgr.ensure_client(&lang) {
-                let _ = client.did_open(&path, &lang, &content);
-                self.vsx.language_services.active_lsp = Some(client);
-            } else {
-                self.vsx.language_services.active_lsp = None;
-            }
+        if let Some(client) = self
+            .lang
+            .lsp
+            .lock()
+            .ok()
+            .and_then(|manager| manager.client_for(&tab.model.language))
+        {
+            let _ = client.did_close(Path::new(&tab.path));
         }
     }
 
     /// Push edits to the language server once typing pauses, then pull its
     /// diagnostics. Called from the UI tick; returns true if the active tab's
-    /// diagnostics changed (so the caller can repaint). The text copy and the
-    /// socket write happen on a worker thread: a 1 MB buffer is not something
-    /// to serialise on the UI thread four times a second.
+    /// diagnostics changed so the caller can repaint.
     pub fn sync_lsp_changes(&mut self) -> bool {
         const DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
         let Some(client) = self.vsx.language_services.active_lsp.clone() else {
@@ -69,16 +79,17 @@ impl HadesNativeState {
         let Some(tab) = self.active_tab_mut() else {
             return false;
         };
-        if tab.lsp_dirty_at.is_some_and(|t| t.elapsed() >= DEBOUNCE) {
+        if client.is_ready() && tab.lsp_dirty_at.is_some_and(|t| t.elapsed() >= DEBOUNCE) {
             tab.lsp_dirty_at = None;
             let path = PathBuf::from(&tab.path);
-            let text = tab.lines.join("\n");
-            let c = client.clone();
-            std::thread::spawn(move || {
-                let _ = c.did_change(&path, &text);
-                // Pull-only servers (current rust-analyzer) never push after an edit.
-                let _ = c.pull_diagnostics(&path);
-            });
+            if let Some(ticket) = client.reserve_change(&path) {
+                let text = tab.content();
+                let c = client.clone();
+                std::thread::spawn(move || {
+                    let _ = c.did_change_if_current(&path, &text, ticket);
+                    let _ = c.pull_diagnostics(&path);
+                });
+            }
         } else if client.take_refresh_request() {
             let path = PathBuf::from(&tab.path);
             let c = client.clone();
@@ -111,22 +122,24 @@ impl HadesNativeState {
 
     /// Format document for active tab using LSP formatting or native toolchain
     pub fn format_active_tab(&mut self) -> bool {
-        let (path, content, tab_size) = match self.active_tab() {
-            Some(t) => (PathBuf::from(&t.path), t.lines.join("\n"), t.model.tab_size),
+        let (path, content, tab_size, insert_spaces) = match self.active_tab() {
+            Some(t) => (
+                PathBuf::from(&t.path),
+                t.lines.join("\n"),
+                t.model.tab_size,
+                t.model.insert_spaces(),
+            ),
             None => return false,
         };
 
-        if let Some(edits) = self
-            .vsx
-            .language_services
-            .format_document(&path, &content, tab_size, true)
+        if let Some(edits) =
+            self.vsx
+                .language_services
+                .format_document(&path, &content, tab_size, insert_spaces)
         {
             if !edits.is_empty() {
                 if let Some(t) = self.active_tab_mut() {
-                    t.model.apply_text_edits(&edits);
-                    t.lines = t.model.buffer.lines().to_vec();
-                    t.refresh_line_tokens();
-                    t.dirty = true;
+                    t.apply_formatting(&edits);
                     self.status_message = format!("Formatted {}", t.title);
                     return true;
                 }
@@ -308,6 +321,7 @@ impl LanguageState {
             multi_cursor: crate::editor::engine::multi_cursor::MultiCursorState::default(),
             hover_info: None,
             hover_row: 0,
+            signature_help: None,
             minimap_hover: None,
         }
     }

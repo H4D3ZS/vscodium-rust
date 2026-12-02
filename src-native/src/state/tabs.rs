@@ -20,31 +20,6 @@ impl HadesNativeState {
         self.markdown_preview.is_open = !self.markdown_preview.is_open;
     }
 
-    /// Replace an open tab's buffer with what is now on disk.
-    pub(crate) fn reload_tab_from_disk(&mut self, path: &Path) {
-        let target = path.to_string_lossy().to_string();
-        let Ok(content) = std::fs::read_to_string(path) else {
-            return;
-        };
-        let tab_size = self.settings.tab_size;
-        for tab in self
-            .editor
-            .tabs
-            .iter_mut()
-            .chain(self.editor.secondary_tabs.iter_mut())
-        {
-            if tab.path == target {
-                let title = tab.title.clone();
-                let pinned = tab.is_pinned;
-                let mut fresh = OpenTab::new(target.clone(), title, content.clone());
-                fresh.model.tab_size = tab_size;
-                fresh.is_pinned = pinned;
-                *tab = fresh;
-            }
-        }
-        self.sync_lsp_for_active_tab();
-    }
-
     pub fn open_file(&mut self, path: &str) {
         self.nav_record();
         let p = Path::new(path);
@@ -92,7 +67,7 @@ impl HadesNativeState {
         match std::fs::read_to_string(&resolved) {
             Ok(content) => {
                 let mut tab = OpenTab::new(resolved_str, title, content);
-                tab.model.tab_size = self.settings.tab_size;
+                tab.configure_document(self.settings.tab_size);
                 self.editor.tabs.push(tab);
                 self.editor.active_idx = Some(self.editor.tabs.len() - 1);
                 self.sync_lsp_for_active_tab();
@@ -180,7 +155,7 @@ impl HadesNativeState {
         };
 
         let mut tab = OpenTab::new(resolved_str, title, content);
-        tab.model.tab_size = self.settings.tab_size;
+        tab.configure_document(self.settings.tab_size);
         tab.markdown_reader_mode = false;
         tab.preview = preview;
         self.editor.tabs.push(tab);
@@ -227,11 +202,12 @@ impl HadesNativeState {
         if let Some(parent) = resolved.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let content = self
-            .active_tab_mut()
-            .map(|t| t.model.content())
-            .unwrap_or_default();
-        std::fs::write(&resolved, &content).map_err(|e| format!("Failed to save: {e}"))?;
+        if let Some(tab) = self.active_tab_mut() {
+            tab.write_document(&resolved)
+        } else {
+            std::fs::write(&resolved, "")
+        }
+        .map_err(|e| format!("Failed to save: {e}"))?;
         self.repoint_active_tab(&resolved.to_string_lossy(), name);
         self.refresh_file_tree();
         Ok(format!("Saved {name}"))
@@ -242,7 +218,8 @@ impl HadesNativeState {
     pub fn repoint_active_tab(&mut self, path: &str, title: &str) {
         if let Some(tab) = self.active_tab() {
             let content = tab.content().to_string();
-            let fresh = OpenTab::new(path.to_string(), title.to_string(), content);
+            let mut fresh = OpenTab::new(path.to_string(), title.to_string(), content);
+            fresh.configure_document(self.settings.tab_size);
             if let Some(t) = self.active_tab_mut() {
                 let (row, col, scroll) = (t.cursor_row, t.cursor_col, t.scroll_row);
                 *t = fresh;
@@ -306,13 +283,13 @@ impl HadesNativeState {
     pub fn close_tab(&mut self, idx: usize) {
         if idx < self.editor.tabs.len() {
             self.remember_closed_tab(idx);
-            self.editor.tabs.remove(idx);
+            let closed = self.editor.tabs.remove(idx);
+            self.close_lsp_document(&closed);
             if self.editor.tabs.is_empty() {
                 self.editor.active_idx = None;
             } else if let Some(cur) = self.editor.active_idx {
-                if cur >= self.editor.tabs.len() {
-                    self.editor.active_idx = Some(self.editor.tabs.len() - 1);
-                }
+                let next = cur - usize::from(idx < cur);
+                self.editor.active_idx = Some(next.min(self.editor.tabs.len() - 1));
             }
             self.sync_lsp_for_active_tab();
             self.save_session();
@@ -362,7 +339,9 @@ impl HadesNativeState {
     pub fn close_split_editor(&mut self) {
         self.editor.is_split = false;
         self.editor.active_pane = 0;
-        self.editor.secondary_tabs.clear();
+        for tab in std::mem::take(&mut self.editor.secondary_tabs) {
+            self.close_lsp_document(&tab);
+        }
         self.editor.active_secondary_idx = None;
         self.sync_lsp_for_active_tab();
         self.save_session();
@@ -384,15 +363,15 @@ impl HadesNativeState {
 
     pub fn close_secondary_tab(&mut self, idx: usize) {
         if idx < self.editor.secondary_tabs.len() {
-            self.editor.secondary_tabs.remove(idx);
+            let closed = self.editor.secondary_tabs.remove(idx);
+            self.close_lsp_document(&closed);
             if self.editor.secondary_tabs.is_empty() {
                 self.editor.active_secondary_idx = None;
                 self.editor.is_split = false;
                 self.editor.active_pane = 0;
             } else if let Some(cur) = self.editor.active_secondary_idx {
-                if cur >= self.editor.secondary_tabs.len() {
-                    self.editor.active_secondary_idx = Some(self.editor.secondary_tabs.len() - 1);
-                }
+                let next = cur - usize::from(idx < cur);
+                self.editor.active_secondary_idx = Some(next.min(self.editor.secondary_tabs.len() - 1));
             }
             self.sync_lsp_for_active_tab();
             self.save_session();

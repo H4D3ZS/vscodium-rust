@@ -183,6 +183,9 @@ impl Sentient {
     }
 
     pub(crate) async fn load_tools(&self, st: &mut LoopState) {
+        if st.is_chat_mode {
+            return;
+        }
         // 3. Tool Loading Logic
         let explicitly_empty_tools = st.req.tools.as_ref().map(|t| t.is_empty()).unwrap_or(false);
         st.tools = if let Some(req_tools) = st.req.tools.clone() {
@@ -212,7 +215,7 @@ impl Sentient {
                 .find(|m| m.role == "user")
                 .and_then(|m| m.content.as_ref().map(|c| c.as_str().to_lowercase()))
                 .unwrap_or_default();
-            let is_sec_turn = mode_l.contains("security")
+            st.security_tools_requested = mode_l.contains("security")
                 || mode_l.contains("bugbounty")
                 || mode_l.contains("bug bounty")
                 || mode_l.contains("redteam")
@@ -237,7 +240,7 @@ impl Sentient {
                 || task_l.contains("frida")
                 || task_l.contains("cairn")
                 || (task_l.contains("audit") && task_l.contains("http"));
-            if is_sec_turn {
+            if st.security_tools_requested {
                 const SEC_TOOLS: &[&str] = &[
                     "ai_vuln_hunt",
                     "web_security_audit",

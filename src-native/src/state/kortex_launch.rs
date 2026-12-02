@@ -247,8 +247,43 @@ fn common_server_dirs() -> Option<PathBuf> {
     .find(|p| p.is_file())
 }
 
+/// Total system RAM in GiB, best-effort, for sizing the KV cache. Defaults to a
+/// conservative 16 so a detection miss never over-allocates.
+fn total_ram_gib() -> u64 {
+    #[cfg(target_os = "macos")]
+    let bytes = std::process::Command::new("sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    #[cfg(target_os = "linux")]
+    let bytes = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| {
+        s.lines()
+            .find(|l| l.starts_with("MemTotal"))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|kb| kb.parse::<u64>().ok())
+            .map(|kb| kb * 1024)
+    });
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let bytes: Option<u64> = None;
+    bytes.map(|b| b / (1024 * 1024 * 1024)).unwrap_or(16)
+}
+
 pub(crate) fn launch_args(model_file: &Path, is_bonsai: bool) -> Vec<String> {
-    let ctx = if is_bonsai { "16384" } else { "32768" };
+    // Size the KV cache to available unified memory. A 32K context for a ~6 GB
+    // 9B model needs ~5-6 GB of KV cache on top of the weights; on a 16 GB Mac
+    // that OOMs the Metal GPU ("Compute error" / empty stream), the more so when
+    // another model is also resident. Scale down so one server fits with headroom.
+    let ctx = if is_bonsai {
+        "16384"
+    } else {
+        match total_ram_gib() {
+            gib if gib >= 48 => "32768",
+            gib if gib >= 24 => "16384",
+            _ => "8192",
+        }
+    };
     let mut args: Vec<String> = [
         "-m",
         &model_file.to_string_lossy(),

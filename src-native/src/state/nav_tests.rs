@@ -174,6 +174,8 @@ fn external_change_on_a_dirty_tab_is_a_conflict_not_a_reload() {
     let t = s.active_tab().unwrap();
     assert!(t.conflict && t.dirty);
     assert_eq!(t.lines, ["!base"], "unsaved edits survive");
+    assert!(s.active_tab_mut().unwrap().save_to_disk().is_err());
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "theirs");
 
     s.resolve_conflict(ConflictChoice::KeepMine);
     assert!(!s.active_tab().unwrap().conflict);

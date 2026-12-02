@@ -3,6 +3,29 @@ use crate::editor::engine::tokenizer::LexerState;
 use crate::editor::engine::tokenizer::TokenType;
 
 #[test]
+fn markdown_tabs_open_in_editable_source_mode() {
+    let mut tab = OpenTab::new("README.md".into(), "README.md".into(), "# Readme".into());
+    assert_eq!(tab.language(), "markdown");
+    assert!(!tab.markdown_reader_mode);
+    tab.model.set_cursor(0, 8);
+    tab.insert_text(" title");
+    assert_eq!(tab.content(), "# Readme title");
+}
+
+#[test]
+fn splitting_a_line_keeps_unaffected_rows_and_refreshes_lexer_state() {
+    let mut tab = OpenTab::new("a.rs".into(), "a.rs".into(), "let n = 1;\nlet untouched = 2;\n".into());
+    let suffix = tab.lines[1].as_ptr();
+    tab.model.set_cursor(0, 0);
+    tab.insert_text("/*\n");
+    assert_eq!(tab.lines[2].as_ptr(), suffix);
+    assert_eq!(tab.line_tokens[2][0].token_type, TokenType::Comment);
+    assert!(tab.undo());
+    assert_eq!(tab.lines[1].as_ptr(), suffix);
+    assert_eq!(tab.line_states[1], LexerState::Normal);
+}
+
+#[test]
 fn test_opentab_insert_char_and_backspace() {
     let mut tab = OpenTab::new("test.rs".into(), "test.rs".into(), "".into());
     assert_eq!(tab.content(), "");
@@ -240,4 +263,44 @@ fn test_resync_stable_point_second_region_untouched() {
     assert_eq!(tab.line_states[2], LexerState::Normal);
     assert_eq!(tab.line_tokens[5], tokens_before);
     assert_eq!(tab.line_states, states_before);
+}
+
+#[test]
+fn cursor_navigation_keeps_the_existing_text_snapshot() {
+    let mut tab = OpenTab::new("test.rs".into(), "test.rs".into(), "first\nsecond".into());
+    let allocation = tab.lines.as_ptr();
+    let line_allocation = tab.lines[0].as_ptr();
+
+    tab.move_down();
+    tab.move_right();
+
+    assert_eq!((tab.cursor_row, tab.cursor_col), (1, 1));
+    assert_eq!(tab.lines.as_ptr(), allocation);
+    assert_eq!(tab.lines[0].as_ptr(), line_allocation);
+    assert!(tab.lsp_dirty_at.is_none());
+}
+
+#[test]
+fn formatting_retokenizes_disjoint_edits_in_the_same_document() {
+    use crate::editor::{LspPosition, LspRange, LspTextEdit};
+
+    let mut tab = OpenTab::new(
+        "test.rs".into(),
+        "test.rs".into(),
+        "foo\nuntouched\nbar".into(),
+    );
+    let edits = [0, 2].map(|line| LspTextEdit {
+        range: LspRange {
+            start: LspPosition { line, character: 0 },
+            end: LspPosition { line, character: 3 },
+        },
+        new_text: "let".into(),
+    });
+
+    assert!(tab.apply_formatting(&edits));
+    assert_eq!(tab.content(), "let\nuntouched\nlet");
+    assert_eq!(tab.line_tokens[0][0].token_type, TokenType::Keyword);
+    assert_eq!(tab.line_tokens[2][0].token_type, TokenType::Keyword);
+    assert!(tab.dirty);
+    assert!(tab.lsp_dirty_at.is_some());
 }

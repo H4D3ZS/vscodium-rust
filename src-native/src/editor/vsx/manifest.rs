@@ -1,24 +1,11 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::editor::engine::completion::{CompletionItem, CompletionKind};
+pub use openvsx::themes::ThemeContribution as ContributedTheme;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ContributedTheme {
-    pub label: String,
-    #[serde(rename = "uiTheme")]
-    pub ui_theme: Option<String>,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ContributedSnippet {
-    pub language: String,
-    pub path: String,
-}
+pub use openvsx::manifest::SnippetContribution as ContributedSnippet;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ContributedLanguage {
@@ -114,59 +101,4 @@ pub fn scan_installed_extensions(extensions_dir: &Path) -> Vec<ExtensionManifest
     }
 
     installed
-}
-
-/// Parse a VS Code snippets JSON file into Monaco IntelliSense CompletionItems
-pub fn load_snippets_from_file(file_path: &Path) -> Result<Vec<CompletionItem>> {
-    let content = fs::read_to_string(file_path)
-        .with_context(|| format!("Failed to read snippets file {:?}", file_path))?;
-
-    let raw_snippets: HashMap<String, serde_json::Value> = serde_json::from_str(&content)
-        .with_context(|| format!("Failed to parse snippets JSON {:?}", file_path))?;
-
-    let mut completions = Vec::new();
-
-    for (name, val) in raw_snippets {
-        let desc = val
-            .get("description")
-            .and_then(|d| d.as_str())
-            .unwrap_or(&name)
-            .to_string();
-
-        let body_str = match val.get("body") {
-            Some(serde_json::Value::String(s)) => s.clone(),
-            Some(serde_json::Value::Array(arr)) => {
-                let lines: Vec<String> = arr
-                    .iter()
-                    .filter_map(|l| l.as_str().map(|s| s.to_string()))
-                    .collect();
-                lines.join("\n")
-            }
-            _ => continue,
-        };
-
-        // Prefix can be a string or array of strings
-        let prefixes: Vec<String> = match val.get("prefix") {
-            Some(serde_json::Value::String(p)) => vec![p.clone()],
-            Some(serde_json::Value::Array(arr)) => arr
-                .iter()
-                .filter_map(|p| p.as_str().map(|s| s.to_string()))
-                .collect(),
-            _ => vec![name.clone()],
-        };
-
-        for prefix in prefixes {
-            completions.push(CompletionItem {
-                label: prefix,
-                kind: CompletionKind::Snippet,
-                detail: desc.clone(),
-                insert_text: body_str.clone(),
-                replace_start: None,
-                docs: String::new(),
-                source: "Snippets".to_string(),
-            });
-        }
-    }
-
-    Ok(completions)
 }

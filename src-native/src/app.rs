@@ -16,10 +16,17 @@ pub mod ui;
 use app_state::HadesNativeState;
 use gpui_kit::*;
 
+#[path = "app/mobile_build.rs"]
+mod mobile_build;
+
+#[path = "app/signature_help.rs"]
+pub(crate) mod signature_help;
+
 pub struct HadesAppView {
     pub state: HadesNativeState,
     pub focus_handle: FocusHandle,
     pub editor: Entity<gpui_kit::component::input::EditorState>,
+    pub(crate) find_inputs: editor::find_bar::FindInputs,
     pub search: panels::SearchState,
     pub diff_viewer: panels::DiffViewerState,
     pub quick_open: ui::QuickOpenState,
@@ -27,13 +34,17 @@ pub struct HadesAppView {
     pub registry: panels::PanelRegistry,
     pub commands: commands::CommandRegistry,
     frames: panels::live_frame::FrameRetainer,
+    workspace_tabs: ui::workspace_tabs::WorkspaceTabStrips,
+    pub(crate) close_prompt_active: bool,
     pub _tick_task: Task<()>,
     pub _model_poll_task: Task<()>,
+    inference_probe_requested: std::sync::Arc<tokio::sync::Notify>,
     completion_gen: u64,
     /// Bumped on every edit/cursor move; a pending ghost-text request only lands if it still matches.
     ghost_gen: u64,
     completion_in_flight: bool,
     completion_pending: bool,
+    signature_help_task: Option<Task<()>>,
     search_gen: u64,
     /// Long-running Metro/Expo dev server for the mobile Build panel, if started.
     pub mobile_dev_server: Option<::engine::domain::mobile::frameworks::DevServer>,
@@ -46,6 +57,8 @@ impl HadesAppView {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut state = HadesNativeState::with_initial_path(initial_path);
+        state.terminal.screen_view =
+            Some(cx.new(|cx| panels::terminal::TerminalScreenView::new(&state.theme, cx)));
         // TEMP-DEMO: if a pairing code was handed in via `VSCODIUM_AUTO_PAIRING`,
         // attach to the remote emulator now, before the window opens, and point
         // the UI at the iPhone Emulator sub-tab. The render path also consumes
@@ -73,6 +86,7 @@ impl HadesAppView {
             ed.set_value(initial_content, window, cx);
             ed
         });
+        let find_inputs = editor::find_bar::FindInputs::new(window, cx);
 
         let mut registry = panels::PanelRegistry::new();
         registry.register_primary(panels::ExplorerPanel);
@@ -130,6 +144,8 @@ impl HadesAppView {
 
         // Adaptive tick loop: 60fps (16ms) during active agent reasoning or streaming;
         // drops to low-power cadence (250ms) when idle to eliminate GPU/CPU battery drain.
+        let inference_probe_requested = std::sync::Arc::new(tokio::sync::Notify::new());
+        let notify_after_setup = inference_probe_requested.clone();
         let _tick_task = cx.spawn_in(window, async move |this, cx| {
             // Idle heartbeat: when nothing is streaming/changing, re-render at
             // most ~1/s (idle_ticks) instead of 4/s, so the GPU/CPU stay quiet.
@@ -146,6 +162,8 @@ impl HadesAppView {
                         // A running Warp block streams output live; drop to the
                         // idle cadence and it would arrive in ~1s lurches.
                         || app.state.terminal.blocks.iter().any(|b| b.is_running)
+                        || (app.state.layout.bottom_open && app.state.layout.bottom_tab == app_state::BottomPanelTab::Terminal
+                            && !app.state.terminal.warp_mode && app.state.terminal.active_pty().is_some())
                 }).unwrap_or(false);
 
                 let delay_ms = if is_streaming { 16 } else { 250 };
@@ -171,8 +189,10 @@ impl HadesAppView {
                     let automation_started = app.state.run_due_automation().is_some();
                     let changed = app.poll_mobile_dev_server();
                     if let Some((url, model)) = app.state.local_ai.take_started() {
-                        app.state.inference_health.endpoint = url;
+                        app.state.inference_health.lemonade_endpoint = url;
+                        app.state.inference.backend = "lemonade".to_string();
                         app.state.models.agent_model = model;
+                        notify_after_setup.notify_one();
                     }
                     let active = engine_event
                         || app.state.local_ai.is_busy()
@@ -181,7 +201,10 @@ impl HadesAppView {
                         || app.state.chat.reasoning_active
                         || app.state.inference_health.probing;
                     idle_ticks = idle_ticks.wrapping_add(1);
-                    if active || changed || diagnostics_changed || idle_ticks >= 4 {
+                    let terminal_changed = app.state.terminal.active_pty().is_some_and(|pty| pty.revision() != app.state.terminal.synced_revision)
+                        && app.state.layout.bottom_open && !app.state.terminal.warp_mode
+                        && app.state.layout.bottom_tab == app_state::BottomPanelTab::Terminal;
+                    if active || changed || diagnostics_changed || terminal_changed || idle_ticks >= if delay_ms == 16 { 62 } else { 4 } {
                         idle_ticks = 0;
                         cx.notify();
                     }
@@ -192,7 +215,7 @@ impl HadesAppView {
         });
 
         // Initial git status refresh, off the UI thread so startup never blocks
-        // on git subprocesses for the restored workspace.
+        // on git subprocesses for the launch workspace.
         if state.workspace.is_open {
             let startup_root = state.workspace.root.clone();
             cx.spawn_in(window, async move |this, cx| {
@@ -214,23 +237,29 @@ impl HadesAppView {
 
         // Background Lemonade model poll: fires 2s after launch, with dynamic backoff
         // (30s when connected, 60s when disconnected) to prevent idle network churn.
+        let probe_wakeup = inference_probe_requested.clone();
         let _model_poll_task = cx.spawn_in(window, async move |this, cx| {
             // Short delay so the window is fully up before the first HTTP hit.
             cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
             loop {
-                let endpoint = this.update_in(cx, |app, _w, _cx| {
-                    if app.state.inference.server_running || app.state.inference.backend == "kortex" {
-                        "http://127.0.0.1:8001".to_string()
-                    } else {
-                        app.state.inference_health.endpoint.clone()
+                let Ok((backend, endpoint)) = this.update_in(cx, |app, _w, cx| {
+                    let (backend, endpoint) = app.state.inference_probe_target();
+                    let endpoint = endpoint.to_owned();
+                    let health = &mut app.state.inference_health;
+                    if health.endpoint != endpoint || health.backend != backend {
+                        health.endpoint.clone_from(&endpoint);
+                        health.backend = backend.to_owned();
+                        health.readiness.clear();
+                        health.models.clear();
+                        health.latency_ms = None;
+                        health.last_use_seen = None;
                     }
-                }).unwrap_or_else(|_| "http://127.0.0.1:13305".to_string());
-
-                // Mark as probing so the UI shows a spinner.
-                let _ = this.update_in(cx, |app, _w, cx| {
-                    app.state.inference_health.refresh_probe();
+                    health.refresh_probe();
                     cx.notify();
-                });
+                    (backend, endpoint)
+                }) else {
+                    break;
+                };
 
                 let endpoint_clone = endpoint.clone();
                 let (tx, rx) = tokio::sync::oneshot::channel();
@@ -258,18 +287,11 @@ impl HadesAppView {
                 let probe_error = result.as_ref().err().cloned();
 
                 let is_connected = this.update_in(cx, |app, _w, cx| {
-                    // Real hardware capacity + active backend identity for this probe cycle.
-                    let total_mb =
-                        (::engine::gpu_offload::detect_vram_gb().unwrap_or(0.0) * 1024.0)
-                            as u64;
-                    app.state.inference_health.vram_total_mb = total_mb;
-                    app.state.inference_health.backend = if app.state.inference.server_running
-                        || app.state.inference.backend == "kortex"
-                    {
-                        "Kortex".to_string()
-                    } else {
-                        "Lemonade".to_string()
-                    };
+                    if app.state.inference_probe_target() != (backend, endpoint.as_str()) {
+                        return None;
+                    }
+                    app.state.inference_health.vram_total_mb =
+                        (::engine::gpu_offload::detect_vram_gb().unwrap_or(0.0) * 1024.0) as u64;
                     let connected = match result {
                         Ok((latency_ms, models)) if !models.is_empty() => {
                             app.state.inference_health.apply_fetched_models(latency_ms, models);
@@ -296,11 +318,8 @@ impl HadesAppView {
                             app.state.models.available = merged;
                             true
                         }
-                        Ok((latency_ms, _empty)) => {
-                            app.state.inference_health.latency_ms = Some(latency_ms);
-                            app.state.inference_health.probing = false;
-                            app.state.inference_health.status =
-                                crate::ui::InferenceStatus::Connected;
+                        Ok((latency_ms, models)) => {
+                            app.state.inference_health.apply_fetched_models(latency_ms, models);
                             true
                         }
                         Err(_) => {
@@ -328,14 +347,22 @@ impl HadesAppView {
                         c.id == "server"
                             && c.status == ::engine::domain::services::readiness::Status::Fail
                     });
-                    app.state.local_ai.maybe_open_first_run(unreachable);
+                    app.state.local_ai.maybe_open_first_run(workspace_open && unreachable);
                     cx.notify();
-                    connected
-                }).unwrap_or(false);
+                    Some(connected)
+                });
+                let is_connected = match is_connected {
+                    Ok(Some(connected)) => connected,
+                    Ok(None) => continue,
+                    Err(_) => break,
+                };
 
-                // Back off when disconnected (60s) vs active (30s)
                 let poll_interval = if is_connected { 30 } else { 60 };
-                cx.background_executor().timer(std::time::Duration::from_secs(poll_interval)).await;
+                let next_poll = cx.background_executor().timer(std::time::Duration::from_secs(poll_interval));
+                tokio::select! {
+                    _ = next_poll => {},
+                    _ = probe_wakeup.notified() => {},
+                }
             }
         });
 
@@ -343,21 +370,41 @@ impl HadesAppView {
             state,
             focus_handle,
             editor,
+            find_inputs,
             search: panels::SearchState::default(),
             diff_viewer: panels::DiffViewerState::default(),
             quick_open: ui::QuickOpenState::default(),
             input_box: ui::InputBoxState::default(),
             frames: Default::default(),
+            workspace_tabs: Default::default(),
+            close_prompt_active: false,
             registry,
             commands,
             _tick_task,
             _model_poll_task,
+            inference_probe_requested,
             completion_gen: 0,
             ghost_gen: 0,
             completion_in_flight: false,
             completion_pending: false,
+            signature_help_task: None,
             search_gen: 0,
             mobile_dev_server: None,
+        }
+    }
+
+    pub(crate) fn search_openvsx(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.state.vsx.search_query.trim();
+        if query.is_empty() {
+            return;
+        }
+        self.state.extensions_category = 0;
+        crate::panels::openvsx::search(window, cx, query.to_owned());
+    }
+
+    pub(crate) fn request_inference_probe(&self) {
+        if !self.state.inference_health.probing {
+            self.inference_probe_requested.notify_one();
         }
     }
 
@@ -747,7 +794,51 @@ impl HadesAppView {
         cx.notify();
     }
 
+    pub(crate) fn focus_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.layout.focused = app_state::FocusedPanel::Terminal;
+        self.state.text_capture = app_state::TextFieldCapture::None;
+        self.state.vector_search.query_focused = false;
+        let stream_focused = !self.state.terminal.warp_mode
+            && self.state.terminal.screen_view.as_ref().is_some_and(|screen| {
+                screen.read(cx).focus_handle(cx).is_focused(window)
+            });
+        if !stream_focused {
+            window.focus(&self.focus_handle, cx);
+        }
+    }
+
+    pub(crate) fn toggle_terminal_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let was_terminal = self.state.layout.focused == app_state::FocusedPanel::Terminal;
+        self.state.toggle_bottom_panel();
+        if self.state.layout.focused == app_state::FocusedPanel::Terminal {
+            self.focus_terminal(window, cx);
+        } else if was_terminal {
+            window.focus(&self.focus_handle, cx);
+        }
+    }
+
+    pub(crate) fn focus_editor_pane(&mut self, pane: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.text_capture = app_state::TextFieldCapture::None;
+        self.state.vector_search.query_focused = false;
+        self.state.layout.focused = app_state::FocusedPanel::Editor;
+        if self.state.editor.active_pane != pane {
+            self.state.focus_pane(pane);
+        }
+        window.focus(&self.focus_handle, cx);
+    }
+
+    pub(crate) fn paste_into_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        if let Some(tab) = self.state.active_tab_mut().filter(|t| !t.is_settings && t.preview.is_none()) {
+            tab.insert_text(&text.replace("\r\n", "\n").replace('\r', "\n"));
+            cx.notify();
+        }
+    }
+
     pub fn open_file(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_editor_pane(0, window, cx);
         self.state.open_file(path);
         if let Some(tab) = self.state.active_tab() {
             let content = tab.content();
@@ -957,6 +1048,7 @@ impl HadesAppView {
     }
 
     pub fn select_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_editor_pane(0, window, cx);
         self.state.select_tab(idx);
         if let Some(tab) = self.state.active_tab() {
             let content = tab.content();
@@ -967,17 +1059,7 @@ impl HadesAppView {
     }
 
     pub fn close_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.close_tab(idx);
-        if let Some(tab) = self.state.active_tab() {
-            let content = tab.content();
-            self.editor.update(cx, |ed, cx| {
-                ed.set_value(content, window, cx);
-            });
-        } else {
-            self.editor.update(cx, |ed, cx| {
-                ed.set_value("", window, cx);
-            });
-        }
+        self.request_close_tabs([idx], false, window, cx);
     }
 
     pub fn select_secondary_tab(
@@ -997,202 +1079,22 @@ impl HadesAppView {
     }
 
     pub fn close_secondary_tab(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.close_secondary_tab(idx);
-        if let Some(tab) = self.state.active_tab() {
-            let content = tab.content();
-            self.editor.update(cx, |ed, cx| {
-                ed.set_value(content, window, cx);
-            });
-        } else {
-            self.editor.update(cx, |ed, cx| {
-                ed.set_value("", window, cx);
-            });
-        }
-        cx.notify();
+        self.request_close_tabs([idx], true, window, cx);
     }
 
-    /// Show a pending model edit in the diff viewer without touching the file.
-    ///
-    /// The baseline is what is really on disk rather than the proposal's own
-    /// `old_content`, which can be stale if the file moved on since.
+    /// Review the agent's before-and-after snapshots.
     pub fn open_proposal_diff(&mut self, idx: usize) {
         let Some(p) = self.state.chat.proposals.get(idx).cloned() else {
             return;
         };
         let path = self.state.resolve_workspace_path(&p.path);
-        let base = std::fs::read_to_string(&path).unwrap_or(p.old_content);
         self.diff_viewer.open_buffer_diff(
-            "On disk",
-            &base,
-            "Proposed",
+            "Before",
+            &p.old_content,
+            "Agent edit",
             &p.new_content,
             &path.to_string_lossy(),
         );
-    }
-
-    pub fn save_active_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Untitled buffers have no file yet: Save As picks the name/extension.
-        if self.state.active_tab().is_some_and(|t| t.is_untitled()) {
-            let dir = self.state.workspace_save_dir();
-            self.input_box.open_save_as("", dir);
-            cx.notify();
-            return;
-        }
-        // A preview tab holds text we extracted from a container (docx, xlsx,
-        // pptx) or a placeholder for an image. Writing that buffer back would
-        // replace the real file with its own summary, so saving is refused
-        // rather than silently destroying the document.
-        if let Some(tab) = self.state.active_tab() {
-            if tab.preview.is_some() {
-                let name = tab.title.clone();
-                self.state
-                    .toast_manager
-                    .push_warning(&format!("{name} is a read-only preview — not saved"));
-                return;
-            }
-        }
-
-        // When format-on-save is enabled, run the LSP/toolchain formatter off the
-        // UI thread (it can block up to ~2s on a slow server), apply the edits,
-        // then write — so the saved file is formatted without freezing the editor.
-        if self.state.settings.format_on_save {
-            let Some((path, content, tab_size)) = self.state.active_tab().map(|t| {
-                (
-                    std::path::PathBuf::from(&t.path),
-                    t.lines.join("\n"),
-                    t.model.tab_size,
-                )
-            }) else {
-                return;
-            };
-            let registry = self.state.vsx.language_services.clone();
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            std::thread::spawn(move || {
-                let edits = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    registry.format_document(&path, &content, tab_size, true)
-                }))
-                .ok()
-                .flatten();
-                let _ = tx.send(edits);
-            });
-            cx.spawn_in(window, async move |this, cx| {
-                let edits = rx.await.ok().flatten();
-                let _ = this.update_in(cx, |app, _w, cx| {
-                    if let Some(edits) = edits {
-                        if !edits.is_empty() {
-                            if let Some(t) = app.state.active_tab_mut() {
-                                t.model.apply_text_edits(&edits);
-                                t.lines = t.model.buffer.lines().to_vec();
-                                t.refresh_line_tokens();
-                                t.dirty = true;
-                            }
-                        }
-                    }
-                    app.write_active_tab_to_disk(cx);
-                });
-            })
-            .detach();
-        } else {
-            self.write_active_tab_to_disk(cx);
-        }
-    }
-
-    /// Write the active tab to disk and surface a success/error toast.
-    fn write_active_tab_to_disk(&mut self, cx: &mut Context<Self>) {
-        if let Some(tab) = self.state.active_tab_mut() {
-            let title = tab.title.clone();
-            match tab.save_to_disk() {
-                Ok(_) => {
-                    self.state
-                        .toast_manager
-                        .push_success(&format!("Saved {}", title));
-                }
-                Err(e) => {
-                    self.state
-                        .toast_manager
-                        .push_error(&format!("Failed to save {}: {}", title, e));
-                }
-            }
-            cx.notify();
-        }
-    }
-
-    pub fn save_current_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.save_active_file(window, cx);
-    }
-
-    /// Build (or build+run) the detected cross-platform mobile project for the
-    /// selected platform/profile, streaming output live into the Build panel.
-    /// The build runs on a worker thread so the UI never blocks.
-    pub fn start_mobile_build(
-        &mut self,
-        run_on_device: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use ::engine::domain::mobile::frameworks::{self, Platform, Profile};
-        if self.state.devices.mobile_build.is_building {
-            return;
-        }
-        if !self.state.workspace.is_open || self.state.devices.mobile_build.detected.is_none() {
-            self.state.toast_manager.push_error(
-                "No Flutter / React Native / KMP / Xamarin / Cordova project detected here",
-            );
-            cx.notify();
-            return;
-        }
-        let root = self.state.workspace.root.clone();
-        let platform = if self.state.devices.mobile_build.target_ios {
-            Platform::Ios
-        } else {
-            Platform::Android
-        };
-        let profile = if self.state.devices.mobile_build.release {
-            Profile::Release
-        } else {
-            Profile::Debug
-        };
-
-        self.state.devices.mobile_build.is_building = true;
-        self.state.devices.mobile_build.output.clear();
-        self.state.devices.mobile_build.last_status = None;
-        cx.notify();
-
-        // (is_done, text, is_stderr) — is_done carries the terminal status line.
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(bool, String, bool)>();
-        std::thread::spawn(move || {
-            let tx_lines = tx.clone();
-            let result = if run_on_device {
-                frameworks::run(&root, platform, |line, is_err| {
-                    let _ = tx_lines.send((false, line.to_string(), is_err));
-                })
-            } else {
-                frameworks::build(&root, platform, profile, |line, is_err| {
-                    let _ = tx_lines.send((false, line.to_string(), is_err));
-                })
-            };
-            let status = match result {
-                Ok(s) if s.success() => "✓ finished successfully".to_string(),
-                Ok(s) => format!("✗ exited with code {}", s.code().unwrap_or(-1)),
-                Err(e) => format!("✗ {e}"),
-            };
-            let _ = tx.send((true, status, false));
-        });
-
-        cx.spawn_in(window, async move |this, cx| {
-            while let Some((is_done, text, is_err)) = rx.recv().await {
-                let _ = this.update_in(cx, |app, _w, cx| {
-                    if is_done {
-                        app.state.devices.mobile_build.is_building = false;
-                        app.state.devices.mobile_build.last_status = Some(text);
-                    } else {
-                        app.state.devices.mobile_build.push_line(text, is_err);
-                    }
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
     }
 
     /// Build the detected iOS app on a GitHub Actions macOS runner (no Mac
@@ -1204,7 +1106,9 @@ impl HadesAppView {
         if self.state.devices.mobile_build.is_building {
             return;
         }
-        let root = self.state.workspace.root.clone();
+        let Some(root) = self.mobile_workspace_root(cx) else {
+            return;
+        };
         let framework = match frameworks::detect(&root) {
             Some(p) => p.framework,
             None => {
@@ -1311,7 +1215,9 @@ impl HadesAppView {
             cx.notify();
             return;
         }
-        let root = self.state.workspace.root.clone();
+        let Some(root) = self.mobile_workspace_root(cx) else {
+            return;
+        };
         match frameworks::start_dev_server(&root) {
             Ok(Some(ds)) => {
                 self.state
@@ -1356,49 +1262,6 @@ impl HadesAppView {
         changed
     }
 
-    /// Format the active tab via LSP/toolchain off the UI thread, then apply the
-    /// edits. Used by the explicit "Format Document" command and shortcut.
-    pub fn format_active_tab_async(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((path, content, tab_size)) = self.state.active_tab().map(|t| {
-            (
-                std::path::PathBuf::from(&t.path),
-                t.lines.join("\n"),
-                t.model.tab_size,
-            )
-        }) else {
-            return;
-        };
-        let registry = self.state.vsx.language_services.clone();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        std::thread::spawn(move || {
-            let edits = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                registry.format_document(&path, &content, tab_size, true)
-            }))
-            .ok()
-            .flatten();
-            let _ = tx.send(edits);
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let edits = rx.await.ok().flatten();
-            let _ = this.update_in(cx, |app, _w, cx| {
-                if let Some(edits) = edits {
-                    if !edits.is_empty() {
-                        if let Some(t) = app.state.active_tab_mut() {
-                            t.model.apply_text_edits(&edits);
-                            t.lines = t.model.buffer.lines().to_vec();
-                            t.refresh_line_tokens();
-                            t.dirty = true;
-                            let title = t.title.clone();
-                            app.state.status_message = format!("Formatted {title}");
-                            cx.notify();
-                        }
-                    }
-                }
-            });
-        })
-        .detach();
-    }
-
     /// Find references for the symbol at the cursor off the UI thread, then open
     /// the references panel with the results.
     pub fn find_references_async(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1437,35 +1300,6 @@ impl HadesAppView {
         .detach();
     }
 
-    /// Auto-save (afterDelay): save the active tab ~1s after it first became
-    /// dirty. Quiet by design — the status bar reports it, no toast, and no
-    /// format-on-save (formatting stays tied to explicit saves so a burst of
-    /// typing never rewrites the file under the caret every second).
-    fn poll_auto_save(&mut self, cx: &mut Context<Self>) {
-        let mode = self.state.settings.auto_save;
-        let dirty = self.state.active_tab().map(|t| t.dirty).unwrap_or(false);
-        if mode != crate::app_state::AutoSaveMode::AfterDelay || !dirty {
-            self.state.settings.auto_save_dirty_since_ms = None;
-            return;
-        }
-        let now = chrono::Local::now().timestamp_millis() as u64;
-        match self.state.settings.auto_save_dirty_since_ms {
-            None => self.state.settings.auto_save_dirty_since_ms = Some(now),
-            Some(since) => {
-                if now.saturating_sub(since) >= 1000 {
-                    self.state.settings.auto_save_dirty_since_ms = None;
-                    if let Some(tab) = self.state.active_tab_mut() {
-                        let title = tab.title.clone();
-                        if tab.save_to_disk().is_ok() {
-                            self.state.status_message = format!("Auto-saved {title}");
-                        }
-                    }
-                    cx.notify();
-                }
-            }
-        }
-    }
-
     pub fn execute_terminal_command(&mut self, cmd: &str) {
         self.state.execute_terminal_command(cmd);
     }
@@ -1474,11 +1308,23 @@ impl HadesAppView {
 impl Render for HadesAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Record window width so the workspace can clamp panel widths responsively.
-        self.state.layout.last_window_w = window.viewport_size().width.into();
+        let viewport = window.viewport_size();
+        self.state.layout.last_window_w = viewport.width.into();
+        self.state.layout.last_window_h = viewport.height.into();
         // Poll live background PTY stdout, AI streaming turns and logcat
         self.state.sync_terminal_lines();
+        if let Some(screen) = self.state.terminal.screen_view.clone() {
+            screen.update(cx, |view, cx| view.synchronize(&self.state, cx));
+        }
         self.state.poll_ai_turn();
         self.state.logcat.sync();
+        if self.state.find.open {
+            if self.state.can_find_in_active_document() && !self.diff_viewer.is_open {
+                self.state.update_find_matches();
+            } else {
+                self.close_editor_find(window, cx);
+            }
+        }
         // Garbage-collect expired toast notifications
         self.state.toast_manager.gc();
 
@@ -1488,7 +1334,7 @@ impl Render for HadesAppView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _event, window, cx| {
-                    if !this.focus_handle.is_focused(window) {
+                    if !this.focus_handle.contains_focused(window, cx) {
                         window.focus(&this.focus_handle, cx);
                     }
                 }),
@@ -1512,11 +1358,8 @@ impl Render for HadesAppView {
                     }
                 }
                 if this.state.layout.resizing_right {
-                    let preview_extra = if this.state.layout.iphone_open {
-                        this.state.layout.iphone_width + 5.0
-                    } else {
-                        0.0
-                    };
+                    let mirror = this.state.layout.effective_iphone_width(window_w);
+                    let preview_extra = if mirror > 0.0 { mirror + 5.0 } else { 0.0 };
                     let new_w = (window_w - pos_x - preview_extra).clamp(240.0, 800.0);
                     if (this.state.layout.right_sidebar_width - new_w).abs() > 0.5 {
                         this.state.layout.right_sidebar_width = new_w;
@@ -1533,33 +1376,20 @@ impl Render for HadesAppView {
                 if this.state.layout.resizing_bottom {
                     // Status bar is 24.0 at the bottom
                     let new_h =
-                        (window_h - 24.0 - pos_y).clamp(100.0, (window_h * 0.75).max(300.0));
+                        (window_h - 24.0 - pos_y).clamp(100.0, (window_h * 0.55).max(100.0));
                     if (this.state.layout.bottom_height - new_h).abs() > 0.5 {
                         this.state.layout.bottom_height = new_h;
                         changed = true;
                     }
                 }
                 if this.state.markdown_preview.is_resizing {
-                    let editor_start_x = 48.0
-                        + if this.state.layout.left_open {
-                            this.state.layout.sidebar_width
-                        } else {
-                            0.0
-                        };
-                    let editor_end_x = window_w
-                        - (if this.state.layout.right_open {
-                            this.state.layout.right_sidebar_width
-                        } else {
-                            0.0
-                        })
-                        - (if this.state.layout.iphone_open {
-                            this.state.layout.iphone_width
-                        } else {
-                            0.0
-                        });
-                    let editor_w = (editor_end_x - editor_start_x).max(200.0);
-                    let preview_w = (editor_end_x - pos_x).clamp(160.0, editor_w - 160.0);
-                    let new_pct = (preview_w / editor_w) * 100.0;
+                    let (left, right) = this.state.layout.effective_widths(window_w);
+                    let mirror = this.state.layout.effective_iphone_width(window_w);
+                    let splitter = |width: f32| if width > 0.0 { width + 5.0 } else { 0.0 };
+                    let editor_start_x = crate::ui::responsive::ACTIVITY + splitter(left);
+                    let editor_end_x = window_w - splitter(right) - splitter(mirror);
+                    let editor_w = (editor_end_x - editor_start_x).max(1.0);
+                    let new_pct = ((editor_end_x - pos_x) / editor_w * 100.0).clamp(20.0, 75.0);
                     if (this.state.markdown_preview.width_pct - new_pct).abs() > 0.5 {
                         this.state.markdown_preview.width_pct = new_pct.clamp(20.0, 75.0);
                         changed = true;
@@ -1589,13 +1419,14 @@ impl Render for HadesAppView {
             )
             .child(ui::render_workspace(
                 &self.state,
-                &self.editor,
+                &self.find_inputs,
                 &self.search,
                 &self.state.scm,
                 &self.diff_viewer,
                 &self.quick_open,
                 &self.input_box,
                 &self.registry,
+                &mut self.workspace_tabs,
                 cx,
             ));
         // After the tree is built, so every `live_frame::painted` call is in.
@@ -1615,6 +1446,27 @@ impl HadesAppView {
         let ctrl = event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
         let shift = event.keystroke.modifiers.shift;
         let alt = event.keystroke.modifiers.alt;
+
+        if self.state.inference_health.visible && key == "escape" {
+            self.state.inference_health.visible = false;
+            cx.notify();
+            return;
+        }
+
+        if self.handle_find_input_key(event, window, cx) {
+            return;
+        }
+
+        if !self.state.inference_health.visible
+            && !self.quick_open.is_open
+            && !self.input_box.is_open
+            && !self.state.inline_edit.is_open
+            && self.state.workspace.explorer_create.is_none()
+            && self.state.handle_terminal_key(event, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
 
         if crate::debug::input::handle_key(&mut self.state, event) {
             cx.notify();
@@ -2157,29 +2009,7 @@ impl HadesAppView {
                 "b" if shift => {
                     self.state.set_activity(app_state::ActivityTab::Debug);
                     self.state.layout.left_open = true;
-                    if let Some(task) = self.state.run_configs.tasks.first().cloned() {
-                        let ctx = crate::panels::run_configs::VarContext {
-                            workspace_folder: Some(
-                                self.state.workspace.root.to_string_lossy().to_string(),
-                            ),
-                            file: self.state.active_tab().map(|t| t.path.clone()),
-                            line_number: self.state.active_tab().map(|t| t.cursor_row + 1),
-                            selected_text: None,
-                            exec_path: std::env::current_exe()
-                                .ok()
-                                .map(|p| p.to_string_lossy().to_string()),
-                        };
-                        let cmd = crate::panels::run_configs::build_task_command(&task, &ctx);
-                        self.execute_terminal_command(&cmd);
-                        self.state.layout.bottom_open = true;
-                        self.state
-                            .toast_manager
-                            .push_info(&format!("Running task: {}", task.label));
-                    } else {
-                        self.state
-                            .toast_manager
-                            .push_info("Open Run & Debug to configure tasks");
-                    }
+                    self.run_default_workspace_task();
                     cx.notify();
                     return;
                 }
@@ -2244,8 +2074,7 @@ impl HadesAppView {
                     return;
                 }
                 "f" => {
-                    self.state.toggle_find_bar();
-                    cx.notify();
+                    self.open_editor_find(window, cx);
                     return;
                 }
                 "g" if shift => {
@@ -2334,7 +2163,7 @@ impl HadesAppView {
                     return;
                 }
                 "`" | "~" => {
-                    self.state.toggle_bottom_panel();
+                    self.toggle_terminal_dock(window, cx);
                     cx.notify();
                     return;
                 }
@@ -2344,7 +2173,7 @@ impl HadesAppView {
                     return;
                 }
                 "j" => {
-                    self.state.toggle_bottom_panel();
+                    self.toggle_terminal_dock(window, cx);
                     cx.notify();
                     return;
                 }
@@ -2476,30 +2305,6 @@ impl HadesAppView {
             }
         }
 
-        // In-Editor Find Bar typing
-        if self.state.find.open {
-            match key {
-                "escape" => {
-                    self.state.find.open = false;
-                    cx.notify();
-                    return;
-                }
-                "backspace" => {
-                    self.state.find.query.pop();
-                    self.state.update_find_matches();
-                    cx.notify();
-                    return;
-                }
-                c if c.chars().count() == 1 && !ctrl => {
-                    self.state.find.query.push_str(c);
-                    self.state.update_find_matches();
-                    cx.notify();
-                    return;
-                }
-                _ => {}
-            }
-        }
-
         // Search panel typing
         if self.state.layout.left_open
             && self.state.layout.activity == app_state::ActivityTab::Search
@@ -2625,6 +2430,7 @@ impl HadesAppView {
         // Vector search query typing (right sidebar)
         if self.state.layout.right_open
             && self.state.layout.right_tab == crate::domain::layout::RightSidebarTab::VectorSearch
+            && self.state.vector_search.query_focused
         {
             match key {
                 "enter" => {
@@ -2661,6 +2467,7 @@ impl HadesAppView {
         // SCM panel commit message typing
         if self.state.layout.left_open
             && self.state.layout.activity == app_state::ActivityTab::SourceControl
+            && self.state.layout.focused == app_state::FocusedPanel::Explorer
         {
             match key {
                 "enter" if ctrl => {
@@ -2699,36 +2506,11 @@ impl HadesAppView {
         // Extensions panel marketplace search typing
         if self.state.layout.left_open
             && self.state.layout.activity == app_state::ActivityTab::Extensions
+            && self.state.layout.focused == app_state::FocusedPanel::Explorer
         {
             match key {
                 "enter" => {
-                    let query = self.state.vsx.search_query.clone();
-                    self.state.vsx.is_searching = true;
-                    cx.notify();
-                    let q = query.clone();
-                    cx.spawn_in(window, async move |this, cx| {
-                        let res = cx.background_executor().spawn(async move {
-                            crate::editor::vsx::manager::fetch_marketplace_raw(&q)
-                        }).await;
-                        let _ = this.update_in(cx, |this, _w, cx| {
-                            match res {
-                                Ok(entries) => {
-                                    this.state.vsx.apply_search_results(&query, entries);
-                                    this.state
-                                        .toast_manager
-                                        .push_success("Marketplace results updated");
-                                }
-                                Err(e) => {
-                                    this.state.vsx.is_searching = false;
-                                    this.state.vsx.error_message = Some(e.to_string());
-                                    this.state
-                                        .toast_manager
-                                        .push_error(&format!("Search failed: {e}"));
-                                }
-                            }
-                            cx.notify();
-                        });
-                    }).detach();
+                    self.search_openvsx(window, cx);
                     return;
                 }
                 "backspace" => {
@@ -2738,10 +2520,18 @@ impl HadesAppView {
                 }
                 "escape" => {
                     self.state.vsx.search_query.clear();
+                    crate::panels::openvsx::clear_search();
                     cx.notify();
                     return;
                 }
-                c if c.chars().count() == 1 && !ctrl => {
+                "v" if ctrl => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        self.state.vsx.search_query.push_str(&text);
+                        cx.notify();
+                    }
+                    return;
+                }
+                c if c.chars().count() == 1 && !ctrl && !alt => {
                     self.state.vsx.search_query.push_str(c);
                     cx.notify();
                     return;
@@ -2753,6 +2543,7 @@ impl HadesAppView {
         // Specs panel feature-prompt typing
         if self.state.layout.right_open
             && self.state.layout.right_tab == app_state::RightSidebarTab::Specs
+            && self.state.layout.focused == app_state::FocusedPanel::Composer
         {
             match key {
                 "enter" => {
@@ -2789,6 +2580,30 @@ impl HadesAppView {
         // Panel-specific dispatch
         match self.state.layout.focused {
             app_state::FocusedPanel::Editor => {
+                if self.state.active_tab().is_some_and(|tab| tab.markdown_reader_mode) {
+                    if key == "escape" {
+                        self.state.toggle_active_markdown_reader_mode();
+                        cx.notify();
+                    }
+                    return;
+                }
+
+                if ctrl && shift && !alt && matches!(key, "space" | " ") {
+                    self.request_signature_help(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+
+                if matches!(key, "escape" | "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown") {
+                    self.dismiss_signature_help(cx);
+                }
+
+                if ctrl && !alt && !shift && key.eq_ignore_ascii_case("v") {
+                    self.paste_into_editor(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+
                 // F2 Rename Symbol
                 if key == "f2" {
                     self.state.trigger_rename_for_active_tab();
@@ -2906,42 +2721,7 @@ impl HadesAppView {
                                 return;
                             }
                             "tab" | "enter" => {
-                                if let Some(item) = tab.model.completions.current_item().cloned() {
-                                    let cur = (tab.cursor_row, tab.cursor_col);
-                                    let start = item
-                                        .replace_start
-                                        .unwrap_or_else(|| tab.model.word_start_at_cursor());
-                                    let is_snippet = item.insert_text.contains('$');
-                                    if start != cur {
-                                        let edit = crate::editor::engine::lsp::LspTextEdit {
-                                            range: crate::editor::engine::lsp::LspRange {
-                                                start: crate::editor::engine::lsp::LspPosition {
-                                                    line: start.0,
-                                                    character: start.1,
-                                                },
-                                                end: crate::editor::engine::lsp::LspPosition {
-                                                    line: cur.0,
-                                                    character: cur.1,
-                                                },
-                                            },
-                                            new_text: if is_snippet {
-                                                String::new()
-                                            } else {
-                                                item.insert_text.clone()
-                                            },
-                                        };
-                                        tab.model.apply_text_edits(&[edit]);
-                                        if is_snippet {
-                                            tab.model.insert_snippet(&item.insert_text);
-                                        }
-                                    } else if is_snippet {
-                                        tab.model.insert_snippet(&item.insert_text);
-                                    } else {
-                                        tab.model.insert_text(&item.insert_text);
-                                    }
-                                    tab.model.completions.close();
-                                    tab.sync_from_model();
-                                    tab.dirty = true;
+                                if tab.accept_completion(tab.model.completions.selected_index) {
                                     cx.notify();
                                     return;
                                 }
@@ -2993,15 +2773,20 @@ impl HadesAppView {
                     match key {
                         "enter" => {
                             tab.insert_newline();
+                            self.dismiss_signature_help(cx);
                             cx.notify();
                         }
                         "backspace" => {
                             tab.backspace();
+                            if self.state.lang.signature_help.is_some() || self.signature_help_task.is_some() {
+                                self.request_signature_help(window, cx);
+                            }
                             self.maybe_trigger_completions_async(None, window, cx);
                             cx.notify();
                         }
                         "delete" => {
                             tab.delete();
+                            self.dismiss_signature_help(cx);
                             cx.notify();
                         }
                         "left" => {
@@ -3045,10 +2830,9 @@ impl HadesAppView {
                                 cx.notify();
                                 return;
                             }
-                            tab.insert_char(' ');
-                            tab.insert_char(' ');
-                            tab.insert_char(' ');
-                            tab.insert_char(' ');
+                            tab.model.insert_tab();
+                            tab.sync_from_model();
+                            tab.dirty = true;
                             cx.notify();
                         }
                         "escape" => {
@@ -3059,205 +2843,33 @@ impl HadesAppView {
                             self.state.lang.hover_info = None;
                             cx.notify();
                         }
-                        c if c.chars().count() == 1 && !ctrl => {
-                            let typed = c.chars().next();
-                            if let Some(ch) = typed {
-                                tab.insert_char(ch);
+                        _ if !ctrl => {
+                            let typed = event.keystroke.key_char.as_deref()
+                                .filter(|text| !text.is_empty() && text.chars().all(|ch| !ch.is_control()))
+                                .or_else(|| (!alt && key == "space").then_some(" "))
+                                .or_else(|| (!alt && key.chars().count() == 1).then_some(key));
+                            if let Some(text) = typed {
+                                tab.insert_text(text);
+                                let trigger = if text.chars().count() == 1 { text.chars().next() } else { None };
+                                if trigger == Some(')') {
+                                    self.dismiss_signature_help(cx);
+                                } else if matches!(trigger, Some('(' | ','))
+                                    || self.state.lang.signature_help.is_some()
+                                    || self.signature_help_task.is_some()
+                                {
+                                    self.request_signature_help(window, cx);
+                                }
+                                self.maybe_trigger_completions_async(trigger, window, cx);
+                                self.schedule_ghost_text(window, cx);
+                                cx.stop_propagation();
+                                cx.notify();
                             }
-                            self.maybe_trigger_completions_async(typed, window, cx);
-                            self.schedule_ghost_text(window, cx);
-                            cx.notify();
                         }
                         _ => {}
                     }
                 }
             }
-            app_state::FocusedPanel::Terminal => {
-                if self.state.terminal.warp_mode {
-                    match key {
-                        "enter" => {
-                            // A running block consumes Enter as stdin (answering
-                            // a prompt); otherwise Enter runs the typed command.
-                            if self.state.terminal.active_running_block_id().is_some() {
-                                self.state.terminal.send_input_to_running_block();
-                            } else {
-                                let cmd = self.state.terminal.input.clone();
-                                self.state.execute_terminal_command(&cmd);
-                            }
-                            cx.notify();
-                        }
-                        "up" => {
-                            self.state.terminal.history_prev();
-                            cx.notify();
-                        }
-                        "down" => {
-                            self.state.terminal.history_next();
-                            cx.notify();
-                        }
-                        "left" => {
-                            self.state.terminal.caret_left();
-                            cx.notify();
-                        }
-                        "right" => {
-                            self.state.terminal.caret_right();
-                            cx.notify();
-                        }
-                        "home" => {
-                            self.state.terminal.caret_home();
-                            cx.notify();
-                        }
-                        "end" => {
-                            self.state.terminal.caret_end();
-                            cx.notify();
-                        }
-                        "delete" => {
-                            self.state.terminal.delete();
-                            cx.notify();
-                        }
-                        "backspace" => {
-                            self.state.terminal.backspace();
-                            cx.notify();
-                        }
-                        "a" if ctrl => {
-                            self.state.terminal.caret_home();
-                            cx.notify();
-                        }
-                        "e" if ctrl => {
-                            self.state.terminal.caret_end();
-                            cx.notify();
-                        }
-                        "w" if ctrl => {
-                            self.state.terminal.delete_word_back();
-                            cx.notify();
-                        }
-                        "u" if ctrl => {
-                            self.state.terminal.kill_to_start();
-                            cx.notify();
-                        }
-                        "k" if ctrl => {
-                            self.state.terminal.kill_to_end();
-                            cx.notify();
-                        }
-                        "c" if ctrl => {
-                            // Interrupt the running block if any; else clear the line.
-                            if !self.state.terminal.interrupt_running_block() {
-                                self.state.terminal.set_input(String::new());
-                            }
-                            cx.notify();
-                        }
-                        "l" if ctrl => {
-                            self.state.terminal.clear();
-                            self.state.terminal.clear_blocks();
-                            cx.notify();
-                        }
-                        "v" if ctrl => {
-                            if let Some(item) = cx.read_from_clipboard() {
-                                if let Some(text) = item.text() {
-                                    self.state.terminal.insert(&text);
-                                    cx.notify();
-                                }
-                            }
-                        }
-                        c if c.chars().count() == 1 && !ctrl && !alt => {
-                            self.state.terminal.insert(c);
-                            cx.notify();
-                        }
-                        _ => {}
-                    }
-                } else {
-                    // Authentic interactive PTY terminal passthrough
-                    let pty = self.state.ensure_pty();
-                    if let Some(ref pty) = pty {
-                        match key {
-                            "enter" => {
-                                let _ = pty.write_raw(b"\r");
-                                self.state.terminal.input.clear();
-                            }
-                            "backspace" => {
-                                let _ = pty.write_raw(b"\x08");
-                            }
-                            "tab" => {
-                                let _ = pty.write_raw(b"\t");
-                            }
-                            "up" => {
-                                let _ = pty.write_raw(b"\x1b[A");
-                            }
-                            "down" => {
-                                let _ = pty.write_raw(b"\x1b[B");
-                            }
-                            "right" => {
-                                let _ = pty.write_raw(b"\x1b[C");
-                            }
-                            "left" => {
-                                let _ = pty.write_raw(b"\x1b[D");
-                            }
-                            "home" => {
-                                let _ = pty.write_raw(b"\x1b[H");
-                            }
-                            "end" => {
-                                let _ = pty.write_raw(b"\x1b[F");
-                            }
-                            "delete" => {
-                                let _ = pty.write_raw(b"\x1b[3~");
-                            }
-                            "pageup" => {
-                                let _ = pty.write_raw(b"\x1b[5~");
-                            }
-                            "pagedown" => {
-                                let _ = pty.write_raw(b"\x1b[6~");
-                            }
-                            "escape" => {
-                                let _ = pty.write_raw(b"\x1b");
-                            }
-                            "c" if ctrl => {
-                                let _ = pty.send_interrupt();
-                                self.state.terminal.input.clear();
-                            }
-                            "d" if ctrl => {
-                                let _ = pty.write_raw(b"\x04");
-                            }
-                            "l" if ctrl => {
-                                let _ = pty.write_raw(b"\x0c");
-                                self.state.terminal.clear();
-                                self.state.terminal.clear_blocks();
-                            }
-                            "z" if ctrl => {
-                                let _ = pty.write_raw(b"\x1a");
-                            }
-                            "a" if ctrl => {
-                                let _ = pty.write_raw(b"\x01");
-                            }
-                            "e" if ctrl => {
-                                let _ = pty.write_raw(b"\x05");
-                            }
-                            "u" if ctrl => {
-                                let _ = pty.write_raw(b"\x15");
-                            }
-                            "k" if ctrl => {
-                                let _ = pty.write_raw(b"\x0b");
-                            }
-                            "w" if ctrl => {
-                                let _ = pty.write_raw(b"\x17");
-                            }
-                            "r" if ctrl => {
-                                let _ = pty.write_raw(b"\x12");
-                            }
-                            "v" if ctrl => {
-                                if let Some(item) = cx.read_from_clipboard() {
-                                    if let Some(text) = item.text() {
-                                        let _ = pty.write_input(&text);
-                                    }
-                                }
-                            }
-                            c if c.chars().count() == 1 && !ctrl && !alt => {
-                                let _ = pty.write_input(c);
-                            }
-                            _ => {}
-                        }
-                    }
-                    cx.notify();
-                }
-            },
+            app_state::FocusedPanel::Terminal => {}
             app_state::FocusedPanel::Composer => {
                 if let Some(edit_idx) = self.state.chat.editing_msg_idx {
                     match key {
@@ -3354,6 +2966,7 @@ impl HadesAppView {
                             // palette is open, otherwise an exact name does.
                             let typed = self.state.chat.composer.clone();
                             if let Some(action) = self.state.slash_selection(&typed) {
+                                self.state.chat.close_pickers();
                                 self.state.run_slash_command(action);
                                 cx.notify();
                             } else if !typed.trim().is_empty() {
@@ -3383,6 +2996,10 @@ impl HadesAppView {
                             cx.notify();
                         }
                         "escape" => {
+                            if self.state.chat.close_pickers() {
+                                cx.notify();
+                                return;
+                            }
                             if self.state.chat.thinking {
                                 self.state.cancel_ai_turn();
                             } else {
@@ -3604,6 +3221,7 @@ pub fn app_main() {
     gpui_kit::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
+            ui::fonts::install(cx);
             gpui_kit::init(cx);
             let window_bounds = Some(WindowBounds::centered(size(px(1300.0), px(860.0)), cx));
             let init_path_capture = initial_path.clone();

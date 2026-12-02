@@ -6,13 +6,16 @@ use super::line_edit::{is_crlf, rows_to_text, strip, touched_rows, LineEdit};
 /// Built-in table. Outer `None`: unknown language; inner `None`: no comment syntax (JSON).
 fn builtin_syntax(language: &str) -> Option<Option<(&'static str, &'static str)>> {
     Some(Some(match language {
-        "python" | "toml" | "bash" | "yaml" | "ruby" | "shell" | "makefile" => ("#", ""),
+        "python" | "toml" | "bash" | "yaml" | "ruby" | "shell" | "makefile" | "dockerfile" => {
+            ("#", "")
+        }
         "sql" | "lua" | "haskell" => ("--", ""),
         "html" | "xml" | "markdown" => ("<!--", "-->"),
-        "css" | "scss" => ("/*", "*/"),
+        "css" | "scss" | "less" => ("/*", "*/"),
         "json" => return Some(None),
         "rust" | "c" | "cpp" | "java" | "javascript" | "typescript" | "go" | "swift" | "kotlin"
-        | "zig" | "csharp" => ("//", ""),
+        | "zig" | "csharp" | "jsonc" | "javascriptreact" | "typescriptreact" | "objective-c"
+        | "objective-cpp" | "php" | "dart" => ("//", ""),
         _ => return None,
     }))
 }
@@ -23,9 +26,7 @@ pub fn comment_syntax(language: &str) -> Option<(String, String)> {
     if let Some(known) = builtin_syntax(language) {
         return known.map(|(a, b)| (a.to_string(), b.to_string()));
     }
-    if let Some(cfg) =
-        ::engine::domain::shell::editor_engine::lsp::ext_servers::language_config(language)
-    {
+    if let Some(cfg) = crate::editor::engine::lsp::ext_servers::language_config(language) {
         if let Some(l) = cfg.line_comment {
             return Some((l, String::new()));
         }

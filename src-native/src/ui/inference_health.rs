@@ -36,6 +36,7 @@ pub struct InferenceHealthState {
     pub backend: String,
     pub status: InferenceStatus,
     pub endpoint: String,
+    pub(crate) lemonade_endpoint: String,
     pub latency_ms: Option<u64>,
     pub throughput_tps: Option<f32>,
     pub vram_used_mb: u64,
@@ -58,6 +59,10 @@ impl Default for InferenceHealthState {
             backend: "Local".to_string(),
             status: InferenceStatus::Checking,
             endpoint: "http://127.0.0.1:13305".to_string(),
+            lemonade_endpoint: std::env::var("LEMONADE_URL")
+                .ok()
+                .filter(|url| !url.trim().is_empty())
+                .unwrap_or_else(|| "http://127.0.0.1:13305".to_string()),
             latency_ms: None,
             throughput_tps: None,
             vram_used_mb: 0,
@@ -150,17 +155,17 @@ impl InferenceHealthState {
 
         let mut last_err = String::from("no url tried");
         for url in &urls {
-            match client.get(url).send() {
-                Ok(resp) => {
+            match client.get(url).send().and_then(reqwest::blocking::Response::error_for_status)
+                .and_then(|resp| resp.json::<serde_json::Value>())
+            {
+                Ok(body) => {
                     let latency_ms = t0.elapsed().as_millis() as u64;
-                    let body: serde_json::Value = resp
-                        .json()
-                        .map_err(|e| format!("JSON parse: {e}"))?;
-
-                    let data = body.get("data").and_then(|d| d.as_array()).cloned()
-                        .unwrap_or_else(|| {
-                            body.as_array().cloned().unwrap_or_default()
-                        });
+                    let Some(data) = body.get("data").and_then(|d| d.as_array())
+                        .or_else(|| body.as_array())
+                    else {
+                        last_err = format!("{url}: response did not contain a model list");
+                        continue;
+                    };
 
                     let models: Vec<InferenceModelInfo> = data.iter().filter_map(|m| {
                         let id = m.get("id").and_then(|v| v.as_str())?.to_string();
@@ -187,7 +192,7 @@ impl InferenceHealthState {
 
                         Some(InferenceModelInfo {
                             id,
-                            provider: "lemonade".to_string(),
+                            provider: String::new(),
                             size_gb,
                             quant: quant.to_string(),
                             context_length,
@@ -213,6 +218,7 @@ impl InferenceHealthState {
 
         // Mark the currently active model
         for m in &mut fetched {
+            m.provider = self.backend.to_ascii_lowercase();
             if let Some(ref aid) = active_id {
                 let aid_lc = aid.to_lowercase();
                 let mid_lc = m.id.to_lowercase();
@@ -321,6 +327,7 @@ fn render_header(
         InferenceStatus::Checking => rgb(0xf59e0b),
         InferenceStatus::Disconnected => rgb(0xf43f5e),
     };
+    let probing = health.probing;
     let title = format!("{} Health", health.backend);
 
     div()
@@ -328,6 +335,8 @@ fn render_header(
         .flex_row()
         .items_center()
         .justify_between()
+        .gap_2()
+        .flex_shrink_0()
         .pb_2()
         .border_b_1()
         .border_color(theme.border_subtle)
@@ -336,6 +345,8 @@ fn render_header(
                 .flex()
                 .items_center()
                 .gap_2()
+                .flex_1()
+                .min_w_0()
                 .child(
                     div()
                         .w(px(10.0))
@@ -343,7 +354,32 @@ fn render_header(
                         .rounded_full()
                         .bg(status_color),
                 )
-                .child(div().font_weight(FontWeight::BOLD).text_sm().child(title)),
+                .child(div().font_weight(FontWeight::BOLD).text_sm().truncate().child(title)),
+        )
+        .child(
+                    div()
+                        .cursor_pointer()
+                        .flex_shrink_0()
+                        .px_2()
+                        .py_0p5()
+                        .bg(theme.bg_editor)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .rounded(px(4.0))
+                        .text_xs()
+                        .text_color(theme.text_primary)
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, _cx| {
+                                this.request_inference_probe();
+                            }),
+                        )
+                        .child(if probing {
+                            "Probing..."
+                        } else {
+                            "Refresh Probe"
+                        }),
         )
         .child(
             div()
@@ -432,9 +468,12 @@ fn render_status_metrics(theme: &Theme, health: &InferenceHealthState) -> impl I
                 .justify_between()
                 .items_center()
                 .text_xs()
-                .child(div().text_color(theme.text_muted).child("Endpoint"))
+                .gap_2()
+                .child(div().flex_shrink_0().text_color(theme.text_muted).child("Endpoint"))
                 .child(
                     div()
+                        .min_w_0()
+                        .truncate()
                         .font_family("monospace")
                         .text_color(theme.text_muted)
                         .child(endpoint_url),
@@ -547,8 +586,7 @@ fn render_models_section(
     health: &InferenceHealthState,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
-    let probing = health.probing;
-    let models = health.models.clone();
+    let models = &health.models;
 
     div()
         .flex()
@@ -566,42 +604,14 @@ fn render_models_section(
                         .text_color(theme.text_muted)
                         .child(format!("AVAILABLE MODELS ({})", models.len())),
                 )
-                .child(
-                    div()
-                        .cursor_pointer()
-                        .px_2()
-                        .py_0p5()
-                        .bg(theme.bg_editor)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .rounded(px(4.0))
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, _window, cx| {
-                                this.state.inference_health.refresh_probe();
-                                this.state.status_message =
-                                    "Refreshed local inference probe metrics.".to_string();
-                                cx.notify();
-                            }),
-                        )
-                        .child(if probing {
-                            "Probing..."
-                        } else {
-                            "Refresh Probe"
-                        }),
-                ),
+
         )
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap_1p5()
-                .max_h(px(180.0))
-                .overflow_hidden()
-                .children(models.into_iter().map(|m| {
+                .children(models.iter().map(|m| {
                     let model_id = m.id.clone();
                     let is_active = m.is_active;
                     let quant_badge = m.quant.clone();
@@ -717,6 +727,7 @@ fn render_footer_actions(theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
     div()
         .flex()
         .gap_2()
+        .flex_shrink_0()
         .pt_2()
         .border_t_1()
         .border_color(theme.border_subtle)
@@ -737,10 +748,12 @@ fn render_footer_actions(theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, cx| {
-                        this.state.layout.focused = crate::domain::layout::FocusedPanel::Explorer;
-                        this.state.layout.activity = crate::domain::layout::ActivityTab::Settings;
-                        this.state.settings.category = 1;
-                        this.state.layout.left_open = true;
+                        this.state.settings.category = 2;
+                        this.state.settings.item = 4;
+                        this.state.settings.search.clear();
+                        this.state.editor.active_pane = 0;
+                        this.state.layout.focused = crate::domain::layout::FocusedPanel::Editor;
+                        this.state.open_settings_tab();
                         this.state.inference_health.visible = false;
                         this.state.status_message = "Opened AI Inference Settings.".to_string();
                         cx.notify();
@@ -1029,28 +1042,108 @@ pub fn render_inference_health_dashboard(
         ],
     );
 
+    let max_height = (state.layout.last_window_h - 52.0).clamp(0.0, 620.0);
     div()
+        .id("inference-health-backdrop")
         .absolute()
-        .bottom(px(28.0))
-        .left(px(320.0))
-        .w(px(400.0))
-        .max_h(px(520.0))
-        .bg(theme.bg_panel)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .rounded(px(8.0))
-        .shadow_xl()
-        .p_4()
+        .inset_0()
         .flex()
-        .flex_col()
-        .gap_3()
-        .text_color(theme.text_primary)
-        .child(render_header(theme, health, cx))
-        .child(render_status_metrics(theme, health))
-        .children(render_readiness_section(theme, health))
-        .child(resource_row)
-        .children(render_usage_section(theme, &state.usage))
-        .child(render_models_section(theme, health, cx))
-        .child(render_footer_actions(theme, cx))
+        .items_center()
+        .justify_center()
+        .px_4()
+        .bg(rgba(0x00000066))
+        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+            this.state.inference_health.visible = false;
+            cx.stop_propagation();
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("inference-health-dialog")
+                .w_full()
+                .max_w(px(470.0))
+                .max_h(px(max_height))
+                .min_h_0()
+                .overflow_hidden()
+                .bg(theme.bg_panel)
+                .border_1()
+                .border_color(theme.border_subtle)
+                .rounded(px(8.0))
+                .shadow_xl()
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .text_color(theme.text_primary)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(render_header(theme, health, cx))
+                .child(
+                    div()
+                        .id("inference-health-details")
+                        .flex_auto()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .overflow_y_scroll()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_shrink_0()
+                                .gap_3()
+                                .child(render_status_metrics(theme, health))
+                                .children(render_readiness_section(theme, health))
+                                .child(resource_row)
+                                .children(render_usage_section(theme, &state.usage))
+                                .child(render_models_section(theme, health, cx)),
+                        ),
+                )
+                .child(render_footer_actions(theme, cx)),
+        )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::InferenceHealthState;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    #[test]
+    fn probe_falls_back_to_openai_model_path_after_error_response() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let worker = std::thread::spawn(move || {
+            let requests = [
+                ("/api/v1/models", "404 Not Found", r#"{"error":"no route"}"#),
+                ("/v1/models", "200 OK", r#"{"data":[{"id":"local-model"}]}"#),
+            ];
+            for (path, status, body) in requests {
+                let (mut stream, _) = server.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut request_line = String::new();
+                reader.read_line(&mut request_line).unwrap();
+                assert_eq!(request_line.split_whitespace().nth(1), Some(path));
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).unwrap() == 0 || header == "\r\n" {
+                        break;
+                    }
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len(),
+                ).unwrap();
+            }
+        });
+
+        let (_, models) =
+            InferenceHealthState::fetch_models_blocking(&format!("http://{address}")).unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "local-model");
+        worker.join().unwrap();
+    }
+}

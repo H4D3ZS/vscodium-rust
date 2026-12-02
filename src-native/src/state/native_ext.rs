@@ -73,8 +73,9 @@ impl HttpFetcher for SafeFetch {
 /// (activation runs wasm, so it must not block the UI).
 pub fn new_manager(workspace: &Path) -> Arc<ExtensionManager> {
     let dir = user_dir();
+    let workspace = workspace.is_dir().then(|| workspace.to_path_buf());
     let services = Services {
-        workspace_root: Some(workspace.to_path_buf()),
+        workspace_root: workspace.clone(),
         settings: None,
         http: Some(Arc::new(SafeFetch)),
     };
@@ -84,11 +85,7 @@ pub fn new_manager(workspace: &Path) -> Arc<ExtensionManager> {
         builder: Builder::new(config_root().join("extension-cache"), sdk_dir()),
         proc: ProcConfig::default(),
     };
-    let mgr = Arc::new(ExtensionManager::new(
-        cfg,
-        dir,
-        Some(workspace.to_path_buf()),
-    ));
+    let mgr = Arc::new(ExtensionManager::new(cfg, dir, workspace));
     let bg = mgr.clone();
     std::thread::spawn(move || bg.reload());
     mgr

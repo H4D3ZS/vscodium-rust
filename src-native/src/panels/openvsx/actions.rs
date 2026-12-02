@@ -14,7 +14,15 @@ fn client() -> Result<Client<Reqwest>, String> {
 }
 
 pub fn search(window: &mut Window, cx: &mut Context<HadesAppView>, query: String) {
-    panel().busy = format!("Searching Open VSX for \"{query}\"...");
+    let generation = {
+        let mut state = panel();
+        state.search_generation = state.search_generation.wrapping_add(1);
+        state.searched_query = Some(query.clone());
+        state.searching = true;
+        state.search_message.clear();
+        state.results.clear();
+        state.search_generation
+    };
     cx.notify();
     cx.spawn_in(window, async move |this, cx| {
         let res = cx
@@ -23,13 +31,18 @@ pub fn search(window: &mut Window, cx: &mut Context<HadesAppView>, query: String
             .await;
         let _ = this.update_in(cx, |_this, _w, cx| {
             let mut p = panel();
-            p.busy.clear();
+            if p.search_generation != generation {
+                return;
+            }
+            p.searching = false;
             match res {
                 Ok(r) => {
-                    p.message = format!("{} of {} results", r.extensions.len(), r.total_size);
+                    if r.extensions.is_empty() {
+                        p.search_message = "No matching extensions".into();
+                    }
                     p.results = r.extensions;
                 }
-                Err(e) => p.message = format!("Search failed: {e}"),
+                Err(e) => p.search_message = format!("Search failed: {e}"),
             }
             drop(p);
             cx.notify();
@@ -60,10 +73,9 @@ pub fn install_ext(window: &mut Window, cx: &mut Context<HadesAppView>, id: Stri
             panel().busy.clear();
             match res {
                 Ok(e) => {
-                    panel().message = format!(
-                        "Installed {} {} ({}). Review the server command, then approve it.",
-                        e.id, e.version, e.platform
-                    );
+                    panel().message = format!("Installed {} {} ({}).", e.id, e.version, e.platform);
+                    this.state.refresh_extension_contributions();
+                    restart_servers(this);
                     this.state
                         .toast_manager
                         .push_success(&format!("Installed {id} from Open VSX"));
@@ -85,11 +97,14 @@ fn with_store(
     let cache = ext_servers::cache_dir();
     let mut store = Store::load(&cache);
     match f(&mut store, &cache).and_then(|_| store.save(&cache)) {
-        Ok(()) => panel().message.clear(),
+        Ok(()) => {
+            panel().message.clear();
+            this.state.refresh_extension_contributions();
+            restart_servers(this);
+        }
         Err(e) => panel().message = e.to_string(),
     }
     refresh_rows();
-    restart_servers(this);
     cx.notify();
 }
 

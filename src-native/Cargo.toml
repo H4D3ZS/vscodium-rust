@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 core-kit = { path = "../crates/core" }
+editor = { path = "../crates/editor" }
 dap = { path = "../crates/dap" }
 openvsx = { path = "../crates/openvsx" }
 visual = { path = "../crates/visual" }
@@ -25,6 +26,7 @@ chrono = "0.4"
 portable-pty = "0.9.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
+toml = "0.8"
 reqwest = { version = "0.12", features = ["json", "blocking"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 urlencoding = "2.1"
@@ -34,6 +36,7 @@ smallvec = "1"
 notify = "6.1"
 ignore = "0.4"
 rfd = "0.17.2"
+tempfile = "3"
 
 [features]
 # IDA Pro (idalib) decompiler backend; needs the IDA SDK + LLVM + your own IDA 9 licence.
@@ -67,4 +70,5 @@ assets = [
     ["../crates/engine/icons/icon.png", "usr/share/icons/hicolor/512x512/apps/vscodium-rust.png", "644"],
     ["../packaging/debian/vscodium-rust.desktop", "usr/share/applications/vscodium-rust.desktop", "644"],
     ["../packaging/debian/vscodium-rust.metainfo.xml", "usr/share/metainfo/vscodium-rust.metainfo.xml", "644"],
+    ["assets/fonts/licenses/*.txt", "usr/share/doc/vscodium-rust/font-licenses/", "644"],
 ]

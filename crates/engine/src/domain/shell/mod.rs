@@ -18,7 +18,7 @@ pub mod agent;
 pub mod build_studio;
 pub mod chat_store;
 pub mod claude_import;
-pub mod editor_engine;
+pub use editor as editor_engine;
 pub mod event_log;
 pub mod jobs;
 pub mod proposals;

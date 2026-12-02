@@ -124,15 +124,18 @@ impl HadesNativeState {
         };
         let mut changed = false;
         for raw in incoming {
-            if let Some(proposal) = crate::panels::proposals::EditProposal::from_json(&raw) {
-                // A second proposal for the same file supersedes the first;
-                // applying both in order would reapply stale content.
+            if let Some(mut proposal) = crate::panels::proposals::EditProposal::from_json(&raw) {
                 if let Some(existing) = self
                     .chat
                     .proposals
                     .iter_mut()
                     .find(|p| p.path == proposal.path)
                 {
+                    // Polling can split a continuous series of tool edits over
+                    // several frames. Keep the starting snapshot for the diff.
+                    if proposal.old_content == existing.new_content {
+                        proposal.old_content = std::mem::take(&mut existing.old_content);
+                    }
                     *existing = proposal;
                 } else {
                     self.chat.proposals.push(proposal);
@@ -140,49 +143,12 @@ impl HadesNativeState {
                 changed = true;
             }
         }
-        if changed {
-            let n = self.chat.proposals.len();
-            self.toast_manager
-                .push_info(&format!("{n} edit(s) awaiting review — see Pending Edits"));
-        }
         changed
     }
 
-    /// Write a proposal to disk and reload any open tab for it.
-    pub fn apply_proposal(&mut self, idx: usize) {
-        if idx >= self.chat.proposals.len() {
-            return;
-        }
-        let proposal = self.chat.proposals.remove(idx);
-        let path = self.resolve_workspace_path(&proposal.path);
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        match std::fs::write(&path, &proposal.new_content) {
-            Ok(()) => {
-                self.reload_tab_from_disk(&path);
-                self.toast_manager
-                    .push_success(&format!("Applied edit to {}", proposal.path));
-            }
-            Err(e) => {
-                // Put it back: a failed write must not lose the proposal.
-                self.chat
-                    .proposals
-                    .insert(idx.min(self.chat.proposals.len()), proposal);
-                self.toast_manager.push_error(&format!("Write failed: {e}"));
-            }
-        }
-    }
-
-    pub fn apply_all_proposals(&mut self) {
-        while !self.chat.proposals.is_empty() {
-            let before = self.chat.proposals.len();
-            self.apply_proposal(0);
-            // A proposal that failed to write is re-inserted; stop rather than
-            // spinning on it forever.
-            if self.chat.proposals.len() >= before {
-                break;
-            }
+    pub fn mark_proposal_reviewed(&mut self, idx: usize) {
+        if idx < self.chat.proposals.len() {
+            self.chat.proposals.remove(idx);
         }
     }
 
@@ -256,6 +222,16 @@ impl HadesNativeState {
     }
 
     pub fn cancel_ai_turn(&mut self) {
+        if self.chat.thinking && !self.acp.is_active() {
+            if let Some(services) = self.services.as_ref() {
+                services.state.ai.engine.stop();
+                if let Some(request) = self.pending_tool_permission.take() {
+                    self.resolve_engine_permission(&request.id, false);
+                }
+                self.status_message = "Stopping AI generation…".to_string();
+                return;
+            }
+        }
         self.acp.cancel();
         if let Ok(mut t) = self.chat.turn.lock() {
             t.is_running = false;

@@ -1,8 +1,11 @@
+mod composer;
+
 use crate::app_state::{ChatMessage, FocusedPanel, HadesNativeState};
-use crate::ui::components::clickable_icon;
 use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::gpui::*;
+use gpui_kit::prelude::FluentBuilder;
 
 pub fn render_agent_chat_panel(
     state: &HadesNativeState,
@@ -16,9 +19,12 @@ pub fn render_agent_chat_body(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let is_focused = state.layout.focused == FocusedPanel::Composer;
-    let streaming_text = state.current_streaming_text();
-    let streaming_thoughts = state.current_streaming_thoughts();
+    let (_, width) = state.layout.effective_widths(state.layout.last_window_w);
+    let panel = composer::PanelLayout::new(width);
+    let show_messages = !state.chat.model_picker_open
+        && !state.chat.mode_picker_open
+        && !state.chat.context_picker_open;
+    let empty_conversation = show_messages && state.chat.messages.is_empty() && !state.chat.thinking;
 
     div()
         .flex()
@@ -33,133 +39,35 @@ pub fn render_agent_chat_body(
                 .flex()
                 .flex_col()
                 .flex_1()
-                .overflow_y_scroll()
-                .p_2p5()
-                .gap_2p5()
-                .children(
-                    (state.chat.messages.is_empty())
-                        .then(|| render_fresh_agent_view(state, cx).into_any_element()),
-                )
-                .children((!state.chat.messages.is_empty()).then(|| {
+                .min_h(px(0.0))
+                .px(px(panel.gutter))
+                .py_2()
+                .gap_3()
+                .children(state.chat.model_picker_open.then(|| render_model_picker(state, cx)))
+                .children(state.chat.mode_picker_open.then(|| render_mode_switcher(state, cx)))
+                .children(state.chat.context_picker_open.then(|| composer::render_context_picker(state, cx)))
+                .children(empty_conversation.then(|| render_fresh_agent_view(state)))
+                .children((show_messages && !state.chat.messages.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_col()
-                        .gap_3()
+                        .gap_4()
                         .children(render_message_window(state, theme, cx))
                         .into_any_element()
                 }))
-                // Live streaming response bubble while agent is actively generating
-                .children((state.chat.thinking).then(|| {
-                    let (live_tokens, live_tps, live_elapsed, live_mtp) = state.current_live_metrics();
-                    let tps_label = if live_tps > 0.0 {
-                        format!("{:.1} tok/s", live_tps)
-                    } else {
-                        "Decoding...".to_string()
-                    };
-                    div()
-                        .flex()
-                        .flex_col()
-                        .w_full()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .text_xs()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1p5()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme.accent)
-                                        .child(ui_icon(IconName::Bot, 13.0, theme.accent))
-                                        .child("Agent Executing (Auto-Approve)"),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_2()
-                                                .py_0p5()
-                                                .rounded(px(4.0))
-                                                .bg(rgba(0x38bdf814))
-                                                .border_1()
-                                                .border_color(rgba(0x38bdf833))
-                                                .text_color(theme.accent)
-                                                .child(ui_icon(IconName::Zap, 10.0, theme.accent))
-                                                .child(format!(
-                                                    "{} · {} tok{}{}",
-                                                    tps_label,
-                                                    live_tokens,
-                                                    if let Some(mtp) = live_mtp { format!(" · MTP {:.0}%", mtp) } else { String::new() },
-                                                    if live_elapsed > 0.0 { format!(" ({:.1}s)", live_elapsed) } else { String::new() }
-                                                ))
-                                        )
-                                        .child(
-                                            div().text_color(theme.status_green).child("● Live Actions"),
-                                        ),
-                                ),
-                        )
-                        // Live Streaming Thoughts / Reasoning
-                        .children((!streaming_thoughts.trim().is_empty()).then(|| {
-                            render_composer_thinking_block(
-                                &streaming_thoughts,
-                                None,
-                                true,
-                                state.chat.live_thought_expanded,
-                                None,
-                                theme,
-                                cx,
-                            ).into_any_element()
-                        }))
-                        // Live Streaming Body
-                        .child(
-                            div()
-                                .p_2p5()
-                                .rounded(px(6.0))
-                                .bg(theme.bg_card)
-                                .border_1()
-                                .border_color(theme.border_subtle)
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .child(if streaming_text.is_empty() {
-                                    div()
-                                        .child("Waiting for model output...")
-                                        .into_any_element()
-                                } else {
-                                    crate::ui::markdown::render_markdown_live(&streaming_text, theme, cx)
-                                        .into_any_element()
-                                }),
-                        )
-                })),
+                .children((show_messages && state.chat.thinking).then(|| render_live_response(state, cx)))
+                .overflow_y_scrollbar(),
         )
-        // Bottom: Cursor AI Composer Card
+        // Composer
         .child(
             div()
                 .flex()
                 .flex_col()
-                .p_2p5()
+                .flex_shrink_0()
+                .px(px(panel.gutter))
+                .pb_1p5()
                 .bg(theme.bg_sidebar)
-                .border_t_1()
-                .border_color(theme.border_subtle)
-                .gap_1p5()
-                // Floating Model Picker Dropdown
-                .children((state.chat.model_picker_open).then(|| {
-                    render_model_picker(state, cx).into_any_element()
-                }))
-                // Floating Mode Switcher Dropdown
-                .children((state.chat.mode_picker_open).then(|| {
-                    render_mode_switcher(state, cx).into_any_element()
-                }))
+                .gap_1()
                 // Slash-command palette: `/` as the first character of the
                 // prompt. Enter runs the highlighted row (see app.rs), ↑/↓ move.
                 .children(crate::panels::slash::query(&state.chat.composer).map(|q| {
@@ -232,14 +140,15 @@ pub fn render_agent_chat_body(
                             .split_whitespace()
                             .last()
                             .unwrap_or("@")
-                            .trim_start_matches('@');
+                            .trim_start_matches('@')
+                            .to_lowercase();
                         let matching_files: Vec<_> = state
                             .workspace.tree
                             .iter()
                             .filter(|f| {
                                 !f.is_dir
                                     && (query.is_empty()
-                                        || f.name.to_lowercase().contains(&query.to_lowercase()))
+                                        || f.name.to_lowercase().contains(&query))
                             })
                             .take(5)
                             .collect();
@@ -294,905 +203,111 @@ pub fn render_agent_chat_body(
                                             .flex()
                                             .items_center()
                                             .gap_1p5()
+                                            .flex_1()
+                                            .min_w_0()
                                             .child(icon_12(IconName::FileCode, theme.accent))
                                             .child(
                                                 div()
                                                     .text_xs()
                                                     .text_color(theme.text_primary)
+                                                    .truncate()
                                                     .child(name),
                                             ),
                                     )
                                     .child(
-                                        div().text_xs().text_color(theme.text_subtle).child(path),
+                                        div().min_w_0().max_w(relative(0.45)).truncate().text_xs().text_color(theme.text_subtle).child(path),
                                     )
                             }))
                     }),
                 )
-                // Main Chat Input Box
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .rounded(px(8.0))
-                        .bg(rgb(0x161719))
-                        .border_1()
-                        .border_color(if is_focused {
-                            theme.border_focus
-                        } else {
-                            rgba(0xffffff14)
-                        })
-                        .p_2p5()
-                        .gap_2()
-                        .cursor_pointer()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, window, cx| {
-                                this.state.layout.focused = FocusedPanel::Composer;
-                                window.focus(&this.focus_handle, cx);
-                                cx.notify();
-                            }),
-                        )
-                        // Context Chips: + Codebase, + Docs, + Web, @ Files (Cursor IDE signature)
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1p5()
-                                .mb_1()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded_full()
-                                        .bg(theme.bg_raised)
-                                        .border_1()
-                                        .border_color(theme.border_subtle)
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .cursor_pointer()
-                                        .hover(|s| {
-                                            s.bg(theme.bg_hover)
-                                                .text_color(theme.text_primary)
-                                                .border_color(theme.accent)
-                                        })
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.state.chat.composer.push_str("@Codebase ");
-                                                this.state.layout.focused = FocusedPanel::Composer;
-                                                window.focus(&this.focus_handle, cx);
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(IconName::Sparkles, 10.0, theme.accent))
-                                        .child("+ Codebase"),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded_full()
-                                        .bg(theme.bg_raised)
-                                        .border_1()
-                                        .border_color(theme.border_subtle)
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .cursor_pointer()
-                                        .hover(|s| {
-                                            s.bg(theme.bg_hover)
-                                                .text_color(theme.text_primary)
-                                                .border_color(theme.accent)
-                                        })
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.state.chat.composer.push_str("@Docs ");
-                                                this.state.layout.focused = FocusedPanel::Composer;
-                                                window.focus(&this.focus_handle, cx);
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(IconName::FileText, 10.0, theme.accent))
-                                        .child("+ Docs"),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded_full()
-                                        .bg(theme.bg_raised)
-                                        .border_1()
-                                        .border_color(theme.border_subtle)
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .cursor_pointer()
-                                        .hover(|s| {
-                                            s.bg(theme.bg_hover)
-                                                .text_color(theme.text_primary)
-                                                .border_color(theme.accent)
-                                        })
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.state.chat.composer.push_str("@Web ");
-                                                this.state.layout.focused = FocusedPanel::Composer;
-                                                window.focus(&this.focus_handle, cx);
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(IconName::Globe, 10.0, theme.accent))
-                                        .child("+ Web"),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded_full()
-                                        .bg(theme.bg_raised)
-                                        .border_1()
-                                        .border_color(theme.border_subtle)
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .cursor_pointer()
-                                        .hover(|s| {
-                                            s.bg(theme.bg_hover)
-                                                .text_color(theme.text_primary)
-                                                .border_color(theme.accent)
-                                        })
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.state.chat.composer.push('@');
-                                                this.state.layout.focused = FocusedPanel::Composer;
-                                                window.focus(&this.focus_handle, cx);
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(IconName::FileCode, 10.0, theme.text_muted))
-                                        .child("@ Files"),
-                                ),
-                        )
-                        // Input Area
-                        .child(
-                            div()
-                                .min_h(px(52.0))
-                                .w_full()
-                                .cursor_text()
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, window, cx| {
-                                        this.state.layout.focused = FocusedPanel::Composer;
-                                        window.focus(&this.focus_handle, cx);
-                                        cx.notify();
-                                    }),
-                                )
-                                .text_xs()
-                                .text_color(if state.chat.composer.is_empty() {
-                                    theme.text_subtle
-                                } else {
-                                    theme.text_primary
-                                })
-                                .child(if state.chat.composer.is_empty() {
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .child(
-                                            div()
-                                                .text_color(theme.text_subtle)
-                                                .child("Ask anything...  (type @ to mention a file, / for commands)")
-                                        )
-                                        .children(is_focused.then(|| {
-                                            div()
-                                                .w(px(2.0))
-                                                .h(px(14.0))
-                                                .bg(theme.accent)
-                                                .ml_0p5()
-                                        }))
-                                        .into_any_element()
-                                } else {
-                                    div()
-                                        .flex()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .child(div().child(state.chat.composer.clone()))
-                                        .children(is_focused.then(|| {
-                                            div()
-                                                .w(px(2.0))
-                                                .h(px(14.0))
-                                                .bg(theme.accent)
-                                                .ml_0p5()
-                                        }))
-                                        .into_any_element()
-                                }),
-                        )
-                        // Input Toolbar
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .pt_1p5()
-                                .border_t_1()
-                                .border_color(theme.border_subtle)
-                                // Left Icons & Dropdowns
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1p5()
-                                        // Paperclip / Attach
-                                        .child(clickable_icon(
-                                            IconName::Paperclip,
-                                            theme.text_subtle,
-                                            theme,
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.state.chat.composer.push_str("@Files ");
-                                                this.state.layout.focused = FocusedPanel::Composer;
-                                                window.focus(&this.focus_handle, cx);
-                                                cx.notify();
-                                            }),
-                                        ))
-                                        // Globe (Web Search)
-                                        .child(clickable_icon(
-                                            IconName::Globe,
-                                            theme.text_subtle,
-                                            theme,
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.state.chat.composer.push_str("@Web ");
-                                                this.state.layout.focused = FocusedPanel::Composer;
-                                                window.focus(&this.focus_handle, cx);
-                                                cx.notify();
-                                            }),
-                                        ))
-                                        // Vision for Chat (On-Demand Visual Context)
-                                        .child(
-                                            div()
-                                                .cursor_pointer()
-                                                .p_0p5()
-                                                .rounded(px(3.0))
-                                                .bg(if state.vision_chat_enabled {
-                                                    theme.bg_hover
-                                                } else {
-                                                    theme.bg_composer
-                                                })
-                                                .hover(|s| s.text_color(theme.text_primary))
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(|this, _event, window, cx| {
-                                                        this.state.toggle_vision_chat();
-                                                        if this.state.vision_chat_enabled {
-                                                            this.state.chat.composer.push_str("@Vision ");
-                                                            this.state.toast_manager.push_success("Vision enabled for chat: focused editor file will be attached");
-                                                        } else {
-                                                            this.state.toast_manager.push_info("Vision disabled for chat");
-                                                        }
-                                                        this.state.layout.focused = FocusedPanel::Composer;
-                                                        window.focus(&this.focus_handle, cx);
-                                                        cx.notify();
-                                                    }),
-                                                )
-                                                .child(ui_icon(
-                                                    IconName::Eye,
-                                                    12.0,
-                                                    if state.vision_chat_enabled {
-                                                        theme.accent
-                                                    } else {
-                                                        theme.text_subtle
-                                                    },
-                                                )),
-                                        )
-                                        // Mode Pill: Ask ▾
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_1p5()
-                                                .py_0p5()
-                                                .rounded(px(4.0))
-                                                .bg(theme.bg_raised)
-                                                .border_1()
-                                                .border_color(theme.border_subtle)
-                                                .text_xs()
-                                                .text_color(match state.models.agent_mode.as_str() {
-                                                    "Ask" => rgb(0x34d399),
-                                                    "Agent" => rgb(0x388bfd),
-                                                    "Plan" => rgb(0xf59e0b),
-                                                    "Security" => rgb(0xef4444),
-                                                    "Fast" => rgb(0xa855f7),
-                                                    "Verify" => rgb(0x06b6d4),
-                                                    "Autonomous" => rgb(0x818cf8),
-                                                    _ => rgb(0x38bdf8),
-                                                })
-                                                .cursor_pointer()
-                                                .hover(|s| s.bg(theme.bg_hover))
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(|this, _event, _window, cx| {
-                                                        this.state.toggle_mode_picker();
-                                                        cx.notify();
-                                                    }),
-                                                )
-                                                .child(ui_icon(
-                                                    match state.models.agent_mode.as_str() {
-                                                        "Ask" => IconName::MessageSquare,
-                                                        "Agent" => IconName::Bot,
-                                                        "Plan" => IconName::ListChecks,
-                                                        "Security" => IconName::Shield,
-                                                        "Fast" => IconName::Zap,
-                                                        "Verify" => IconName::Check,
-                                                        "Autonomous" => IconName::Sparkles,
-                                                        _ => IconName::MessageSquare,
-                                                    },
-                                                    10.0,
-                                                    match state.models.agent_mode.as_str() {
-                                                        "Ask" => rgb(0x34d399),
-                                                        "Agent" => rgb(0x388bfd),
-                                                        "Plan" => rgb(0xf59e0b),
-                                                        "Security" => rgb(0xef4444),
-                                                        "Fast" => rgb(0xa855f7),
-                                                        "Verify" => rgb(0x06b6d4),
-                                                        "Autonomous" => rgb(0x818cf8),
-                                                        _ => rgb(0x38bdf8),
-                                                    },
-                                                ))
-                                                .child(state.models.agent_mode.clone())
-                                                .child(icon_12(
-                                                    IconName::ChevronDown,
-                                                    theme.text_subtle,
-                                                )),
-                                        )
-                                        // Model Pill: Qwen3.8-27B-GGUF-IQ3_... ▾
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_1p5()
-                                                .py_0p5()
-                                                .rounded(px(4.0))
-                                                .bg(theme.bg_raised)
-                                                .border_1()
-                                                .border_color(theme.border_subtle)
-                                                .text_xs()
-                                                .text_color(theme.text_muted)
-                                                .cursor_pointer()
-                                                .hover(|s| s.bg(theme.bg_hover))
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(|this, _event, _window, cx| {
-                                                        this.state.toggle_model_picker();
-                                                        if this.state.chat.model_picker_open {
-                                                            this.refresh_byok_models(_window, cx);
-                                                        } else {
-                                                            cx.notify();
-                                                        }
-                                                    }),
-                                                )
-                                                .child(div()
-                                                    .w(px(6.0))
-                                                    .h(px(6.0))
-                                                    .rounded_full()
-                                                    .bg(if state.models.agent_model.is_empty() {
-                                                        theme.text_subtle
-                                                    } else if state.models.agent_model.contains("GGUF")
-                                                        || state.models.agent_model.contains("Escha")
-                                                        || state.models.agent_model.starts_with("Qwen3.")
-                                                        || state.models.agent_model.to_lowercase().ends_with(".gguf")
-                                                        || state.models.agent_model.to_lowercase().contains("tartarus")
-                                                    {
-                                                        match state.inference_health.status {
-                                                            crate::ui::InferenceStatus::Connected => rgb(0x22c55e),
-                                                            crate::ui::InferenceStatus::Checking => rgb(0xf59e0b),
-                                                            crate::ui::InferenceStatus::Disconnected => rgb(0xf43f5e),
-                                                        }
-                                                    } else if state.models.agent_model.contains("ModelScope") {
-                                                        rgb(0xf97316) // Orange for ModelScope
-                                                    } else {
-                                                        rgb(0x38bdf8) // Blue for Cloud BYOK
-                                                    })
-                                                )
-                                                .child({
-                                                    let m = &state.models.agent_model;
-                                                    let display_name = if m.is_empty() {
-                                                        "Select Model".to_string()
-                                                    } else if m.to_lowercase().contains("tartarus") {
-                                                        "Tartarus 0.5B".to_string()
-                                                    } else if m.to_lowercase().contains("escha") {
-                                                        "Escha 35B Abliterated".to_string()
-                                                    } else if m.to_lowercase().contains("turbo") || m.to_lowercase().contains("fable") {
-                                                        "Turbo Fable 27B".to_string()
-                                                    } else if m.to_lowercase().contains("cyberpal") {
-                                                        "CyberPal 20B".to_string()
-                                                    } else if m.starts_with("Qwen3.8") {
-                                                        "Qwen 3.8 27B".to_string()
-                                                    } else if m.starts_with("Qwen3.5") {
-                                                        "Qwen 3.5 4B".to_string()
-                                                    } else if m.starts_with("Escha") {
-                                                        "Escha 35B".to_string()
-                                                    } else if m.starts_with("Qwen 2.5 Coder") || m.to_lowercase().contains("coder") {
-                                                        let clean = m.trim_end_matches(".gguf").replace(['-', '_'], " ");
-                                                        if clean.len() > 18 {
-                                                            clean.chars().take(18).collect::<String>()
-                                                        } else {
-                                                            clean
-                                                        }
-                                                    } else if m.starts_with("Qwen Max") {
-                                                        "Qwen Max".to_string()
-                                                    } else if m.starts_with("Qwen Plus") {
-                                                        "Qwen Plus".to_string()
-                                                    } else if m.starts_with("DeepSeek V3 (ModelScope)") {
-                                                        "DeepSeek V3 (MS)".to_string()
-                                                    } else if m.starts_with("Claude") {
-                                                        "Claude 3.5".to_string()
-                                                    } else if m.starts_with("Gemini") {
-                                                        "Gemini 1.5".to_string()
-                                                    } else if m.starts_with("GPT") {
-                                                        "GPT-4o".to_string()
-                                                    } else if m.ends_with(".gguf") {
-                                                        let clean = m.trim_end_matches(".gguf").replace(['-', '_'], " ");
-                                                        if clean.len() > 18 {
-                                                            clean.chars().take(18).collect::<String>()
-                                                        } else {
-                                                            clean
-                                                        }
-                                                    } else if m.len() > 18 {
-                                                        m.chars().take(18).collect::<String>()
-                                                    } else {
-                                                        m.clone()
-                                                    };
-                                                    format!("{} ▾", display_name)
-                                                }),
-
-                                        )
-                                        // Qwen Ambassador Pill Badge in Top Bar
-                                        .children(state.models.agent_model.contains("ModelScope").then(|| {
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_2()
-                                                .py_0p5()
-                                                .rounded(px(4.0))
-                                                .bg(rgba(0xf9731618))
-                                                .border_1()
-                                                .border_color(rgba(0xf9731644))
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .font_weight(FontWeight::BOLD)
-                                                        .text_color(rgb(0xf97316))
-                                                        .child("✦ Qwen Ambassador")
-                                                )
-                                        }))
-                                        // Think Toggle
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_1()
-                                                .px_1p5()
-                                                .py_0p5()
-                                                .rounded(px(4.0))
-                                                .bg(if state.chat.reasoning_active {
-                                                    rgba(0xa855f725)
-                                                } else {
-                                                    theme.bg_raised
-                                                })
-                                                .border_1()
-                                                .border_color(if state.chat.reasoning_active {
-                                                    rgb(0xa855f7)
-                                                } else {
-                                                    theme.border_subtle
-                                                })
-                                                .text_xs()
-                                                .text_color(if state.chat.reasoning_active {
-                                                    rgb(0xc084fc)
-                                                } else {
-                                                    theme.text_muted
-                                                })
-                                                .cursor_pointer()
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(|this, _event, _window, cx| {
-                                                        this.state.chat.reasoning_active =
-                                                            !this.state.chat.reasoning_active;
-                                                        this.state.toast_manager.push_info(
-                                                            if this.state.chat.reasoning_active {
-                                                                "Thinking Process: ON"
-                                                            } else {
-                                                                "Thinking Process: OFF"
-                                                            },
-                                                        );
-                                                        cx.notify();
-                                                    }),
-                                                )
-                                                .child(ui_icon(
-                                                    IconName::Brain,
-                                                    10.0,
-                                                    if state.chat.reasoning_active {
-                                                        rgb(0xc084fc)
-                                                    } else {
-                                                        theme.text_muted
-                                                    },
-                                                ))
-                                                .child("Think"),
-                                        ),
-                                )
-                                // Right: Send / Stop Button with flex_shrink_0
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_shrink_0()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(px(6.0))
-                                        .bg(if state.chat.thinking {
-                                            rgb(0xef4444)
-                                        } else if state.chat.composer.trim().is_empty() {
-                                            theme.bg_raised
-                                        } else {
-                                            rgb(0x388bfd)
-                                        })
-                                        .text_color(if state.chat.thinking || !state.chat.composer.trim().is_empty() {
-                                            rgb(0xffffff)
-                                        } else {
-                                            theme.text_subtle
-                                        })
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .cursor_pointer()
-                                        .hover(|s| s.opacity(0.85))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, window, cx| {
-                                                if this.state.chat.thinking {
-                                                    this.state.cancel_ai_turn();
-                                                } else if !this.state.chat.composer.trim().is_empty() {
-                                                    let prompt = this.state.chat.composer.clone();
-                                                    this.state.send_ai_prompt(&prompt);
-                                                    window.focus(&this.focus_handle, cx);
-                                                }
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(
-                                            if state.chat.thinking {
-                                                IconName::Square
-                                            } else {
-                                                IconName::Send
-                                            },
-                                            12.0,
-                                            if state.chat.thinking || !state.chat.composer.trim().is_empty() {
-                                                rgb(0xffffff)
-                                            } else {
-                                                theme.text_subtle
-                                            },
-                                        ))
-                                        .child(if state.chat.thinking { "Stop" } else { "Send" }),
-                                ),
-                        ),
-                )
-                // Footer Status / Policy Toggles
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .px_1()
-                        .pt_1()
-                        .text_xs()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                // Auto-Approve / Review Edits Mode Toggle
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .rounded(px(4.0))
-                                        .bg(if state.chat.yolo { rgba(0x22c55e14) } else { theme.bg_editor })
-                                        .border_1()
-                                        .border_color(if state.chat.yolo { rgba(0x22c55e33) } else { theme.border_subtle })
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme.bg_hover))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, _window, cx| {
-                                                this.state.chat.yolo = !this.state.chat.yolo; this.state.sync_auto_mode();
-                                                this.state.toast_manager.push_info(if this.state.chat.yolo {
-                                                    "Auto mode: ON (tools run without asking; risky actions after untrusted input still ask)"
-                                                } else {
-                                                    "Auto mode: OFF (every write and command asks)"
-                                                });
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(if state.chat.yolo { IconName::Check } else { IconName::Eye }, 11.0, if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted }))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(if state.chat.yolo { rgb(0x22c55e) } else { theme.text_muted })
-                                                .child(if state.chat.yolo { "Auto mode: ON" } else { "Auto mode: OFF" }),
-                                        ),
-                                )
-                                // Clear chat button
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .rounded(px(4.0))
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme.bg_hover))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _event, _window, cx| {
-                                                this.state.clear_chat();
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(ui_icon(IconName::Trash, 11.0, theme.text_muted))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(theme.text_muted)
-                                                .child("Clear"),
-                                        ),
-                                )
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1p5()
-                                .cursor_pointer()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.toggle_inference_health();
-                                    cx.notify();
-                                }))
-                                .child(
-                                    div()
-                                        .w(px(5.0))
-                                        .h(px(5.0))
-                                        .rounded_full()
-                                        .bg(match state.inference_health.status {
-                                            crate::ui::InferenceStatus::Connected => rgb(0x22c55e),
-                                            crate::ui::InferenceStatus::Checking => rgb(0xf59e0b),
-                                            crate::ui::InferenceStatus::Disconnected => rgb(0xf43f5e),
-                                        })
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .child(format!(
-                                            "{} · {}",
-                                            state.inference_health.backend,
-                                            state.inference_health.status.label()
-                                        )),
-                                ),
-                        ),
-                ),
+                .children(crate::panels::proposals::render_review_link(state, cx))
+                .child(composer::render_input(state, panel, cx))
+                .child(composer::render_footer(state, panel, cx)),
         )
 }
 
-fn render_fresh_agent_view(
+fn render_live_response(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-
-    // Real connection state, not a hardcoded "Connected" badge.
-    let (engine_dot, engine_pill_bg, engine_label) = match state.inference_health.status {
-        crate::ui::InferenceStatus::Connected => (
-            rgb(0x22c55e),
-            rgba(0x22c55e14),
-            "Connected",
-        ),
-        crate::ui::InferenceStatus::Checking => (
-            rgb(0xf59e0b),
-            rgba(0xf59e0b14),
-            "Connecting…",
-        ),
-        crate::ui::InferenceStatus::Disconnected => (
-            rgb(0xf43f5e),
-            rgba(0xf43f5e14),
-            "Offline",
-        ),
-    };
-    let engine_label = engine_label.to_string();
-    let engine_color = engine_dot;
-
+    let text = state.current_streaming_text();
+    let advanced = state.settings.advanced_mode;
     div()
         .flex()
         .flex_col()
-        .w_full()
-        .gap_3()
-        .p_1()
-        // Clean Hero Card
+        .gap_2()
         .child(
             div()
                 .flex()
-                .flex_col()
-                .gap_1p5()
-                .p_3()
-                .rounded(px(8.0))
-                .bg(theme.bg_card)
-                .border_1()
-                .border_color(theme.border_subtle)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(ui_icon(IconName::Sparkles, 15.0, theme.accent))
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme.text_primary)
-                                        .child("AI Pair Programmer"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .bg(engine_pill_bg)
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.toggle_inference_health();
-                                    cx.notify();
-                                }))
-                                .child(div().w(px(5.0)).h(px(5.0)).rounded_full().bg(engine_dot))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(engine_color)
-                                        .child(format!("Local Engine: {}", engine_label)),
-                                ),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.text_muted)
-                        .child("Ask questions about your codebase, request edits, or run workflows."),
-                ),
-        )
-        // Quick Actions Section
-        .child(
-            div()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.text_subtle)
-                .child("SUGGESTED WORKFLOWS"),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1p5()
-                .child(render_quick_action_row(
-                    "Audit codebase for security & bug findings",
-                    IconName::Shield,
-                    rgb(0xfbbf24),
-                    "Audit the active workspace for potential bugs, security issues, and dead code. Provide actionable findings.",
-                    theme,
-                    cx,
-                ))
-                .child(render_quick_action_row(
-                    "Diagnose & fix compiler or runtime errors",
-                    IconName::Wrench,
-                    rgb(0xf43f5e),
-                    "Inspect compiler diagnostics or build logs, identify root causes, and propose fixes.",
-                    theme,
-                    cx,
-                ))
-                .child(render_quick_action_row(
-                    "Build & verify project binaries and tests",
-                    IconName::Box,
-                    rgb(0x818cf8),
-                    "Run cargo check and verify all modules build and tests pass cleanly.",
-                    theme,
-                    cx,
-                ))
-                .child(render_quick_action_row(
-                    "Generate semantic git commit from diff",
-                    IconName::GitCommitHorizontal,
-                    rgb(0x34d399),
-                    "Inspect git status and diff, stage modified files, and draft a clear semantic commit message.",
-                    theme,
-                    cx,
-                ))
-        )
-}
-
-fn render_quick_action_row(
-    title: &'static str,
-    icon: IconName,
-    icon_color: Rgba,
-    prompt: &'static str,
-    theme: &crate::theme::Theme,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .p_2p5()
-        .rounded(px(6.0))
-        .bg(theme.bg_editor)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .cursor_pointer()
-        .hover(|s| s.bg(theme.bg_hover).border_color(theme.border_focus))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _event, window, cx| {
-                this.state.send_ai_prompt(prompt);
-                window.focus(&this.focus_handle, cx);
-                cx.notify();
-            }),
-        )
-        .child(
-            div()
-                .flex()
+                .flex_wrap()
                 .items_center()
                 .gap_2()
-                .child(ui_icon(icon, 13.0, icon_color))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.text_primary)
-                        .child(title),
-                ),
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(ui_icon(IconName::Sparkles, 12.0, theme.accent))
+                .child(if text.is_empty() {
+                    "Working…"
+                } else {
+                    "Responding…"
+                })
+                .children(advanced.then(|| {
+                    let (tokens, tps, elapsed, mtp) = state.current_live_metrics();
+                    let mut label = format!("{tokens} tokens · {elapsed:.1}s");
+                    if tps > 0.0 {
+                        label.push_str(&format!(" · {tps:.1} tok/s"));
+                    }
+                    if let Some(rate) = mtp {
+                        label.push_str(&format!(" · MTP {rate:.0}%"));
+                    }
+                    div().text_color(theme.text_subtle).child(label)
+                })),
         )
-        .child(ui_icon(IconName::ArrowRight, 10.0, theme.text_muted))
+        .children(
+            advanced
+                .then(|| state.current_streaming_thoughts())
+                .and_then(|thoughts| {
+                    (!thoughts.trim().is_empty()).then(|| {
+                        render_composer_thinking_block(
+                            &thoughts,
+                            None,
+                            true,
+                            state.chat.live_thought_expanded,
+                            None,
+                            theme,
+                            cx,
+                        )
+                    })
+                }),
+        )
+        .children((!text.is_empty()).then(|| {
+            div()
+                .text_sm()
+                .text_color(theme.text_primary)
+                .child(crate::ui::markdown::render_markdown_live(&text, theme, cx))
+        }))
+}
+
+fn render_fresh_agent_view(state: &HadesNativeState) -> impl IntoElement {
+    let theme = &state.theme;
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h(px(104.0))
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .px_2()
+        .text_center()
+        .child(gpui_kit::gpui::img(crate::ui::icons::get_app_icon()).size(px(40.0)))
+        .child(
+            div()
+                .text_base()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.text_primary)
+                .child("Start a conversation"),
+        )
 }
 
 pub use crate::state::agent::format_thought_label;
@@ -1275,21 +390,20 @@ fn render_composer_thinking_block(
         }))
 }
 
-/// One row of the local-model section. Every field is derived from the disk
-/// scan and the file's real presence on disk.
+/// A model found by disk discovery or reported by the local backend.
 struct LocalModelCard {
     id: String,
     name: String,
     desc: String,
     badge: String,
     color: Rgba,
-    is_ready: bool,
+    from_disk: bool,
     is_active: bool,
 }
 
 /// Classify a local model by what its filename actually says. Anything
 /// unrecognised is labelled generically instead of being given a fake tier.
-fn local_model_badge(stem: &str, _exists: bool) -> (&'static str, Rgba) {
+fn local_model_badge(stem: &str) -> (&'static str, Rgba) {
     let lower = stem.to_lowercase();
     if lower.contains("tartarus") {
         ("Tartarus Reflex", rgb(0xec4899))
@@ -1364,62 +478,35 @@ fn render_model_picker(
 ) -> impl IntoElement {
     let theme = &state.theme;
 
-    // Local models come from the real disk scan (state.models.available holds
-    // GGUFs and Tartarus models found under training/output, kortex/, models/, etc.).
-    let local_models: Vec<LocalModelCard> = {
-        let mut ggufs: Vec<String> = state
-            .models.available
-            .iter()
-            .filter(|m| {
-                let lower = m.to_lowercase();
-                (lower.ends_with(".gguf") || lower.contains("tartarus"))
-                    && !lower.starts_with("ggml-vocab")
-                    && !lower.starts_with("vocab-")
-            })
-            .cloned()
-            .collect();
-
-        // If Tartarus GGUF is available, drop directory duplicate
-        if ggufs.iter().any(|m| m.contains("tartarus") && m.ends_with(".gguf")) {
-            ggufs.retain(|m| m != "tartarus_0.5b_reflex_merged");
+    let active_id = state.models.agent_model.to_ascii_lowercase();
+    let mut seen = std::collections::HashSet::new();
+    let mut local_models: Vec<_> = state.models.available.iter().filter_map(|id| {
+        let lower = id.to_ascii_lowercase();
+        let is_tartarus = lower.contains("tartarus");
+        if !(lower.ends_with(".gguf") || is_tartarus)
+            || lower.starts_with("ggml-vocab")
+            || lower.starts_with("vocab-")
+            || !seen.insert(id)
+        {
+            return None;
         }
-        ggufs.dedup();
-
-        if ggufs.is_empty() {
-            Vec::new()
-        } else {
-            let mut out = Vec::new();
-            for (i, id) in ggufs.iter().enumerate() {
-                let stem = id.trim_end_matches(".gguf");
-                let exists = state.locate_local_model_file(id).is_some();
-                let (badge, color) = local_model_badge(stem, exists);
-                let is_active = state.models.agent_model == *id
-                    || (id.contains("tartarus") && state.models.agent_model.to_lowercase().contains("tartarus"))
-                    || (id.to_lowercase().contains("escha") && state.models.agent_model.to_lowercase().contains("escha"));
-                out.push(LocalModelCard {
-                    id: id.clone(),
-                    name: local_model_display_name(stem),
-                    desc: if exists {
-                        if id.contains("tartarus") {
-                            "Found on disk · 506 MB (Q8_0 GGUF)".to_string()
-                        } else if id.to_lowercase().contains("escha") {
-                            "Found on disk · 12.2 GB (ROCmFP2 MoE 35B)".to_string()
-                        } else {
-                            format!("Found on disk · {id}")
-                        }
-                    } else {
-                        format!("Not found on disk · {id}")
-                    },
-                    badge: badge.to_string(),
-                    color,
-                    is_ready: exists,
-                    is_active,
-                });
-                let _ = i;
-            }
-            out
-        }
-    };
+        let stem = id.trim_end_matches(".gguf");
+        let (badge, color) = local_model_badge(stem);
+        Some(LocalModelCard {
+            id: id.clone(),
+            name: local_model_display_name(stem),
+            desc: id.clone(),
+            badge: badge.to_string(),
+            color,
+            from_disk: state.models.disk_models.contains(id),
+            is_active: active_id == lower
+                || (is_tartarus && active_id.contains("tartarus"))
+                || (lower.contains("escha") && active_id.contains("escha")),
+        })
+    }).collect();
+    if local_models.iter().any(|card| card.id.contains("tartarus") && card.id.ends_with(".gguf")) {
+        local_models.retain(|card| card.id != "tartarus_0.5b_reflex_merged");
+    }
 
     // Live BYOK listings — models fetched from each keyed provider's own
     // /models endpoint (state.models.byok), never hardcoded names.
@@ -1436,6 +523,8 @@ fn render_model_picker(
             .flex_row()
             .items_center()
             .justify_between()
+            .min_w_0()
+            .gap_1p5()
             .px_2p5()
             .py_1p5()
             .rounded(px(5.0))
@@ -1452,14 +541,20 @@ fn render_model_picker(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .gap_0p5()
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap_1p5()
+                            .gap_1()
+                            .flex_wrap()
                             .child(
                                 div()
+                                    .w_full()
+                                    .min_w_0()
+                                    .truncate()
                                     .text_xs()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(if is_active { theme.accent } else { theme.text_primary })
@@ -1482,6 +577,7 @@ fn render_model_picker(
                             .flex_row()
                             .items_center()
                             .gap_1()
+                            .flex_wrap()
                             .children(model_capability_chips(model_id).into_iter().map(|chip| {
                                 div()
                                     .px_1p5()
@@ -1502,12 +598,14 @@ fn render_model_picker(
         let desc = card.desc.clone();
         let badge = card.badge.clone();
         let badge_color = card.color;
-        let is_ready = card.is_ready;
+        let from_disk = card.from_disk;
         div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
+            .min_w_0()
+            .gap_1p5()
             .px_2p5()
             .py_1p5()
             .rounded(px(5.0))
@@ -1524,14 +622,20 @@ fn render_model_picker(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .gap_0p5()
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap_1p5()
+                            .gap_1()
+                            .flex_wrap()
                             .child(
                                 div()
+                                    .w_full()
+                                    .min_w_0()
+                                    .truncate()
                                     .text_xs()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(if is_active { theme.accent } else { theme.text_primary })
@@ -1552,21 +656,24 @@ fn render_model_picker(
                                     .px_1p5()
                                     .py_0p5()
                                     .rounded(px(3.0))
-                                    .bg(if is_ready { rgba(0x22c55e15) } else { rgba(0xf59e0b15) })
+                                    .bg(if from_disk { rgba(0x22c55e15) } else { rgba(0xf59e0b15) })
                                     .text_xs()
-                                    .text_color(if is_ready { rgb(0x4ade80) } else { rgb(0xfbbf24) })
-                                    .child(if is_ready { "● On disk" } else { "Missing" })
+                                    .text_color(if from_disk { rgb(0x4ade80) } else { rgb(0xfbbf24) })
+                                    .child(if from_disk { "On disk" } else { "Server" })
                             )
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(theme.text_subtle)
+                            .min_w_0()
+                            .truncate()
                             .child(desc)
                     )
             )
             .child(
                 div()
+                    .flex_shrink_0()
                     .child(if is_active {
                         ui_icon(IconName::Check, 14.0, theme.accent).into_any_element()
                     } else {
@@ -1594,12 +701,10 @@ fn render_model_picker(
     };
 
     div()
-        .id("explore_repo_results_scroll")
+        .id("agent-model-picker")
         .flex()
         .flex_col()
         .w_full()
-        .max_h(px(460.0))
-        .overflow_y_scroll()
         .rounded(px(6.0))
         .bg(theme.bg_raised)
         .border_1()
@@ -1613,6 +718,8 @@ fn render_model_picker(
                 .flex_row()
                 .items_center()
                 .justify_between()
+                .gap_1()
+                .flex_wrap()
                 .pb_1p5()
                 .border_b_1()
                 .border_color(theme.border_subtle)
@@ -1627,7 +734,7 @@ fn render_model_picker(
                                 .text_xs()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(theme.text_primary)
-                                .child("SELECT INFERENCE MODEL")
+                                .child("Choose a model")
                         )
                 )
                 .child(
@@ -1663,12 +770,7 @@ fn render_model_picker(
                             },
                             state.inference_health.status.label()
                         ))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(state.inference_health.endpoint.clone()),
-                        )
+
                 )
                         .child(
                             div()
@@ -1683,7 +785,7 @@ fn render_model_picker(
                 )
         )
         // Group 1: Local Models (Primary)
-        .child(section_title("LOCAL MODELS (FOUND ON DISK)", IconName::Cpu, rgb(0x4ade80)))
+        .child(section_title("Local models", IconName::Cpu, rgb(0x4ade80)))
         .child(
             div()
                 .flex()
@@ -1705,7 +807,7 @@ fn render_model_picker(
                 }),
         )
         // Group 2: Cloud Inference (BYOK) — live per-provider listings
-        .child(section_title("CLOUD INFERENCE (BYOK · BRING YOUR OWN KEY)", IconName::Key, rgb(0x60a5fa)))
+        .child(section_title("Cloud models", IconName::Key, rgb(0x60a5fa)))
         .child(
             div()
                 .flex()
@@ -1721,7 +823,7 @@ fn render_model_picker(
                                 .py_1p5()
                                 .text_xs()
                                 .text_color(theme.text_subtle)
-                                .child("No API keys stored. Paste one in Settings → API Keys to list that provider's models live.")
+                                .child("Add a key in Settings → API Keys to see cloud models.")
                                 .into_any_element(),
                         );
                     }
@@ -1864,6 +966,7 @@ fn render_mode_switcher(
                     ("Agent", "Agent", "Full autonomous agent with live tools and file edits", rgb(0x388bfd), IconName::Bot),
                     ("Plan", "Plan", "Generate architectural plans and task lists first", rgb(0xf59e0b), IconName::ListChecks),
                     ("Security", "Security", "Offensive security research, MobHunt SAST & exploit PoCs", rgb(0xef4444), IconName::Shield),
+                    (::engine::domain::ai::engine::types::SOURCE_REVIEW_MODE, "Source Review", "Read-only local review of selected workspace source", rgb(0x34d399), IconName::Shield),
                     ("Fast", "Fast", "Direct single-shot answers with zero subagent overhead", rgb(0xa855f7), IconName::Zap),
                     ("Verify", "Verify", "Run tests, diagnostics, and code verification", rgb(0x06b6d4), IconName::Check),
                     ("Autonomous", "Autonomous", "Full autonomous loop with persistent task memory", rgb(0x818cf8), IconName::Sparkles),
@@ -2056,6 +1159,8 @@ fn render_chat_message(
 ) -> AnyElement {
     let model_name = &state.models.agent_model;
     let is_copied = state.chat.copied_msg_idx == Some(idx);
+    let has_text = !msg.text.trim().is_empty();
+    let advanced = state.settings.advanced_mode;
     let is_modelscope = model_name.contains("ModelScope");
     let display_model = if is_modelscope {
         if model_name.contains("Coder") {
@@ -2083,10 +1188,8 @@ fn render_chat_message(
         "Qwen 3.5 · Lemonade".to_string()
     } else if model_name.starts_with("Escha") {
         "Escha 35B · Lemonade".to_string()
-    } else if model_name.len() > 24 {
-        model_name[..24].to_string()
     } else {
-        model_name.clone()
+        model_name.chars().take(24).collect()
     };
 
     div()
@@ -2094,108 +1197,33 @@ fn render_chat_message(
         .flex_col()
         .w_full()
         .gap_2()
-        // Message Header matching ChatMessage.tsx
         .child(
             div()
                 .flex()
-                .flex_row()
                 .items_center()
                 .justify_between()
+                .gap_2()
                 .text_xs()
-                .child(if msg.is_user {
+                .child(
                     div()
                         .flex()
                         .items_center()
                         .gap_1p5()
-                        .px_2()
-                        .py_0p5()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_raised)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(ui_icon(IconName::User, 11.0, theme.text_muted))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child("YOU"),
-                        )
-                        .into_any_element()
-                } else {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1p5()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .bg(if is_modelscope { rgba(0xf9731618) } else { rgba(0x38bdf815) })
-                                .border_1()
-                                .border_color(if is_modelscope { rgba(0xf9731644) } else { rgba(0x38bdf833) })
-                                .child(
-                                    div()
-                                        .text_color(if is_modelscope { rgb(0xf97316) } else { theme.accent })
-                                        .font_weight(FontWeight::BOLD)
-                                        .child("✦"),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(if is_modelscope { rgb(0xf97316) } else { theme.accent })
-                                        .child("Agent"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(theme.bg_raised)
-                                .text_xs()
-                                .text_color(if is_modelscope { rgb(0xf97316) } else { theme.text_subtle })
-                                .child(display_model.clone()),
-                        )
-                        .children((is_modelscope).then(|| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .bg(rgba(0xf9731620))
-                                .border_1()
-                                .border_color(rgba(0xf9731655))
-                                .child(
-                                    div()
-                                        .text_color(rgb(0xf97316))
-                                        .font_weight(FontWeight::BOLD)
-                                        .child("✦")
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0xf97316))
-                                        .child("Qwen Ambassador")
-                                )
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.text_muted)
+                        .children((!msg.is_user).then(|| {
+                            ui_icon(IconName::Sparkles, 12.0, theme.accent)
                         }))
-                        .into_any_element()
-                })
+                        .child(if msg.is_user { "You" } else { "Agent" }),
+                )
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(div().text_xs().text_color(theme.text_subtle).child(msg.timestamp.clone()))
+                        .children(advanced.then(|| {
+                            div().text_color(theme.text_subtle).child(msg.timestamp.clone())
+                        }))
                         .children((msg.is_user).then(|| {
                             let text_copy = msg.text.clone();
                             let is_this_copied = is_copied;
@@ -2257,7 +1285,7 @@ fn render_chat_message(
                                         ))
                                 )
                         }))
-                        .children((!msg.is_user).then(|| {
+                        .children((!msg.is_user && has_text).then(|| {
                             let text = msg.text.clone();
                             let text_for_report = msg.text.clone();
                             let model_for_report = display_model.clone();
@@ -2298,7 +1326,7 @@ fn render_chat_message(
                                                 .child(if is_copied { "Copied" } else { "Copy" })
                                         )
                                 )
-                                .child(
+                                .children((advanced || is_ms).then(|| {
                                     // Export Qwen Ambassador Report button
                                     div()
                                         .flex()
@@ -2343,9 +1371,9 @@ fn render_chat_message(
                                                 .text_xs()
                                                 .font_weight(if is_ms { FontWeight::BOLD } else { FontWeight::NORMAL })
                                                 .text_color(if is_ms { rgb(0xf97316) } else { theme.text_subtle })
-                                                .child(if is_ms { "✦ Export Report" } else { "Export Report" })
+                                                .child("Export report")
                                         )
-                                )
+                                }))
                         }))
                 ),
         )
@@ -2435,7 +1463,7 @@ fn render_chat_message(
                 )
         }))
         // Collapsible Thoughts / Reasoning Block matching ComposerThinkingBlock.tsx
-        .children(msg.thoughts.as_ref().map(|thoughts| {
+        .children(msg.thoughts.as_ref().filter(|_| advanced).map(|thoughts| {
             let is_expanded = state.chat.expanded_thoughts.contains(&idx);
             render_composer_thinking_block(
                 thoughts,
@@ -2447,15 +1475,22 @@ fn render_chat_message(
                 cx,
             ).into_any_element()
         }))
-        // Tool Execution Cards. Status comes from the call itself: a card that
-        // always said "Done" in green hid denials, failures and calls still in
-        // flight — the trajectory panel and this card now agree.
-        .children(msg.tool_calls.iter().map(|tc| {
-            let failed = tc
-                .output
-                .as_deref()
-                .map(crate::panels::trajectory::output_looks_like_failure)
-                .unwrap_or(false);
+        .children(msg.tool_calls.iter().filter_map(|tc| {
+            let failed = tc.output.as_deref().is_some_and(
+                crate::panels::trajectory::output_looks_like_failure,
+            );
+            if !advanced {
+                return failed.then(|| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_xs()
+                        .text_color(theme.status_red)
+                        .child(icon_12(IconName::CircleX, theme.status_red))
+                        .child(format!("{} failed", tc.name))
+                });
+            }
             let (status_color, status_icon, status_label) = if failed {
                 (theme.status_red, IconName::CircleX, "Failed")
             } else if tc.completed {
@@ -2463,7 +1498,7 @@ fn render_chat_message(
             } else {
                 (theme.status_yellow, IconName::CircleDot, "Running")
             };
-            div()
+            Some(div()
                 .flex()
                 .flex_col()
                 .p_2()
@@ -2509,44 +1544,33 @@ fn render_chat_message(
                     tc.output
                         .as_ref()
                         .map(|out| div().text_color(theme.text_muted).child(out.clone())),
-                )
+                ))
         }))
-        // Message Content Body matching MessageBody.tsx & ChatMessage.tsx
+        // Message text
         .child(
             div()
-                .px_3()
-                .py_2p5()
-                .rounded(px(8.0))
-                .bg(if msg.is_user {
-                    rgb(0x161719)
-                } else {
-                    theme.bg_card
+                .when(msg.is_user, |el| {
+                    el.px_3()
+                        .py_2()
+                        .rounded(px(8.0))
+                        .bg(theme.bg_composer)
                 })
-                .border_1()
-                .border_color(if msg.is_user {
-                    rgba(0xffffff14)
-                } else {
-                    theme.border_subtle
-                })
-                .text_xs()
-                .text_color(if msg.is_user {
-                    rgb(0xe6e7e9)
-                } else {
-                    theme.text_primary
-                })
+                .text_sm()
+                .text_color(theme.text_primary)
                 .child(if msg.is_user {
                     if state.chat.editing_msg_idx == Some(idx) {
                         render_edit_message_box(idx, state, theme, cx).into_any_element()
                     } else {
                         div().child(msg.text.clone()).into_any_element()
                     }
-                } else {
+                } else if has_text {
                     crate::ui::markdown::render_markdown(&msg.text, theme, cx).into_any_element()
+                } else {
+                    div().text_color(theme.text_muted).child("No reply text.").into_any_element()
                 }),
         )
-        // Token Metrics Badge (Cursor & Antigravity Style) for Assistant messages
-        .children((!msg.is_user && msg.token_metrics.is_some()).then(|| {
-            let m = msg.token_metrics.as_ref().unwrap();
+        // Generation metrics
+        .children(msg.token_metrics.as_ref().filter(|_| advanced && !msg.is_user).map(|m| {
             let mut parts = Vec::new();
             if let Some(tps) = m.predicted_per_second {
                 let n_str = m.predicted_tokens.map(|n| format!("{} tokens", n)).unwrap_or_default();
@@ -2591,12 +1615,11 @@ fn render_chat_message(
         }))
         // Interactive Plan Proceed Card (Antigravity-style) matching PlanProceedCard.tsx
         .children({
-            let is_plan = !msg.is_user && (
-                msg.text.contains("Implementation Plan") 
-                || msg.text.contains("Plan:") 
-                || msg.text.contains("## Proposed Changes")
-                || msg.artifacts.iter().any(|a| a.kind == "plan")
-            );
+            let is_plan = !msg.is_user
+                && !state.chat.thinking
+                && idx + 1 == state.chat.messages.len()
+                && matches!(state.models.agent_mode.as_str(), "Plan" | "Planning")
+                && msg.artifacts.iter().any(|a| a.kind == "plan");
             is_plan.then(|| {
                 div()
                     .flex()

@@ -1,13 +1,4 @@
-//! Pending model edits, with review before they touch the tree.
-//!
-//! Ported from upstream's proposal cards. The engine already queues every
-//! proposed write in `Sentient::pending_proposals` (and emits `propose-edit`);
-//! the native shell read neither, so an agent edit either landed silently or
-//! was lost. This is the review surface: what changed, in which file, diff it,
-//! then apply or reject.
-//!
-//! Applying writes the file and reloads any open tab for it, so the editor can
-//! never keep a stale buffer over changed bytes on disk.
+//! Review file changes already applied by the agent.
 
 use crate::app_state::HadesNativeState;
 use crate::ui::icons::{icon_12, IconName};
@@ -16,6 +7,36 @@ use gpui_kit::gpui::*;
 
 // `EditProposal` lives in the engine crate; this panel only draws it.
 pub use ::engine::domain::shell::proposals::*;
+
+pub(crate) fn render_review_link(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> Option<impl IntoElement> {
+    let count = state.chat.proposals.len();
+    (count > 0).then(|| {
+        let theme = &state.theme;
+        div()
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .px_2()
+            .py_1()
+            .rounded(px(4.0))
+            .cursor_pointer()
+            .text_xs()
+            .text_color(theme.accent)
+            .hover(|style| style.bg(theme.bg_hover))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|app, _, _, cx| {
+                    app.state.set_bottom_tab(crate::domain::layout::BottomPanelTab::Proposals);
+                    cx.notify();
+                }),
+            )
+            .child(icon_12(IconName::GitCompare, theme.accent))
+            .child(format!("Review agent edits ({count})"))
+    })
+}
 
 pub fn render_proposals_panel(
     state: &HadesNativeState,
@@ -41,7 +62,7 @@ pub fn render_proposals_panel(
                         .text_xs()
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme.text_primary)
-                        .child(format!("PENDING EDITS ({})", state.chat.proposals.len())),
+                        .child(format!("AGENT EDITS ({})", state.chat.proposals.len())),
                 )
                 .children((!state.chat.proposals.is_empty()).then(|| {
                     div()
@@ -61,36 +82,11 @@ pub fn render_proposals_panel(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _e, _w, cx| {
-                                        this.state.apply_all_proposals();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Apply all"),
-                        )
-                        .child(
-                            div()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .bg(theme.bg_raised)
-                                .border_1()
-                                .border_color(theme.border_subtle)
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .text_xs()
-                                .text_color(theme.text_primary)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        let n = this.state.chat.proposals.len();
                                         this.state.chat.proposals.clear();
-                                        this.state
-                                            .toast_manager
-                                            .push_info(&format!("Rejected {n} pending edit(s)"));
                                         cx.notify();
                                     }),
                                 )
-                                .child("Reject all"),
+                                .child("Mark all reviewed"),
                         )
                 })),
         )
@@ -194,34 +190,11 @@ pub fn render_proposals_panel(
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _e, _w, cx| {
-                                                this.state.apply_proposal(idx);
+                                                this.state.mark_proposal_reviewed(idx);
                                                 cx.notify();
                                             }),
                                         )
-                                        .child("Apply"),
-                                )
-                                .child(
-                                    div()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded(px(4.0))
-                                        .bg(theme.bg_card)
-                                        .border_1()
-                                        .border_color(theme.border_subtle)
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme.bg_hover))
-                                        .text_xs()
-                                        .text_color(theme.text_muted)
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _e, _w, cx| {
-                                                if idx < this.state.chat.proposals.len() {
-                                                    this.state.chat.proposals.remove(idx);
-                                                }
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child("Reject"),
+                                        .child("Mark reviewed"),
                                 ),
                         )
                 }))
@@ -230,7 +203,7 @@ pub fn render_proposals_panel(
                         .p_2()
                         .text_xs()
                         .text_color(theme.text_subtle)
-                        .child("No pending edits. Agent writes that need review show up here.")
+                        .child("No agent edits to review.")
                 })),
         )
 }
@@ -243,7 +216,7 @@ impl crate::panels::traits::BottomPanelTab for ProposalsPanel {
     }
 
     fn title(&self) -> &'static str {
-        "PENDING EDITS"
+        "AGENT EDITS"
     }
 
     fn badge(&self, state: &HadesNativeState) -> Option<String> {

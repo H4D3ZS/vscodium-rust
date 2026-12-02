@@ -20,6 +20,7 @@ pub enum LineOp {
     Indent,
     Outdent,
     ToggleComment,
+    Sort(crate::editor::sort_lines::SortLines),
 }
 
 /// Wait this long for a language server's `selectionRange` before falling back.
@@ -94,10 +95,10 @@ impl HadesNativeState {
 
     /// Apply `op` to the active editor. Returns whether the text changed.
     pub fn line_op(&mut self, op: LineOp) -> bool {
-        let Some(tab) = self
-            .active_tab_mut()
-            .filter(|t| t.preview.is_none() && is_file_tab(t))
-        else {
+        let Some(tab) = self.active_tab_mut().filter(|t| {
+            t.preview.is_none()
+                && (is_file_tab(t) || t.is_untitled() && matches!(op, LineOp::Sort(_)))
+        }) else {
             return false;
         };
         let sel = tab.model.cursors.primary;
@@ -110,8 +111,14 @@ impl HadesNativeState {
             LineOp::CopyDown => Some(line_ops::copy_lines(lines, sel, false)),
             LineOp::Delete => Some(line_ops::delete_lines(lines, sel)),
             LineOp::Join => line_ops::join_lines(lines, sel),
-            LineOp::Indent => line_ops::shift_indent(lines, sel, tab_size, false),
-            LineOp::Outdent => line_ops::shift_indent(lines, sel, tab_size, true),
+            LineOp::Indent | LineOp::Outdent => line_ops::shift_indent_with_style(
+                lines,
+                sel,
+                tab_size,
+                op == LineOp::Outdent,
+                tab.model.indent_with_spaces,
+            ),
+            LineOp::Sort(mode) => crate::editor::sort_lines::prepare(lines, sel, mode),
             LineOp::ToggleComment => comment::toggle_comment(lines, sel, &tab.model.language),
         };
         let Some(edit) = edit else { return false };

@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod editor_nav;
+mod editorconfig;
 
 use crate::ui::icons::IconName;
 use crate::HadesAppView;
@@ -39,6 +40,7 @@ impl CommandRegistry {
         crate::panels::visual::register_commands(&mut registry);
         crate::panels::re::register_commands(&mut registry);
         editor_nav::register(&mut registry);
+        editorconfig::register(&mut registry);
         registry
     }
 

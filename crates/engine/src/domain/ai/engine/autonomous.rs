@@ -22,8 +22,8 @@ impl Sentient {
         req: AiRequest,
         on_chunk: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     ) -> Result<String> {
-        // FIM completions are a latency path: nothing to persist.
-        let persist = req.mode.as_deref() != Some("Completion");
+        // Chat history belongs to the selected conversation in the caller.
+        let persist = !matches!(req.mode.as_deref(), Some("Completion" | "Ask" | "Chat" | SOURCE_REVIEW_MODE));
         let mut st = LoopState::new(req, on_chunk);
         let result = self.run_loop(&mut st).await;
         if persist {

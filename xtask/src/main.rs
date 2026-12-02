@@ -19,6 +19,7 @@ mod pack_scan;
 mod packs;
 mod release;
 mod skills_lock;
+mod staging;
 mod tools;
 
 const DEPS: &[&str] = &["go-ios", "hermes-skills", "wda", "ripgrep", "rust-analyzer", "bug-bounty", "bounty-skills", "cyber-skills", "bounty-kb", "bounty-kb-optin"];

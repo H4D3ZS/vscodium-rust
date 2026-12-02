@@ -38,12 +38,15 @@ fn fs_scope_rejects_symlink_escape() {
 }
 
 #[test]
-fn presets_use_current_package_names() {
-    let p = presets();
-    let find = |id: &str| p.iter().find(|a| a.id == id).unwrap().clone();
-    assert_eq!(find("claude-code").args, ["-y", "@agentclientprotocol/claude-agent-acp@0.113.0"]);
-    assert_eq!(find("codex").args, ["-y", "@agentclientprotocol/codex-acp@2.12.1"]);
-    assert_eq!((find("gemini-cli").command.as_str(), find("gemini-cli").args), ("gemini", vec!["--acp".to_string()]));
+fn presets_use_native_acp_entry_points() {
+    let presets = presets();
+    let find = |id| presets.iter().find(|agent| agent.id == id).unwrap();
+    assert_eq!(find("goose").args, ["acp"]);
+    assert_eq!(find("grok-build").args, ["--no-auto-update", "agent", "stdio"]);
+    assert_eq!(find("codewhale").args, ["serve", "--acp"]);
+    assert_eq!(find("basis").args, ["serve", "--acp"]);
+    assert_eq!(find("codex").command, "cmux-codex-acp");
+    assert_eq!(presets.len(), 5);
 }
 
 #[test]
@@ -52,12 +55,12 @@ fn user_config_overrides_and_extends_presets() {
     let cfg = dir.path().join("acp_agents.json");
     std::fs::write(
         &cfg,
-        r#"{"agents":[{"id":"codex","name":"My Codex","command":"codex","args":["acp"]},
+        r#"{"agents":[{"id":"goose","name":"My Goose","command":"goose","args":["acp"]},
                       {"id":"mine","name":"Mine","command":"mine","env":{"K":"V"}}]}"#,
     )
     .unwrap();
     let agents = all_agents(&cfg).unwrap();
-    assert_eq!(agents.iter().find(|a| a.id == "codex").unwrap().name, "My Codex");
+    assert_eq!(agents.iter().find(|a| a.id == "goose").unwrap().name, "My Goose");
     assert_eq!(agents.iter().find(|a| a.id == "mine").unwrap().env["K"], "V");
     assert_eq!(agents.len(), presets().len() + 1);
     assert_eq!(all_agents(&dir.path().join("missing.json")).unwrap().len(), presets().len());

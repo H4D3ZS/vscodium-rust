@@ -24,6 +24,8 @@ pub struct Theme {
     pub border_glass: Rgba,
     pub active_line_bg: Rgba,
     pub active_line_border: Rgba,
+    pub editor_selection: Rgba,
+    pub editor_foreground: Rgba,
 
     // Borders
     pub border_subtle: Rgba,
@@ -107,6 +109,8 @@ impl Theme {
             border_glass: rgba(0xffffff20),
             active_line_bg: rgba(0xffffff08),
             active_line_border: rgba(0x007acc50),
+            editor_selection: rgba(0x3b82f644),
+            editor_foreground: rgb(0xcccccc),
 
             border_subtle: rgb(0x333333),
             border_focus: rgb(0x007acc),
@@ -175,6 +179,8 @@ impl Theme {
             border_glass: rgba(0xffffff15),
             active_line_bg: rgba(0x292e4266),
             active_line_border: rgba(0x7aa2f740),
+            editor_selection: rgba(0x3b82f644),
+            editor_foreground: rgb(0xc0caf5),
 
             border_subtle: rgb(0x292e42),
             border_focus: rgb(0x7aa2f7),
@@ -243,6 +249,8 @@ impl Theme {
             border_glass: rgba(0xffffff12),
             active_line_bg: rgba(0xffffff08),
             active_line_border: rgba(0x60a5fa40),
+            editor_selection: rgba(0x3b82f644),
+            editor_foreground: rgb(0xf5f5f5),
 
             border_subtle: rgb(0x202020),
             border_focus: rgb(0x60a5fa),

@@ -4,6 +4,92 @@ use crate::domain::ai::engine::types::*;
 use anyhow::Result;
 use serde_json::{json, Value};
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kortex_coding_modes_preserve_native_tools_after_harness_compression() {
+        for mode in ["Agent", "Plan", "Fast", "Verify", "Autonomous"] {
+            let tools = (0..6)
+                .map(|index| {
+                    json!({
+                        "name": format!("read_fixture_{index}"),
+                        "description": "Read a local test fixture",
+                        "parameters": {"type": "object", "properties": {}}
+                    })
+                })
+                .collect();
+            let mut st = LoopState {
+                active_provider: "kortex".into(),
+                mode_str: mode.into(),
+                is_native_api: true,
+                tools,
+                payload: json!({
+                    "model": "kortex-coding-payload-fixture",
+                    "messages": [{"role": "user", "content": "Read the fixture"}]
+                }),
+                ..LoopState::default()
+            };
+            let harness = kortex_harness::HarnessConfig {
+                enabled: true,
+                constrain_grammar: true,
+                ..Default::default()
+            };
+
+            Sentient::inject_openai_tools(&mut st, harness);
+
+            assert!(st.payload.get("grammar").is_none(), "{mode}");
+            assert!(st.payload["_kortex_harness"]["compacted_schemas"].is_object(), "{mode}");
+            let tools = st.payload["tools"].as_array().unwrap();
+            assert!(tools.iter().any(|tool| tool["function"]["name"] == "read_fixture_0"), "{mode}");
+            assert_eq!(st.payload["tool_choice"], "auto", "{mode}");
+        }
+    }
+
+    #[test]
+    fn security_mode_drops_grammar_so_kortex_accepts_native_tools() {
+        // Kortex rejects a custom grammar sent alongside the tools field. The
+        // Security / offensive bug-bounty workflow must still send native tools,
+        // so the grammar has to be dropped for non-coding modes too — previously
+        // only Agent/Plan/Fast/Verify/Autonomous dropped it and Security 400'd.
+        let tools = (0..4)
+            .map(|index| {
+                json!({
+                    "name": format!("recon_{index}"),
+                    "description": "A recon tool",
+                    "parameters": {"type": "object", "properties": {}}
+                })
+            })
+            .collect();
+        let mut st = LoopState {
+            active_provider: "kortex".into(),
+            mode_str: "Security".into(),
+            is_native_api: true,
+            tools,
+            payload: json!({
+                "model": "kortex-security-fixture",
+                "messages": [{"role": "user", "content": "Audit the in-scope target"}]
+            }),
+            ..LoopState::default()
+        };
+        let harness = kortex_harness::HarnessConfig {
+            enabled: true,
+            constrain_grammar: true,
+            ..Default::default()
+        };
+
+        Sentient::inject_openai_tools(&mut st, harness);
+
+        assert!(
+            st.payload.get("grammar").is_none(),
+            "Security mode must not send a custom grammar with native tools"
+        );
+        let tools = st.payload["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|tool| tool["function"]["name"] == "recon_0"));
+    }
+}
+
 impl Sentient {
     pub(crate) async fn force_tool_choice(&self, st: &mut LoopState) {
         // Force tool use for local models on the native /api path (llama.cpp / Lemonade)
@@ -73,7 +159,10 @@ impl Sentient {
             {
                 Self::inject_anthropic_tools(st);
             } else {
-                Self::inject_openai_tools(st);
+                let mut harness = kortex_harness::HarnessConfig::from_env();
+                harness.constrain_grammar =
+                    crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
+                Self::inject_openai_tools(st, harness);
             }
         }
         Ok(())
@@ -233,7 +322,7 @@ impl Sentient {
     }
 
     /// OpenAI-style tool schema plus `tool_choice`.
-    fn inject_openai_tools(st: &mut LoopState) {
+    fn inject_openai_tools(st: &mut LoopState, mut harness: kortex_harness::HarnessConfig) {
         // Normalize to OpenAI {type:"function", function:{...}} format.
         // Flat tool objects (e.g. from MCP injection) cause 400s on cloud APIs.
         let normalized: Vec<Value> = st
@@ -249,26 +338,30 @@ impl Sentient {
             .collect();
         st.payload["tools"] = json!(normalized);
 
-        // Kortex harness (opt-in, KORTEX_HARNESS=1): for local models,
-        // fold the long tail of tool schemas into a compact Hermes
-        if st.is_native_api {
-            let mut hcfg = kortex_harness::HarnessConfig::from_env();
-            // Default grammar-constrained tool-call JSON ON for the
-            // local/native backend (this branch is `is_native_api`
-            hcfg.constrain_grammar =
-                crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
-            if hcfg.enabled {
-                let rpt =
-                    crate::domain::ai::reliability_stats::compress_recorded(&mut st.payload, &hcfg);
-                if rpt.applied {
-                    println!(
-                        "[AI] kortex-harness: {} tools -> {} inline + {} compacted (~{} tok saved)",
-                        rpt.tools_in,
-                        rpt.tools_inline_out,
-                        rpt.tools_compacted,
-                        rpt.saved()
-                    );
-                }
+        // Compact tool schemas for local models. Kortex's native tool decoder
+        // supplies its own grammar for coding requests with inline tools.
+        if st.is_native_api && harness.enabled {
+            // llama.cpp-style servers (Kortex/Lemonade/llama-server/Prism) reject a
+            // custom grammar sent alongside the `tools` field and already constrain
+            // tool calls with their own decoder, so never attach our grammar when
+            // native tools are present — for every mode, Security/offensive/cyber
+            // included. (The custom grammar is only safe on the text-tool-protocol
+            // path, which omits `tools`.)
+            let native_tool_decoder = matches!(
+                st.active_provider.to_lowercase().as_str(),
+                "kortex" | "lemonade" | "llama-server" | "llamaserver" | "prism"
+            );
+            harness.constrain_grammar &= !native_tool_decoder;
+            let rpt =
+                crate::domain::ai::reliability_stats::compress_recorded(&mut st.payload, &harness);
+            if rpt.applied {
+                println!(
+                    "[AI] kortex-harness: {} tools -> {} inline + {} compacted (~{} tok saved)",
+                    rpt.tools_in,
+                    rpt.tools_inline_out,
+                    rpt.tools_compacted,
+                    rpt.saved()
+                );
             }
         }
         // Don't set tool_choice for OpenModel — its Anthropic-compatible API

@@ -21,6 +21,7 @@ pub mod events;
 pub mod external;
 pub mod fs;
 pub mod handlers;
+pub mod harnesses;
 pub mod registry;
 pub mod server;
 pub mod target_guard;

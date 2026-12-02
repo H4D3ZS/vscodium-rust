@@ -1,4 +1,5 @@
 use crate::app_state::{FocusedPanel, HadesNativeState};
+use crate::editor::find_bar::{self, FindInputs};
 use crate::panels::{
     render_canvas_view, render_diff_viewer, render_markdown_preview, DiffViewerState,
     PanelRegistry, ScmState, SearchState,
@@ -13,22 +14,41 @@ use crate::ui::status_bar::render_status_bar;
 use crate::ui::titlebar::render_titlebar;
 use crate::ui::toast::render_toast_overlay;
 use crate::ui::welcome::render_branded_welcome_screen;
+use crate::ui::workspace_tabs::{markdown_view_controls, WorkspaceTabStrips};
 use crate::theme::Theme;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
-pub fn render_workspace(
+pub(crate) fn render_workspace(
     state: &HadesNativeState,
-    editor: &Entity<gpui_kit::component::input::EditorState>,
+    find_inputs: &FindInputs,
     _search: &SearchState,
     _scm: &ScmState,
     diff: &DiffViewerState,
     quick_open: &QuickOpenState,
     input_box: &crate::ui::InputBoxState,
     registry: &PanelRegistry,
+    tab_strips: &mut WorkspaceTabStrips,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
+    let width = state.layout.last_window_w;
+    let (left, right) = state.layout.effective_widths(width);
+    let mirror = state.layout.effective_iphone_width(width);
+    let docks = [left, right, mirror];
+    let center_width = width
+        - super::responsive::ACTIVITY
+        - docks.into_iter().filter(|&w| w > 0.0).map(|w| w + 5.0).sum::<f32>();
+    tab_strips.editor.reveal_selection(
+        if diff.is_open { Some(state.editor.tabs.len()) } else { state.editor.active_idx },
+        center_width,
+    );
+    tab_strips.bottom.reveal_selection(
+        state.layout.bottom_open.then(|| {
+            registry.bottom_tabs.iter().position(|tab| tab.id() == state.layout.bottom_tab.id())
+        }).flatten(),
+        center_width,
+    );
 
     div()
         .relative()
@@ -56,12 +76,9 @@ pub fn render_workspace(
                 // Activity Bar
                 .child(render_activity_bar(state, registry, cx))
                 // Collapsible Left Sidebar Panel (Polymorphic Registry Dispatch)
-                .children((state.layout.left_open).then(|| {
-                    let (lw, _) = state.layout.effective_widths(state.layout.last_window_w);
-                    render_left_sidebar_w(lw, state, registry, cx)
-                }))
+                .children((left > 0.0).then(|| render_left_sidebar_w(left, state, registry, cx)))
                 // Left Sidebar Draggable Splitter
-                .children((state.layout.left_open).then(|| {
+                .children((left > 0.0).then(|| {
                     let is_resizing = state.layout.resizing_sidebar;
                     div()
                         .w(px(5.0))
@@ -82,9 +99,9 @@ pub fn render_workspace(
                         )
                 }))
                 // Center Editor Canvas & Bottom Terminal
-                .child(render_center_area(state, editor, diff, registry, cx))
+                .child(render_center_area(state, find_inputs, diff, registry, tab_strips, cx))
                 // Right Col 1 Draggable Splitter (Agent Chat)
-                .children((state.layout.right_open).then(|| {
+                .children((right > 0.0).then(|| {
                     let is_resizing = state.layout.resizing_right;
                     div()
                         .w(px(5.0))
@@ -105,12 +122,9 @@ pub fn render_workspace(
                         )
                 }))
                 // Right Col 1: Cursor AI Agent Studio (Chat, Studio, Specs, AIM, Rules)
-                .children((state.layout.right_open).then(|| {
-                    let (_, rw) = state.layout.effective_widths(state.layout.last_window_w);
-                    render_right_sidebar_w(rw, state, cx)
-                }))
+                .children((right > 0.0).then(|| render_right_sidebar_w(right, state, cx)))
                 // Right Col 2 Draggable Splitter (iPhone Live Preview)
-                .children((state.layout.iphone_open).then(|| {
+                .children((mirror > 0.0).then(|| {
                     let is_resizing = state.layout.resizing_iphone;
                     div()
                         .w(px(5.0))
@@ -131,7 +145,7 @@ pub fn render_workspace(
                         )
                 }))
                 // Right Col 2: Physical iPhone Device Mirror & Simulator Preview
-                .children((state.layout.iphone_open).then(|| render_iphone_preview_sidebar(state, cx))),
+                .children((mirror > 0.0).then(|| render_iphone_preview_sidebar(mirror, state, cx))),
         )
         // Bottom: Status Bar
         .child(render_status_bar(state, cx))
@@ -228,9 +242,10 @@ fn render_reloading_overlay(
 
 fn render_center_area(
     state: &HadesNativeState,
-    _editor: &Entity<gpui_kit::component::input::EditorState>,
+    find_inputs: &FindInputs,
     diff: &DiffViewerState,
     registry: &PanelRegistry,
+    tab_strips: &WorkspaceTabStrips,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
@@ -244,7 +259,7 @@ fn render_center_area(
             .bg(theme.bg_editor)
             .overflow_hidden()
             .child(render_branded_welcome_screen(state, cx))
-            .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)));
+            .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, &tab_strips.bottom.scroll, cx)));
     }
 
     div()
@@ -254,469 +269,264 @@ fn render_center_area(
         .h_full()
         .bg(theme.bg_editor)
         .overflow_hidden()
-        // Tab Strip (Cursor / VSCode exact parity)
         .child(
             div()
-                .id("editor_tab_strip_scroll")
                 .flex()
-                .flex_row()
                 .items_center()
+                .flex_shrink_0()
                 .h(px(35.0))
                 .w_full()
+                .min_w_0()
                 .bg(theme.bg_titlebar)
                 .border_b_1()
                 .border_color(theme.border_subtle)
-                .overflow_x_scroll()
-                .px_0()
-                .children(state.editor.tabs.iter().enumerate().map(|(idx, tab)| {
-                    let is_active = state.editor.active_idx == Some(idx) && !diff.is_open;
-                    let is_dirty = tab.dirty;
-                    let is_pinned = tab.is_pinned;
-                    let tab_title = tab.title.clone();
-
-                    let (file_icon_name, file_icon_color) = crate::ui::nav_banners::tab_icon(tab, theme);
-
+                .child(
                     div()
-                        .id(("editor_tab", idx))
-                        .on_drag(crate::ui::nav_banners::TabDrag::new(idx, &tab.title), crate::ui::nav_banners::TabDrag::ghost)
-                        .on_drop(cx.listener(move |this, d: &crate::ui::nav_banners::TabDrag, _w, cx| {
-                            this.state.move_tab(d.from, idx);
-                            cx.notify();
-                        }))
+                        .id("editor_tab_strip_scroll")
                         .flex()
-                        .flex_row()
                         .items_center()
-                        .gap_2()
-                        .px_3()
+                        .flex_1()
+                        .min_w_0()
                         .h_full()
-                        .cursor_pointer()
-                        .bg(if is_active {
-                            theme.bg_editor
-                        } else {
-                            theme.bg_titlebar
-                        })
-                        .border_r_1()
-                        .border_color(theme.border_subtle)
-                        // Top accent border for active tab
-                        .border_t_2()
-                        .border_color(if is_active {
-                            theme.accent
-                        } else {
-                            theme.bg_titlebar
-                        })
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _event, window, cx| {
-                                this.diff_viewer.close();
-                                this.select_tab(idx, window, cx);
-                                this.state.layout.focused = FocusedPanel::Editor;
-                                cx.notify();
-                            }),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Middle,
-                            cx.listener(move |this, _event, window, cx| {
-                                cx.stop_propagation();
-                                if !is_pinned {
-                                    this.close_tab(idx, window, cx);
+                        .overflow_x_scroll()
+                        .track_scroll(&tab_strips.editor.scroll)
+                        .children(state.editor.tabs.iter().enumerate().map(|(idx, tab)| {
+                            let is_active = state.editor.active_idx == Some(idx) && !diff.is_open;
+                            let is_dirty = tab.dirty;
+                            let is_pinned = tab.is_pinned;
+                            let tab_title = tab.title.clone();
+
+                            let (file_icon_name, file_icon_color) = crate::ui::nav_banners::tab_icon(tab, theme);
+
+                            div()
+                                .id(("editor_tab", idx))
+                                .on_drag(crate::ui::nav_banners::TabDrag::new(idx, &tab.title), crate::ui::nav_banners::TabDrag::ghost)
+                                .on_drop(cx.listener(move |this, d: &crate::ui::nav_banners::TabDrag, _w, cx| {
+                                    this.state.move_tab(d.from, idx);
                                     cx.notify();
-                                }
-                            }),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |_this, event: &MouseDownEvent, _window, cx| {
-                                let x: f32 = event.position.x.into();
-                                let y: f32 = event.position.y.into();
-                                _this.state.context_menu.open(
-                                    x,
-                                    y,
-                                    crate::ui::context_menu::tab_context_menu_for(is_pinned),
-                                    idx.to_string(),
-                                );
-                                cx.notify();
-                            }),
-                        )
-                        .child(ui_icon(file_icon_name, 13.0, file_icon_color))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if is_active {
-                                    theme.text_primary
-                                } else {
-                                    theme.text_muted
-                                })
-                                .font_weight(if is_active {
-                                    FontWeight::MEDIUM
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .child(tab_title),
-                        )
-                        .child(
-                            div()
+                                }))
                                 .flex()
+                                .flex_row()
                                 .items_center()
-                                .justify_center()
-                                .w(px(16.0))
-                                .h(px(16.0))
-                                .rounded(px(3.0))
-                                .hover(|s| s.bg(theme.bg_hover))
+                                .flex_shrink_0()
+                                .gap_2()
+                                .px_3()
+                                .h_full()
+                                .cursor_pointer()
+                                .bg(if is_active {
+                                    theme.bg_editor
+                                } else {
+                                    theme.bg_titlebar
+                                })
+                                .border_r_1()
+                                .border_color(theme.border_subtle)
+                                // Top accent border for active tab
+                                .border_t_2()
+                                .border_color(if is_active {
+                                    theme.accent
+                                } else {
+                                    theme.bg_titlebar
+                                })
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _event, window, cx| {
-                                        cx.stop_propagation();
-                                        if is_pinned {
-                                            this.state.unpin_tab(idx);
-                                            this.state.toast_manager.push_info("Tab unpinned");
-                                        } else {
-                                            this.close_tab(idx, window, cx);
-                                        }
+                                        this.diff_viewer.close();
+                                        this.select_tab(idx, window, cx);
+                                        this.state.layout.focused = FocusedPanel::Editor;
                                         cx.notify();
                                     }),
                                 )
-                                .child(if is_dirty {
+                                .on_mouse_down(
+                                    MouseButton::Middle,
+                                    cx.listener(move |this, _event, window, cx| {
+                                        cx.stop_propagation();
+                                        if !is_pinned {
+                                            this.close_tab(idx, window, cx);
+                                            cx.notify();
+                                        }
+                                    }),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |_this, event: &MouseDownEvent, _window, cx| {
+                                        let x: f32 = event.position.x.into();
+                                        let y: f32 = event.position.y.into();
+                                        _this.state.context_menu.open(
+                                            x,
+                                            y,
+                                            crate::ui::context_menu::tab_context_menu_for(is_pinned),
+                                            idx.to_string(),
+                                        );
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(ui_icon(file_icon_name, 13.0, file_icon_color))
+                                .child(
                                     div()
-                                        .w(px(7.0))
-                                        .h(px(7.0))
-                                        .rounded_full()
-                                        .bg(if is_active {
-                                            theme.accent
+                                        .max_w(px(180.0))
+                                        .truncate()
+                                        .text_xs()
+                                        .text_color(if is_active {
+                                            theme.text_primary
                                         } else {
                                             theme.text_muted
                                         })
-                                        .into_any_element()
-                                } else if is_pinned {
-                                    icon_12(IconName::Pin, theme.accent).into_any_element()
-                                } else {
-                                    icon_12(IconName::X, theme.text_subtle).into_any_element()
-                                }),
-                        )
-                }))
-                // Diff viewer tab
-                .children(diff.is_open.then(|| {
+                                        .font_weight(if is_active {
+                                            FontWeight::MEDIUM
+                                        } else {
+                                            FontWeight::NORMAL
+                                        })
+                                        .child(tab_title),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .w(px(16.0))
+                                        .h(px(16.0))
+                                        .rounded(px(3.0))
+                                        .hover(|s| s.bg(theme.bg_hover))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _event, window, cx| {
+                                                cx.stop_propagation();
+                                                if is_pinned {
+                                                    this.state.unpin_tab(idx);
+                                                    this.state.toast_manager.push_info("Tab unpinned");
+                                                } else {
+                                                    this.close_tab(idx, window, cx);
+                                                }
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(if is_dirty {
+                                            div()
+                                                .w(px(7.0))
+                                                .h(px(7.0))
+                                                .rounded_full()
+                                                .bg(if is_active {
+                                                    theme.accent
+                                                } else {
+                                                    theme.text_muted
+                                                })
+                                                .into_any_element()
+                                        } else if is_pinned {
+                                            icon_12(IconName::Pin, theme.accent).into_any_element()
+                                        } else {
+                                            icon_12(IconName::X, theme.text_subtle).into_any_element()
+                                        }),
+                                )
+                        }))
+                        // Diff viewer tab
+                        .children(diff.is_open.then(|| {
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .flex_shrink_0()
+                                .gap_2()
+                                .px_3()
+                                .h_full()
+                                .bg(theme.bg_editor)
+                                .border_r_1()
+                                .border_color(theme.border_subtle)
+                                .border_t_2()
+                                .border_color(theme.accent)
+                                .child(ui_icon(IconName::GitCompare, 13.0, theme.accent))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.text_primary)
+                                        .child(format!("Diff: {}", diff.file_path)),
+                                )
+                                .child(
+                                    div()
+                                        .p_0p5()
+                                        .rounded(px(3.0))
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(theme.bg_hover))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _event, _window, cx| {
+                                                this.diff_viewer.close();
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(icon_12(IconName::X, theme.text_subtle)),
+                                )
+                        }))
+                )
+                .child(
                     div()
                         .flex()
-                        .flex_row()
                         .items_center()
-                        .gap_2()
-                        .px_3()
+                        .flex_shrink_0()
                         .h_full()
-                        .bg(theme.bg_editor)
-                        .border_r_1()
-                        .border_color(theme.border_subtle)
-                        .border_t_2()
-                        .border_color(theme.accent)
-                        .child(ui_icon(IconName::GitCompare, 13.0, theme.accent))
+                        .gap_0p5()
+                        .px_1()
+                        .children(markdown_view_controls(state, cx))
+                        // Add New File Tab action
                         .child(
                             div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text_primary)
-                                .child(format!("Diff: {}", diff.file_path)),
-                        )
-                        .child(
-                            div()
-                                .p_0p5()
-                                .rounded(px(3.0))
+                                .p_2()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.diff_viewer.close();
+                                        this.input_box.open_new_file(None);
                                         cx.notify();
                                     }),
                                 )
-                                .child(icon_12(IconName::X, theme.text_subtle)),
+                                .child(icon_14(IconName::Plus, theme.text_subtle)),
                         )
-                }))
-                // Markdown Preview Tab
-                .children(state.markdown_preview.is_open.then(|| {
-                    let active_title = state
-                        .active_tab()
-                        .map(|t| t.title.clone())
-                        .unwrap_or_else(|| "Markdown".to_string());
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .h_full()
-                        .bg(theme.bg_editor)
-                        .border_r_1()
-                        .border_color(theme.border_subtle)
-                        .border_t_2()
-                        .border_color(theme.accent)
-                        .child(ui_icon(IconName::FileText, 13.0, theme.accent))
+                        // Split Editor Right action (Ctrl+\)
                         .child(
                             div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.accent)
-                                .child(format!("Preview: {}", active_title)),
-                        )
-                        .child(
-                            div()
-                                .p_0p5()
-                                .rounded(px(3.0))
+                                .p_2()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.markdown_preview.is_open = false;
+                                        this.state.split_editor();
                                         cx.notify();
                                     }),
                                 )
-                                .child(icon_12(IconName::X, theme.text_subtle)),
-                        )
-                }))
-                // Add New File Tab action
-                .child(
-                    div()
-                        .p_2()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, _window, cx| {
-                                this.input_box.open_new_file(None);
-                                cx.notify();
-                            }),
-                        )
-                        .child(icon_14(IconName::Plus, theme.text_subtle)),
-                )
-                // Split Editor Right action (Ctrl+\)
-                .child(
-                    div()
-                        .p_2()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, _window, cx| {
-                                this.state.split_editor();
-                                cx.notify();
-                            }),
-                        )
-                        .child(icon_14(
-                            IconName::PanelRight,
-                            if state.editor.is_split {
-                                theme.accent
-                            } else {
-                                theme.text_subtle
-                            },
-                        )),
-                )
-                // If split, Toggle Split Direction button
-                .children(state.editor.is_split.then(|| {
-                    div()
-                        .p_2()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _event, _window, cx| {
-                                this.state.editor.split_horizontal = !this.state.editor.split_horizontal;
-                                cx.notify();
-                            }),
-                        )
-                        .child(icon_14(
-                            IconName::PanelBottom,
-                            if state.editor.split_horizontal {
-                                theme.accent
-                            } else {
-                                theme.text_subtle
-                            },
-                        ))
-                }))
-                // Markdown View Mode Toggle (if active file is .md)
-                .children(state.active_tab().and_then(|t| {
-                    let is_md = t.path.ends_with(".md") || t.path.ends_with(".markdown");
-                    if !is_md {
-                        return None;
-                    }
-                    let reader_mode = t.markdown_reader_mode;
-                    let side_preview = state.markdown_preview.is_open && !reader_mode;
-                    let source_mode = !reader_mode && !side_preview;
-                    Some(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .h(px(24.0))
-                            .rounded(px(4.0))
-                            .bg(theme.bg_raised)
-                            .border_1()
-                            .border_color(theme.border_subtle)
-                            .p(px(2.0))
-                            .gap_1()
-                            // Reader Mode Button (Full Preview)
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(px(3.0))
-                                    .cursor_pointer()
-                                    .bg(if reader_mode {
+                                .child(icon_14(
+                                    IconName::PanelRight,
+                                    if state.editor.is_split {
                                         theme.accent
                                     } else {
-                                        rgba(0x00000000)
-                                    })
-                                    .text_color(if reader_mode {
-                                        theme.text_on_accent
-                                    } else {
-                                        theme.text_muted
-                                    })
-                                    .hover(|s| {
-                                        if !reader_mode {
-                                            s.bg(theme.bg_hover)
-                                        } else {
-                                            s
-                                        }
-                                    })
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _e, _w, cx| {
-                                            if let Some(tab) = this.state.active_tab_mut() {
-                                                tab.markdown_reader_mode = true;
-                                            }
-                                            this.state.markdown_preview.is_open = false;
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .child(ui_icon(
-                                        IconName::FileText,
-                                        12.0,
-                                        if reader_mode {
-                                            theme.text_on_accent
-                                        } else {
-                                            theme.text_muted
-                                        },
-                                    ))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child("📖 Reader"),
-                                    ),
-                            )
-                            // Side-by-Side Preview Button
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(px(3.0))
-                                    .cursor_pointer()
-                                    .bg(if side_preview {
+                                        theme.text_subtle
+                                    },
+                                )),
+                        )
+                        // If split, Toggle Split Direction button
+                        .children(state.editor.is_split.then(|| {
+                            div()
+                                .p_2()
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme.bg_hover))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.editor.split_horizontal = !this.state.editor.split_horizontal;
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_14(
+                                    IconName::PanelBottom,
+                                    if state.editor.split_horizontal {
                                         theme.accent
                                     } else {
-                                        rgba(0x00000000)
-                                    })
-                                    .text_color(if side_preview {
-                                        theme.text_on_accent
-                                    } else {
-                                        theme.text_muted
-                                    })
-                                    .hover(|s| {
-                                        if !side_preview {
-                                            s.bg(theme.bg_hover)
-                                        } else {
-                                            s
-                                        }
-                                    })
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _e, _w, cx| {
-                                            if let Some(tab) = this.state.active_tab_mut() {
-                                                tab.markdown_reader_mode = false;
-                                            }
-                                            this.state.markdown_preview.is_open = true;
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .child(ui_icon(
-                                        IconName::Columns2,
-                                        12.0,
-                                        if side_preview {
-                                            theme.text_on_accent
-                                        } else {
-                                            theme.text_muted
-                                        },
-                                    ))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child("◫ Side Preview"),
-                                    ),
-                            )
-                            // Source Button (Pure Code)
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(px(3.0))
-                                    .cursor_pointer()
-                                    .bg(if source_mode {
-                                        theme.accent
-                                    } else {
-                                        rgba(0x00000000)
-                                    })
-                                    .text_color(if source_mode {
-                                        theme.text_on_accent
-                                    } else {
-                                        theme.text_muted
-                                    })
-                                    .hover(|s| {
-                                        if !source_mode {
-                                            s.bg(theme.bg_hover)
-                                        } else {
-                                            s
-                                        }
-                                    })
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _e, _w, cx| {
-                                            if let Some(tab) = this.state.active_tab_mut() {
-                                                tab.markdown_reader_mode = false;
-                                            }
-                                            this.state.markdown_preview.is_open = false;
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .child(ui_icon(
-                                        IconName::Code,
-                                        12.0,
-                                        if source_mode {
-                                            theme.text_on_accent
-                                        } else {
-                                            theme.text_muted
-                                        },
-                                    ))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child("📝 Source"),
-                                    ),
-                            ),
-                    )
-                })),
+                                        theme.text_subtle
+                                    },
+                                ))
+                        }))
+                ),
         )
         .children(crate::ui::nav_banners::render(state, cx))
         // Center View: Diff Viewer, Markdown Reader/Side-by-Side, Split Editor, or Single Monaco Code Editor
@@ -731,7 +541,7 @@ fn render_center_area(
                 .child(if diff.is_open {
                     render_diff_viewer(state, diff, cx).into_any_element()
                 } else if let Some(tab) = state.active_tab() {
-                    let is_md = tab.path.ends_with(".md") || tab.path.ends_with(".markdown");
+                    let is_md = tab.language() == "markdown";
                     if tab.is_settings || tab.path == "hades://settings" {
                         crate::panels::settings::render_settings_page_view(state, cx)
                             .into_any_element()
@@ -758,10 +568,10 @@ fn render_center_area(
                     crate::editor::render_native_editor(state, cx).into_any_element()
                 })
                 // Floating In-Editor Find Bar (Ctrl+F)
-                .children((state.find.open).then(|| render_in_editor_find_bar(state, cx))),
+                .children(state.find.open.then(|| find_bar::render(state, find_inputs, cx))),
         )
         // Collapsible Bottom Panel (Interactive Terminal, Diagnostics, Problems, Output)
-        .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, cx)))
+        .children((state.layout.bottom_open).then(|| render_bottom_panel(state, registry, &tab_strips.bottom.scroll, cx)))
 }
 
 
@@ -1074,9 +884,8 @@ fn render_split_editor_container(
                                 .py_1()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
-                                    this.state.close_split_editor();
-                                    cx.notify();
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, window, cx| {
+                                    this.request_close_split_editor(window, cx);
                                 }))
                                 .child(icon_12(IconName::X, theme.text_subtle))
                         )
@@ -1086,327 +895,10 @@ fn render_split_editor_container(
         )
 }
 
-fn render_in_editor_find_bar(
-    state: &HadesNativeState,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let theme = &state.theme;
-
-    div()
-        .absolute()
-        .top(px(8.0))
-        .right(px(16.0))
-        .w(px(380.0))
-        .p_2()
-        .rounded(px(6.0))
-        .bg(theme.bg_raised)
-        .border_1()
-        .border_color(theme.border_focus)
-        .flex()
-        .flex_col()
-        .gap_1p5()
-        // Row 1: Find input, match counter, navigation & toggles
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                // Replace Toggle Chevron
-                .child(
-                    div()
-                        .p_1()
-                        .rounded(px(3.0))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_hover))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _e, _w, cx| {
-                                this.state.find.replace_mode = !this.state.find.replace_mode;
-                                cx.notify();
-                            }),
-                        )
-                        .child(if state.find.replace_mode {
-                            icon_12(IconName::ChevronDown, theme.text_primary)
-                        } else {
-                            icon_12(IconName::ChevronRight, theme.text_muted)
-                        }),
-                )
-                // Search Input Box
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .h(px(26.0))
-                        .px_2()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_input)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if state.find.query.is_empty() {
-                                    theme.text_subtle
-                                } else {
-                                    theme.text_primary
-                                })
-                                .child(if state.find.query.is_empty() {
-                                    "Find in document (Ctrl+F)...".to_string()
-                                } else {
-                                    state.find.query.clone()
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if state.find.match_count > 0 {
-                                    theme.status_green
-                                } else {
-                                    theme.text_subtle
-                                })
-                                .child(if state.find.query.is_empty() {
-                                    "".to_string()
-                                } else if state.find.match_count == 0 {
-                                    "No results".to_string()
-                                } else {
-                                    format!("{} matches", state.find.match_count)
-                                }),
-                        ),
-                )
-                // Navigation & Toggles
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        // Prev match
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.find_prev();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::ChevronUp, theme.text_muted)),
-                        )
-                        // Next match
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.find_next();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::ChevronDown, theme.text_muted)),
-                        )
-                        // Match case toggle
-                        .child(
-                            div()
-                                .px_1()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if state.find.case_sensitive {
-                                    theme.accent
-                                } else {
-                                    theme.bg_input
-                                })
-                                .text_xs()
-                                .text_color(if state.find.case_sensitive {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.text_muted
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.case_sensitive =
-                                            !this.state.find.case_sensitive;
-                                        this.state.update_find_matches();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Aa"),
-                        )
-                        // Whole word toggle
-                        .child(
-                            div()
-                                .px_1()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if state.find.whole_word {
-                                    theme.accent
-                                } else {
-                                    theme.bg_input
-                                })
-                                .text_xs()
-                                .text_color(if state.find.whole_word {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.text_muted
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.whole_word = !this.state.find.whole_word;
-                                        this.state.update_find_matches();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(r"\b"),
-                        )
-                        // Regex toggle
-                        .child(
-                            div()
-                                .px_1()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(if state.find.regex {
-                                    theme.accent
-                                } else {
-                                    theme.bg_input
-                                })
-                                .text_xs()
-                                .text_color(if state.find.regex {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.text_muted
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.regex = !this.state.find.regex;
-                                        this.state.update_find_matches();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(".*"),
-                        )
-                        // Close find bar
-                        .child(
-                            div()
-                                .p_1()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _event, _window, cx| {
-                                        this.state.find.open = false;
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(icon_12(IconName::X, theme.text_muted)),
-                        ),
-                ),
-        )
-        // Row 2: Replace Input & Action Buttons (when replace mode is active)
-        .children(state.find.replace_mode.then(|| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .h(px(26.0))
-                        .px_2()
-                        .items_center()
-                        .rounded(px(4.0))
-                        .bg(theme.bg_input)
-                        .border_1()
-                        .border_color(theme.border_subtle)
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(if state.find.replace.is_empty() {
-                                    theme.text_subtle
-                                } else {
-                                    theme.text_primary
-                                })
-                                .child(if state.find.replace.is_empty() {
-                                    "Replace with ($1)...".to_string()
-                                } else {
-                                    state.find.replace.clone()
-                                }),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        // Replace Next
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(theme.bg_hover)
-                                .hover(|s| s.bg(theme.accent).text_color(theme.text_on_accent))
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.replace_next();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Replace"),
-                        )
-                        // Replace All
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .bg(theme.bg_hover)
-                                .hover(|s| s.bg(theme.accent).text_color(theme.text_on_accent))
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _e, _w, cx| {
-                                        this.state.replace_all();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("Replace All"),
-                        ),
-                )
-        }))
-}
-
 fn render_bottom_panel(
     state: &HadesNativeState,
     registry: &PanelRegistry,
+    scroll: &ScrollHandle,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
@@ -1415,7 +907,8 @@ fn render_bottom_panel(
         .flex()
         .flex_col()
         .w_full()
-        .h(px(state.layout.bottom_height))
+        .h(px(state.layout.bottom_height.min(state.layout.last_window_h * 0.55)))
+        .flex_shrink_0()
         .bg(theme.bg_sidebar)
         .border_t_1()
         .border_color(theme.border_subtle)
@@ -1452,7 +945,17 @@ fn render_bottom_panel(
                 .border_b_1()
                 .border_color(theme.border_subtle)
                 .bg(theme.bg_titlebar)
-                .child(div().flex().flex_row().items_center().gap_3().children(
+                .child(div()
+                    .id("bottom_tab_strip_scroll")
+                    .flex()
+                    .items_center()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .gap_2()
+                    .overflow_x_scroll()
+                    .track_scroll(scroll)
+                    .children(
                     registry.bottom_tabs.iter().map(|tab| {
                         let is_active = state.layout.bottom_tab.id() == tab.id();
                         let tab_id = tab.id();
@@ -1462,6 +965,7 @@ fn render_bottom_panel(
                             .flex()
                             .flex_row()
                             .items_center()
+                            .flex_shrink_0()
                             .gap_1p5()
                             .px_2()
                             .py_1()
@@ -1492,9 +996,10 @@ fn render_bottom_panel(
                                             this.state.set_bottom_tab(
                                                 crate::domain::layout::BottomPanelTab::Terminal,
                                             );
-                                            this.state.layout.focused =
-                                                crate::domain::layout::FocusedPanel::Terminal;
-                                            this.state.ensure_pty();
+                                            this.focus_terminal(_window, cx);
+                                            if !this.state.terminal.warp_mode {
+                                                this.state.ensure_pty();
+                                            }
                                         }
                                         "problems" => this.state.set_bottom_tab(
                                             crate::domain::layout::BottomPanelTab::Problems,
@@ -1580,6 +1085,7 @@ fn render_bottom_panel(
                         .flex()
                         .flex_row()
                         .items_center()
+                        .flex_shrink_0()
                         .gap_1()
                         // Decrease Height (-)
                         .child(
@@ -1642,6 +1148,7 @@ fn render_bottom_panel(
 }
 
 fn render_iphone_preview_sidebar(
+    width: f32,
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
@@ -1650,7 +1157,9 @@ fn render_iphone_preview_sidebar(
     div()
         .flex()
         .flex_col()
-        .w(px(state.layout.iphone_width))
+        .w(px(width))
+        .flex_shrink_0()
+        .overflow_hidden()
         .h_full()
         .bg(theme.bg_sidebar)
         .border_l_1()

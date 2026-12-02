@@ -35,7 +35,10 @@ impl AcpBackend {
     /// Checks the binary exists, spawns the agent and completes the handshake.
     pub async fn spawn(spec: &AgentSpec, root: PathBuf) -> Result<Self, AcpError> {
         let binary = resolve_binary(spec)?;
-        let config = AcpAgentConfig::new(binary).args(spec.args.clone()).envs(spec.env.clone());
+        let config = AcpAgentConfig::new(binary)
+            .args(spec.args.clone())
+            .env("PATH", core_kit::runtime_env::augmented_path())
+            .envs(spec.env.clone());
         Self::connect(spec.name.clone(), root, AcpAgent::new(config)).await
     }
 

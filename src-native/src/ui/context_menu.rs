@@ -240,52 +240,18 @@ pub fn execute_context_menu_action(
                 view.close_tab(idx, window, cx);
             }
         }
-        "Close Others" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
-            if let Some(idx) = target_idx {
-                if idx < view.state.editor.tabs.len() {
-                    let target_path = view.state.editor.tabs[idx].path.clone();
-                    view.state
-                        .editor.tabs
-                        .retain(|t| t.is_pinned || t.path == target_path);
-                    view.state.editor.active_idx = view
-                        .state
-                        .editor.tabs
-                        .iter()
-                        .position(|t| t.path == target_path)
-                        .or(Some(0));
-                    view.state.save_session();
-                }
-            }
-        }
-        "Close to the Right" => {
-            let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
-            if let Some(idx) = target_idx {
-                let mut i = 0;
-                view.state.editor.tabs.retain(|t| {
-                    let keep = i <= idx || t.is_pinned;
-                    i += 1;
-                    keep
-                });
-                if let Some(active) = view.state.editor.active_idx {
-                    if active >= view.state.editor.tabs.len() {
-                        view.state.editor.active_idx = view.state.editor.tabs.len().checked_sub(1);
-                    }
-                }
-                view.state.save_session();
-            }
-        }
-        "Close All" | "Close All Tabs" => {
-            view.state.editor.tabs.retain(|t| t.is_pinned);
-            if view.state.editor.tabs.is_empty() {
-                view.state.editor.active_idx = None;
-                view.editor.update(cx, |ed, cx| {
-                    ed.set_value("", window, cx);
-                });
-            } else {
-                view.state.editor.active_idx = Some(0);
-            }
-            view.state.save_session();
+        "Close Others" | "Close to the Right" | "Close All" | "Close All Tabs" => {
+            let tabs = &view.state.editor.tabs;
+            let target = context.parse::<usize>().ok().or(view.state.editor.active_idx);
+            let indices: Vec<_> = tabs.iter().enumerate().filter_map(|(idx, tab)| {
+                let selected = !tab.is_pinned && match label {
+                    "Close Others" => target.is_some_and(|target| target < tabs.len() && idx != target),
+                    "Close to the Right" => target.is_some_and(|target| idx > target),
+                    _ => true,
+                };
+                selected.then_some(idx)
+            }).collect();
+            view.request_close_tabs(indices, false, window, cx);
         }
         "Reveal in Explorer" => {
             let target_idx = context.parse::<usize>().ok().or(view.state.editor.active_idx);
@@ -340,6 +306,7 @@ pub fn execute_context_menu_action(
                 }
             }
         }
+        "Paste" => view.paste_into_editor(cx),
         "Select All" => {
             view.state.select_all();
         }

@@ -1,3 +1,5 @@
+mod theme_choices;
+
 // Preferences & Runtime Settings Panel for Native GPUI.
 //
 // 100% Parity with TypeScript SettingsPage.tsx & registry.ts:
@@ -819,28 +821,7 @@ fn render_appearance_section(
             "Color Theme",
             "Select the active visual palette for the workspace, editor, and UI chrome",
             "Appearance",
-            div().flex().flex_row().flex_wrap().gap_1p5().children(
-                [
-                    ("Cursor Dark", "cursor_dark"),
-                    ("Tokyo Night", "tokyo_night"),
-                    ("Obsidian Black", "obsidian"),
-                    ("High Contrast", "high_contrast"),
-                ]
-                .into_iter()
-                .map(|(name, id)| {
-                    let is_sel = state.settings.theme_name == id;
-                    pill_button(
-                        name,
-                        is_sel,
-                        theme,
-                        move |this, _w, cx| {
-                            this.state.set_theme(id);
-                            cx.notify();
-                        },
-                        cx,
-                    )
-                }),
-            ),
+            theme_choices::render(state, cx),
             theme,
         ))
         .child(render_setting_card(
@@ -1104,6 +1085,7 @@ fn render_ai_models_section(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
                                 this.state.set_ai_inference_backend("kortex");
+                                this.request_inference_probe();
                                 cx.notify();
                             }),
                         )
@@ -1325,6 +1307,7 @@ fn render_ai_models_section(
                             MouseButton::Left,
                             cx.listener(|this, _e, _w, cx| {
                                 this.state.set_ai_inference_backend("lemonade");
+                                this.request_inference_probe();
                                 cx.notify();
                             }),
                         )
@@ -1367,6 +1350,7 @@ fn render_ai_models_section(
                                     MouseButton::Left,
                                     cx.listener(|this, _e, _w, cx| {
                                         this.state.set_ai_inference_backend("openai");
+                                        this.request_inference_probe();
                                         cx.notify();
                                     }),
                                 )

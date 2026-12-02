@@ -1,24 +1,14 @@
 use super::*;
 
-pub(crate) fn resolve_workspace_root(explicit: Option<PathBuf>) -> (Option<PathBuf>, bool) {
-    if let Some(path) = explicit {
-        if path.is_dir() {
-            return (Some(path), true);
-        } else if path.is_file() {
-            return (path.parent().map(|p| p.to_path_buf()), true);
-        }
+pub(crate) fn resolve_workspace_root(explicit: Option<&Path>) -> Option<PathBuf> {
+    let path = explicit?;
+    if path.is_dir() {
+        Some(path.to_path_buf())
+    } else if path.is_file() {
+        path.parent().map(Path::to_path_buf)
+    } else {
+        None
     }
-    // Check if we are running in active repository development mode
-    if let Ok(current) = std::env::current_dir() {
-        if current.join("src-native").exists()
-            && (current.join("crates").join("engine").exists()
-                || current.join("package.json").exists())
-        {
-            return (Some(current), true);
-        }
-    }
-    // In installed release mode or when launched without CLI folder arguments, do not mount install directory
-    (None, false)
 }
 
 pub fn load_canvases(root: &Path) -> Vec<CanvasSpec> {

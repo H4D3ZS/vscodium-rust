@@ -3,20 +3,15 @@ use super::*;
 #[derive(Clone)]
 pub struct TerminalState {
     // Terminal & Warp Blocks
-    pub lines: Vec<String>,
     pub input: String,
     /// Caret position within `terminal_input`, as a byte index. Kept on a char
     /// boundary at all times so the Warp prompt supports real line editing
     /// (arrows, home/end, word ops) instead of append/backspace only.
     pub input_caret: usize,
-    pub active_prompt: String,
-    /// The visible screen with its colours, straight from the emulator.
-    ///
-    /// The renderer used to re-parse escape codes out of the text, which only
-    /// worked because nothing interpreted them first. Now the emulator owns
-    /// that, so the styles have to come from its cells instead.
-    pub spans: Vec<Vec<crate::terminal_pty::TextRun>>,
-    /// PTY revision last copied into the three fields above; 0 forces a copy.
+    pub harness_picker: Option<Vec<&'static str>>,
+    pub(crate) screen_view:
+        Option<gpui_kit::gpui::Entity<crate::panels::terminal::TerminalScreenView>>,
+    /// PTY revision last observed by the renderer.
     pub(crate) synced_revision: u64,
     pub pty: Option<Arc<crate::terminal_pty::NativePtySession>>,
     pub sessions: Vec<Arc<crate::terminal_pty::NativePtySession>>,
@@ -26,6 +21,7 @@ pub struct TerminalState {
     pub history_idx: Option<usize>,
     pub warp_mode: bool,
     pub preferred_shell: String,
+    pub shell_picker_open: bool,
     /// Working directory for Warp-mode commands. Separate from `workspace_root`
     /// so a `cd` in the terminal moves only the terminal, not the whole IDE.
     /// Empty means "follow the workspace root" (see `term_cwd`).
@@ -100,6 +96,7 @@ impl HadesNativeState {
             lower.as_str()
         };
         let (shell_cmd, title_shell) = match target_shell {
+            "sh" if cfg!(unix) => ("/bin/sh".to_string(), "sh"),
             "bash" | "sh" => {
                 if let Some(ref p) = portable_bash {
                     (p.to_string_lossy().to_string(), "bash")
@@ -140,14 +137,12 @@ impl HadesNativeState {
             }
         };
         let title = format!("{idx}: {title_shell}");
-        if let Ok(sess) =
-            crate::terminal_pty::NativePtySession::spawn_with_shell(&root, &shell_cmd, &title)
-        {
-            let arc = Arc::new(sess);
-            self.terminal.sessions.push(arc);
-            self.terminal.active_idx = self.terminal.sessions.len() - 1;
-            self.terminal.pty = Some(self.terminal.sessions[self.terminal.active_idx].clone());
-            self.terminal.lines.clear();
+        match crate::terminal_pty::NativePtySession::spawn_with_shell(&root, &shell_cmd, &title) {
+            Ok(session) => {
+                self.terminal.sessions.push(Arc::new(session));
+                self.terminal.select(self.terminal.sessions.len() - 1);
+            }
+            Err(error) => self.toast_manager.push_error(&format!("Could not open terminal: {error}")),
         }
     }
 
@@ -168,17 +163,7 @@ impl HadesNativeState {
         let Some(pty) = self.terminal.active_pty().filter(|_| visible) else {
             return;
         };
-        let revision = pty.revision();
-        if revision == self.terminal.synced_revision {
-            return;
-        }
-        self.terminal.synced_revision = revision;
-        self.terminal.lines = pty.poll_tail(CLASSIC_VISIBLE_LINES);
-        self.terminal.spans = pty.screen_spans();
-        let prompt = pty.active_prompt.lock().map(|p| p.clone());
-        if let Ok(prompt) = prompt {
-            self.terminal.active_prompt = prompt;
-        }
+        self.terminal.synced_revision = pty.revision();
     }
 
     pub fn execute_terminal_command(&mut self, cmd: &str) {
@@ -266,36 +251,70 @@ impl HadesNativeState {
             }
         }
 
-        let block = crate::domain::terminal::TerminalBlock {
-            id: block_id.clone(),
-            command: command.to_string(),
-            cwd: cwd.clone(),
-            branch,
-            timestamp: now,
-            duration_ms: None,
-            exit_code: None,
-            is_running: true,
-            lines: Vec::new(),
-            collapsed: false,
-        };
-        self.terminal.push_block(block);
-
-        // Each block runs under its own PTY, so it is a real TTY: colour,
-        // progress bars, live streaming, interactive stdin and Ctrl-C all
-        // work. Output streams back through WARP_EVENT_QUEUE.
         let (exec_path, exec_args) = crate::terminal_sh::HadesShell::translate_external(
             command,
             &self.terminal.preferred_shell,
             &cwd,
         );
-        crate::terminal_pty::run_warp_block(block_id, exec_path, exec_args, cwd);
+        self.spawn_terminal_block(block_id, command.to_string(), cwd, exec_path, exec_args);
         false
     }
 
+    pub(crate) fn start_task_terminal(
+        &mut self,
+        command: String,
+        cwd: PathBuf,
+        executable: String,
+        args: Vec<String>,
+    ) -> Result<(), String> {
+        if self
+            .terminal
+            .blocks
+            .iter()
+            .any(|block| block.is_running && block.command == command && block.cwd == cwd)
+        {
+            return Err("This task is already running in the Terminal".into());
+        }
+        let id = format!(
+            "task-{}",
+            chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        );
+        self.terminal.warp_mode = true;
+        self.spawn_terminal_block(id, command, cwd, executable, args);
+        self.focus_terminal_after_run();
+        Ok(())
+    }
+
+    fn spawn_terminal_block(
+        &mut self,
+        id: String,
+        command: String,
+        cwd: PathBuf,
+        executable: String,
+        args: Vec<String>,
+    ) {
+        self.terminal
+            .push_block(crate::domain::terminal::TerminalBlock {
+                id: id.clone(),
+                command,
+                cwd: cwd.clone(),
+                branch: (!self.scm.branch.is_empty()).then(|| self.scm.branch.clone()),
+                timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
+                duration_ms: None,
+                exit_code: None,
+                is_running: true,
+                lines: Vec::new(),
+                collapsed: false,
+            });
+        crate::terminal_pty::run_warp_block(id, executable, args, cwd);
+    }
+
     pub fn submit_terminal_input(&mut self) {
-        let input = std::mem::take(&mut self.terminal.input);
-        self.terminal.input_caret = 0;
-        self.execute_terminal_command(&input);
+        if !self.terminal.warp_mode || !self.terminal.send_input_to_running_block() {
+            let input = std::mem::take(&mut self.terminal.input);
+            self.terminal.input_caret = 0;
+            self.execute_terminal_command(&input);
+        }
     }
 
     /// The working directory Warp commands run in: the terminal's own cwd once a
@@ -337,11 +356,10 @@ impl HadesNativeState {
 impl Default for TerminalState {
     fn default() -> Self {
         Self {
-            lines: Vec::new(),
             input: String::new(),
             input_caret: 0,
-            active_prompt: String::new(),
-            spans: Vec::new(),
+            screen_view: None,
+            harness_picker: None,
             synced_revision: 0,
             pty: None,
             sessions: Vec::new(),
@@ -350,6 +368,7 @@ impl Default for TerminalState {
             history: Vec::new(),
             history_idx: None,
             warp_mode: false,
+            shell_picker_open: false,
             preferred_shell: if cfg!(windows) {
                 if ::engine::domain::workspace::ide_shell::resolve_git_bash_exe().is_some() {
                     "bash".to_string()

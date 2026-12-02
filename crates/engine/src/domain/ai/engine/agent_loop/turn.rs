@@ -254,10 +254,8 @@ impl Sentient {
     }
 
     pub(crate) async fn plan_run(&self, st: &mut LoopState) {
-        st.mode_str = st.req.mode.as_deref().unwrap_or("Agent").to_string();
         st.is_offensive_engagement =
             Self::is_offensive_engagement(st.mode_str.as_str(), &st.last_user_text);
-        st.is_chat_mode = st.mode_str.as_str() == "Chat" || st.mode_str.as_str() == "Ask";
         // Modes that should run autonomously until the model signals done.
         // Agent + BugBounty are Cursor-style action modes; Sentient is the
         st.is_persistent_mode = matches!(
@@ -430,9 +428,6 @@ impl Sentient {
 
         // Load available tools dynamically (already includes offensive tools from AiTools)
         // Consistently use the tools variable defined at the top of the function
-
-        // Reset stop signal before starting loop
-        self.reset_stop_signal();
 
         // Cursor-style autonomy guards:
         //  - recent_tool_calls: detect when the model is stuck repeating the

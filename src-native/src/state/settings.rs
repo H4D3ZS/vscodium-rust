@@ -178,10 +178,10 @@ impl HadesNativeState {
     pub fn set_tab_size(&mut self, size: usize) {
         self.settings.tab_size = size;
         for tab in &mut self.editor.tabs {
-            tab.model.tab_size = size;
+            tab.configure_document(size);
         }
         for tab in &mut self.editor.secondary_tabs {
-            tab.model.tab_size = size;
+            tab.configure_document(size);
         }
         self.save_preferences();
     }
@@ -275,13 +275,32 @@ impl HadesNativeState {
     }
 
     pub fn set_theme(&mut self, theme_name: &str) {
-        self.settings.theme_name = theme_name.to_string();
-        self.theme = match theme_name {
-            "Tokyo Night" => crate::theme::Theme::tokyo_night(),
-            "Obsidian" => crate::theme::Theme::obsidian(),
-            _ => crate::theme::Theme::cursor_dark(),
-        };
-        self.save_preferences();
+        match crate::theme::Theme::resolve(theme_name, &self.vsx.themes) {
+            Ok(theme) => {
+                self.settings.theme_name = theme_name.into();
+                self.theme = theme;
+                self.save_preferences();
+            }
+            Err(error) => self
+                .toast_manager
+                .push_warning(&format!("Could not apply theme: {error}")),
+        }
+    }
+
+    fn apply_saved_theme(&mut self) {
+        self.theme = crate::theme::Theme::resolve(&self.settings.theme_name, &self.vsx.themes)
+            .unwrap_or_default();
+    }
+
+    pub(crate) fn refresh_extension_contributions(&mut self) {
+        self.vsx.refresh_contributions();
+        self.apply_saved_theme();
+    }
+
+    pub(crate) fn uninstall_legacy_extension(&mut self, id: &str) -> anyhow::Result<()> {
+        self.vsx.uninstall_extension(id)?;
+        self.apply_saved_theme();
+        Ok(())
     }
 
     pub fn load_preferences(&mut self) {
@@ -297,11 +316,7 @@ impl HadesNativeState {
                     self.settings.format_on_save = prefs.format_on_save;
                     self.settings.inlay_hints_enabled = prefs.inlay_hints;
                     self.settings.theme_name = prefs.theme.clone();
-                    self.theme = match self.settings.theme_name.as_str() {
-                        "Tokyo Night" => crate::theme::Theme::tokyo_night(),
-                        "Obsidian" => crate::theme::Theme::obsidian(),
-                        _ => crate::theme::Theme::cursor_dark(),
-                    };
+                    self.apply_saved_theme();
                     self.settings.font_size = prefs.font_size;
                     self.settings.line_numbers = prefs.line_numbers;
                     self.settings.telemetry = prefs.telemetry;
@@ -322,7 +337,7 @@ impl HadesNativeState {
                         self.build_studio.bridge_url = prefs.build_bridge_url.clone();
                     }
                     for tab in &mut self.editor.tabs {
-                        tab.model.tab_size = prefs.tab_size;
+                        tab.configure_document(prefs.tab_size);
                         tab.model.wrap.enabled = prefs.word_wrap;
                         if prefs.word_wrap {
                             tab.model.wrap.wrap_width = 100;
@@ -330,7 +345,7 @@ impl HadesNativeState {
                         tab.model.wrap.recompute(tab.model.buffer.lines());
                     }
                     for tab in &mut self.editor.secondary_tabs {
-                        tab.model.tab_size = prefs.tab_size;
+                        tab.configure_document(prefs.tab_size);
                         tab.model.wrap.enabled = prefs.word_wrap;
                         if prefs.word_wrap {
                             tab.model.wrap.wrap_width = 100;

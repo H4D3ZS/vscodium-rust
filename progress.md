@@ -68,3 +68,71 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 - Design system (architecture-v2, owner picked this track first, incremental green PRs): `ui/components.rs` gained `clickable_icon` — first interactive primitive (12px icon, hover-brighten, handler via cx.listener). Adopted in right_panel_header (6 sites, local helper removed) + agent_chat composer (2). Inventory: 28 files still hand-roll this pattern, 22 reimplement panel headers, 58 hand-roll cards, `components::icon_button` had 0 callers.
 - Checks: src-native 271 tests pass; size/fmt(608)/clippy(20)/fn-length ok. Release binary built (91M). Branch `fix/responsive-layout` NOT pushed — held for owner visual check of the welcome/resize fix.
 - Next (design-system, incremental): `panel_header`/toolbar component (22 sites) -> drive `card` adoption (58 sites) -> list-row, field. Then feature-crate splits (mobile 7.4k, shell/editor-engine 13k). State -> per-feature Entities (replace 62-field HadesNativeState) deliberately last.
+
+## Editor boundary and file lifecycle
+
+- Moved the document buffer, undo, selections, tokenization, completion and native LSP into `crates/editor`. The GPUI shell imports it directly. The engine keeps the previous public import as a re-export so existing engine consumers can migrate independently.
+- Moved save, autosave and background formatting out of the application shell. Format results now target the original pane, path and document revision. If the document changes or closes before a format-on-save result arrives, the save is skipped. A disk conflict reported by the watcher blocks writes until resolved.
+- Navigation uses the current document revision to update cursor and scroll state without copying the line snapshot. Disjoint edits refresh every affected row before the lexer resumes using cached state.
+- The LSP transport limits frame sizes and outstanding requests, releases timed-out requests and unblocks waiting callers on EOF. Dropping a client reaps its child process.
+- CI now initializes the pinned Craft submodule before Cargo runs. A fresh checkout reproduced the failure without it and resolved all 27 workspace members after initialization.
+- macOS verification passed 2,229 workspace tests with 14 ignored, including live rust-analyzer hover, definition and diagnostics. All seven scenarios passed the 101-second release memory soak. All four release performance tests met their budgets. The 5,000-line editor benchmark completed 500 edits and undo in 1.43 seconds. Cargo audit returned no vulnerabilities and 15 allowed advisories.
+- Workspace switching and closing still serialize tab paths without recording unsaved contents. Workspace and session ownership remains in `HadesNativeState`, and separate language-service paths remain in the engine and editor. GPUI rendering, Windows and Linux behavior, and hardware-dependent workflows still need live verification.
+
+## Native color themes and Rust project tasks
+
+- Enabled Open VSX color themes in Settings → Appearance through a shared Rust JSONC loader. It reads theme includes within the installed extension, maps generic token and workbench colors, restores the saved selection, and follows install, disable, enable and uninstall events.
+- Replaced the VSCodium-only Cargo presets on external workspaces with project tasks. Laravel for Rust adds development, routes and declared frontend checks. Process tasks resolve executables, keep the project working directory and show output in the existing cancellable Terminal.
+- The official Laravel CLI 0.3.0 was tested in an official starter checkout with stubbed child processes. It invoked `npm run dev` from the application root. The IDE tests also ran a real `cargo check` in a temporary project through the same native terminal runner.
+- The locked workspace suite passed 2,236 tests with 14 ignored. Native formatting, Clippy, function length, file size and Rust-only checks passed.
+- See [Rust and Laravel projects](docs/rust-projects.md) and [extensions](docs/extensions.md). Full Laravel services and interactive theme rendering need live verification. Individual executable extension ports, icon themes and TextMate grammar support remain open.
+
+## Hand-ported themes and Sort Lines
+
+- Eight palettes are built into the Rust theme catalog: Dark Modern, Light Modern, Dracula, Nord, and the four Catppuccin flavors. They resolve by their familiar names and stable IDs. Upstream MIT licenses and pinned source revisions are in NOTICE.
+- Ten Sort Lines commands retain their upstream IDs and use the native editor's undoable line edit path. They passed the 40 pinned upstream fixture cases and a CRLF undo regression. Locale-sensitive ordering, shuffle, and the upstream selection settings remain pending.
+- The locked workspace suite passed 2,239 tests with 14 ignored. Native formatting, Clippy, function length, file size, and Rust-only checks passed. Interactive palette rendering remains unverified.
+
+## EditorConfig and more community themes
+
+- Ported native EditorConfig rules for per-file indentation, LF/CRLF, trailing whitespace and final newlines. Save normalization runs after formatter edits, updates the in-memory buffer after a successful write and can be undone. Autosave preserves whitespace on the current row. The generate command uses the upstream ID and preserves existing configuration files.
+- Hand-mapped One Dark Pro, Darker, Flat and Mix, plus GitHub Light Default and Dark Default. Pinned sources and original MIT notices are recorded in NOTICE.
+- The locked workspace suite passed 2,243 tests with 14 ignored. Editor and native formatting, Clippy, function length, file size and Rust-only checks passed. EditorConfig charset, numeric range globs and config-file completions remain pending. The new palettes still need live GPUI review.
+
+## Native language-server coverage
+
+- File associations preserve TSX, JSX, JSONC, SCSS, Less, C and Objective-C document IDs. Related dialects share the same server process. Enabled Open VSX packages can contribute new filename associations, and launching their servers still requires approval.
+- Added GPUI discovery for the native JSON and YAML servers alongside HTML and CSS. The workspace release packager builds and stages all four. TypeScript and Python discovery prefer the Rust-based tsrs and ty, with standalone and legacy alternatives where available.
+- The LSP client uses the server's full or incremental sync mode, sends save notifications when requested, and releases documents after their last tab closes. A newer edit or save supersedes an older snapshot waiting on a background worker. The Problems panel reads all live server diagnostics.
+- On macOS, 2,250 workspace tests passed with 14 ignored. Live checks covered rust-analyzer, clangd, the four staged Rust servers, tsrs, the TypeScript 7 native server, the TypeScript 6 wrapper, ty and Pyright. The editor CI job now runs the native server smoke test after staging. The macOS arm64 release bundle built successfully and contains the IDE and all four executable servers.
+- The language coverage matrix is in [Extensions](docs/extensions.md#language-servers). Vue and Svelte need dedicated integration. Installer validation on Windows, Linux and universal macOS remains pending.
+
+## GPUI terminal renderer and Rust harnesses
+
+- The terminal now feeds PTY chunks to vte and keeps 10,000 history lines in a ring buffer. The native screen paints styled batches through a GPUI Element and caches shaped rows. Caller-owned colors come from the active IDE theme.
+- The terminal view supports scrollbar dragging, mouse selection, clipboard shortcuts, history search, tab shortcuts and shell-controlled cursor shapes. The PTY receives the same row and column dimensions used to paint the grid.
+- Added native terminal launchers for Codex, Goose, Grok Build and Codewhale. The ACP picker uses Rust executables for Goose, Grok Build, Codewhale, Basis and Codex through the cmux adapter. Users can still configure their own external adapters.
+- A real shell PTY test verified interactive input, reported PTY dimensions, ANSI backgrounds, CJK characters and emoji width. Split panes, terminal-specific TOML settings and live frame-rate measurement are pending. See [the renderer and harness structure](docs/terminal.md).
+
+## Terminal startup and chrome
+
+- Native PTYs start with a blank grid and a distinct VSCodium Rust terminal identity. The shell owns the prompt. Shrinking a fresh viewport discards unused rows below the cursor and keeps the live prompt on screen.
+- The terminal tabs use a single compact strip, with an explicit shell picker and a context footer that shows a shortened path. The terminal uses slightly larger grid text.
+- A macOS zsh regression test seeded an Apple Terminal restore file and verified that opening the IDE PTY produced exactly one prompt, including after the first resize.
+
+## Clean workbench launch
+
+- Launching the app without a file or folder opens the default workbench with Explorer selected and the terminal and right sidebar closed. Startup leaves the saved workspace session available for an explicit reopen.
+- An explicit folder restores its own session. An explicit file opens directly. Regression tests cover both paths and a plain launch with a saved Source Control and terminal layout.
+
+## Ask, editor controls, and local note evidence
+
+- Ask uses the selected chat and skips the workspace's saved agent turns. A reply containing only tool protocol produces a notice. Agent Stop interrupts the model request, and repeated identical file writes leave the file untouched and end a stalled run.
+- Markdown opens in source mode. Editor and bottom-panel tabs scroll independently of their controls. Agent Edits compares the original and resulting snapshots, and reviewing an edit leaves the disk contents alone.
+- Local Kortex Ask resolves explicit wikilinks within the workspace. The Rust graph collects note links and backlinks and resolves conventional Rust module declarations with source-line evidence.
+- macOS checks passed 39 agent-loop tests, four note-graph tests, 20 native editor tests, 124 editor-core tests, and the native application build check. Live visual checks and live local-model verification remain pending.
+
+## Incremental editor line updates
+
+- Piece-table edits splice affected line strings and update offsets. GPUI consumes the delta for a single mutation and preserves the existing snapshot path for compound edits.
+- The editor-core suite passed 126 tests and the native editor suite passed 21. The debug-build 5,000-line workload with 500 edits and undo completed in 2.11 seconds. The release build and live editor checks remain pending.

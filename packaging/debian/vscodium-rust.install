@@ -2,3 +2,4 @@ debian/vscodium-rust.desktop usr/share/applications/
 debian/vscodium-rust.metainfo.xml usr/share/metainfo/
 debian/vscodium-ip-panel usr/bin/
 crates/engine/icons/icon.png usr/share/icons/hicolor/512x512/apps/vscodium-rust.png
+src-native/assets/fonts/licenses/*.txt usr/share/doc/vscodium-rust/font-licenses/

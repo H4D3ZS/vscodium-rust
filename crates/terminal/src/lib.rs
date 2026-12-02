@@ -6,7 +6,7 @@
 //!   output takes — so it is where the per-character locking, the UTF-8
 //!   corruption and the unbounded buffer lived.
 //!
-//! Depends only on std and core-kit; re-exported by the engine as `engine::domain::terminal`.
+//! Re-exported by the engine as `engine::domain::terminal`.
 
 pub mod vt;
 pub mod session;

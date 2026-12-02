@@ -1,3 +1,8 @@
+crates/editor/src/bracket_pairs.rs:compute_bracket_colorization
+crates/editor/src/lsp/client.rs:new
+crates/editor/src/snippets.rs:parse_snippet
+crates/editor/src/tokenizer.rs:is_keyword
+crates/editor/src/tokenizer.rs:tokenize_line_with_state
 crates/engine/src/domain/ai/engine/prompt.rs:get_endpoint
 crates/engine/src/domain/ai/engine/providers.rs:list_models
 crates/engine/src/domain/ai/engine/streaming.rs:single_shot_completion
@@ -11,12 +16,6 @@ crates/mobile-tools/src/vphone_cli.rs:start_capture
 crates/engine/src/domain/security/apex_orchestrator.rs:full_sweep
 crates/engine/src/domain/security/pentest_report.rs:render_web_pentest_report
 crates/engine/src/domain/services/readiness.rs:evaluate
-crates/engine/src/domain/shell/editor_engine/bracket_pairs.rs:compute_bracket_colorization
-crates/engine/src/domain/shell/editor_engine/lsp/client.rs:new
-crates/engine/src/domain/shell/editor_engine/lsp/detector.rs:detect_language_servers
-crates/engine/src/domain/shell/editor_engine/snippets.rs:parse_snippet
-crates/engine/src/domain/shell/editor_engine/tokenizer.rs:is_keyword
-crates/engine/src/domain/shell/editor_engine/tokenizer.rs:tokenize_line_with_state
 crates/engine/src/domain/tools/dispatch.rs:call_tool
 crates/engine/src/domain/tools/dispatch.rs:handle_apex_tool
 crates/engine/src/domain/tools/fs_tools.rs:run_command
@@ -48,7 +47,6 @@ crates/terminal/src/shell/exec.rs:spawn_external_chain
 crates/terminal/src/shell/expand.rs:expand_param
 crates/terminal/src/shell/lexer.rs:read_word
 crates/terminal/src/shell/lexer.rs:run
-crates/terminal/src/vt.rs:apply_csi
 src-native/src/app.rs:app_main
 src-native/src/app.rs:handle_key_event
 src-native/src/app.rs:new
@@ -64,7 +62,6 @@ src-native/src/editor/view.rs:render_monaco_line
 src-native/src/editor/view.rs:render_references_peek
 src-native/src/panels/agent_chat.rs:render_agent_chat_body
 src-native/src/panels/agent_chat.rs:render_chat_message
-src-native/src/panels/agent_chat.rs:render_fresh_agent_view
 src-native/src/panels/agent_chat.rs:render_mode_switcher
 src-native/src/panels/agent_chat.rs:render_model_picker
 src-native/src/panels/agent_studio.rs:render_agent_studio_workflows
@@ -129,10 +126,7 @@ src-native/src/panels/settings.rs:render_extensions_section
 src-native/src/panels/settings.rs:render_privacy_account_section
 src-native/src/panels/settings.rs:render_settings_page_view
 src-native/src/panels/specs.rs:render_specs_panel
-src-native/src/panels/terminal.rs:render_classic_stream_container
-src-native/src/panels/terminal.rs:render_terminal_toolbar
 src-native/src/panels/terminal.rs:render_warp_block
-src-native/src/panels/terminal.rs:render_warp_empty_hero
 src-native/src/panels/terminal.rs:render_warp_prompt_dock
 src-native/src/panels/test_explorer.rs:render_test_explorer_panel
 src-native/src/panels/trajectory.rs:render_trajectory_panel

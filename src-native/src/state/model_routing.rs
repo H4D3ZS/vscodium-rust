@@ -6,6 +6,7 @@ pub struct ModelState {
     pub agent_mode: String,
     pub agent_model: String,
     pub available: Vec<String>,
+    pub disk_models: std::collections::HashSet<String>,
     pub anthropic_key: String,
     pub openai_key: String,
     pub gemini_key: String,
@@ -60,6 +61,7 @@ impl ModelState {
                 }
             })
             .unwrap_or_default();
+        let disk_models = local_models.iter().cloned().collect();
         let mut available_models = local_models;
         for (label, key) in [
             ("Claude (Anthropic API)", &anthropic_api_key),
@@ -76,6 +78,7 @@ impl ModelState {
             agent_mode: "Agent".to_string(),
             agent_model: default_model.clone(),
             available: available_models,
+            disk_models,
             anthropic_key: anthropic_api_key,
             openai_key: openai_api_key,
             gemini_key: gemini_api_key,
@@ -144,6 +147,7 @@ impl HadesNativeState {
         self.chat.model_picker_open = !self.chat.model_picker_open;
         if self.chat.model_picker_open {
             self.chat.mode_picker_open = false;
+            self.chat.context_picker_open = false;
         }
     }
 
@@ -151,6 +155,7 @@ impl HadesNativeState {
         self.chat.mode_picker_open = !self.chat.mode_picker_open;
         if self.chat.mode_picker_open {
             self.chat.model_picker_open = false;
+            self.chat.context_picker_open = false;
         }
     }
 

@@ -119,6 +119,12 @@ pub fn render_specs_panel(
                         .child(
                             div()
                                 .text_xs()
+                                .cursor_text()
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                    this.state.layout.focused = crate::app_state::FocusedPanel::Composer;
+                                    window.focus(&this.focus_handle, cx);
+                                    cx.notify();
+                                }))
                                 .text_color(if state.specs_prompt.is_empty() {
                                     theme.text_subtle
                                 } else {

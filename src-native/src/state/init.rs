@@ -6,7 +6,15 @@ impl HadesNativeState {
     }
 
     pub fn with_initial_path(initial_path: Option<PathBuf>) -> Self {
-        let (resolved_root, has_workspace) = resolve_workspace_root(initial_path.clone());
+        Self::startup(initial_path, None)
+    }
+
+    fn startup(initial_path: Option<PathBuf>, session_dir: Option<PathBuf>) -> Self {
+        let initial_path = initial_path
+            .and_then(|path| std::path::absolute(path).ok())
+            .filter(|path| path.is_file() || path.is_dir());
+        let resolved_root = resolve_workspace_root(initial_path.as_deref());
+        let has_workspace = resolved_root.is_some();
         let root = resolved_root.unwrap_or_default();
         let restored_messages = if has_workspace && root.is_dir() {
             Self::load_persisted_kortex_messages(&root)
@@ -21,12 +29,13 @@ impl HadesNativeState {
             has_workspace,
             root,
         );
+        state.session_dir = session_dir;
         state.vsx.language_services.active_ext_host =
             Some(native_ext::language_host(&state.lang.ext_host));
         // git status is refreshed asynchronously by HadesAppView::new so startup
         // never blocks the UI thread on git subprocesses.
         state.load_persisted_state();
-        state.open_initial_file(initial_path);
+        state.open_launch_target(initial_path.as_deref());
         state
     }
 
@@ -83,7 +92,11 @@ impl HadesNativeState {
             debug: crate::panels::DebugState::default(),
             test_explorer: crate::panels::TestExplorerState::default(),
             markdown_preview: crate::panels::MarkdownPreviewState::default(),
-            run_configs: crate::panels::RunConfigsState::new(&root),
+            run_configs: if has_workspace {
+                crate::panels::RunConfigsState::new(&root)
+            } else {
+                crate::panels::RunConfigsState::default()
+            },
             ports: crate::panels::PortsState::default(),
             jobs: crate::panels::JobsState::default(),
             debug_console: crate::panels::DebugConsoleState::default(),
@@ -97,7 +110,11 @@ impl HadesNativeState {
             },
             outline: crate::panels::OutlineState::default(),
             keybindings: crate::panels::KeybindingsState::new(),
-            canvases: load_canvases(&root),
+            canvases: if has_workspace {
+                load_canvases(&root)
+            } else {
+                Vec::new()
+            },
             text_capture: TextFieldCapture::None,
             pending_tool_permission: None,
             terminal: TerminalState::default(),
@@ -133,25 +150,18 @@ impl HadesNativeState {
             agent_profiles::load(&agent_profiles::profiles_path(self.session_dir.as_deref()));
     }
 
-    /// Open the file the app was launched with, else restore the last session.
-    fn open_initial_file(&mut self, initial_path: Option<PathBuf>) {
-        if let Some(ref p) = initial_path {
-            if p.is_file() {
-                self.open_file(&p.to_string_lossy());
-                return;
+    /// A bare launch starts a fresh window. Explicit folders may restore their
+    /// own session, and explicit files open directly.
+    fn open_launch_target(&mut self, path: Option<&Path>) {
+        match path {
+            Some(path) if path.is_file() => self.open_file(&path.to_string_lossy()),
+            Some(path) => {
+                self.load_workspace_session(path);
             }
-        }
-        let restored = self.load_session();
-        if !restored && self.workspace.is_open && self.workspace.root.join("src-native").exists() {
-            let main_rs = self
-                .workspace
-                .root
-                .join("src-native")
-                .join("src")
-                .join("main.rs");
-            if main_rs.exists() {
-                self.open_file(&main_rs.to_string_lossy());
-            }
+            None => self.layout.right_open = false,
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

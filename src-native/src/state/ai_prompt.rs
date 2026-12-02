@@ -1,6 +1,6 @@
 use super::*;
 use ::engine::domain::ai::engine::types::{
-    AiRequest, ChatMessage as EngineMessage, MessageContent as EngineContent,
+    AiRequest, ChatMessage as EngineMessage, MessageContent as EngineContent, SOURCE_REVIEW_MODE,
 };
 
 const PLAN_APPROVAL_DIRECTIVE: &str = "MANDATORY WORKFLOW: before making any file modification, write an implementation_plan.md summarizing the change and WAIT for explicit user approval in chat. Do not call write_to_file or replace_file_content until the user approves the plan.";
@@ -19,14 +19,24 @@ impl HadesNativeState {
     /// Sends a prompt to the agent. Returns false when nothing was sent
     /// (empty prompt, or an agent turn is already running).
     pub fn send_ai_prompt(&mut self, prompt: &str) -> bool {
+        let source_review = self.models.agent_mode == SOURCE_REVIEW_MODE;
+        if source_review && (self.acp.is_active() || !self.workspace.is_open || !self.workspace.trusted) {
+            self.toast_manager.push_warning("Source Review requires the built-in agent and an open, trusted workspace.");
+            return false;
+        }
         if self.acp.is_active() {
-            return self.send_acp_prompt(prompt);
+            let sent = self.send_acp_prompt(prompt);
+            if sent {
+                self.chat.close_pickers();
+            }
+            return sent;
         }
         let trimmed = prompt.trim();
         if trimmed.is_empty() || self.chat.thinking {
             return false;
         }
 
+        self.chat.close_pickers();
         let mut user_msg = ChatMessage::user(trimmed.to_string());
         user_msg.timestamp = chrono::Local::now().format("%H:%M:%S").to_string();
         self.chat.messages.push(user_msg);
@@ -36,7 +46,7 @@ impl HadesNativeState {
         self.chat.thinking = true;
         self.chat.thinking_start = Some(std::time::Instant::now());
 
-        let preamble = self.build_context_preamble(trimmed);
+        let preamble = if source_review { String::new() } else { self.build_context_preamble(trimmed) };
         let engine_messages = self.build_engine_messages(&preamble);
         let engine = self.ensure_services().state.ai.engine.clone();
         // The Auto mode switch is the user's alone; the engine mirrors it per run.
@@ -192,6 +202,14 @@ impl HadesNativeState {
         if self.settings.require_plan_approval
             && self.models.agent_mode != "Chat"
             && self.models.agent_mode != "Ask"
+            && self.models.agent_mode != SOURCE_REVIEW_MODE
+            // Offensive-security modes act on the in-scope target directly; the
+            // coding "write a plan, wait for approval before editing" gate
+            // derails the agent into writing files/plans instead of attacking.
+            && !matches!(
+                self.models.agent_mode.as_str(),
+                "Security" | "BugBounty" | "Bug Bounty"
+            )
         {
             engine_messages.insert(
                 0,
@@ -222,7 +240,7 @@ impl HadesNativeState {
         }
         let (provider, inference_url) = self.resolve_ai_provider_and_url(&display_model);
         let mode = self.models.agent_mode.clone();
-        let is_chat = mode == "Chat" || mode == "Ask";
+        let is_chat = matches!(mode.as_str(), "Chat" | "Ask" | SOURCE_REVIEW_MODE);
 
         AiRequest {
             provider,

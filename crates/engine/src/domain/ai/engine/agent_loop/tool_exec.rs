@@ -183,7 +183,7 @@ impl Sentient {
                     let file_write_tools = ["write_to_file", "str_replace", "search_replace_edit", "patch_file_content", "apply_shadow_patch"];
                     if file_write_tools.contains(&tr.tool_name.as_str()) {
                         if let Ok(ref mut val) = tr.tool_result {
-                            if val["status"].as_str() == Some("success") {
+                            if val["status"].as_str() == Some("success") && val["changed"].as_bool() != Some(false) {
                                 let path = tr.tool_args_json["path"].as_str().unwrap_or("");
                                 if !path.is_empty() {
                                     // For Rust files: run cargo check and inject compiler errors so the
@@ -314,6 +314,11 @@ impl Sentient {
     }
 
     pub(crate) async fn track_edits(&self, st: &mut LoopState, tr: &mut ToolRun) -> Result<Flow> {
+        if tr.tool_name == "write_to_file"
+            && tr.tool_result.as_ref().is_ok_and(|v| v["changed"].as_bool() == Some(false))
+        {
+            return Ok(Flow::Next);
+        }
                     // Act→Verify gate: remember when an edit tool touched a code file so the
                     // completion check can run cargo check / typecheck before declaring done.
                     {

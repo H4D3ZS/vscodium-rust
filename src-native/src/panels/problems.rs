@@ -1,8 +1,10 @@
 use crate::app_state::HadesNativeState;
+use crate::editor::engine::decorations::DiagnosticSeverity as MarkerSeverity;
 use crate::panels::traits::BottomPanelTab;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
 pub struct DiagnosticItem {
@@ -45,84 +47,49 @@ impl Default for ProblemsState {
 }
 
 pub fn collect_all_diagnostics(state: &HadesNativeState) -> Vec<DiagnosticItem> {
-    let mut items = Vec::new();
-
-    // 1. From all open editor tabs (both primary and secondary)
-    for tab in state.editor.tabs.iter().chain(state.editor.secondary_tabs.iter()) {
-        for marker in &tab.model.diagnostics {
-            let src = if tab.path.ends_with(".rs") {
-                "rust-analyzer"
-            } else if tab.path.ends_with(".ts") || tab.path.ends_with(".tsx") {
-                "typescript"
-            } else {
-                "lsp"
-            };
-
-            items.push(DiagnosticItem {
-                severity: match marker.severity {
-                    crate::editor::engine::decorations::DiagnosticSeverity::Error => {
-                        DiagnosticSeverity::Error
-                    }
-                    crate::editor::engine::decorations::DiagnosticSeverity::Warning => {
-                        DiagnosticSeverity::Warning
-                    }
-                    crate::editor::engine::decorations::DiagnosticSeverity::Information => {
-                        DiagnosticSeverity::Info
-                    }
-                    crate::editor::engine::decorations::DiagnosticSeverity::Hint => {
-                        DiagnosticSeverity::Info
-                    }
-                },
-                message: marker.message.clone(),
-                file: tab.path.clone(),
-                line: marker.row + 1,
-                col: marker.start_col + 1,
-                source: src.to_string(),
-            });
-        }
-    }
-
-    // 2. From language services registry (LSP workspace diagnostics)
-    let ws_diags = state.vsx.language_services.get_all_diagnostics();
-    for (path, markers) in ws_diags {
-        let path_str = path.to_string_lossy().to_string();
-        if !state.editor.tabs.iter().any(|t| t.path == path_str)
-            && !state.editor.secondary_tabs.iter().any(|t| t.path == path_str)
-        {
-            let src = if path_str.ends_with(".rs") {
-                "rust-analyzer"
-            } else if path_str.ends_with(".ts") || path_str.ends_with(".tsx") {
-                "typescript"
-            } else {
-                "lsp"
-            };
-
-            for marker in markers {
-                items.push(DiagnosticItem {
-                    severity: match marker.severity {
-                        crate::editor::engine::decorations::DiagnosticSeverity::Error => {
-                            DiagnosticSeverity::Error
-                        }
-                        crate::editor::engine::decorations::DiagnosticSeverity::Warning => {
-                            DiagnosticSeverity::Warning
-                        }
-                        crate::editor::engine::decorations::DiagnosticSeverity::Information => {
-                            DiagnosticSeverity::Info
-                        }
-                        crate::editor::engine::decorations::DiagnosticSeverity::Hint => {
-                            DiagnosticSeverity::Info
-                        }
-                    },
-                    message: marker.message,
-                    file: path_str.clone(),
-                    line: marker.row + 1,
-                    col: marker.start_col + 1,
-                    source: src.to_string(),
-                });
+    let language_services = &state.vsx.language_services;
+    let mut diagnostics = language_services.get_all_diagnostics();
+    if let Ok(lsp) = state.lang.lsp.lock() {
+        for client in lsp.clients.values() {
+            if language_services
+                .active_lsp
+                .as_ref()
+                .is_some_and(|active| std::sync::Arc::ptr_eq(active, client))
+            {
+                continue;
+            }
+            for (path, markers) in client.get_all_diagnostics() {
+                diagnostics.entry(path).or_default().extend(markers);
             }
         }
     }
+    for tab in state.editor.tabs.iter().chain(&state.editor.secondary_tabs) {
+        if !tab.model.diagnostics.is_empty() {
+            let path = std::path::absolute(&tab.path).unwrap_or_else(|_| PathBuf::from(&tab.path));
+            diagnostics
+                .entry(path)
+                .or_insert_with(|| tab.model.diagnostics.clone());
+        }
+    }
 
+    let mut items = Vec::new();
+    for (path, markers) in diagnostics {
+        let file = path.to_string_lossy();
+        for marker in markers {
+            items.push(DiagnosticItem {
+                severity: match marker.severity {
+                    MarkerSeverity::Error => DiagnosticSeverity::Error,
+                    MarkerSeverity::Warning => DiagnosticSeverity::Warning,
+                    MarkerSeverity::Information | MarkerSeverity::Hint => DiagnosticSeverity::Info,
+                },
+                message: marker.message,
+                file: file.to_string(),
+                line: marker.row + 1,
+                col: marker.start_col + 1,
+                source: marker.source,
+            });
+        }
+    }
     items
 }
 
@@ -577,4 +544,3 @@ impl BottomPanelTab for ProblemsPanel {
             .into_any_element()
     }
 }
-

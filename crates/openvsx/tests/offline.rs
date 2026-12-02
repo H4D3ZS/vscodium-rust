@@ -35,7 +35,23 @@ fn fake_vsix() -> Vec<u8> {
         w.write_all(body).unwrap();
     };
     put("extension/package.json", plain, br#"{"name":"fake-ls","publisher":"Acme","version":"1.0.0",
-        "contributes":{"languages":[{"id":"fake","extensions":[".fk"],"configuration":"./lc.json"}]}}"#);
+        "contributes":{"languages":[{"id":"fake","extensions":[".fk"],"configuration":"./lc.json"}],
+        "themes":[{"id":"moon","label":"Moon","uiTheme":"vs-dark","path":"./themes/moon.json"}],
+        "snippets":[{"path":"./shared.code-snippets"}]}}"#);
+    put("extension/shared.code-snippets", plain, br#"{
+        // JSONC and multiple prefixes
+        "Widget": {"scope": "fake, rust", "prefix": ["widget", "wdg"],
+            "body": ["Widget(", "  ${1:child}", ")$0"],},
+        "Global": {"prefix": "todo", "body": "TODO: $0"},
+    }"#);
+    put("extension/base.json", plain, br##"{"colors":{"editor.background":"#111","sideBar.background":"#1234"}}"##);
+    put("extension/themes/moon.json", plain, br##"{
+        // inherit relative to this file
+        "include":"../base.json",
+        "colors":{"editor.background":"#212223"},
+        "tokenColors":[{"scope":["keyword","storage.type"],"settings":{"foreground":"#ABC"}},],
+        "semanticTokenColors":{"type":{"foreground":"#103060FF"}},
+    }"##);
     put("extension/lc.json", plain, b"{ // c\n \"comments\": {\"lineComment\": \"#\"}, }");
     put("extension/server/fake-ls", exe, b"\xcf\xfa\xed\xfe\x00\x00\x00\x00");
     put("extension/../escape.txt", plain, b"x");
@@ -72,6 +88,13 @@ fn install_verifies_extracts_and_gates_launch() {
     let e = install(&c, cache.path(), "acme.fake-ls", &InstallOpts { host: "darwin-arm64".into(), ..Default::default() }).unwrap();
     assert_eq!((e.platform.as_str(), e.publisher.as_str()), ("universal", "Acme"));
     assert!(!cache.path().join("escape.txt").exists());
+    let themes = openvsx::themes::installed_themes(cache.path());
+    assert_eq!(themes[0].key, "vsix/acme.fake-ls/moon");
+    let theme = themes[0].load().unwrap();
+    assert_eq!(theme.workbench["editor.background"], 0x212223ff);
+    assert_eq!(theme.workbench["sideBar.background"], 0x11223344);
+    assert_eq!(theme.syntax["keyword"], 0xaabbccff);
+    assert_eq!(theme.semantic["type"], 0x103060ff);
 
     let none = |_: &str| None;
     let loaded = load_all(cache.path(), &Registry::default(), &none);
@@ -90,6 +113,7 @@ fn install_verifies_extracts_and_gates_launch() {
     store.set_enabled("acme.fake-ls", false).unwrap();
     store.save(cache.path()).unwrap();
     assert!(approved_servers(&load_all(cache.path(), &Registry::default(), &none)).is_empty());
+    assert!(openvsx::themes::installed_themes(cache.path()).is_empty());
 }
 
 #[test]
@@ -104,6 +128,35 @@ fn sha_mismatch_and_size_cap_are_refused() {
     let ok = Client::new(Fake(registry_for(&vsix, &hex(&vsix), vsix.len() as u64)));
     let small = InstallOpts { max_bytes: 10, ..Default::default() };
     assert!(matches!(install(&ok, cache.path(), "acme.fake-ls", &small), Err(Error::TooLarge(_))));
+}
+
+#[test]
+fn installed_snippets_follow_enable_disable_and_uninstall() {
+    let vsix = fake_vsix();
+    let client = Client::new(Fake(registry_for(&vsix, &hex(&vsix), vsix.len() as u64)));
+    let cache = tempfile::tempdir().unwrap();
+    let root = cache.path();
+    install(&client, root, "acme.fake-ls", &InstallOpts::default()).unwrap();
+
+    let mut store = Store::load(root);
+    let active = || openvsx::installed::enabled_manifests(root);
+    let installed = active();
+    let (_, dir, manifest) = &installed[0];
+    let snippets = openvsx::snippets::load(dir, &manifest.snippets[0]).unwrap();
+    let widget = snippets.iter().find(|item| item.prefixes[0] == "widget").unwrap();
+    assert_eq!(widget.languages, ["fake", "rust"]);
+    assert_eq!(widget.prefixes, ["widget", "wdg"]);
+    assert_eq!(widget.body, "Widget(\n  ${1:child}\n)$0");
+    assert!(snippets.iter().any(|item| item.languages.is_empty() && item.prefixes == ["todo"]));
+
+    store.set_enabled("acme.fake-ls", false).unwrap();
+    store.save(root).unwrap();
+    assert!(active().is_empty());
+    store.set_enabled("acme.fake-ls", true).unwrap();
+    store.save(root).unwrap();
+    assert_eq!(active().len(), 1);
+    store.uninstall(root, "acme.fake-ls").unwrap();
+    assert!(active().is_empty());
 }
 
 #[test]

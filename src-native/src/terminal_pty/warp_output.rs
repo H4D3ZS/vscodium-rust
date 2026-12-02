@@ -1,7 +1,7 @@
 //! Turns a Warp block's raw PTY bytes into capped logical lines.
 
 use crate::domain::terminal::{MAX_BLOCK_BYTES, MAX_BLOCK_LINES, MAX_BLOCK_LINE_BYTES};
-use core_kit::CappedLines;
+use core_kit::{text::clip, CappedLines};
 use std::time::{Duration, Instant};
 
 /// Minimum spacing between live snapshots of one block.
@@ -39,9 +39,17 @@ impl Default for WarpOutput {
 
 impl WarpOutput {
     pub fn feed(&mut self, bytes: &[u8]) {
-        let mut data = std::mem::take(&mut self.tail);
-        data.extend_from_slice(bytes);
-        let mut rest = data.as_slice();
+        if self.tail.is_empty() {
+            self.push_bytes(bytes);
+        } else {
+            let mut data = std::mem::take(&mut self.tail);
+            data.extend_from_slice(bytes);
+            self.push_bytes(&data);
+        }
+        self.dirty = true;
+    }
+
+    fn push_bytes(&mut self, mut rest: &[u8]) {
         loop {
             let error = match std::str::from_utf8(rest) {
                 Ok(text) => {
@@ -60,25 +68,36 @@ impl WarpOutput {
             self.push_text("\u{FFFD}");
             rest = &invalid[bad..];
         }
-        self.dirty = true;
     }
 
     fn push_text(&mut self, text: &str) {
-        for ch in text.chars() {
-            match ch {
-                '\n' => self.end_line(),
-                '\r' => self.rewrite = true,
-                _ => {
-                    if std::mem::take(&mut self.rewrite) {
-                        self.current.clear();
-                    }
-                    if self.current.len() + ch.len_utf8() > MAX_BLOCK_LINE_BYTES {
-                        self.end_line();
-                    }
-                    self.current.push(ch);
+        for segment in text.split_inclusive(['\n', '\r']) {
+            let (body, terminator) = match segment.as_bytes().last().copied() {
+                Some(end @ (b'\n' | b'\r')) => (&segment[..segment.len() - 1], end),
+                _ => (segment, 0),
+            };
+            if !body.is_empty() {
+                if std::mem::take(&mut self.rewrite) {
+                    self.current.clear();
                 }
+                self.push_run(body);
+            }
+            match terminator {
+                b'\n' => self.end_line(),
+                b'\r' => self.rewrite = true,
+                _ => {}
             }
         }
+    }
+
+    fn push_run(&mut self, mut text: &str) {
+        while text.len() > MAX_BLOCK_LINE_BYTES - self.current.len() {
+            let prefix = clip(text, MAX_BLOCK_LINE_BYTES - self.current.len());
+            self.current.push_str(prefix);
+            self.end_line();
+            text = &text[prefix.len()..];
+        }
+        self.current.push_str(text);
     }
 
     fn end_line(&mut self) {
@@ -161,6 +180,19 @@ mod tests {
         assert!(out.current.len() <= MAX_BLOCK_LINE_BYTES);
         let kept: usize = out.finish().iter().map(String::len).sum();
         assert!(kept <= MAX_BLOCK_BYTES, "kept {kept}");
+    }
+
+    #[test]
+    fn multibyte_glyph_at_line_cap_and_crlf_survive_separate_reads() {
+        let mut out = WarpOutput::default();
+        let prefix = "a".repeat(MAX_BLOCK_LINE_BYTES - 1);
+        out.feed(prefix.as_bytes());
+        let glyph = "月".as_bytes();
+        out.feed(&glyph[..1]);
+        out.feed(&glyph[1..]);
+        out.feed(b"\r");
+        out.feed(b"\n");
+        assert_eq!(out.finish(), [prefix, "月".into()]);
     }
 
     #[test]

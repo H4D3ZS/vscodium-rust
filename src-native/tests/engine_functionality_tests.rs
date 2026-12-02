@@ -1076,3 +1076,19 @@ fn test_lsp_uri_and_edit_parsing() {
     assert_eq!(syms[0].children[0].kind, SymbolKind::Method);
 }
 
+
+#[test]
+fn standard_task_options_and_default_group_survive_parsing() {
+    let tasks = parse_tasks_json(r#"{
+        "tasks": [
+            {"label":"broken", "command":3},
+            {"label":"Build", "type":"process", "command":"cargo", "args":["check"],
+             "options":{"cwd":"${workspaceFolder}/backend"},
+             "group":{"kind":"build","isDefault":true}}
+        ]
+    }"#);
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].cwd.as_deref(), Some("${workspaceFolder}/backend"));
+    assert_eq!(tasks[0].group.as_deref(), Some("build"));
+    assert!(tasks[0].is_default);
+}

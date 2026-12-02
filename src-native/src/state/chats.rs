@@ -33,6 +33,7 @@ pub struct ChatState {
     pub continuous: bool,
     pub model_picker_open: bool,
     pub mode_picker_open: bool,
+    pub context_picker_open: bool,
     pub expanded_thoughts: std::collections::HashSet<usize>,
     pub live_thought_expanded: bool,
     pub copied_msg_idx: Option<usize>,
@@ -352,6 +353,7 @@ impl HadesNativeState {
     }
 
     pub fn clear_chat(&mut self) {
+        self.chat.close_pickers();
         self.chat.messages.clear();
         self.status_message = "Chat history cleared.".to_string();
     }
@@ -368,6 +370,14 @@ impl Default for TrajectoryState {
 }
 
 impl ChatState {
+    pub(crate) fn close_pickers(&mut self) -> bool {
+        let open = self.context_picker_open || self.mode_picker_open || self.model_picker_open;
+        self.context_picker_open = false;
+        self.mode_picker_open = false;
+        self.model_picker_open = false;
+        open
+    }
+
     /// A fresh chat with one thread seeded from the restored `messages`.
     pub fn new(messages: Vec<ChatMessage>) -> Self {
         let initial_thread = AgentThread {
@@ -393,6 +403,7 @@ impl ChatState {
             continuous: false,
             model_picker_open: false,
             mode_picker_open: false,
+            context_picker_open: false,
             expanded_thoughts: std::collections::HashSet::new(),
             live_thought_expanded: false,
             copied_msg_idx: None,

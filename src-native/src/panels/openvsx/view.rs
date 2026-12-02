@@ -2,9 +2,9 @@
 
 use super::{actions, panel, Row};
 use crate::app_state::HadesNativeState;
+use crate::panels::extensions::{format_downloads, format_rating};
 use crate::theme::Theme;
 use crate::HadesAppView;
-use ::engine::domain::shell::editor_engine::lsp::ext_servers;
 use gpui_kit::gpui::*;
 
 fn button(label: &str, color: Rgba, theme: &Theme) -> Div {
@@ -22,100 +22,225 @@ fn button(label: &str, color: Rgba, theme: &Theme) -> Div {
         .child(label.to_string())
 }
 
-pub fn render(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
+pub fn render_marketplace(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    use crate::ui::icons::{icon_12, IconName};
+
     let theme = &state.theme;
     let p = panel();
-    let query = state.vsx.search_query.trim().to_string();
-    let mut root = div().flex().flex_col().gap_2().mt_2().p_2().rounded(px(4.0)).bg(theme.bg_raised).child(
-        div().flex().flex_col().gap_0p5()
-            .child(div().text_xs().font_weight(FontWeight::BOLD).text_color(theme.accent).child("VS CODE (OPEN VSX)"))
-            .child(div().text_xs().text_color(theme.text_subtle).child(
-                "Language servers only: no extension JS runs, and nothing starts until you approve its command.",
-            )),
-    );
+    let searched = p.searched_query.as_deref();
+    let action_status = if p.busy.is_empty() {
+        &p.message
+    } else {
+        &p.busy
+    };
+    let title = if searched.is_some() {
+        "Search results"
+    } else {
+        "Suggested language tools"
+    };
 
-    root = root.child(
-        button("Search Open VSX with the query above", theme.accent, theme).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |_this, _e, window, cx| {
-                if query.is_empty() {
-                    panel().message =
-                        "Type a search above first, or pick a known language server below.".into();
-                    cx.notify();
-                } else {
-                    actions::search(window, cx, query.clone());
-                }
-            }),
-        ),
-    );
-    if !p.busy.is_empty() || !p.message.is_empty() {
-        let text = if p.busy.is_empty() {
-            p.message.clone()
-        } else {
-            p.busy.clone()
-        };
-        root = root.child(div().text_xs().text_color(theme.status_yellow).child(text));
-    }
-
-    // Search hits first, then the known-server table as quick picks.
-    let mut ids: Vec<String> = p.results.iter().map(|r| r.id().to_lowercase()).collect();
-    for known in ext_servers::registry(&ext_servers::cache_dir()).ids() {
-        if !ids.iter().any(|i| i == known) {
-            ids.push(known.to_string());
-        }
-    }
-    let installed: Vec<String> = p.rows.iter().map(|r| r.id.clone()).collect();
-    root = root.child(
-        div()
-            .text_xs()
-            .text_color(theme.text_muted)
-            .child("AVAILABLE"),
-    );
-    for id in ids.into_iter().filter(|i| !installed.contains(i)).take(16) {
-        let label = p
-            .results
+    let rows: Vec<_> = if searched.is_some() {
+        p.results
             .iter()
-            .find(|r| r.id().eq_ignore_ascii_case(&id))
-            .map_or(String::new(), |r| {
-                format!(
-                    "{} - {}",
-                    r.version,
-                    r.display_name.clone().unwrap_or_default()
+            .map(|entry| {
+                let name = entry
+                    .display_name
+                    .as_deref()
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(&entry.name);
+                let mut details = entry.namespace.clone();
+                if entry.download_count > 0 {
+                    details.push_str(&format!(
+                        " · {} downloads",
+                        format_downloads(entry.download_count)
+                    ));
+                }
+                if let Some(rating) = entry.average_rating.filter(|rating| *rating > 0.0) {
+                    details.push_str(&format!(" · ★ {}", format_rating(rating)));
+                }
+                package_row(
+                    entry.id(),
+                    name,
+                    entry.description.as_deref(),
+                    details,
+                    state,
+                    &p.rows,
+                    cx,
                 )
-            });
-        root = root.child(
+            })
+            .collect()
+    } else {
+        p.known_ids
+            .iter()
+            .take(16)
+            .filter_map(|id| {
+                let (publisher, name) = id.split_once('.')?;
+                Some(package_row(
+                    id.clone(),
+                    name,
+                    None,
+                    publisher.to_owned(),
+                    state,
+                    &p.rows,
+                    cx,
+                ))
+            })
+            .collect()
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .gap_1()
+        .child(
             div()
                 .flex()
-                .flex_row()
                 .items_center()
-                .gap_2()
+                .gap_1p5()
+                .px_1()
+                .py_1()
+                .child(icon_12(IconName::Package, theme.accent))
                 .child(
                     div()
-                        .flex_1()
                         .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
-                        .child(format!("{id} {label}")),
-                )
-                .child(button("Install", theme.accent, theme).on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener({
-                        let id = id.clone();
-                        move |_this, _e, window, cx| actions::install_ext(window, cx, id.clone())
-                    }),
-                )),
-        );
-    }
+                        .child(title),
+                ),
+        )
+        .children((!action_status.is_empty()).then(|| {
+            div()
+                .px_1()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(action_status.clone())
+        }))
+        .children(p.searching.then(|| {
+            div()
+                .px_1()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child("Searching Open VSX…")
+        }))
+        .children((!p.search_message.is_empty()).then(|| {
+            div()
+                .px_1()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(p.search_message.clone())
+        }))
+        .children(rows)
+}
 
-    root = root.child(
-        div()
-            .text_xs()
-            .text_color(theme.text_muted)
-            .child(format!("INSTALLED ({})", p.rows.len())),
-    );
-    for row in p.rows.iter() {
-        root = root.child(render_row(row, theme, cx));
-    }
-    root
+fn package_row(
+    id: String,
+    name: &str,
+    description: Option<&str>,
+    details: String,
+    state: &HadesNativeState,
+    rows: &[Row],
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    use crate::ui::icons::{icon_14, IconName};
+
+    let theme = &state.theme;
+    let installed = rows.iter().any(|row| row.id.eq_ignore_ascii_case(&id))
+        || state
+            .vsx
+            .installed
+            .iter()
+            .any(|manifest| manifest.id().eq_ignore_ascii_case(&id));
+    div()
+        .flex()
+        .items_start()
+        .gap_2()
+        .min_w_0()
+        .px_1()
+        .py_1p5()
+        .border_b_1()
+        .border_color(theme.border_subtle)
+        .child(
+            div()
+                .flex_shrink_0()
+                .pt_0p5()
+                .child(icon_14(IconName::Package, theme.accent)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.text_primary)
+                        .child(name.to_owned()),
+                )
+                .children(description.map(|text| {
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(text.to_owned())
+                }))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.text_subtle)
+                        .child(details),
+                ),
+        )
+        .child(if installed {
+            div()
+                .text_xs()
+                .text_color(theme.text_subtle)
+                .child("Installed")
+                .into_any_element()
+        } else {
+            button("Install", theme.accent, theme)
+                .flex_shrink_0()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |_, _, window, cx| {
+                        actions::install_ext(window, cx, id.clone());
+                    }),
+                )
+                .into_any_element()
+        })
+}
+
+pub fn render_installed(
+    state: &HadesNativeState,
+    cx: &mut Context<HadesAppView>,
+) -> impl IntoElement {
+    let theme = &state.theme;
+    let p = panel();
+    div()
+        .flex()
+        .flex_col()
+        .gap_1p5()
+        .children(
+            (p.rows.is_empty() && state.vsx.installed.is_empty()).then(|| {
+                div()
+                    .p_2()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .child("No extensions installed")
+            }),
+        )
+        .children(p.rows.iter().map(|row| render_row(row, theme, cx)))
 }
 
 fn render_row(row: &Row, theme: &Theme, cx: &mut Context<HadesAppView>) -> impl IntoElement {
@@ -155,7 +280,7 @@ fn render_row(row: &Row, theme: &Theme, cx: &mut Context<HadesAppView>) -> impl 
                 .child(format!("command: {cmd}")),
         );
     }
-    let mut btns = div().flex().flex_row().gap_2();
+    let mut btns = div().flex().flex_row().flex_wrap().gap_2();
     if let (true, Some(cmd)) = (row.awaiting_approval && row.enabled, cmd) {
         btns = btns.child(
             button("Approve and run server", theme.status_green, theme).on_mouse_down(

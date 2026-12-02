@@ -1,0 +1,66 @@
+[
+  {
+    "name": "line_length",
+    "input": "back\nband\nblah\nbuck\nburp\ndeck\ndrill\nduck\ngrand\nhello\nhelp\npuck\nquill\ntrill\nzebra",
+    "expected": {
+      "keepOnlyDuplicateLines": "",
+      "keepOnlyNotDuplicateLines": "back\nband\nblah\nbuck\nburp\ndeck\ndrill\nduck\ngrand\nhello\nhelp\npuck\nquill\ntrill\nzebra",
+      "removeDuplicateLines": "back\nband\nblah\nbuck\nburp\ndeck\ndrill\nduck\ngrand\nhello\nhelp\npuck\nquill\ntrill\nzebra",
+      "sortLines": "back\nband\nblah\nbuck\nburp\ndeck\ndrill\nduck\ngrand\nhello\nhelp\npuck\nquill\ntrill\nzebra",
+      "sortLinesLineLength": "back\nband\nblah\nbuck\nburp\ndeck\nduck\nhelp\npuck\ndrill\ngrand\nhello\nquill\ntrill\nzebra",
+      "sortLinesLineLengthReverse": "drill\ngrand\nhello\nquill\ntrill\nzebra\nback\nband\nblah\nbuck\nburp\ndeck\nduck\nhelp\npuck",
+      "sortLinesReverse": "zebra\ntrill\nquill\npuck\nhelp\nhello\ngrand\nduck\ndrill\ndeck\nburp\nbuck\nblah\nband\nback",
+      "sortLinesUnique": "back\nband\nblah\nbuck\nburp\ndeck\ndrill\nduck\ngrand\nhello\nhelp\npuck\nquill\ntrill\nzebra",
+      "sortLinesVariableLength": "back\nband\nblah\nbuck\nburp\ndeck\nduck\nhelp\npuck\ndrill\ngrand\nhello\nquill\ntrill\nzebra",
+      "sortLinesVariableLengthReverse": "drill\ngrand\nhello\nquill\ntrill\nzebra\nback\nband\nblah\nbuck\nburp\ndeck\nduck\nhelp\npuck"
+    }
+  },
+  {
+    "name": "shuffled_lowercase",
+    "input": "cc\nd\naa\nc\nb\nbb\na\ndd\ndd",
+    "expected": {
+      "keepOnlyDuplicateLines": "dd",
+      "keepOnlyNotDuplicateLines": "cc\nd\naa\nc\nb\nbb\na",
+      "removeDuplicateLines": "cc\nd\naa\nc\nb\nbb\na\ndd",
+      "sortLines": "a\naa\nb\nbb\nc\ncc\nd\ndd\ndd",
+      "sortLinesLineLength": "d\nc\nb\na\ncc\naa\nbb\ndd\ndd",
+      "sortLinesLineLengthReverse": "cc\naa\nbb\ndd\ndd\nd\nc\nb\na",
+      "sortLinesReverse": "dd\ndd\nd\ncc\nc\nbb\nb\naa\na",
+      "sortLinesUnique": "a\naa\nb\nbb\nc\ncc\nd\ndd",
+      "sortLinesVariableLength": "d\nc\nb\na\ncc\naa\nbb\ndd\ndd",
+      "sortLinesVariableLengthReverse": "cc\naa\nbb\ndd\ndd\nd\nc\nb\na"
+    }
+  },
+  {
+    "name": "unicode",
+    "input": "012345\n0123456789\n𝟘𝟙𝟚𝟛",
+    "expected": {
+      "keepOnlyDuplicateLines": "",
+      "keepOnlyNotDuplicateLines": "012345\n0123456789\n𝟘𝟙𝟚𝟛",
+      "removeDuplicateLines": "012345\n0123456789\n𝟘𝟙𝟚𝟛",
+      "sortLines": "012345\n0123456789\n𝟘𝟙𝟚𝟛",
+      "sortLinesLineLength": "𝟘𝟙𝟚𝟛\n012345\n0123456789",
+      "sortLinesLineLengthReverse": "0123456789\n012345\n𝟘𝟙𝟚𝟛",
+      "sortLinesReverse": "𝟘𝟙𝟚𝟛\n0123456789\n012345",
+      "sortLinesUnique": "012345\n0123456789\n𝟘𝟙𝟚𝟛",
+      "sortLinesVariableLength": "𝟘𝟙𝟚𝟛\n012345\n0123456789",
+      "sortLinesVariableLengthReverse": "0123456789\n012345\n𝟘𝟙𝟚𝟛"
+    }
+  },
+  {
+    "name": "variables",
+    "input": "var test10 = 1;\nvar test2 = 1221134;\nvar test100 = 100;\nvar test2 = 1221134;",
+    "expected": {
+      "keepOnlyDuplicateLines": "var test2 = 1221134;",
+      "keepOnlyNotDuplicateLines": "var test10 = 1;\nvar test100 = 100;",
+      "removeDuplicateLines": "var test10 = 1;\nvar test2 = 1221134;\nvar test100 = 100;",
+      "sortLines": "var test10 = 1;\nvar test100 = 100;\nvar test2 = 1221134;\nvar test2 = 1221134;",
+      "sortLinesLineLength": "var test10 = 1;\nvar test100 = 100;\nvar test2 = 1221134;\nvar test2 = 1221134;",
+      "sortLinesLineLengthReverse": "var test2 = 1221134;\nvar test2 = 1221134;\nvar test100 = 100;\nvar test10 = 1;",
+      "sortLinesReverse": "var test2 = 1221134;\nvar test2 = 1221134;\nvar test100 = 100;\nvar test10 = 1;",
+      "sortLinesUnique": "var test10 = 1;\nvar test100 = 100;\nvar test2 = 1221134;",
+      "sortLinesVariableLength": "var test2 = 1221134;\nvar test2 = 1221134;\nvar test10 = 1;\nvar test100 = 100;",
+      "sortLinesVariableLengthReverse": "var test100 = 100;\nvar test10 = 1;\nvar test2 = 1221134;\nvar test2 = 1221134;"
+    }
+  }
+]

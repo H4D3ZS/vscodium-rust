@@ -191,3 +191,5 @@ impl Drop for SilentEmitGuard {
     }
 }
 
+pub const SOURCE_REVIEW_MODE: &str = "Source Review";
+

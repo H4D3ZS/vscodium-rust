@@ -23,8 +23,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         category: "View",
         shortcut: Some("Ctrl+J"),
         icon: IconName::PanelBottom,
-        handler: Arc::new(|view, _window, cx| {
-            view.state.layout.bottom_open = !view.state.layout.bottom_open;
+        handler: Arc::new(|view, window, cx| {
+            view.toggle_terminal_dock(window, cx);
             cx.notify();
         }),
     });
@@ -276,14 +276,28 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         shortcut: Some("Ctrl+W"),
         icon: IconName::X,
         handler: Arc::new(|view, window, cx| {
-            if let Some(idx) = view.state.editor.active_idx {
+            let editor = &view.state.editor;
+            if let Some(idx) = editor.active_secondary_idx.filter(|_| editor.is_split && editor.active_pane == 1) {
+                view.close_secondary_tab(idx, window, cx);
+            } else if let Some(idx) = editor.active_idx {
                 view.close_tab(idx, window, cx);
-                cx.notify();
             }
         }),
     });
 
     // ── Advanced Language & LSP Commands ──────────────────────────────────
+    registry.register(Command {
+        id: "editor.action.triggerParameterHints",
+        title: "Trigger Parameter Hints",
+        category: "Editor",
+        shortcut: Some("Ctrl+Shift+Space"),
+        icon: IconName::FileCode,
+        handler: Arc::new(|view, window, cx| {
+            view.focus_editor_pane(view.state.editor.active_pane, window, cx);
+            view.request_signature_help(window, cx);
+        }),
+    });
+
     registry.register(Command {
         id: "workbench.action.formatDocument",
         title: "Format Document",
@@ -375,9 +389,8 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         category: "View",
         shortcut: None,
         icon: IconName::X,
-        handler: Arc::new(|view, _window, cx| {
-            view.state.close_split_editor();
-            cx.notify();
+        handler: Arc::new(|view, window, cx| {
+            view.request_close_split_editor(window, cx);
         }),
     });
 
@@ -766,27 +779,7 @@ pub fn register_all_commands(registry: &mut CommandRegistry) {
         handler: Arc::new(|view, _window, cx| {
             view.state.set_activity(ActivityTab::Debug);
             view.state.layout.left_open = true;
-            if let Some(task) = view.state.run_configs.tasks.first().cloned() {
-                let ctx = crate::panels::run_configs::VarContext {
-                    workspace_folder: Some(view.state.workspace.root.to_string_lossy().to_string()),
-                    file: view.state.active_tab().map(|t| t.path.clone()),
-                    line_number: view.state.active_tab().map(|t| t.cursor_row + 1),
-                    selected_text: None,
-                    exec_path: std::env::current_exe()
-                        .ok()
-                        .map(|p| p.to_string_lossy().to_string()),
-                };
-                let cmd = crate::panels::run_configs::build_task_command(&task, &ctx);
-                view.execute_terminal_command(&cmd);
-                view.state.layout.bottom_open = true;
-                view.state
-                    .toast_manager
-                    .push_info(&format!("Running task: {}", task.label));
-            } else {
-                view.state
-                    .toast_manager
-                    .push_info("Open Run & Debug to configure tasks");
-            }
+            view.run_default_workspace_task();
             cx.notify();
         }),
     });

@@ -1,0 +1,19 @@
+[package]
+name = "editor"
+version = "0.1.0"
+description = "Editor document model and language services for VSCodium Rust"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+core-kit = { path = "../core" }
+dirs = "5"
+globset = "0.4"
+openvsx = { path = "../openvsx" }
+regex = "1.12.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.150"
+
+[dev-dependencies]
+tempfile = "3"

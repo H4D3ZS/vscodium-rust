@@ -10,3 +10,6 @@ publish = false
 sha2 = "0.10"
 serde_json = "1"
 extension-protocol = { path = "../crates/extension-protocol", features = ["package"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tempfile = "3"

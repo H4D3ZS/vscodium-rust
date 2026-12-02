@@ -9,12 +9,15 @@
 //!
 //! Tauri-independent: pure `std::process` + `which`, no UI dependency.
 
-use std::io::{BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, sync_channel, Receiver};
 
 use super::commands::CommandSpec;
+
+const PENDING_OUTPUT_LINES: usize = 256;
+const MAX_OUTPUT_LINE_BYTES: usize = 8 * 1024;
 
 /// Windows flag to spawn without flashing a console window (`CREATE_NO_WINDOW`).
 #[cfg(windows)]
@@ -32,7 +35,11 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// error from the spawn.
 pub fn resolve_program(program: &str, cwd: &Path) -> PathBuf {
     if program == "./gradlew" || program == "gradlew" {
-        let name = if cfg!(windows) { "gradlew.bat" } else { "gradlew" };
+        let name = if cfg!(windows) {
+            "gradlew.bat"
+        } else {
+            "gradlew"
+        };
         return cwd.join(name);
     }
     core_kit::runtime_env::which(program).unwrap_or_else(|_| PathBuf::from(program))
@@ -65,10 +72,10 @@ pub fn run_streaming(
     let stdout = child.stdout.take().expect("stdout piped");
     let stderr = child.stderr.take().expect("stderr piped");
 
-    let (tx, rx) = channel::<(String, bool)>();
+    let (tx, rx) = sync_channel(PENDING_OUTPUT_LINES);
     let tx_err = tx.clone();
-    let h_err = std::thread::spawn(move || pump(stderr, true, &tx_err));
-    let h_out = std::thread::spawn(move || pump(stdout, false, &tx));
+    let h_err = std::thread::spawn(move || pump(stderr, |line| tx_err.send((line, true)).is_ok()));
+    let h_out = std::thread::spawn(move || pump(stdout, |line| tx.send((line, false)).is_ok()));
 
     // Senders drop when both pump threads finish, ending this loop.
     for (line, is_err) in rx {
@@ -79,14 +86,48 @@ pub fn run_streaming(
     child.wait()
 }
 
-/// Read a child stream line by line into the channel until EOF or the receiver
-/// is gone.
-fn pump<R: std::io::Read>(reader: R, is_stderr: bool, tx: &Sender<(String, bool)>) {
-    for line in BufReader::new(reader).lines().map_while(Result::ok) {
-        if tx.send((line, is_stderr)).is_err() {
+/// Bound the memory used by a single line, including output with no newlines.
+/// Decode lossily so one undecodable byte cannot end the stream.
+fn pump(reader: impl Read, mut send: impl FnMut(String) -> bool) {
+    let mut reader = BufReader::new(reader);
+    let mut line = Vec::new();
+    let mut truncated = false;
+    loop {
+        let buf = match reader.fill_buf() {
+            Ok(buf) => buf,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        if buf.is_empty() {
+            if !line.is_empty() {
+                send(format_output_line(&line, truncated));
+            }
             break;
         }
+
+        let newline = buf.iter().position(|&byte| byte == b'\n');
+        let len = newline.unwrap_or(buf.len());
+        let retained = len.min(MAX_OUTPUT_LINE_BYTES - line.len());
+        line.extend_from_slice(&buf[..retained]);
+        truncated |= retained < len;
+        reader.consume(len + usize::from(newline.is_some()));
+
+        if newline.is_some() {
+            if !send(format_output_line(&line, truncated)) {
+                break;
+            }
+            line.clear();
+            truncated = false;
+        }
     }
+}
+
+fn format_output_line(bytes: &[u8], truncated: bool) -> String {
+    let mut line = String::from_utf8_lossy(bytes.strip_suffix(b"\r").unwrap_or(bytes)).into_owned();
+    if truncated {
+        line.push_str(" … [line truncated]");
+    }
+    line
 }
 
 /// A long-running dev server (Metro / Expo). Output is collected in a background
@@ -111,10 +152,14 @@ impl DevServer {
         let stderr = child.stderr.take().expect("stderr piped");
         let (tx, rx) = channel::<(String, bool)>();
         let tx_err = tx.clone();
-        std::thread::spawn(move || pump(stderr, true, &tx_err));
-        std::thread::spawn(move || pump(stdout, false, &tx));
+        std::thread::spawn(move || pump(stderr, |line| tx_err.send((line, true)).is_ok()));
+        std::thread::spawn(move || pump(stdout, |line| tx.send((line, false)).is_ok()));
 
-        Ok(Self { child, lines: rx, label })
+        Ok(Self {
+            child,
+            lines: rx,
+            label,
+        })
     }
 
     /// Drain all output produced since the last poll. Each item is
@@ -174,8 +219,7 @@ mod tests {
 
     #[test]
     fn unknown_program_falls_back_to_raw_name() {
-        let resolved =
-            resolve_program("definitely-not-a-real-tool-xyz", Path::new("."));
+        let resolved = resolve_program("definitely-not-a-real-tool-xyz", Path::new("."));
         assert_eq!(resolved, PathBuf::from("definitely-not-a-real-tool-xyz"));
     }
 
@@ -192,5 +236,25 @@ mod tests {
             captured.iter().any(|l| l.contains("hello-from-runner")),
             "expected echoed line, got {captured:?}"
         );
+    }
+
+    #[test]
+    fn output_preserves_later_lines_after_invalid_bytes_and_oversized_lines() {
+        let mut input = b"first\r\ninvalid \xff\n\n".to_vec();
+        input.extend(std::iter::repeat_n(b'x', MAX_OUTPUT_LINE_BYTES * 2));
+        input.extend_from_slice(b"\nafter\npartial");
+        let mut lines = Vec::new();
+        pump(input.as_slice(), |line| {
+            lines.push(line);
+            true
+        });
+
+        assert_eq!(lines.len(), 6);
+        assert_eq!(&lines[..3], &["first", "invalid �", ""]);
+        assert_eq!(
+            lines[3],
+            format!("{} … [line truncated]", "x".repeat(MAX_OUTPUT_LINE_BYTES))
+        );
+        assert_eq!(&lines[4..], &["after", "partial"]);
     }
 }

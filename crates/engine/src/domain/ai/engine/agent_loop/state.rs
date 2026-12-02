@@ -44,6 +44,7 @@ pub struct LoopState {
     pub prompt_demands_action: bool,
     pub mode_str: String,
     pub is_offensive_engagement: bool,
+    pub security_tools_requested: bool,
     pub is_chat_mode: bool,
     pub is_persistent_mode: bool,
     pub max_iterations: usize,

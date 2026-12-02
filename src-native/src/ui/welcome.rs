@@ -38,10 +38,13 @@ pub fn render_branded_welcome_screen(
         .flex_col()
         .items_center()
         .justify_start()
-        .size_full()
+        .w_full()
+        .flex_1()
+        .min_h_0()
         .bg(theme.bg_editor)
         .overflow_y_scroll()
-        .p_8()
+        .px_4()
+        .py_6()
         .child(
             div()
                 .flex()
@@ -57,43 +60,21 @@ pub fn render_branded_welcome_screen(
                         .flex_col()
                         .items_center()
                         .gap_3()
-                        // Authentic App Logo Badge
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .w(px(64.0))
-                                .h(px(64.0))
-                                .rounded_full()
-                                .bg(rgb(0x18181b))
-                                .border_2()
-                                .border_color(theme.border_subtle)
-                                .shadow(vec![
-                                    BoxShadow::new(px(0.), px(6.), theme.shadow_strong.into())
-                                        .blur_radius(px(18.)),
-                                    BoxShadow::new(px(0.), px(0.), rgb(0x007acc).into())
-                                        .blur_radius(px(16.)),
-                                ])
-                                .child(
-                                    img(get_app_icon())
-                                        .w(px(48.0))
-                                        .h(px(48.0)),
-                                ),
-                        )
-                        // Title
+                        .w_full()
+                        .text_center()
+                        .child(img(get_app_icon()).w(px(56.0)).h(px(56.0)))
                         .child(
                             div()
                                 .text_xl()
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xffffff))
-                                .child("VSCODIUM-RUST IDE")
-                                          // Subtitle Tagline
+                                .text_color(theme.text_primary)
+                                .child("VSCodium Rust"),
+                        )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(theme.text_muted)
-                                .child("High-Performance GPU-Accelerated Code Editor & Native AI Development Environment")
+                                .child("Native editor with local AI"),
                         )
                         // Quick Action Link (exact TypeScript UI parity)
                         .child(
@@ -109,8 +90,8 @@ pub fn render_branded_welcome_screen(
                                     this.state.layout.focused = crate::app_state::FocusedPanel::Composer;
                                     cx.notify();
                                 }))
-                                .child("Code with Agent · Ctrl+L")
-                        )
+                                .child("Code with Agent · Ctrl+L"),
+                        ),
                 )
                 // ── Workspace status from live state ──
                 .child(
@@ -162,7 +143,8 @@ pub fn render_branded_welcome_screen(
                         .map(|(icon, color, label, value)| {
                             div()
                                 .flex_1()
-                                .min_w(px(170.0))
+                                .flex_basis(px(128.0))
+                                .min_w_0()
                                 .p_3()
                                 .rounded(px(8.0))
                                 .bg(theme.bg_glass_card)
@@ -204,7 +186,8 @@ pub fn render_branded_welcome_screen(
                         .child(
                             div()
                                 .flex_1()
-                                .min_w(px(280.0))
+                                .flex_basis(px(280.0))
+                                .min_w_0()
                                 .flex()
                                 .flex_col()
                                 .gap_2()
@@ -309,7 +292,8 @@ pub fn render_branded_welcome_screen(
                         .child(
                             div()
                                 .flex_1()
-                                .min_w(px(280.0))
+                                .flex_basis(px(280.0))
+                                .min_w_0()
                                 .flex()
                                 .flex_col()
                                 .gap_2()
@@ -376,6 +360,8 @@ pub fn render_branded_welcome_screen(
                         .flex()
                         .flex_row()
                         .items_center()
+                        .flex_wrap()
+                        .gap_2()
                         .justify_between()
                         .w_full()
                         .pt_4()
@@ -428,7 +414,8 @@ pub fn render_branded_welcome_screen(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_4()
+                                .gap_3()
+                                .flex_wrap()
                                 .child(
                                     div()
                                         .text_xs()
@@ -449,6 +436,5 @@ pub fn render_branded_welcome_screen(
                                 )
                         )
                 )
-        )
         )
 }
