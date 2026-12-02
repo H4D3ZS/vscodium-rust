@@ -43,10 +43,10 @@ crates/terminal/src/shell/expand.rs 1072
 crates/terminal/src/shell/lexer.rs 1886
 crates/terminal/src/shell/parser.rs 1048
 crates/terminal/src/vt.rs 1543
-crates/engine/src/domain/tools/dispatch.rs 1252
+crates/engine/src/domain/tools/dispatch.rs 1195
 crates/engine/src/domain/tools/fs_tools.rs 2124
-crates/engine/src/domain/tools/schemas.rs 696
-crates/engine/src/domain/tools/security_tools.rs 1921
+crates/engine/src/domain/tools/schemas.rs 695
+crates/engine/src/domain/tools/security_tools.rs 1621
 crates/engine/src/domain/tools/workflow_tools.rs 651
 crates/engine/src/domain/workspace/ide_shell.rs 521
 crates/engine/src/domain/workspace/specs_db.rs 567

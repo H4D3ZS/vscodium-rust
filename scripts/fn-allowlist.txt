@@ -24,7 +24,7 @@ crates/engine/src/domain/tools/security_tools.rs:ai_vuln_hunt
 crates/engine/src/domain/tools/security_tools.rs:deep_security_audit
 crates/engine/src/domain/tools/security_tools.rs:resolve_vuln_tiers
 crates/engine/src/domain/tools/security_tools.rs:weaponize_env
-crates/engine/src/domain/tools/security_tools.rs:web_security_audit
+crates/engine/src/domain/tools/web_audit.rs:web_security_audit
 crates/engine/src/domain/tools/sentinel_tools.rs:handle_sentinel_tool
 crates/engine/src/domain/tools/web_tools.rs:perplexity_research
 crates/engine/src/domain/tools/websearch.rs:html_to_markdown

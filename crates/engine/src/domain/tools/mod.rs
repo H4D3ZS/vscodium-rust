@@ -32,3 +32,6 @@ pub mod workflow_tools;
 
 pub use registry::{AiTools, ToolDefinition};
 pub use shell::ShellTranslator;
+
+pub mod web_audit;
+pub mod web_offense;

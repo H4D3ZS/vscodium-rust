@@ -3,7 +3,8 @@
 //! local file (an APK/IPA inside the workspace) before any byte is read, and the
 //! target is never executed.
 
-use super::registry::AiTools;
+use super::registry::{AiTools, ToolDefinition};
+use super::schemas::{obj_schema, str_prop, td};
 use crate::domain::security::scope::file_target;
 use anyhow::Result;
 use serde_json::{json, Value};
@@ -48,4 +49,12 @@ fn scan(path: &Path) -> Result<mobhunt::models::ScanReport> {
             "mobhunt_scan expects an .apk or .ipa file (got '.{other}')"
         )),
     }
+}
+
+/// Tool schema for `mobhunt_scan`, chained into the global tool set.
+pub fn defs() -> Vec<ToolDefinition> {
+    vec![
+        td("mobhunt_scan", "Full static mobile-app security audit of an .apk or .ipa: SSL-pinning, WebView/JS bridges, deeplinks, crypto, hardcoded secrets, insecure storage, content providers, Flutter, SDK risk — findings carry CVSS and a 7-question submit gate. Scope-guarded to an approved file inside your workspace.",
+           obj_schema(&["path"], json!({ "path": str_prop("Path to the .apk or .ipa file to audit (must be inside your workspace)") }))),
+    ]
 }

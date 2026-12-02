@@ -3,7 +3,7 @@ use super::registry::{AiTools, ToolDefinition};
 use serde_json::json;
 
 /// Construct a ToolDefinition from name, description, and JSON schema.
-fn td(name: &str, desc: &str, schema: serde_json::Value) -> ToolDefinition {
+pub(crate) fn td(name: &str, desc: &str, schema: serde_json::Value) -> ToolDefinition {
     ToolDefinition {
         name: name.to_string(),
         description: desc.to_string(),
@@ -12,7 +12,7 @@ fn td(name: &str, desc: &str, schema: serde_json::Value) -> ToolDefinition {
 }
 
 /// Helper: build a JSON Schema object from required fields + properties object.
-fn obj_schema(required: &[&str], props: serde_json::Value) -> serde_json::Value {
+pub(crate) fn obj_schema(required: &[&str], props: serde_json::Value) -> serde_json::Value {
     let mut s = json!({ "type": "object", "properties": props });
     if !required.is_empty() {
         s.as_object_mut()
@@ -23,7 +23,7 @@ fn obj_schema(required: &[&str], props: serde_json::Value) -> serde_json::Value 
 }
 
 /// Helper: a simple string property.
-fn str_prop(desc: &str) -> serde_json::Value {
+pub(crate) fn str_prop(desc: &str) -> serde_json::Value {
     json!({ "type": "string", "description": desc })
 }
 
@@ -291,31 +291,8 @@ impl AiTools {
                obj_schema(&["path"], json!({ "path": str_prop("Target path") }))),
             td("sec_distro_inventory", "Inventory security-relevant files in the project.",
                obj_schema(&[], json!({}))),
-            td("mobhunt_scan", "Full static mobile-app security audit of an .apk or .ipa: SSL-pinning, WebView/JS bridges, deeplinks, crypto, hardcoded secrets, insecure storage, content providers, Flutter, SDK risk — findings carry CVSS and a 7-question submit gate. Scope-guarded to an approved file inside your workspace.",
-               obj_schema(&["path"], json!({ "path": str_prop("Path to the .apk or .ipa file to audit (must be inside your workspace)") }))),
             td("deep_security_audit", "Perform a deep security audit of the codebase.",
                obj_schema(&["path"], json!({ "path": str_prop("Directory to audit") }))),
-            td("web_security_audit", "Perform a web application security audit.",
-               obj_schema(&["url"], json!({ "url": str_prop("Target URL") }))),
-            td("http_intruder", "Parameterized brute-force / fuzz of one request (Burp-Intruder style): mark the injection point with § in the url/body/header, give a payload set, get back the results table with status/length anomalies flagged. Scope-guarded and per-call operator-approved — authorized in-scope targets only.",
-               obj_schema(&["url", "payloads"], json!({
-                   "method": str_prop("HTTP method (default GET)"),
-                   "url": str_prop("Target URL; put § where each payload substitutes, e.g. https://host/login?user=admin&pass=§"),
-                   "payloads": { "type": "array", "items": { "type": "string" }, "description": "Payload set substituted into §" },
-                   "headers": { "type": "object", "description": "Extra request headers (values may contain §)" },
-                   "body": str_prop("Request body (may contain §)"),
-                   "grep": str_prop("Flag responses whose body contains this substring"),
-                   "follow_redirects": { "type": "boolean" },
-                   "concurrency": { "type": "integer", "description": "Parallel requests 1-50 (default 10)" }
-               }))),
-            td("http_repeater", "Send one crafted HTTP request and get the full response back (status, headers, body) — the manual request workbench for probing/replaying. Scope-guarded; authorized in-scope targets only.",
-               obj_schema(&["url"], json!({
-                   "method": str_prop("HTTP method (default GET)"),
-                   "url": str_prop("Target URL"),
-                   "headers": { "type": "object", "description": "Request headers" },
-                   "body": str_prop("Request body"),
-                   "follow_redirects": { "type": "boolean" }
-               }))),
             td("ai_vuln_hunt", "AI-powered vulnerability hunting.",
                obj_schema(&["path"], json!({ "path": str_prop("Target path") }))),
             td("vega_dast_scan", "Run a DAST security scan.",
@@ -650,8 +627,6 @@ impl AiTools {
             // ── APEX Intelligence ──
             td("apex_red_team_scan", "Run APEX red team scan.",
                obj_schema(&["target"], json!({ "target": str_prop("Target") }))),
-            td("apex_scan_url", "Scan a URL with APEX.",
-               obj_schema(&["url"], json!({ "url": str_prop("URL") }))),
             td("apex_threat_anticipate", "Anticipate threats with APEX.",
                obj_schema(&["context"], json!({ "context": str_prop("Context") }))),
             td("apex_perf_optimize", "Optimize performance with APEX.",
@@ -698,6 +673,9 @@ impl AiTools {
             td("ag_list_tasks", "List all tasks.", obj_schema(&[], json!({}))),
         ];
         tools.extend(super::re_schemas::defs().into_iter().chain(super::kb_tools::defs()));
+        tools.extend(super::web_offense::defs());
+        tools.extend(super::web_audit::defs());
+        tools.extend(super::mobhunt_tools::defs());
         #[cfg(feature = "craft")] tools.extend(crate::domain::craft::tools::definitions());
         tools
     }
