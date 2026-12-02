@@ -86,7 +86,19 @@ impl HadesNativeState {
         let root = self.workspace_or_home();
         let idx = self.terminal.sessions.len() + 1;
         let portable_bash = ::engine::domain::workspace::ide_shell::resolve_git_bash_exe();
-        let target_shell = shell.unwrap_or(self.terminal.preferred_shell.as_str());
+        let requested = shell.unwrap_or(self.terminal.preferred_shell.as_str());
+        let lower = requested.to_ascii_lowercase();
+        // On Unix, never launch a Windows-only shell saved in settings; fall
+        // through to the platform default ($SHELL) in the empty-string branch.
+        let win_only = matches!(
+            lower.as_str(),
+            "wsl" | "wsl.exe" | "cmd" | "cmd.exe" | "pwsh" | "powershell" | "powershell.exe"
+        );
+        let target_shell = if win_only && !cfg!(windows) {
+            ""
+        } else {
+            lower.as_str()
+        };
         let (shell_cmd, title_shell) = match target_shell {
             "bash" | "sh" => {
                 if let Some(ref p) = portable_bash {
@@ -121,7 +133,9 @@ impl HadesNativeState {
                         (default_sh, title)
                     }
                 } else {
-                    (custom.to_string(), "custom")
+                    // A custom shell command/path: use the original, un-lowercased
+                    // string so a case-sensitive path is preserved.
+                    (requested.to_string(), "custom")
                 }
             }
         };

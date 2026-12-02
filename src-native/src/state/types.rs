@@ -151,7 +151,14 @@ fn default_telemetry() -> bool {
     false
 }
 fn default_shell() -> String {
-    "PowerShell".to_string()
+    let s = if cfg!(windows) {
+        "PowerShell"
+    } else if cfg!(target_os = "macos") {
+        "zsh"
+    } else {
+        "bash"
+    };
+    s.to_string()
 }
 fn default_auto_approve_terminal() -> bool {
     false

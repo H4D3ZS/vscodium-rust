@@ -1358,12 +1358,12 @@ fn render_warp_prompt_dock(
         state.scm.branch.clone()
     };
 
-    let shell_label = match state.terminal.preferred_shell.as_str() {
+    let shell_label = match state.terminal.preferred_shell.to_ascii_lowercase().as_str() {
         "bash" => if cfg!(windows) { "⚡ Git Bash (Portable)" } else { "⚡ Bash" },
         "zsh" => "⚡ Zsh",
         "sh" => "⚡ POSIX sh",
-        "powershell" => "❯ PowerShell 7",
-        _ => "cmd.exe",
+        "pwsh" | "powershell" => "❯ PowerShell 7",
+        _ => "⚡ Shell",
     };
 
     let quick_commands = state.workspace_quick_commands();
