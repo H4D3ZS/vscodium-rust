@@ -228,6 +228,23 @@ pub(crate) fn find_server_bin(roots: &[PathBuf]) -> Option<PathBuf> {
             ])
         })
         .or_else(installed_server)
+        .or_else(common_server_dirs)
+}
+
+/// Standard Unix install locations, checked last for when the app is launched
+/// from Finder / the Dock and so does not inherit the shell `PATH` (a Homebrew
+/// `/opt/homebrew/bin/llama-server` is still found). On Windows these paths do
+/// not exist, so this is a harmless no-op there.
+fn common_server_dirs() -> Option<PathBuf> {
+    [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/opt/local/bin",
+    ]
+    .iter()
+    .map(|d| PathBuf::from(d).join(SERVER_BIN))
+    .find(|p| p.is_file())
 }
 
 pub(crate) fn launch_args(model_file: &Path, is_bonsai: bool) -> Vec<String> {
