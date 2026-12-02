@@ -33,7 +33,8 @@ pub(crate) fn render_right_panel_tab_header(
 /// let the strip shrink and scroll instead of pushing the utilities off-panel.
 fn render_tab_strip(state: &HadesNativeState, cx: &mut Context<HadesAppView>) -> impl IntoElement {
     let theme = &state.theme;
-    let active_tab = state.layout.right_tab;
+    let advanced = state.settings.advanced_mode;
+    let active_tab = state.effective_right_tab();
     div()
         .id("right_panel_tabs")
         .flex()
@@ -56,6 +57,7 @@ fn render_tab_strip(state: &HadesNativeState, cx: &mut Context<HadesAppView>) ->
             ]
             .into_iter()
             .filter(|(t, _)| cfg!(feature = "craft") || *t != RightSidebarTab::Craft)
+            .filter(|(t, _)| advanced || *t == RightSidebarTab::AgentChat)
             .map(|(tab, label)| {
                 let is_sel = active_tab == tab;
                 div()

@@ -10,6 +10,7 @@ pub fn render_activity_bar(
 ) -> impl IntoElement {
     let theme = &state.theme;
     let active = state.layout.activity;
+    let advanced = state.settings.advanced_mode;
 
     let tabs = [
         (
@@ -109,6 +110,10 @@ pub fn render_activity_bar(
             "Automations: standing instructions that run on a schedule",
         ),
     ];
+    let visible_tabs: Vec<_> = tabs
+        .into_iter()
+        .filter(|(t, _, _)| advanced || t.is_core())
+        .collect();
 
     div()
         .flex()
@@ -128,7 +133,7 @@ pub fn render_activity_bar(
                 .items_center()
                 .w_full()
 
-                .children(tabs.into_iter().map(|(tab, icon_name, _tooltip)| {
+                .children(visible_tabs.into_iter().map(|(tab, icon_name, _tooltip)| {
                     let is_selected = active == tab && state.layout.left_open;
                     let icon_color = if is_selected {
                         theme.text_primary
@@ -201,6 +206,31 @@ pub fn render_activity_bar(
                 .items_center()
                 .w_full()
                 .gap_1()
+                // Explore more: reveal the advanced activity-bar + right-panel tools
+                .child({
+                    let color = if advanced {
+                        theme.accent
+                    } else {
+                        theme.text_subtle
+                    };
+                    div()
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .w_full()
+                        .h(px(40.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg_hover))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _event, _window, cx| {
+                                this.state.toggle_advanced_mode();
+                                cx.notify();
+                            }),
+                        )
+                        .child(icon_20(IconName::LayoutGrid, color))
+                })
                 // Account Profile
                 .child(
                     div()

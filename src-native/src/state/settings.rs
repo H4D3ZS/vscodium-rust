@@ -25,6 +25,9 @@ pub struct SettingsState {
     pub apex_engine_models: std::collections::HashMap<String, String>,
     /// When false, an empty workspace shows the editor instead of the welcome screen.
     pub show_welcome_on_startup: bool,
+    /// When false (default), the activity bar and the right panel show only the
+    /// core VS Code-style set; the rest is revealed by the "Explore more" toggle.
+    pub advanced_mode: bool,
     /// Auto-save policy; when `AfterDelay`, the active tab saves ~1s after it
     /// became dirty. `auto_save_dirty_since_ms` tracks the first dirty tick.
     pub auto_save: AutoSaveMode,
@@ -212,6 +215,24 @@ impl HadesNativeState {
         self.settings.show_welcome_on_startup
     }
 
+    /// Flip between the simple (core-only) and advanced (everything) UI, and
+    /// persist it. Drives which activity-bar icons and right-panel tabs show.
+    pub fn toggle_advanced_mode(&mut self) -> bool {
+        self.settings.advanced_mode = !self.settings.advanced_mode;
+        self.save_preferences();
+        self.settings.advanced_mode
+    }
+
+    /// The right-panel tab to actually show: the stored one in advanced mode,
+    /// else always Chat, so simple mode never lands on a hidden tool.
+    pub fn effective_right_tab(&self) -> crate::app_state::RightSidebarTab {
+        if self.settings.advanced_mode {
+            self.layout.right_tab
+        } else {
+            crate::app_state::RightSidebarTab::AgentChat
+        }
+    }
+
     pub fn save_preferences(&self) {
         if let Some(home) = dirs::home_dir() {
             let dir = home.join(".vscodium-rust");
@@ -245,6 +266,7 @@ impl HadesNativeState {
                 require_plan_approval: self.settings.require_plan_approval,
                 apex_engine_models: self.settings.apex_engine_models.clone(),
                 show_welcome_on_startup: self.settings.show_welcome_on_startup,
+                advanced_mode: self.settings.advanced_mode,
             };
             if let Ok(json) = serde_json::to_string_pretty(&prefs) {
                 let _ = std::fs::write(dir.join("settings.json"), json);
@@ -295,6 +317,7 @@ impl HadesNativeState {
                     self.settings.require_plan_approval = prefs.require_plan_approval;
                     self.settings.apex_engine_models = prefs.apex_engine_models;
                     self.settings.show_welcome_on_startup = prefs.show_welcome_on_startup;
+                    self.settings.advanced_mode = prefs.advanced_mode;
                     if !prefs.build_bridge_url.is_empty() {
                         self.build_studio.bridge_url = prefs.build_bridge_url.clone();
                     }
@@ -335,6 +358,7 @@ impl Default for SettingsState {
             require_plan_approval: true,
             apex_engine_models: std::collections::HashMap::new(),
             show_welcome_on_startup: default_show_welcome(),
+            advanced_mode: false,
             auto_save: AutoSaveMode::Off,
             auto_save_dirty_since_ms: None,
             inlay_hints_enabled: true,

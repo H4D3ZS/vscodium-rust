@@ -14,7 +14,14 @@ pub(crate) fn render_left_sidebar_w(
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let panel_id = state.layout.activity.id();
+    // In simple mode a stale advanced activity falls back to Explorer so the
+    // panel never shows a tool whose activity-bar icon is hidden.
+    let activity = if state.settings.advanced_mode || state.layout.activity.is_core() {
+        state.layout.activity
+    } else {
+        crate::app_state::ActivityTab::Explorer
+    };
+    let panel_id = activity.id();
 
     div()
         .flex()

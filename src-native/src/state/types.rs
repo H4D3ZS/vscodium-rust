@@ -55,6 +55,8 @@ pub struct EditorPreferences {
     pub apex_engine_models: std::collections::HashMap<String, String>,
     #[serde(default = "default_show_welcome")]
     pub show_welcome_on_startup: bool,
+    #[serde(default)]
+    pub advanced_mode: bool,
 }
 
 pub(crate) fn default_show_welcome() -> bool {
@@ -188,6 +190,7 @@ impl Default for EditorPreferences {
             require_plan_approval: default_require_plan_approval(),
             apex_engine_models: std::collections::HashMap::new(),
             show_welcome_on_startup: default_show_welcome(),
+            advanced_mode: false,
             build_bridge_url: String::new(),
         }
     }

@@ -79,7 +79,7 @@ pub fn render_right_sidebar_panel(
     cx: &mut Context<HadesAppView>,
 ) -> AnyElement {
     let theme = &state.theme;
-    let active_tab = state.layout.right_tab;
+    let active_tab = state.effective_right_tab();
 
     div()
         .flex()

@@ -67,6 +67,19 @@ impl ActivityTab {
             ActivityTab::Settings => "settings",
         }
     }
+
+    /// The VS Code-minimal set shown when `advanced_mode` is off; everything
+    /// else is revealed by the "Explore more" toggle.
+    pub fn is_core(self) -> bool {
+        matches!(
+            self,
+            ActivityTab::Explorer
+                | ActivityTab::Search
+                | ActivityTab::SourceControl
+                | ActivityTab::Debug
+                | ActivityTab::Extensions
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
