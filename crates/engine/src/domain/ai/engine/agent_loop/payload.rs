@@ -160,6 +160,13 @@ impl Sentient {
                 Self::inject_anthropic_tools(st);
             } else {
                 let mut harness = kortex_harness::HarnessConfig::from_env();
+                // Small / local models can't reliably follow the harness "expand
+                // then call" compaction protocol — they loop on `expand` and never
+                // call the real tool. Give them the full (already ≤16-capped) tool
+                // set inline instead so they call tools directly.
+                if st.is_small_model {
+                    harness.enabled = false;
+                }
                 harness.constrain_grammar =
                     crate::domain::ai::env_flag::on("KORTEX_HARNESS_GRAMMAR", true);
                 Self::inject_openai_tools(st, harness);
