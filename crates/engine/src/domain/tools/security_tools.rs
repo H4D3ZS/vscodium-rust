@@ -1018,6 +1018,11 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
     pub(crate) async fn web_security_audit(&self, args: Value) -> Result<Value> {
         let url = args.get("url").and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("Missing url"))?.to_string();
+        // Scope gate: only audit hosts inside an authorized, approved engagement.
+        crate::domain::security::scope::web_target::authorize_url(
+            &self.mcp_registry.guard, &self.get_root_path(), "web_security_audit", &url,
+        )
+        .map_err(|e| anyhow!(e))?;
         let write_report = args.get("write_report").and_then(|v| v.as_bool()).unwrap_or(true);
 
         // Severity ordering for sort (CRITICAL highest).

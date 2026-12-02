@@ -1052,6 +1052,14 @@ impl AiTools {
 
     /// Live URL Scanner — uses browser to fetch content then passes to BugTraceAI
     pub(crate) async fn handle_apex_scan_url(&self, url: &str) -> Result<Value> {
+        // Scope gate: only scan hosts inside an authorized, approved engagement.
+        crate::domain::security::scope::web_target::authorize_url(
+            &self.mcp_registry.guard,
+            &self.get_root_path(),
+            "apex_scan_url",
+            url,
+        )
+        .map_err(|e| anyhow!(e))?;
         let browser_state = &self.browser_state;
 
         // 1. Fetch content using the stealth browser
