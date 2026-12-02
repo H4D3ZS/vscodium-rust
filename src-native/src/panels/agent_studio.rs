@@ -4,6 +4,7 @@ use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 use std::sync::Mutex;
+use super::agent_studio_cards::studio_stat_card;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudioSubTab {
@@ -949,31 +950,6 @@ fn render_studio_dashboard(
                                 .child(desc)
                         )
                 }))
-        )
-}
-
-fn studio_stat_card(theme: &crate::theme::Theme, label: &str, value: &str) -> impl IntoElement {
-    let label = label.to_string();
-    let value = value.to_string();
-    div()
-        .flex()
-        .flex_col()
-        .gap_0p5()
-        .px_2p5()
-        .py_1p5()
-        .rounded(px(6.0))
-        .bg(theme.bg_card)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .flex_grow(1.0)
-        .child(div().text_xs().text_color(theme.text_muted).child(label))
-        .child(
-            div()
-                .text_xs()
-                .font_weight(FontWeight::BOLD)
-                .truncate()
-                .text_color(theme.text_primary)
-                .child(value),
         )
 }
 

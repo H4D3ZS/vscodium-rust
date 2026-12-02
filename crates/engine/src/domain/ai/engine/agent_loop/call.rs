@@ -385,29 +385,7 @@ impl Sentient {
                     } else {
                         st.req.temperature.unwrap_or(0.6)
                     };
-                    if let serde_json::Value::Object(ref mut map) = st.payload {
-                        if let Some(msgs) = map.get_mut("messages") {
-                            *msgs = json!(Self::build_local_messages(
-                                &st.messages,
-                                Self::is_vision_model(&st.active_model),
-                                st.openai_compat,
-                            ));
-                        }
-                        if Self::is_small_model_name(&st.active_model) {
-                            map.remove("tools");
-                            map.remove("tool_choice");
-                        }
-                        let retry_ctx = Self::recommended_num_ctx(&st.active_model);
-                        map.insert(
-                            "options".to_string(),
-                            json!({
-                                "num_ctx": retry_ctx,
-                                "num_predict": 2048,
-                                "temperature": retry_temp,
-                            }),
-                        );
-                        println!("[AI] Context retry with num_ctx={}", retry_ctx);
-                    }
+                    Self::apply_context_retry_options(st, retry_temp);
                     response = request
                         .try_clone()
                         .ok_or_else(|| anyhow!("Failed to clone request builder"))?
@@ -444,5 +422,33 @@ impl Sentient {
                 }
             }
         Ok(response)
+    }
+
+    /// Rebuild the payload for a context-overflow retry: trimmed messages, drop
+    /// tools for small models, and set a fresh num_ctx/num_predict/temperature.
+    fn apply_context_retry_options(st: &mut LoopState, retry_temp: f32) {
+        if let serde_json::Value::Object(ref mut map) = st.payload {
+            if let Some(msgs) = map.get_mut("messages") {
+                *msgs = json!(Self::build_local_messages(
+                    &st.messages,
+                    Self::is_vision_model(&st.active_model),
+                    st.openai_compat,
+                ));
+            }
+            if Self::is_small_model_name(&st.active_model) {
+                map.remove("tools");
+                map.remove("tool_choice");
+            }
+            let retry_ctx = Self::recommended_num_ctx(&st.active_model);
+            map.insert(
+                "options".to_string(),
+                json!({
+                    "num_ctx": retry_ctx,
+                    "num_predict": 2048,
+                    "temperature": retry_temp,
+                }),
+            );
+            println!("[AI] Context retry with num_ctx={}", retry_ctx);
+        }
     }
 }

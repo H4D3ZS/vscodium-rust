@@ -3,6 +3,7 @@ pub mod acp_chat;
 pub mod acp_chat_view;
 pub mod agent_chat;
 pub mod agent_studio;
+pub mod agent_studio_cards;
 pub mod apex;
 pub mod browser;
 pub mod build_studio;

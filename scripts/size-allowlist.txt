@@ -7,7 +7,7 @@ crates/editor/src/vsx/languages.rs 908
 crates/engine/src/domain/ai/cascade.rs 610
 crates/engine/src/domain/ai/engine/prompt.rs 1303
 crates/engine/src/domain/ai/engine/providers.rs 1395
-crates/engine/src/domain/ai/engine/sentient.rs 808
+crates/engine/src/domain/ai/engine/sentient.rs 756
 crates/engine/src/domain/ai/engine/streaming.rs 601
 crates/engine/src/domain/ai/gpu_offload.rs 739
 crates/engine/src/domain/ai/grounding.rs 504
@@ -19,7 +19,7 @@ crates/engine/src/domain/editor/lsp_bundle.rs 965
 crates/engine/src/domain/indexing/context_indexer.rs 611
 crates/engine/src/domain/indexing/ripgrep_search.rs 533
 crates/engine/src/domain/indexing/vector_indexer.rs 1072
-crates/engine/src/domain/memory/memory_store.rs 1560
+crates/engine/src/domain/memory/memory_store.rs 1552
 crates/mobhunt/src/lib.rs 688
 crates/mobhunt/src/validation/secret_verifier.rs 582
 crates/mobile-tools/src/coredevice/mirror_core.rs 754
@@ -44,7 +44,7 @@ crates/terminal/src/shell/lexer.rs 1886
 crates/terminal/src/shell/parser.rs 1048
 crates/terminal/src/vt.rs 1543
 crates/engine/src/domain/tools/dispatch.rs 1195
-crates/engine/src/domain/tools/fs_tools.rs 2124
+crates/engine/src/domain/tools/fs_tools.rs 2111
 crates/engine/src/domain/tools/schemas.rs 695
 crates/engine/src/domain/tools/security_tools.rs 1621
 crates/engine/src/domain/tools/workflow_tools.rs 651
@@ -58,7 +58,7 @@ src-native/src/domain/canvas.rs 741
 src-native/src/editor/view.rs 2354
 src-native/src/engine/tartarus/verification.rs 541
 src-native/src/panels/agent_chat.rs 2704
-src-native/src/panels/agent_studio.rs 1666
+src-native/src/panels/agent_studio.rs 1649
 src-native/src/panels/browser.rs 560
 src-native/src/panels/build_studio.rs 555
 src-native/src/panels/canvases.rs 1174
