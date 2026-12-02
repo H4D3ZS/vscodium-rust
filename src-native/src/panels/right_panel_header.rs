@@ -3,7 +3,8 @@
 //! scrolls horizontally so it never crowds the utility icons on a narrow panel.
 
 use crate::app_state::{HadesNativeState, RightSidebarTab};
-use crate::ui::icons::{ui_icon, IconName};
+use crate::ui::components::clickable_icon;
+use crate::ui::icons::IconName;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
@@ -93,13 +94,12 @@ fn render_tab_strip(state: &HadesNativeState, cx: &mut Context<HadesAppView>) ->
 }
 
 /// The utility icons pinned to the right of the header, each built from the
-/// shared [`header_icon_button`] primitive.
+/// shared [`clickable_icon`] component.
 fn render_header_utilities(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
 ) -> impl IntoElement {
     let theme = &state.theme;
-    let hover = theme.text_primary;
     let eye_color = if state.vision_chat_enabled {
         theme.accent
     } else {
@@ -122,28 +122,28 @@ fn render_header_utilities(
         .flex_row()
         .items_center()
         .gap_2()
-        .child(header_icon_button(
+        .child(clickable_icon(
             IconName::Eye,
             eye_color,
-            hover,
+            theme,
             cx.listener(|this, _e, _w, cx| {
                 this.state.toggle_vision_chat();
                 cx.notify();
             }),
         ))
-        .child(header_icon_button(
+        .child(clickable_icon(
             IconName::Cpu,
             health_color,
-            hover,
+            theme,
             cx.listener(|this, _e, _w, cx| {
                 this.state.toggle_inference_health();
                 cx.notify();
             }),
         ))
-        .child(header_icon_button(
+        .child(clickable_icon(
             IconName::Settings,
             theme.text_subtle,
-            hover,
+            theme,
             cx.listener(|this, _e, _w, cx| {
                 this.state
                     .set_activity(crate::app_state::ActivityTab::Settings);
@@ -151,10 +151,10 @@ fn render_header_utilities(
                 cx.notify();
             }),
         ))
-        .child(header_icon_button(
+        .child(clickable_icon(
             IconName::Info,
             rgb(0x3b82f6),
-            hover,
+            theme,
             cx.listener(|this, _e, _w, cx| {
                 this.state.toast_manager.push_info(
                     "Command Reference: /doctor, /help, /tools, /diff, /commit, /compact",
@@ -162,38 +162,22 @@ fn render_header_utilities(
                 cx.notify();
             }),
         ))
-        .child(header_icon_button(
+        .child(clickable_icon(
             IconName::Smartphone,
             phone_color,
-            hover,
+            theme,
             cx.listener(|this, _e, _w, cx| {
                 this.state.layout.iphone_open = !this.state.layout.iphone_open;
                 cx.notify();
             }),
         ))
-        .child(header_icon_button(
+        .child(clickable_icon(
             IconName::X,
             theme.text_subtle,
-            hover,
+            theme,
             cx.listener(|this, _e, _w, cx| {
                 this.state.layout.right_open = false;
                 cx.notify();
             }),
         ))
-}
-
-/// A header utility icon: a clickable 12px icon that lightens to `hover_color`
-/// on hover. The shared primitive the utility row is built from.
-fn header_icon_button(
-    icon: IconName,
-    color: impl Into<Rgba>,
-    hover_color: impl Into<Rgba>,
-    handler: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let hover_color = hover_color.into();
-    div()
-        .cursor_pointer()
-        .hover(move |s| s.text_color(hover_color))
-        .on_mouse_down(MouseButton::Left, handler)
-        .child(ui_icon(icon, 12.0, color.into()))
 }

@@ -4,7 +4,7 @@
 // This eliminates hundreds of lines of duplicated styling across panel modules.
 
 use crate::theme::Theme;
-use crate::ui::icons::{icon_14, IconName};
+use crate::ui::icons::{icon_14, ui_icon, IconName};
 use gpui_kit::gpui::*;
 
 // ─── Glow & Shadows ─────────────────────────────────────────────────────────
@@ -80,6 +80,25 @@ pub fn icon_button(icon: IconName, color: Rgba, theme: &Theme) -> impl IntoEleme
         .cursor_pointer()
         .hover(|s| s.bg(theme.bg_hover))
         .child(icon_14(icon, color))
+}
+
+// ─── Clickable Icon ───────────────────────────────────────────────────────────
+// A 12px icon that brightens to `theme.text_primary` on hover and runs `handler`
+// on click. The interactive counterpart to `icon_button`; build `handler` with
+// `cx.listener(..)` at the call site. Used by every panel header/toolbar.
+
+pub fn clickable_icon(
+    icon: IconName,
+    color: impl Into<Rgba>,
+    theme: &Theme,
+    handler: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let hover = theme.text_primary;
+    div()
+        .cursor_pointer()
+        .hover(move |s| s.text_color(hover))
+        .on_mouse_down(MouseButton::Left, handler)
+        .child(ui_icon(icon, 12.0, color.into()))
 }
 
 // ─── Card Container ─────────────────────────────────────────────────────────

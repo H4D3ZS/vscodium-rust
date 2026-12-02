@@ -1,4 +1,5 @@
 use crate::app_state::{ChatMessage, FocusedPanel, HadesNativeState};
+use crate::ui::components::clickable_icon;
 use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
@@ -536,45 +537,29 @@ pub fn render_agent_chat_body(
                                         .items_center()
                                         .gap_1p5()
                                         // Paperclip / Attach
-                                        .child(
-                                            div()
-                                                .cursor_pointer()
-                                                .hover(|s| s.text_color(theme.text_primary))
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(|this, _event, window, cx| {
-                                                        this.state.chat.composer.push_str("@Files ");
-                                                        this.state.layout.focused = FocusedPanel::Composer;
-                                                        window.focus(&this.focus_handle, cx);
-                                                        cx.notify();
-                                                    }),
-                                                )
-                                                .child(ui_icon(
-                                                    IconName::Paperclip,
-                                                    12.0,
-                                                    theme.text_subtle,
-                                                )),
-                                        )
+                                        .child(clickable_icon(
+                                            IconName::Paperclip,
+                                            theme.text_subtle,
+                                            theme,
+                                            cx.listener(|this, _event, window, cx| {
+                                                this.state.chat.composer.push_str("@Files ");
+                                                this.state.layout.focused = FocusedPanel::Composer;
+                                                window.focus(&this.focus_handle, cx);
+                                                cx.notify();
+                                            }),
+                                        ))
                                         // Globe (Web Search)
-                                        .child(
-                                            div()
-                                                .cursor_pointer()
-                                                .hover(|s| s.text_color(theme.text_primary))
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(|this, _event, window, cx| {
-                                                        this.state.chat.composer.push_str("@Web ");
-                                                        this.state.layout.focused = FocusedPanel::Composer;
-                                                        window.focus(&this.focus_handle, cx);
-                                                        cx.notify();
-                                                    }),
-                                                )
-                                                .child(ui_icon(
-                                                    IconName::Globe,
-                                                    12.0,
-                                                    theme.text_subtle,
-                                                )),
-                                        )
+                                        .child(clickable_icon(
+                                            IconName::Globe,
+                                            theme.text_subtle,
+                                            theme,
+                                            cx.listener(|this, _event, window, cx| {
+                                                this.state.chat.composer.push_str("@Web ");
+                                                this.state.layout.focused = FocusedPanel::Composer;
+                                                window.focus(&this.focus_handle, cx);
+                                                cx.notify();
+                                            }),
+                                        ))
                                         // Vision for Chat (On-Demand Visual Context)
                                         .child(
                                             div()

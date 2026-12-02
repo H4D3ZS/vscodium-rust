@@ -57,8 +57,8 @@ src-native/src/commands/actions.rs 891
 src-native/src/domain/canvas.rs 741
 src-native/src/editor/view.rs 2354
 src-native/src/engine/tartarus/verification.rs 541
-src-native/src/panels/agent_chat.rs 2719
-src-native/src/panels/agent_studio.rs 1559
+src-native/src/panels/agent_chat.rs 2704
+src-native/src/panels/agent_studio.rs 1666
 src-native/src/panels/browser.rs 560
 src-native/src/panels/build_studio.rs 555
 src-native/src/panels/canvases.rs 1174
