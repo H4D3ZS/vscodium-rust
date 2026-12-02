@@ -136,3 +136,12 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 
 - Piece-table edits splice affected line strings and update offsets. GPUI consumes the delta for a single mutation and preserves the existing snapshot path for compound edits.
 - The editor-core suite passed 126 tests and the native editor suite passed 21. The debug-build 5,000-line workload with 500 edits and undo completed in 2.11 seconds. The release build and live editor checks remain pending.
+
+## Desktop launch hardening
+
+- Paste now creates its own undo step and dismisses stale completions. Regular file saves stage bytes beside the destination, preserve permissions, and replace the file after the staged write succeeds. Unix hard links keep their shared inode. Save As uses an exclusive create so a newly created destination survives a concurrent save.
+- Workspace sessions use atomic replacement and capped reads. Restoring a session keeps the selected tab when an earlier file disappears and clamps saved cursor and scroll positions to the current file. Dock sizes persist when their resize gesture ends.
+- Native PTY input uses a bounded queue and a background writer. Submitting a terminal line sends one Enter, and a saturated input queue returns a visible error.
+- The titlebar reserves space for macOS window controls and gives Quick Open more room at compact widths. Document controls scroll independently in the status bar.
+- On Apple Silicon, 451 library tests, 57 focused native tests, five find-and-replace integration tests, and one integration test covering the four staged language servers passed. One terminal library test was ignored. A live Qwen3 test passed both Ask streaming and a read-only Source Review with an exact source citation. Core and editor formatting, the Rust-only gate, and the local dependency audit passed. The audit reported 16 informational warnings.
+- Public release checks remain open. The existing disk image passes its checksum but contains only arm64. Its bundled app failed strict signature validation and Gatekeeper, and the Mac has no valid code-signing identity. The repository size gate flags eight untouched files, and the native formatting ratchet still fails. Installer validation on Intel macOS, Windows, and Linux remains pending.

@@ -3,6 +3,8 @@ use crate::ui::icons::{icon_12, ui_icon, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
+mod document;
+
 pub fn render_status_bar(
     state: &HadesNativeState,
     cx: &mut Context<HadesAppView>,
@@ -12,7 +14,8 @@ pub fn render_status_bar(
     let has_document = state.active_tab().is_some();
 
     let workspace_name = state
-        .workspace.root
+        .workspace
+        .root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "No folder open".to_string());
@@ -22,7 +25,10 @@ pub fn render_status_bar(
         state.scm.branch.clone()
     };
     let ctx_tokens = if show_details {
-        state.inference_health.active_model().map_or(0, |model| model.context_length)
+        state
+            .inference_health
+            .active_model()
+            .map_or(0, |model| model.context_length)
     } else {
         0
     };
@@ -434,6 +440,10 @@ pub fn render_status_bar(
         // Right Section
         .child(
             div()
+                .id("status-bar-document")
+                .min_w_0()
+                .max_w(relative(0.6))
+                .overflow_x_scroll()
                 .flex()
                 .flex_row()
                 .flex_shrink_0()
@@ -480,118 +490,10 @@ pub fn render_status_bar(
                                 )
                         )
                 }))
-                // Line & Column indicator (interactive: click opens Go to Line)
-                .children(has_document.then(|| {
-                    let (row, col, sel_info) = state.active_tab().map(|t| {
-                        let r = t.cursor_row + 1;
-                        let c = t.cursor_col + 1;
-                        let sec_len = t.model.cursors.secondary.len();
-                        let sel = if sec_len > 0 {
-                            format!(" ({} carets)", sec_len + 1)
-                        } else if !t.model.cursors.primary.is_empty() {
-                            " (selected)".to_string()
-                        } else {
-                            String::new()
-                        };
-                        (r, c, sel)
-                    }).unwrap_or((1, 1, String::new()));
-
-                    div()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            let cmds = this.commands.clone();
-                            this.quick_open.open_line(&this.state, &cmds);
-                            cx.notify();
-                        }))
-                        .child(format!("Ln {row}, Col {col}{sel_info}"))
-                }))
-                // Indentation (interactive: click toggles 2 / 4 spaces)
-                .children(has_document.then(|| {
-                    let (style, tab_size) = state.active_tab().map_or(("Spaces", 4), |tab| {
-                        (if tab.model.insert_spaces() { "Spaces" } else { "Tabs" }, tab.model.tab_size)
-                    });
-                    div()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            if let Some(tab) = this.state.active_tab_mut() {
-                                tab.model.tab_size = if tab.model.tab_size == 4 { 2 } else { 4 };
-                                let new_size = tab.model.tab_size;
-                                this.state.toast_manager.push_info(&format!("Indentation width changed to {new_size}"));
-                            }
-                            cx.notify();
-                        }))
-                        .child(format!("{style}: {tab_size}"))
-                }))
-                // File Encoding (interactive: click notifies UTF-8)
-                .children(has_document.then(|| {
-                    div()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            this.state.toast_manager.push_info("File encoding: UTF-8 (Western/Unicode)");
-                            cx.notify();
-                        }))
-                        .child("UTF-8")
-                }))
-                // Line Endings sequence (detected from the active buffer)
-                .children(has_document.then(|| {
-                    let eol = active_line_ending(state);
-                    div()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            let eol = active_line_ending(&this.state);
-                            this.state.toast_manager.push_info(&format!("End of Line Sequence: {eol}"));
-                            cx.notify();
-                        }))
-                        .child(eol)
-                }))
+                .children(has_document.then(|| document::cursor(state, cx)))
+                .children(has_document.then(|| document::format(state, cx)))
                 .children(crate::panels::visual::status_action(state, cx))
-                // Language Mode (interactive: click opens Command Palette / language mode)
-                .children(has_document.then(|| {
-                    let lang_mode: String = state.active_tab().map(|t| {
-                        match t.model.language.as_str() {
-                            "rust" => "Rust".to_string(),
-                            "typescript" => "TypeScript".to_string(),
-                            "javascript" => "JavaScript".to_string(),
-                            "python" => "Python".to_string(),
-                            "json" => "JSON".to_string(),
-                            "toml" => "TOML".to_string(),
-                            "markdown" => "Markdown".to_string(),
-                            "bash" => "Shell Script".to_string(),
-                            "html" => "HTML".to_string(),
-                            "css" => "CSS".to_string(),
-                            other => other.to_string(),
-                        }
-                    }).unwrap_or_else(|| "Plain Text".to_string());
-
-                    div()
-                        .cursor_pointer()
-                        .px_1p5()
-                        .py_0p5()
-                        .rounded(px(3.0))
-                        .hover(|s| s.bg(theme.bg_hover).text_color(theme.text_primary))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                            let cmds = this.commands.clone();
-                            this.quick_open.open_commands(&this.state, &cmds);
-                            cx.notify();
-                        }))
-                        .child(lang_mode)
-                }))
+                .children(has_document.then(|| document::language(state, cx)))
                 // Notifications indicator
                 .child(
                     div()
@@ -607,15 +509,4 @@ pub fn render_status_bar(
                         .child(ui_icon(IconName::Info, 11.0, theme.text_muted))
                 )
         )
-}
-
-fn active_line_ending(state: &HadesNativeState) -> &'static str {
-    if state
-        .active_tab()
-        .is_some_and(|tab| tab.lines.iter().any(|line| line.ends_with('\r')))
-    {
-        "CRLF"
-    } else {
-        "LF"
-    }
 }

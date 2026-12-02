@@ -70,7 +70,11 @@ impl TerminalScreenView {
         )
     }
 
-    pub(crate) fn handle_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn handle_key(
+        &mut self,
+        event: &KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) -> Result<bool, String> {
         let key = &event.keystroke.key;
         let modifiers = event.keystroke.modifiers;
         let key_name = key.to_ascii_lowercase();
@@ -96,16 +100,16 @@ impl TerminalScreenView {
                         search
                             .edit(|query| query.extend(text.chars().filter(|ch| !ch.is_control())));
                     } else if let Some(pty) = &self.pty {
-                        let _ = pty.write_input(&text);
+                        pty.write_input(&text)?;
                         self.follow_live_input(cx);
                     }
                 }
             }
-            _ if shortcut && self.search.is_none() => return false,
-            _ => return self.handle_search_text(event, cx),
+            _ if shortcut && self.search.is_none() => return Ok(false),
+            _ => return Ok(self.handle_search_text(event, cx)),
         }
         cx.notify();
-        true
+        Ok(true)
     }
 
     pub(crate) fn follow_live_input(&mut self, cx: &mut Context<Self>) {

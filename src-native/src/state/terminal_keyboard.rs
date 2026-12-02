@@ -59,10 +59,18 @@ impl HadesNativeState {
         event: &KeyDownEvent,
         cx: &mut Context<crate::HadesAppView>,
     ) -> bool {
-        self.terminal
-            .screen_view
-            .clone()
-            .is_some_and(|screen| screen.update(cx, |view, cx| view.handle_key(event, cx)))
+        let Some(screen) = self.terminal.screen_view.clone() else {
+            return false;
+        };
+        match screen.update(cx, |view, cx| view.handle_key(event, cx)) {
+            Ok(handled) => handled,
+            Err(error) => {
+                self.toast_manager
+                    .push_error(&format!("Terminal input failed: {error}"));
+                cx.notify();
+                true
+            }
+        }
     }
 
     fn handle_blocks_key(

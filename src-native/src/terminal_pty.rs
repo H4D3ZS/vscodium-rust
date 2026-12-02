@@ -47,12 +47,13 @@ fn signal_group(pgrp: Option<i32>, signal: i32) {
     }
 }
 
+mod input;
 mod screen;
 
 pub struct NativePtySession {
     pub id: String,
     pub title: String,
-    pub writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    input: input::PtyInput,
     /// The PTY child owns the prompt and line editing.
     pub(crate) grid: Arc<Mutex<Terminal>>,
     pub(crate) initial_directory: PathBuf,
@@ -64,8 +65,11 @@ pub struct NativePtySession {
 
 impl Drop for NativePtySession {
     fn drop(&mut self) {
+        self.connected.store(false, Ordering::Release);
         if let Some(process) = self.process.take() {
-            let process = process.into_inner().unwrap_or_else(|error| error.into_inner());
+            let process = process
+                .into_inner()
+                .unwrap_or_else(|error| error.into_inner());
             let _ = thread::Builder::new()
                 .name("pty-reaper".to_string())
                 .spawn(move || process.shutdown());
@@ -173,11 +177,7 @@ impl NativePtySession {
         Self::spawn_command(cwd, cmd, title)
     }
 
-    fn spawn_command(
-        cwd: &Path,
-        cmd: CommandBuilder,
-        title: &str,
-    ) -> Result<Self, String> {
+    fn spawn_command(cwd: &Path, cmd: CommandBuilder, title: &str) -> Result<Self, String> {
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
@@ -188,11 +188,6 @@ impl NativePtySession {
             })
             .map_err(|e| format!("Failed to open PTY: {e}"))?;
 
-        let child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| format!("Failed to start {title}: {e}"))?;
-
         let writer = pair
             .master
             .take_writer()
@@ -202,31 +197,34 @@ impl NativePtySession {
             .try_clone_reader()
             .map_err(|e| format!("Failed to clone reader: {e}"))?;
 
-        let grid = Arc::new(Mutex::new(Terminal::new(30, 120)));
         let connected = Arc::new(AtomicBool::new(true));
-        let revision = Arc::new(AtomicU64::new(next_revision()));
-
-        spawn_pty_reader(
-            title,
-            reader,
-            grid.clone(),
-            connected.clone(),
-            revision.clone(),
-        )?;
-
-        Ok(Self {
+        let input = input::PtyInput::spawn(writer, connected.clone())?;
+        let child = pair
+            .slave
+            .spawn_command(cmd)
+            .map_err(|e| format!("Failed to start {title}: {e}"))?;
+        drop(pair.slave);
+        let session = Self {
             id: title.to_string(),
             title: title.to_string(),
-            writer: Arc::new(Mutex::new(writer)),
-            grid,
+            input,
+            grid: Arc::new(Mutex::new(Terminal::new(30, 120))),
             initial_directory: cwd.to_path_buf(),
             connected,
-            revision,
+            revision: Arc::new(AtomicU64::new(next_revision())),
             process: Some(Mutex::new(PtyChild {
                 child,
                 master: pair.master,
             })),
-        })
+        };
+        spawn_pty_reader(
+            title,
+            reader,
+            session.grid.clone(),
+            session.connected.clone(),
+            session.revision.clone(),
+        )?;
+        Ok(session)
     }
 
     pub fn is_connected(&self) -> bool {
@@ -241,29 +239,31 @@ impl NativePtySession {
         self.revision.store(next_revision(), Ordering::Release);
     }
 
-    /// Write raw bytes directly to the PTY stream (for interactive keystrokes)
+    /// Queue bytes in order without blocking the caller on the PTY.
     pub fn write_raw(&self, data: &[u8]) -> Result<(), String> {
-        let mut w = self
-            .writer
-            .lock()
-            .map_err(|e| format!("Poisoned writer lock: {e}"))?;
-        w.write_all(data)
-            .map_err(|e| format!("Write failed: {e}"))?;
-        w.flush().map_err(|e| format!("Flush failed: {e}"))?;
-        Ok(())
+        if !self.is_connected() {
+            return Err("Terminal has closed".into());
+        }
+        self.input.send(data)
     }
 
-    /// Write a string slice directly to the PTY without adding newline
+    /// Queue text without adding a line ending.
     pub fn write_input(&self, data: &str) -> Result<(), String> {
         self.write_raw(data.as_bytes())
     }
 
-    /// Send a complete command line with CRLF to the PTY
+    /// Submit a command with one Enter keystroke.
     pub fn send_line(&self, line: &str) -> Result<(), String> {
-        let mut payload = line.to_string();
-        if !payload.ends_with('\n') {
-            payload.push_str("\r\n");
+        let line = if line.ends_with("\r\n") {
+            &line[..line.len() - 1]
+        } else {
+            line
+        };
+        if line.ends_with(['\r', '\n']) {
+            return self.write_raw(line.as_bytes());
         }
+        let mut payload = line.to_string();
+        payload.push('\r');
         self.write_raw(payload.as_bytes())
     }
 
@@ -301,8 +301,6 @@ impl NativePtySession {
         out.drain(..out.len().saturating_sub(max));
         out
     }
-
-
 }
 
 // ───────────────────────── Warp command blocks ─────────────────────────────

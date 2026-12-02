@@ -306,6 +306,15 @@ impl OpenTab {
         self.sync_from_model();
     }
 
+    pub(crate) fn paste_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.model.paste_text(&text.replace("\r\n", "\n").replace('\r', "\n"));
+        self.sync_from_model();
+        self.dirty = self.lines != self.saved_lines;
+    }
+
     pub fn insert_newline(&mut self) {
         self.model.insert_newline();
         self.dirty = true;

@@ -832,7 +832,7 @@ impl HadesAppView {
             return;
         };
         if let Some(tab) = self.state.active_tab_mut().filter(|t| !t.is_settings && t.preview.is_none()) {
-            tab.insert_text(&text.replace("\r\n", "\n").replace('\r', "\n"));
+            tab.paste_text(&text);
             cx.notify();
         }
     }
@@ -1402,17 +1402,19 @@ impl Render for HadesAppView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _event: &MouseUpEvent, _window, cx| {
-                    if this.state.layout.resizing_sidebar
+                    let resized_dock = this.state.layout.resizing_sidebar
                         || this.state.layout.resizing_right
                         || this.state.layout.resizing_iphone
-                        || this.state.layout.resizing_bottom
-                        || this.state.markdown_preview.is_resizing
-                    {
+                        || this.state.layout.resizing_bottom;
+                    if resized_dock || this.state.markdown_preview.is_resizing {
                         this.state.layout.resizing_sidebar = false;
                         this.state.layout.resizing_right = false;
                         this.state.layout.resizing_iphone = false;
                         this.state.layout.resizing_bottom = false;
                         this.state.markdown_preview.is_resizing = false;
+                        if resized_dock {
+                            this.state.save_session();
+                        }
                         cx.notify();
                     }
                 }),

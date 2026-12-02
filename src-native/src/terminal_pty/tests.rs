@@ -1,4 +1,74 @@
 #[cfg(unix)]
+fn wait_for_line(shell: &super::NativePtySession, matches: impl Fn(&str) -> bool) -> String {
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let lines = shell.poll_tail(10);
+        if let Some(line) = lines.iter().find(|line| matches(line)) {
+            return line.clone();
+        }
+        assert!(Instant::now() < deadline, "{lines:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn queued_command_lines_produce_exactly_one_enter_each() {
+    let root = tempfile::tempdir().unwrap();
+    let shell = super::NativePtySession::spawn_harness(
+        root.path(),
+        std::path::Path::new("/bin/sh"),
+        &[
+            "-c",
+            r#"stty -echo
+printf 'ready\n'
+IFS= read -r first
+IFS= read -r second
+printf 'input: <%s> <%s>\n' "$first" "$second""#,
+        ],
+        "test shell",
+    )
+    .unwrap();
+
+    wait_for_line(&shell, |line| line == "ready");
+    shell.send_line("first").unwrap();
+    shell.send_line("second\r\n").unwrap();
+    assert_eq!(
+        wait_for_line(&shell, |line| line.starts_with("input: ")),
+        "input: <first> <second>"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn input_queue_returns_promptly_when_the_shell_stops_reading() {
+    use super::input::{INPUT_QUEUE_DEPTH, MAX_INPUT_BYTES};
+    use std::time::{Duration, Instant};
+
+    let root = tempfile::tempdir().unwrap();
+    let shell = super::NativePtySession::spawn_harness(
+        root.path(),
+        std::path::Path::new("/bin/sh"),
+        &["-c", r#"stty raw -echo; printf 'ready\r\n'; exec sleep 5"#],
+        "test shell",
+    )
+    .unwrap();
+
+    wait_for_line(&shell, |line| line == "ready");
+    let oversized = vec![b'x'; MAX_INPUT_BYTES + 1];
+    assert!(shell.write_raw(&oversized).unwrap_err().contains("exceeds"));
+
+    let started = Instant::now();
+    let error = (0..INPUT_QUEUE_DEPTH + 2)
+        .find_map(|_| shell.write_raw(&oversized[..MAX_INPUT_BYTES]).err())
+        .expect("a non-reading PTY must fill the input queue");
+    assert_eq!(error, "Terminal input is busy");
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[cfg(unix)]
 #[test]
 fn shell_bytes_reach_the_grid_with_pty_size_and_wide_cells() {
     let temp = tempfile::tempdir().unwrap();

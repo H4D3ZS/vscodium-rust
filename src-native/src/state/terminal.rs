@@ -188,8 +188,9 @@ impl HadesNativeState {
             if self.terminal.active_pty().is_none() {
                 self.ensure_pty();
             }
-            if let Some(pty) = self.terminal.active_pty() {
-                let _ = pty.send_line(trimmed);
+            if let Some(Err(error)) = self.terminal.active_pty().map(|pty| pty.send_line(trimmed)) {
+                self.toast_manager
+                    .push_error(&format!("Terminal input failed: {error}"));
             }
         }
         self.focus_terminal_after_run();

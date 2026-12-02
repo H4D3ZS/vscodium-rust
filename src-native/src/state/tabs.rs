@@ -203,9 +203,13 @@ impl HadesNativeState {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Some(tab) = self.active_tab_mut() {
-            tab.write_document(&resolved)
+            tab.write_new_document(&resolved)
         } else {
-            std::fs::write(&resolved, "")
+            std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&resolved)
+                .map(drop)
         }
         .map_err(|e| format!("Failed to save: {e}"))?;
         self.repoint_active_tab(&resolved.to_string_lossy(), name);

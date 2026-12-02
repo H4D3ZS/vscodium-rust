@@ -1,7 +1,9 @@
 use crate::app_state::HadesNativeState;
-use crate::ui::icons::{get_app_icon, icon_12, icon_14, ui_icon, IconName};
+use crate::ui::icons::{get_app_icon, icon_12, icon_14, IconName};
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
+
+mod chrome;
 
 pub fn render_titlebar(
     state: &HadesNativeState,
@@ -10,7 +12,8 @@ pub fn render_titlebar(
     let theme = &state.theme;
     let window_width = state.layout.last_window_w;
     use crate::ui::responsive::SizeClass;
-    let compact = SizeClass::from_width(window_width) != SizeClass::Expanded;
+    let size_class = SizeClass::from_width(window_width);
+    let compact = size_class != SizeClass::Expanded;
     let search_hint = window_width >= 1440.0;
     let workspace_label = state
         .workspace
@@ -32,19 +35,15 @@ pub fn render_titlebar(
         .bg(theme.bg_titlebar)
         .border_b_1()
         .border_color(theme.border_subtle)
-        .px_3()
+        // macOS draws native window buttons over the transparent titlebar.
+        .pl(px(if cfg!(target_os = "macos") {
+            80.0
+        } else {
+            12.0
+        }))
+        .pr_3()
         .text_xs()
         .text_color(theme.text_muted)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
-                if event.click_count == 2 {
-                    window.zoom_window();
-                } else {
-                    window.start_window_move();
-                }
-            }),
-        )
         // Left: Vscodium Icon & Standard IDE Menu Items
         .child(
             div()
@@ -191,8 +190,14 @@ pub fn render_titlebar(
                                                     "Cut",
                                                 )
                                                 .with_shortcut("Ctrl+X"),
-                                                crate::ui::context_menu::ContextMenuItem::action("Paste")
-                                                    .with_shortcut(if cfg!(target_os = "macos") { "⌘V" } else { "Ctrl+V" }),
+                                                crate::ui::context_menu::ContextMenuItem::action(
+                                                    "Paste",
+                                                )
+                                                .with_shortcut(if cfg!(target_os = "macos") {
+                                                    "⌘V"
+                                                } else {
+                                                    "Ctrl+V"
+                                                }),
                                                 crate::ui::context_menu::ContextMenuItem::separator(
                                                 ),
                                                 crate::ui::context_menu::ContextMenuItem::action(
@@ -378,103 +383,15 @@ pub fn render_titlebar(
                         ),
                 ),
         )
-        // Draggable spacer between Left menus and Center pill
-        .child(div().flex_1().min_w_0().h_full().cursor_move().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
-                if event.click_count == 2 {
-                    window.zoom_window();
-                } else {
-                    window.start_window_move();
-                }
-            }),
+        .child(chrome::drag_space(cx))
+        .child(chrome::quick_open_button(
+            workspace_label,
+            search_hint,
+            size_class == SizeClass::Compact,
+            theme,
+            cx,
         ))
-        // Center: Quick Open Pill with "vscodium-rust" (Signature Cursor Style)
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .flex_1()
-                .flex_basis(px(340.0))
-                .min_w(px(80.0))
-                .max_w(px(440.0))
-                .h(px(26.0))
-                .bg(theme.pill_bg)
-                .border_1()
-                .border_color(theme.pill_border)
-                .rounded(px(6.0))
-                .px_3()
-                .cursor_pointer()
-                .hover(|s| s.border_color(theme.ring_focus).bg(theme.pill_hover_bg))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _event, _window, cx| {
-                        this.quick_open.open(&this.state, &this.commands);
-                        cx.notify();
-                    }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .w_full()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .min_w_0()
-                                .flex_1()
-                                .child(div().flex_shrink_0().child(ui_icon(IconName::Search, 12.0, theme.text_muted)))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(theme.text_primary)
-                                        .min_w_0()
-                                        .truncate()
-                                        .child(workspace_label),
-                                )
-                                .children(search_hint.then(|| {
-                                    div()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_xs()
-                                        .text_color(theme.text_subtle)
-                                        .child("Search files, symbols, commands")
-                                })),
-                        )
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded(px(3.0))
-                                .bg(rgba(0xffffff14))
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .flex_shrink_0()
-                                .child("Ctrl+P"),
-                        ),
-                ),
-        )
-        // Draggable spacer between Center pill and Right controls
-        .child(div().flex_1().min_w_0().h_full().cursor_move().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|_this, event: &MouseDownEvent, window, _cx| {
-                if event.click_count == 2 {
-                    window.zoom_window();
-                } else {
-                    window.start_window_move();
-                }
-            }),
-        ))
+        .child(chrome::drag_space(cx))
         // Right: Utility Icons, Layout Toggles, Chat Pill & Window Controls
         .child(
             div()
@@ -569,8 +486,7 @@ pub fn render_titlebar(
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.layout.bottom_open =
-                                            !this.state.layout.bottom_open;
+                                        this.state.toggle_bottom_panel();
                                         cx.notify();
                                     }),
                                 )
@@ -720,67 +636,6 @@ pub fn render_titlebar(
                         }))
                         .child(icon_12(IconName::Plus, theme.text_muted)),
                 )
-                // Window Control Buttons (Minimize, Maximize, Close)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .ml_1()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .w(px(28.0))
-                                .h(px(26.0))
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|_this, _event, window, _cx| {
-                                        window.minimize_window();
-                                    }),
-                                )
-                                .child(icon_12(IconName::Minus, theme.text_muted)),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .w(px(28.0))
-                                .h(px(26.0))
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|_this, _event, window, _cx| {
-                                        window.zoom_window();
-                                    }),
-                                )
-                                .child(icon_12(IconName::Square, theme.text_muted)),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .w(px(28.0))
-                                .h(px(26.0))
-                                .rounded(px(3.0))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(rgb(0xe81123)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|_this, _event, _window, _cx| {
-                                        std::process::exit(0);
-                                    }),
-                                )
-                                .child(icon_12(IconName::X, theme.text_muted)),
-                        ),
-                ),
+                .children((!cfg!(target_os = "macos")).then(|| chrome::window_controls(theme, cx))),
         )
 }
