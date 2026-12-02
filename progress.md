@@ -61,3 +61,10 @@ Parity ports from the React backlog: debugger (DAP), editor navigation, file wat
 
 - Checks: `cargo test --workspace` 2207 passed / 0 failed / 14 ignored; size, rust-only, fmt/clippy/fn-length ratchets ok (baselines unchanged); cargo audit exit 0; gitleaks clean. Soak not run (no UI change).
 - Next: orchestrator reviews and merges feat/bounty-kb.
+
+## fix/responsive-layout + design-system kickoff (2026-12-02)
+- Responsive: welcome screen stopped clipping its cards both sides on a narrow editor column (flex_wrap + min_w floors on the status-card row and two-column body; action rows truncate). Right-panel tab strip scrolls horizontally instead of crowding the utility icons. Builds on the earlier Flutter/waft size-class module `ui/responsive.rs`.
+- Split 3 oversized files into focused modules: `ui/welcome_row.rs`, `ui/sidebar_dock.rs`, `panels/right_panel_header.rs`. welcome.rs 531->454 (off the allowlist now), workspace.rs 2007->1962, agent_studio.rs 1704->1666 (was already over its 2001/1697 ceilings on this branch — now honest + rustfmt-clean).
+- Design system (architecture-v2, owner picked this track first, incremental green PRs): `ui/components.rs` gained `clickable_icon` — first interactive primitive (12px icon, hover-brighten, handler via cx.listener). Adopted in right_panel_header (6 sites, local helper removed) + agent_chat composer (2). Inventory: 28 files still hand-roll this pattern, 22 reimplement panel headers, 58 hand-roll cards, `components::icon_button` had 0 callers.
+- Checks: src-native 271 tests pass; size/fmt(608)/clippy(20)/fn-length ok. Release binary built (91M). Branch `fix/responsive-layout` NOT pushed — held for owner visual check of the welcome/resize fix.
+- Next (design-system, incremental): `panel_header`/toolbar component (22 sites) -> drive `card` adoption (58 sites) -> list-row, field. Then feature-crate splits (mobile 7.4k, shell/editor-engine 13k). State -> per-feature Entities (replace 62-field HadesNativeState) deliberately last.
