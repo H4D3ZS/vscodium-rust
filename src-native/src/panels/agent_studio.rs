@@ -116,32 +116,54 @@ pub fn render_right_sidebar_panel(
                                 .py_0p5()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
-                                .bg(if is_current { theme.bg_raised } else { theme.bg_titlebar })
+                                .bg(if is_current {
+                                    theme.bg_raised
+                                } else {
+                                    theme.bg_titlebar
+                                })
                                 .border_1()
-                                .border_color(if is_current { theme.border_focus } else { theme.border_subtle })
+                                .border_color(if is_current {
+                                    theme.border_focus
+                                } else {
+                                    theme.border_subtle
+                                })
                                 .text_xs()
-                                .text_color(if is_current { theme.text_primary } else { theme.text_muted })
+                                .text_color(if is_current {
+                                    theme.text_primary
+                                } else {
+                                    theme.text_muted
+                                })
                                 .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                    this.state.select_agent_thread(idx);
-                                    this.state.layout.right_tab = RightSidebarTab::AgentChat;
-                                    cx.notify();
-                                }))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _event, _window, cx| {
+                                        this.state.select_agent_thread(idx);
+                                        this.state.layout.right_tab = RightSidebarTab::AgentChat;
+                                        cx.notify();
+                                    }),
+                                )
                                 .child(div().child(title))
                                 .child(
                                     div()
                                         .p_0p5()
                                         .rounded(px(2.0))
                                         .hover(|s| s.bg(theme.bg_hover))
-                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                            this.state.close_agent_thread(idx);
-                                            cx.notify();
-                                        }))
-                                        .child(icon_12(IconName::X, theme.text_subtle))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _event, _window, cx| {
+                                                this.state.close_agent_thread(idx);
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(icon_12(IconName::X, theme.text_subtle)),
                                 )
                         }))
                         .children((state.chat.threads.is_empty()).then(|| {
-                            div().text_xs().text_color(theme.text_subtle).px_2().child("New Chat")
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_subtle)
+                                .px_2()
+                                .child("New Chat")
                         }))
                         .child(
                             div()
@@ -149,13 +171,16 @@ pub fn render_right_sidebar_panel(
                                 .rounded(px(3.0))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.create_agent_thread();
-                                    this.state.layout.right_tab = RightSidebarTab::AgentChat;
-                                    cx.notify();
-                                }))
-                                .child(icon_14(IconName::Plus, theme.text_subtle))
-                        )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.create_agent_thread();
+                                        this.state.layout.right_tab = RightSidebarTab::AgentChat;
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_14(IconName::Plus, theme.text_subtle)),
+                        ),
                 )
                 .child(
                     div()
@@ -169,11 +194,14 @@ pub fn render_right_sidebar_panel(
                                 .rounded(px(3.0))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.layout.right_tab = RightSidebarTab::History;
-                                    cx.notify();
-                                }))
-                                .child(icon_14(IconName::RefreshCw, theme.text_subtle))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.layout.right_tab = RightSidebarTab::History;
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_14(IconName::RefreshCw, theme.text_subtle)),
                         )
                         .child(
                             div()
@@ -181,156 +209,19 @@ pub fn render_right_sidebar_panel(
                                 .rounded(px(3.0))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(theme.bg_hover))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.layout.right_open = false;
-                                    cx.notify();
-                                }))
-                                .child(icon_12(IconName::X, theme.text_subtle))
-                        )
-                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _event, _window, cx| {
+                                        this.state.layout.right_open = false;
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(icon_12(IconName::X, theme.text_subtle)),
+                        ),
+                ),
         )
-        // ── Header Row 2: Sub-navigation (CHAT, STUDIO, DEVICES, KORTEX, HISTORY) + Right Utilities ──
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .h(px(28.0))
-                .px_2()
-                .bg(theme.bg_sidebar)
-                .border_b_1()
-                .border_color(theme.border_subtle)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_3()
-                        .children([
-                            (RightSidebarTab::AgentChat, "CHAT"),
-                            (RightSidebarTab::AgentStudio, "STUDIO"),
-                            (RightSidebarTab::Mobile, "DEVICES"), (RightSidebarTab::Kortex, "KORTEX"),
-                            (RightSidebarTab::VectorSearch, "VECTOR"),
-                            (RightSidebarTab::Trajectory, "TRAJECTORY"),
-                            (RightSidebarTab::History, "HISTORY"), (RightSidebarTab::Craft, "CRAFT"),
-                        ].into_iter().filter(|(t, _)| cfg!(feature = "craft") || *t != RightSidebarTab::Craft).map(|(tab, label)| {
-                            let is_sel = active_tab == tab;
-                            div()
-                                .cursor_pointer()
-                                .text_xs()
-                                .font_weight(if is_sel { FontWeight::BOLD } else { FontWeight::NORMAL })
-                                .text_color(if is_sel { theme.text_primary } else { theme.text_subtle })
-                                .border_b_2()
-                                .border_color(if is_sel { theme.accent } else { theme.bg_sidebar })
-                                .pb_0p5()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _event, _window, cx| {
-                                    // DEVICES selects the Mobile panel like every other
-                                    // tab. It used to toggle iphone_preview_open instead,
-                                    // which showed the stripped USB-mirror preview and left
-                                    // the real DEVICES panel — the one carrying the
-                                    // vPhone (VM) sub-tab — unreachable from the UI.
-                                    this.state.layout.right_tab = tab;
-                                    this.state.layout.right_open = true;
-                                    cx.notify();
-                                }))
-                                .child(label)
-                        }))
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        // Visual Grounding (On-Demand Vision) toggle
-                        .child({
-                            let vision_active = state.vision_chat_enabled;
-                            let eye_color = if vision_active { theme.accent } else { theme.text_subtle };
-                            div()
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.toggle_vision_chat();
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(IconName::Eye, 12.0, eye_color))
-                        })
-                        // Inference Engine Health Dashboard toggle
-                        .child(
-                            div()
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.toggle_inference_health();
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(
-                                    IconName::Cpu,
-                                    12.0,
-                                    match state.inference_health.status {
-                                        crate::ui::InferenceStatus::Connected => theme.status_green,
-                                        crate::ui::InferenceStatus::Checking => theme.status_yellow,
-                                        crate::ui::InferenceStatus::Disconnected => theme.text_subtle,
-                                    },
-                                ))
-                        )
-                        // Settings Gear
-                        .child(
-                            div()
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.set_activity(crate::app_state::ActivityTab::Settings);
-                                    this.state.layout.left_open = true;
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(IconName::Settings, 12.0, theme.text_subtle))
-                        )
-                        // Command Help Question mark (blue)
-                        .child(
-                            div()
-                                .cursor_pointer()
-                                .hover(|s| s.opacity(0.8))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.toast_manager.push_info("Command Reference: /doctor, /help, /tools, /diff, /commit, /compact");
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(IconName::Info, 12.0, rgb(0x3b82f6)))
-                        )
-                        // Pop-out / Toggle iPhone Preview Side-by-Side
-                        .child(
-                            div()
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.layout.iphone_open = !this.state.layout.iphone_open;
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(
-                                    IconName::Smartphone,
-                                    12.0,
-                                    if state.layout.iphone_open {
-                                        theme.accent
-                                    } else {
-                                        theme.text_subtle
-                                    },
-                                ))
-                        )
-                        // Close sidebar
-                        .child(
-                            div()
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme.text_primary))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _event, _window, cx| {
-                                    this.state.layout.right_open = false;
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(IconName::X, 12.0, theme.text_subtle))
-                        )
-                )
-        )
+        // ── Header Row 2: Sub-navigation (CHAT, STUDIO, DEVICES, …) + utilities ──
+        .child(crate::panels::right_panel_header::render_right_panel_tab_header(state, cx))
         // ── Body: Switch between Chat, Studio, Devices, Kortex, and History ──
         .child(
             div()
@@ -339,17 +230,38 @@ pub fn render_right_sidebar_panel(
                 .flex_1()
                 .overflow_hidden()
                 .child(match active_tab {
-                    RightSidebarTab::AgentChat => crate::panels::agent_chat::render_agent_chat_body(state, cx).into_any_element(),
-                    RightSidebarTab::AgentStudio => render_agent_studio_workflows(state, cx).into_any_element(),
-                    RightSidebarTab::Mobile => crate::panels::render_mobile_panel(state, cx).into_any_element(),
-                    RightSidebarTab::Kortex => crate::panels::render_kortex_panel(state, cx).into_any_element(),
-                    RightSidebarTab::VectorSearch => crate::panels::vector_search::render_vector_search_panel(state, cx).into_any_element(),
-                    RightSidebarTab::Trajectory => crate::panels::trajectory::render_trajectory_panel(state, cx).into_any_element(),
-                    RightSidebarTab::Craft => crate::panels::craft::render_craft_panel(state, cx).into_any_element(),
+                    RightSidebarTab::AgentChat => {
+                        crate::panels::agent_chat::render_agent_chat_body(state, cx)
+                            .into_any_element()
+                    }
+                    RightSidebarTab::AgentStudio => {
+                        render_agent_studio_workflows(state, cx).into_any_element()
+                    }
+                    RightSidebarTab::Mobile => {
+                        crate::panels::render_mobile_panel(state, cx).into_any_element()
+                    }
+                    RightSidebarTab::Kortex => {
+                        crate::panels::render_kortex_panel(state, cx).into_any_element()
+                    }
+                    RightSidebarTab::VectorSearch => {
+                        crate::panels::vector_search::render_vector_search_panel(state, cx)
+                            .into_any_element()
+                    }
+                    RightSidebarTab::Trajectory => {
+                        crate::panels::trajectory::render_trajectory_panel(state, cx)
+                            .into_any_element()
+                    }
+                    RightSidebarTab::Craft => {
+                        crate::panels::craft::render_craft_panel(state, cx).into_any_element()
+                    }
                     RightSidebarTab::History => render_history_panel(state, cx).into_any_element(),
-                    RightSidebarTab::Specs => crate::panels::render_specs_panel(state, cx).into_any_element(),
-                    RightSidebarTab::Rules => crate::panels::render_rules_panel(state, cx).into_any_element(),
-                })
+                    RightSidebarTab::Specs => {
+                        crate::panels::render_specs_panel(state, cx).into_any_element()
+                    }
+                    RightSidebarTab::Rules => {
+                        crate::panels::render_rules_panel(state, cx).into_any_element()
+                    }
+                }),
         )
         .into_any_element()
 }
@@ -406,20 +318,29 @@ fn render_history_panel(
                                 .py_1()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
-                                .bg(if state.chat.show_archived { theme.bg_active } else { theme.bg_raised })
+                                .bg(if state.chat.show_archived {
+                                    theme.bg_active
+                                } else {
+                                    theme.bg_raised
+                                })
                                 .border_1()
                                 .border_color(theme.border_subtle)
                                 .hover(|s| s.bg(theme.bg_hover))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _event, _window, cx| {
-                                        this.state.chat.show_archived = !this.state.chat.show_archived;
+                                        this.state.chat.show_archived =
+                                            !this.state.chat.show_archived;
                                         cx.notify();
                                     }),
                                 )
                                 .text_xs()
                                 .text_color(theme.text_primary)
-                                .child(if state.chat.show_archived { "Hide archived" } else { "Show archived" }),
+                                .child(if state.chat.show_archived {
+                                    "Hide archived"
+                                } else {
+                                    "Show archived"
+                                }),
                         )
                         // Months of real work can sit in ~/.claude; the
                         // alternative to reading it is losing it.
@@ -485,7 +406,11 @@ fn render_history_panel(
                 .rounded(px(6.0))
                 .bg(theme.bg_raised)
                 .border_1()
-                .border_color(if capturing { theme.border_focus } else { theme.border_subtle })
+                .border_color(if capturing {
+                    theme.border_focus
+                } else {
+                    theme.border_subtle
+                })
                 .cursor_pointer()
                 .on_mouse_down(
                     MouseButton::Left,
@@ -499,7 +424,11 @@ fn render_history_panel(
                     div()
                         .flex_1()
                         .text_xs()
-                        .text_color(if has_query { theme.text_primary } else { theme.text_subtle })
+                        .text_color(if has_query {
+                            theme.text_primary
+                        } else {
+                            theme.text_subtle
+                        })
                         .child(if has_query {
                             query.clone()
                         } else {
@@ -582,7 +511,10 @@ fn render_history_panel(
                                             .flex_row()
                                             .items_center()
                                             .gap_1()
-                                            .children(hit.pinned.then(|| icon_12(IconName::Pin, theme.accent)))
+                                            .children(
+                                                hit.pinned
+                                                    .then(|| icon_12(IconName::Pin, theme.accent)),
+                                            )
                                             .child(
                                                 div()
                                                     .text_xs()
@@ -591,12 +523,9 @@ fn render_history_panel(
                                                     .child(hit.title.clone()),
                                             ),
                                     )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(theme.text_subtle)
-                                            .child(crate::state::chat_store::relative_age(hit.updated_at)),
-                                    ),
+                                    .child(div().text_xs().text_color(theme.text_subtle).child(
+                                        crate::state::chat_store::relative_age(hit.updated_at),
+                                    )),
                             )
                             .child(
                                 div()
@@ -612,21 +541,19 @@ fn render_history_panel(
                             }))
                     }))
                     .children(empty.then(|| {
-                        div()
-                            .p_4()
-                            .text_xs()
-                            .text_color(theme.text_muted)
-                            .child(if state.chat.show_archived {
+                        div().p_4().text_xs().text_color(theme.text_muted).child(
+                            if state.chat.show_archived {
                                 "No conversation mentions that."
                             } else {
                                 "No conversation mentions that. Archived ones are excluded — \
                                  use \"Show archived\" to include them."
-                            })
+                            },
+                        )
                     }))
             })
         })
         // Recency list, hidden while a search is active.
-        .children((state.chat.history_query.trim().is_empty()).then(|| 
+        .children((state.chat.history_query.trim().is_empty()).then(|| {
             div()
                 .id("agent_studio_history_sessions_scroll")
                 .flex()
@@ -643,7 +570,12 @@ fn render_history_panel(
                         .messages
                         .last()
                         .map(|m| {
-                            let line = m.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                            let line = m
+                                .text
+                                .lines()
+                                .find(|l| !l.trim().is_empty())
+                                .unwrap_or("")
+                                .trim();
                             if line.chars().count() > 70 {
                                 format!("{}…", line.chars().take(70).collect::<String>())
                             } else {
@@ -662,7 +594,10 @@ fn render_history_panel(
                             .rounded(px(3.0))
                             .cursor_pointer()
                             .hover(|s| s.bg(theme.bg_hover))
-                            .child(icon_12(icon, if on { theme.accent } else { theme.text_subtle }))
+                            .child(icon_12(
+                                icon,
+                                if on { theme.accent } else { theme.text_subtle },
+                            ))
                     };
 
                     div()
@@ -671,9 +606,17 @@ fn render_history_panel(
                         .p_2p5()
                         .rounded(px(8.0))
                         .cursor_pointer()
-                        .bg(if is_current { rgba(0x007acc18) } else { theme.bg_raised })
+                        .bg(if is_current {
+                            rgba(0x007acc18)
+                        } else {
+                            theme.bg_raised
+                        })
                         .border_1()
-                        .border_color(if is_current { rgba(0x007acc55) } else { theme.border_subtle })
+                        .border_color(if is_current {
+                            rgba(0x007acc55)
+                        } else {
+                            theme.border_subtle
+                        })
                         .opacity(if archived { 0.55 } else { 1.0 })
                         .hover(|s| s.bg(theme.bg_hover))
                         .on_mouse_down(
@@ -696,7 +639,9 @@ fn render_history_panel(
                                         .flex_row()
                                         .items_center()
                                         .gap_1()
-                                        .children(pinned.then(|| icon_12(IconName::Pin, theme.accent)))
+                                        .children(
+                                            pinned.then(|| icon_12(IconName::Pin, theme.accent)),
+                                        )
                                         .child(
                                             div()
                                                 .text_xs()
@@ -720,16 +665,13 @@ fn render_history_panel(
                                                 .text_color(rgb(0x7ec8ff))
                                                 .child("Live")
                                         }))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(theme.text_subtle)
-                                                .child(if age.is_empty() {
-                                                    format!("{msg_count} msgs")
-                                                } else {
-                                                    format!("{msg_count} msgs · {age}")
-                                                }),
-                                        )
+                                        .child(div().text_xs().text_color(theme.text_subtle).child(
+                                            if age.is_empty() {
+                                                format!("{msg_count} msgs")
+                                            } else {
+                                                format!("{msg_count} msgs · {age}")
+                                            },
+                                        ))
                                         .child(action(IconName::Pin, pinned).on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _e, _w, cx| {
@@ -760,9 +702,15 @@ fn render_history_panel(
                                         )),
                                 ),
                         )
-                        .child(div().text_xs().text_color(theme.text_muted).mt_1().child(preview))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .mt_1()
+                                .child(preview),
+                        )
                 }))
-        ))
+        }))
 }
 
 fn render_agent_studio_workflows(
@@ -1081,77 +1029,95 @@ fn render_studio_agents(
                                 .child("Save current"),
                         ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(state.agent_profiles.iter().map(|p| {
-                            let name = p.name.clone();
-                            let del_name = p.name.clone();
-                            let active = state.active_profile == p.name;
-                            let builtin = p.builtin;
-                            // Compact shape of the profile, so picking one is
-                            // an informed click rather than a guess.
-                            let tip = format!("{} · {:.1}", p.mode, p.temperature);
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(5.0))
-                                .bg(if active { theme.accent } else { theme.bg_raised })
-                                .border_1()
-                                .border_color(if active { theme.accent } else { theme.border_subtle })
-                                .text_xs()
-                                .text_color(if active { theme.text_on_accent } else { theme.text_primary })
-                                .cursor_pointer()
-                                .hover(|s| s.bg(if active { theme.accent } else { theme.bg_hover }))
-                                .child(
-                                    div()
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _e, _w, cx| {
-                                                this.state.apply_agent_profile(&name);
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(p.name.clone()),
+                .child(div().flex().flex_row().flex_wrap().gap_1().children(
+                    state.agent_profiles.iter().map(|p| {
+                        let name = p.name.clone();
+                        let del_name = p.name.clone();
+                        let active = state.active_profile == p.name;
+                        let builtin = p.builtin;
+                        // Compact shape of the profile, so picking one is
+                        // an informed click rather than a guess.
+                        let tip = format!("{} · {:.1}", p.mode, p.temperature);
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_0p5()
+                            .rounded(px(5.0))
+                            .bg(if active {
+                                theme.accent
+                            } else {
+                                theme.bg_raised
+                            })
+                            .border_1()
+                            .border_color(if active {
+                                theme.accent
+                            } else {
+                                theme.border_subtle
+                            })
+                            .text_xs()
+                            .text_color(if active {
+                                theme.text_on_accent
+                            } else {
+                                theme.text_primary
+                            })
+                            .cursor_pointer()
+                            .hover(|s| s.bg(if active { theme.accent } else { theme.bg_hover }))
+                            .child(
+                                div()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _e, _w, cx| {
+                                            this.state.apply_agent_profile(&name);
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(p.name.clone()),
+                            )
+                            .children(p.auto_approve.then(|| {
+                                // Unattended tool use is worth flagging on
+                                // the chip itself, not just in the tooltip.
+                                icon_12(
+                                    IconName::Zap,
+                                    if active {
+                                        theme.text_on_accent
+                                    } else {
+                                        theme.status_yellow
+                                    },
                                 )
-                                .children(p.auto_approve.then(|| {
-                                    // Unattended tool use is worth flagging on
-                                    // the chip itself, not just in the tooltip.
-                                    icon_12(IconName::Zap, if active { theme.text_on_accent } else { theme.status_yellow })
-                                }))
-                                .children((!builtin).then(|| {
-                                    div()
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _e, _w, cx| {
-                                                this.state.delete_agent_profile(&del_name);
-                                                cx.notify();
-                                            }),
-                                        )
-                                        .child(icon_12(
-                                            IconName::X,
-                                            if active { theme.text_on_accent } else { theme.text_subtle },
-                                        ))
-                                }))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(if active {
+                            }))
+                            .children((!builtin).then(|| {
+                                div()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _e, _w, cx| {
+                                            this.state.delete_agent_profile(&del_name);
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(icon_12(
+                                        IconName::X,
+                                        if active {
                                             theme.text_on_accent
                                         } else {
                                             theme.text_subtle
-                                        })
-                                        .child(tip),
-                                )
-                        })),
-                ),
+                                        },
+                                    ))
+                            }))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(if active {
+                                        theme.text_on_accent
+                                    } else {
+                                        theme.text_subtle
+                                    })
+                                    .child(tip),
+                            )
+                    }),
+                )),
         )
         .child(
             div()
@@ -1287,7 +1253,10 @@ fn render_studio_web_agent(
     } else {
         browser_status
     };
-    let navigating = state.browser.navigating.load(std::sync::atomic::Ordering::SeqCst);
+    let navigating = state
+        .browser
+        .navigating
+        .load(std::sync::atomic::Ordering::SeqCst);
 
     div()
         .flex()

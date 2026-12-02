@@ -11,11 +11,13 @@ pub mod mcp_approval;
 pub mod nav_banners;
 pub mod quick_open;
 pub mod responsive;
+pub mod sidebar_dock;
 pub mod status_bar;
 pub mod thought_process;
 pub mod titlebar;
 pub mod toast;
 pub mod welcome;
+pub mod welcome_row;
 pub mod workspace;
 
 pub use components::empty_state;

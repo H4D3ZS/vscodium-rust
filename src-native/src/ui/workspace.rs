@@ -1,13 +1,14 @@
 use crate::app_state::{FocusedPanel, HadesNativeState};
 use crate::panels::{
-    render_canvas_view, render_diff_viewer, render_markdown_preview,
-    render_right_sidebar_panel, DiffViewerState, PanelRegistry, ScmState, SearchState,
+    render_canvas_view, render_diff_viewer, render_markdown_preview, DiffViewerState,
+    PanelRegistry, ScmState, SearchState,
 };
 use crate::ui::activity_bar::render_activity_bar;
 use crate::ui::context_menu::render_context_menu;
 use crate::ui::icons::{icon_12, icon_14, ui_icon, IconName};
 use crate::ui::inline_edit::render_inline_edit_overlay;
 use crate::ui::quick_open::{render_quick_open_overlay, QuickOpenState};
+use crate::ui::sidebar_dock::{render_left_sidebar_w, render_right_sidebar_w};
 use crate::ui::status_bar::render_status_bar;
 use crate::ui::titlebar::render_titlebar;
 use crate::ui::toast::render_toast_overlay;
@@ -223,34 +224,6 @@ fn render_reloading_overlay(
                         .child(div().w_full().h_full().bg(theme.accent)),
                 ),
         )
-}
-
-fn render_left_sidebar_w(
-    eff_width: f32,
-    state: &HadesNativeState,
-    registry: &PanelRegistry,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let theme = &state.theme;
-    let panel_id = state.layout.activity.id();
-
-    div()
-        .flex()
-        .flex_col()
-        .w(px(eff_width))
-        .h_full()
-        .bg(theme.bg_sidebar)
-        .border_r_1()
-        .border_color(theme.border_subtle)
-        .child(if let Some(panel) = registry.find_primary(panel_id) {
-            panel.render(state, cx)
-        } else {
-            div()
-                .p_4()
-                .text_color(theme.text_muted)
-                .child(format!("Panel '{panel_id}' not loaded."))
-                .into_any_element()
-        })
 }
 
 fn render_center_area(
@@ -1666,24 +1639,6 @@ fn render_bottom_panel(
                 crate::panels::render_terminal_panel(state, cx).into_any_element()
             },
         ))
-}
-
-fn render_right_sidebar_w(
-    eff_width: f32,
-    state: &HadesNativeState,
-    cx: &mut Context<HadesAppView>,
-) -> impl IntoElement {
-    let theme = &state.theme;
-
-    div()
-        .flex()
-        .flex_col()
-        .w(px(eff_width))
-        .h_full()
-        .bg(theme.bg_sidebar)
-        .border_l_1()
-        .border_color(theme.border_subtle)
-        .child(render_right_sidebar_panel(state, cx))
 }
 
 fn render_iphone_preview_sidebar(

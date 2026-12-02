@@ -1,6 +1,7 @@
 use crate::app_state::{FocusedPanel, HadesNativeState};
 use crate::ui::components::drop_shadow;
 use crate::ui::icons::{get_app_icon, icon_12, ui_icon, IconName};
+use crate::ui::welcome_row::render_welcome_action_row;
 use crate::HadesAppView;
 use gpui_kit::gpui::*;
 
@@ -116,6 +117,7 @@ pub fn render_branded_welcome_screen(
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .gap_2p5()
                         .w_full()
                         .children([
@@ -160,6 +162,7 @@ pub fn render_branded_welcome_screen(
                         .map(|(icon, color, label, value)| {
                             div()
                                 .flex_1()
+                                .min_w(px(170.0))
                                 .p_3()
                                 .rounded(px(8.0))
                                 .bg(theme.bg_glass_card)
@@ -194,12 +197,14 @@ pub fn render_branded_welcome_screen(
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .gap_6()
                         .w_full()
                         // Left Column: Get Started
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(280.0))
                                 .flex()
                                 .flex_col()
                                 .gap_2()
@@ -304,6 +309,7 @@ pub fn render_branded_welcome_screen(
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(280.0))
                                 .flex()
                                 .flex_col()
                                 .gap_2()
@@ -444,76 +450,5 @@ pub fn render_branded_welcome_screen(
                         )
                 )
         )
-        )
-}
-
-fn render_welcome_action_row(
-    icon: IconName,
-    icon_color: impl Into<Rgba>,
-    title: &str,
-    desc: &str,
-    badge: &str,
-    theme: &crate::theme::Theme,
-    handler: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let title_owned = title.to_string();
-    let desc_owned = desc.to_string();
-    let badge_owned = badge.to_string();
-
-    div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .px_3()
-        .py_2()
-        .rounded(px(6.0))
-        .bg(theme.bg_glass_card)
-        .border_1()
-        .border_color(theme.border_glass)
-        .shadow(drop_shadow(theme.shadow_soft))
-        .cursor_pointer()
-        .hover(|s| {
-            s.bg(theme.bg_hover)
-                .border_color(theme.ring_focus)
-        })
-        .on_mouse_down(MouseButton::Left, handler)
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_2p5()
-                .child(ui_icon(icon, 16.0, icon_color.into()))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text_primary)
-                                .child(title_owned),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_subtle)
-                                .child(desc_owned),
-                        ),
-                ),
-        )
-        .child(
-            div()
-                .px_1p5()
-                .py_0p5()
-                .rounded(px(3.0))
-                .bg(theme.bg_app)
-                .border_1()
-                .border_color(theme.border_subtle)
-                .text_xs()
-                .text_color(theme.text_subtle)
-                .child(badge_owned),
         )
 }

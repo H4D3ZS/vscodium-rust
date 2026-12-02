@@ -58,7 +58,7 @@ src-native/src/domain/canvas.rs 741
 src-native/src/editor/view.rs 2354
 src-native/src/engine/tartarus/verification.rs 541
 src-native/src/panels/agent_chat.rs 2719
-src-native/src/panels/agent_studio.rs 1697
+src-native/src/panels/agent_studio.rs 1559
 src-native/src/panels/browser.rs 560
 src-native/src/panels/build_studio.rs 555
 src-native/src/panels/canvases.rs 1174
@@ -86,5 +86,4 @@ src-native/src/ui/inference_health.rs 1056
 src-native/src/ui/quick_open.rs 669
 src-native/src/ui/status_bar.rs 619
 src-native/src/ui/titlebar.rs 748
-src-native/src/ui/welcome.rs 522
-src-native/src/ui/workspace.rs 2001
+src-native/src/ui/workspace.rs 1962

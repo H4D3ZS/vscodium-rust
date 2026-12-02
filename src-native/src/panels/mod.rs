@@ -43,6 +43,7 @@ pub mod proposals;
 pub mod pytorch_studio;
 pub mod registry;
 pub mod remote;
+pub mod right_panel_header;
 pub mod rules;
 pub mod run_configs;
 pub mod scm;
