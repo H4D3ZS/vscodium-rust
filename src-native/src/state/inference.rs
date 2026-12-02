@@ -225,7 +225,7 @@ impl HadesNativeState {
         let model_file = self.resolve_kortex_model_file(&raw_model, &model_name, is_bonsai, &roots);
         let Some(bin) = kl::find_server_bin(&roots) else {
             self.toast_manager
-                .push_error("Cannot locate Kortex llama-server.exe in installation or workspace.");
+                .push_error("Cannot locate a llama-server binary. Install llama.cpp (macOS: `brew install llama.cpp`), set LLAMA_SERVER_PATH, or place the binary under a kortex/ folder.");
             return;
         };
         let Some(model_file) = model_file else {

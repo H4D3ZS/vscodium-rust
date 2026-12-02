@@ -1,6 +1,7 @@
 //! Pure lookups used to start the local Kortex (llama-server) engine: where to
 //! search, which GGUF to load and which binary to run. No `AppState` access.
 
+use ::engine::domain::ai::local_runtime::llamacpp::install::{installed_server, SERVER_BIN};
 use std::path::{Path, PathBuf};
 
 const BONSAI_FILE: &str = "Ternary-Bonsai-27B-Abliterated-LowDeg-Q2_0.gguf";
@@ -194,38 +195,39 @@ pub(crate) fn find_in_roots(
     })
 }
 
-/// The Kortex / Prism llama-server binary, searched across `roots`.
+/// The Kortex / Prism llama-server binary. The bundled AMD/Windows builds are
+/// tried first (via the platform-correct [`SERVER_BIN`] name — no `.exe` on
+/// Unix), then any `llama-server` found through `LLAMA_SERVER_PATH`, the managed
+/// install, or `PATH` — which is how it resolves on macOS/Linux, where the
+/// bundled Windows directories are absent (e.g. a Homebrew `llama-server`).
 pub(crate) fn find_server_bin(roots: &[PathBuf]) -> Option<PathBuf> {
-    roots.iter().find_map(|root| {
-        first_file([
-            root.join("kortex")
-                .join("prism-b9596")
-                .join("llama-server.exe"),
-            root.join("kortex")
-                .join("prism-vulkan-win")
-                .join("llama-server.exe"),
-            root.join("kortex")
-                .join("ROCmFPX")
-                .join("build-gfx1200-win")
-                .join("bin")
-                .join("llama-server.exe"),
-            root.join("binaries")
-                .join("rocmfpx")
-                .join("llama-server.exe"),
-            root.join("release-bundle")
-                .join("kortex")
-                .join("prism-b9596")
-                .join("llama-server.exe"),
-            root.join("release-bundle")
-                .join("binaries")
-                .join("rocmfpx")
-                .join("llama-server.exe"),
-            root.join("binaries")
-                .join("kortex")
-                .join("llama-server.exe"),
-            root.join("llama-server.exe"),
-        ])
-    })
+    roots
+        .iter()
+        .find_map(|root| {
+            first_file([
+                root.join("kortex").join("prism-b9596").join(SERVER_BIN),
+                root.join("kortex")
+                    .join("prism-vulkan-win")
+                    .join(SERVER_BIN),
+                root.join("kortex")
+                    .join("ROCmFPX")
+                    .join("build-gfx1200-win")
+                    .join("bin")
+                    .join(SERVER_BIN),
+                root.join("binaries").join("rocmfpx").join(SERVER_BIN),
+                root.join("release-bundle")
+                    .join("kortex")
+                    .join("prism-b9596")
+                    .join(SERVER_BIN),
+                root.join("release-bundle")
+                    .join("binaries")
+                    .join("rocmfpx")
+                    .join(SERVER_BIN),
+                root.join("binaries").join("kortex").join(SERVER_BIN),
+                root.join(SERVER_BIN),
+            ])
+        })
+        .or_else(installed_server)
 }
 
 pub(crate) fn launch_args(model_file: &Path, is_bonsai: bool) -> Vec<String> {
