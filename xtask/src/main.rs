@@ -17,6 +17,7 @@ mod kb_check;
 mod pack_data;
 mod pack_scan;
 mod packs;
+mod preview_dmg;
 mod release;
 mod skills_lock;
 mod tools;
@@ -63,6 +64,7 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("setup") => {}
         Some("package") => return release::package(rest),
+        Some("preview-dmg") => return preview_dmg::package(rest),
         Some("msi") => return release::msi(),
         Some("pack-extension") => return extension::pack_extension(&repo_root(), rest),
         Some("tgrep") => return tools::tgrep(),
@@ -71,7 +73,7 @@ fn main() {
         Some("mojo-fork") => return tools::mojo_fork(rest),
         _ => {
             eprintln!(
-                "usage: cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]\n       cargo xtask package [--skip-build] [--stage-only] | msi | pack-extension <dir> | tgrep | build-ls | reduce-trace <file> | mojo-fork [--sync]\ndeps: {}",
+                "usage: cargo xtask setup [--only <dep>[,<dep>]] [--target <os/arch>] [--force]\n       cargo xtask package [--skip-build] [--stage-only] | preview-dmg | msi | pack-extension <dir> | tgrep | build-ls | reduce-trace <file> | mojo-fork [--sync]\ndeps: {}",
                 DEPS.join(", ")
             );
             std::process::exit(2);

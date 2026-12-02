@@ -11619,6 +11619,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "vscodium-workbench-preview"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "core-kit",
+ "editor",
+ "gpui-kit",
+ "gpui-kit-assets",
+ "portable-pty",
+ "reqwest",
+ "rfd",
+ "serde_json",
+ "tempfile",
+ "terminal",
+ "url",
+]
+
+[[package]]
 name = "vsimd"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13089,6 +13107,7 @@ dependencies = [
  "extension-protocol",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
