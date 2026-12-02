@@ -228,7 +228,7 @@ impl Sentient {
             new_messages.push(ChatMessage {
                 role: "system".to_string(),
                 content: Some(MessageContent::Text(format!(
-                    "KORTEX BRAIN STATE (persistent memory from .aim):\n{}\n\nContinue the mission using this memory. You remember everything above.",
+                    "KORTEX BRAIN STATE (background memory from .aim — may be earlier, possibly unrelated work):\n{}\n\nUse the above ONLY if it is relevant to the user's CURRENT request. If the current request is a new or different task, do THAT and ignore unrelated memory.",
                     gist
                 ))),
                 tool_calls: None,
