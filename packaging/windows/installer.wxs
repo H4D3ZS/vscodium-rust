@@ -53,10 +53,6 @@
         <File Id="VscodiumIpPanelExe"
               Source="release-bundle\vscodium-ip-panel.exe" />
       </Component>
-      <Component Id="BrowserAgent" Guid="C3D4E5F6-A7B8-9012-CDEF-123456789012">
-        <File Id="BrowserAgentExe"
-              Source="release-bundle\browser-agent.exe" />
-      </Component>
       <Component Id="RipgrepExe" Guid="D4E5F6A7-B8C9-0123-DEF0-234567890123">
         <File Id="RgExe" Source="release-bundle\rg.exe" />
       </Component>

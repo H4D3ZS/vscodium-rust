@@ -116,6 +116,9 @@ pub struct MemoryStore {
     vfs_cache: Arc<RwLock<HashMap<PathBuf, (String, std::time::SystemTime)>>>,
     pub project_tree: Arc<RwLock<Vec<String>>>,
     pub project_metadata: Arc<RwLock<HashMap<String, Value>>>,
+    /// Lossless context memory (SQLite+FTS5). Captures every message durably for
+    /// grep/recall; best-effort, so a failure here never affects the agent loop.
+    lcm: Arc<RwLock<Option<Arc<lcm::Store>>>>,
 }
 
 impl Default for MemoryStore {
@@ -143,6 +146,7 @@ impl MemoryStore {
             vfs_cache: Arc::new(RwLock::new(HashMap::new())),
             project_tree: Arc::new(RwLock::new(Vec::new())),
             project_metadata: Arc::new(RwLock::new(HashMap::new())),
+            lcm: Arc::new(RwLock::new(None)),
         };
 
         // Spawn background persistence task (Phase 24: Emergency Performance)
@@ -278,6 +282,18 @@ impl MemoryStore {
                     }
                 }
             }
+            // Lossless context memory: open (or create) this project's durable
+            // message store for grep/recall. Best-effort — never blocks mounting.
+            {
+                let db = pp.join(".lcm").join("session.db");
+                match lcm::Store::open(&db) {
+                    Ok(store) => *self.lcm.write().await = Some(Arc::new(store)),
+                    Err(e) => eprintln!(
+                        "[lcm] open failed at {}: {e} — lossless recall disabled",
+                        db.display()
+                    ),
+                }
+            }
             self.load_from_path(path).await;
         }
     }
@@ -297,6 +313,7 @@ impl MemoryStore {
         self.binary_body.write().await.clear();
         *self.binary_header_raw.write().await = json!({});
         self.vfs_cache.write().await.clear();
+        *self.lcm.write().await = None;
         self.is_dirty.store(false, Ordering::SeqCst);
     }
 
@@ -455,6 +472,19 @@ impl MemoryStore {
         self.is_dirty.store(true, Ordering::SeqCst);
     }
 
+    /// Best-effort lossless capture of one message into the lcm store. Any error
+    /// (store not open, db issue) is swallowed — it must never affect the loop.
+    async fn lcm_capture(&self, role: &str, content: &str) {
+        if content.is_empty() || role == "system" {
+            return;
+        }
+        let store = self.lcm.read().await.clone();
+        if let Some(store) = store {
+            let msg = lcm::StoredMessage::new(role.to_string(), content.to_string());
+            let _ = tokio::task::spawn_blocking(move || store.append(msg)).await;
+        }
+    }
+
     pub async fn store_message(&self, message: &ChatMessage) {
         if message.role == "system" {
             return;
@@ -468,6 +498,14 @@ impl MemoryStore {
             lock.drain(0..drop);
         }
         drop(lock);
+        // Mirror into the lossless store for durable grep/recall (best-effort).
+        let lcm_role = message.role.clone();
+        let lcm_text = message
+            .content
+            .as_ref()
+            .map(|c| c.as_str().to_string())
+            .unwrap_or_default();
+        self.lcm_capture(&lcm_role, &lcm_text).await;
         self.is_dirty.store(true, Ordering::SeqCst);
     }
 
@@ -819,6 +857,24 @@ impl MemoryStore {
                 "ids": active_ids,
                 "query": query
             })).await;
+        }
+
+        // Lossless recall: full-text search the durable message log for the same
+        // query and surface exact past messages the slot index may have dropped.
+        let lcm_store = self.lcm.read().await.clone();
+        if let Some(store) = lcm_store {
+            let q = query.to_string();
+            let hits = tokio::task::spawn_blocking(move || store.grep(&q, 5))
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .unwrap_or_default();
+            if !hits.is_empty() {
+                final_context.push_str("\n[lossless recall — exact past messages]\n");
+                for h in hits {
+                    final_context.push_str(&format!("• ({}) {}\n", h.role, h.snippet));
+                }
+            }
         }
 
         final_context

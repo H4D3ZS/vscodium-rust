@@ -31,9 +31,11 @@ Antigravity IDE*/
 antigravity-ide*/
 antigravity_ide*/
 
+# Lossless context-memory session databases (per-project, runtime)
+.lcm/
+
 # IDE binaries — never commit these
 crates/engine/binaries/lsp/clangd/
-crates/engine/binaries/browser-agent.exe
 crates/engine/binaries/lsp/typescript-language-server/node-v20.18.0-win-x64/node.exe
 # ROCmFPX llama-server build output (built out of tree; see docs/kortex-local-inference.md)
 crates/engine/binaries/rocmfpx/
@@ -167,7 +169,6 @@ cargo_check_output.txt
 # ── Built executables & release packages ──
 vscodium-rust.exe
 vscodium-ip-panel.exe
-browser-agent.exe
 ios.exe
 ios.exe.bak
 *.msi

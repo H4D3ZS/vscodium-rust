@@ -10,6 +10,7 @@ name = "engine"
 [dependencies]
 core-kit = { path = "../core" }
 editor = { path = "../editor" }
+lcm = { path = "../lcm" }
 terminal = { path = "../terminal" }
 sentinel = { path = "../sentinel" }
 mobhunt = { path = "../mobhunt" }

@@ -1,8 +1,8 @@
 # Release — Installer build, sidecar bundling, anti-RE, distribution
 
-Produces a downloadable Windows installer with the **invisible_playwright**
-browser engine bundled (no Python needed on the user's machine), optionally
-hardened against reverse-engineering, ready to host on the website.
+Produces a downloadable Windows installer with the pure-Rust browser engine
+compiled in (no Python, no sidecar), optionally hardened against
+reverse-engineering, ready to host on the website.
 
 ## 1. Bundle language servers (REQUIRED — zero-config IntelliSense)
 
@@ -17,18 +17,13 @@ Copied into the release bundle by `cargo xtask package`. First launch also auto-
 
 Mirror the `lsp/` folder on your DO CDN and set `LSP_BUNDLE_MIRROR` for air-gapped builds.
 
-## 2. Freeze the browser sidecar (REQUIRED for a standalone installer)
+## 2. Browser automation (nothing to build or bundle)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-sidecar.ps1
-```
-
-→ `crates/engine\binaries\browser-agent.exe` (invisible_playwright baked in). It's
-auto-bundled via `bundle.resources` (`binaries/*`). At runtime `browser.rs`
-prefers this frozen exe and only falls back to system Python for source/dev runs.
-
-> Skip this and the installer still builds, but browser automation will require
-> the user to have Python + `pip install playwright invisible_playwright`.
+Browser automation is a pure-Rust Chrome DevTools Protocol driver
+(`chromiumoxide`) compiled into the binary — there is no sidecar to freeze or
+bundle. At runtime it drives an installed Chromium-based browser (Chrome,
+Brave, Chromium, or Edge); the first one found is used, or set
+`VSCODIUM_BROWSER_BIN` to point at a specific binary.
 
 
 ## 3. Build the installer
@@ -62,8 +57,8 @@ gateway). So the download link is public:
 
 ## 6. macOS (M1) — same flow
 
-`make package-macos` on the Mac → `.dmg` in `dist/`. Freeze the sidecar with a
-macOS PyInstaller run (or ship Python-required). Notarize with `xcrun notarytool`.
+`make package-macos` on the Mac → `.dmg` in `dist/`. No sidecar to freeze — the
+browser driver is built in. Notarize with `xcrun notarytool`.
 
 ---
 
@@ -71,7 +66,6 @@ macOS PyInstaller run (or ship Python-required). Notarize with `xcrun notarytool
 
 ```powershell
 cargo xtask setup                                                          # once (any OS)
-powershell -ExecutionPolicy Bypass -File scripts\build-sidecar.ps1        # once (invisible_playwright)
 cargo xtask package                                                        # cargo build src-native + Inno Setup installer
 ```
 
@@ -83,15 +77,13 @@ Output lands in `dist\`.
 | Component | Location | Notes |
 |-----------|----------|--------|
 | LSP servers | `crates/engine/binaries/lsp/` | rust-analyzer, gopls, pyright, tsserver |
-| Stealth browser | `crates/engine/binaries/browser-agent.exe` | invisible_playwright via PyInstaller |
-
-Dev mode uses Python + `invisible_playwright/src` on `PYTHONPATH` when `browser-agent.exe` is absent.
+| Browser automation | built into the binary (`chromiumoxide`) | drives an installed Chrome/Brave/Chromium/Edge; `VSCODIUM_BROWSER_BIN` to override |
 
 ## Pre-ship smoke test
 
 1. Open folder → chat → agent edits a file → accept diff
 2. **+** new chat tab → close tab with **×** → History → **Restore conversation**
-3. `/manus` web mission (stealth Firefox launches)
+3. `/manus` web mission (headless Chromium launches)
 4. Settings → Account → plan card layout
 5. Install one Open VSX extension (ESLint or Prettier)
 6. F9 breakpoint → debug panel
