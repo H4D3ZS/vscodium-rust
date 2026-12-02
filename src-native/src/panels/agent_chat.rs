@@ -44,7 +44,6 @@ pub fn render_agent_chat_body(
                     div()
                         .flex()
                         .flex_col()
-                        .flex_1()
                         .gap_3()
                         .children(render_message_window(state, theme, cx))
                         .into_any_element()
