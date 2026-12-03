@@ -4,7 +4,7 @@
 //! I/O — the dispatch arms are unchanged (these are still methods on `AiTools`).
 
 use super::registry::AiTools;
-use crate::domain::security::scope::{probe_target, scan_target};
+use crate::domain::security::scope::{probe_target, scan_target, web_target};
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 
@@ -76,5 +76,91 @@ impl AiTools {
         };
         let open_ports = naabu::scan(target, &ports, 200, 800).await;
         Ok(json!({ "target": target, "open_ports": open_ports }))
+    }
+
+    /// Agent tool: scan JS bundles/chunks for leaked secrets (url or local path).
+    /// The URL branch fetches the target, so it is scope-guarded (Active); the
+    /// local-path branch reads an already-validated workspace path (no network).
+    pub(crate) async fn chunk_secret_scan(&self, args: Value) -> Result<Value> {
+        if let Some(url) = args.get("url").and_then(|v| v.as_str()) {
+            if let Err(message) = web_target::authorize_url(
+                &self.mcp_registry.guard,
+                &self.get_root_path(),
+                "chunk_secret_scan",
+                url,
+            ) {
+                return Ok(json!({ "status": "denied", "message": message }));
+            }
+            let summary = crate::chunk_secrets::scan_url(url, Self::security_http_client())
+                .await
+                .map_err(|e| anyhow!(e))?;
+            return serde_json::to_value(summary).map_err(|e| anyhow!(e));
+        }
+        let path_str = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("Provide either 'url' or 'path'"))?;
+        let root = self.root_path.lock().await.clone();
+        let full_path = self.validate_path(&root, path_str)?;
+        let cap = args
+            .get("max_files")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(2_000) as usize;
+        let summary =
+            crate::chunk_secrets::scan_directory(&full_path, cap).map_err(|e| anyhow!(e))?;
+        serde_json::to_value(summary).map_err(|e| anyhow!(e))
+    }
+
+    /// Agent tool: combined bounty recon (chunk secrets + XSS probe) on a URL.
+    /// Scope-guarded at the Intrusive tier — it fetches the target and, by
+    /// default, injects XSS probes, so the host must be in an authorized
+    /// engagement (it previously ran against any URL with no authorization).
+    pub(crate) async fn bounty_scan(&self, args: Value) -> Result<Value> {
+        let url = args["url"].as_str().ok_or_else(|| anyhow!("Missing url"))?;
+        if let Err(message) = scan_target::authorize_scan(
+            &self.mcp_registry.guard,
+            &self.get_root_path(),
+            "bounty_scan",
+            url,
+        ) {
+            return Ok(json!({ "status": "denied", "message": message }));
+        }
+        let include_xss = args
+            .get("include_xss")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let summary =
+            crate::security_native::bounty_scan_url(url, Self::security_http_client(), include_xss)
+                .await
+                .map_err(|e| anyhow!(e))?;
+        serde_json::to_value(summary).map_err(|e| anyhow!(e))
+    }
+
+    /// Agent tool: live network scan (nmap-style) of one host. Scope-guarded at
+    /// the Active tier — the target host must be inside an authorized engagement
+    /// (it previously built and ran the scan command against any target).
+    pub(crate) async fn handle_network_scan(&self, args: Value) -> Result<Value> {
+        let target = args["target"].as_str().unwrap_or("").trim();
+        if target.is_empty() {
+            return Err(anyhow!("Missing target"));
+        }
+        if let Err(message) = probe_target::authorize_probe(
+            &self.mcp_registry.guard,
+            &self.get_root_path(),
+            "network_scan",
+            &[target.to_string()],
+        ) {
+            return Ok(json!({ "status": "denied", "message": message }));
+        }
+        let intensity = args["intensity"].as_str().unwrap_or("normal");
+        let cmd = crate::pentest_executor::build_network_scan_command(target, intensity);
+        let result = self.run_command(json!({ "command": cmd })).await?;
+        Ok(json!({
+            "execution_mode": "live",
+            "tool": "network_scan",
+            "target": target,
+            "command": cmd,
+            "result": result,
+        }))
     }
 }

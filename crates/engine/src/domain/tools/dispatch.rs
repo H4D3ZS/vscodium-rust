@@ -583,23 +583,6 @@ impl AiTools {
         }
     }
 
-    pub(crate) async fn handle_network_scan(&self, args: Value) -> Result<Value> {
-        let target = args["target"].as_str().unwrap_or("").trim();
-        if target.is_empty() {
-            return Err(anyhow!("Missing target"));
-        }
-        let intensity = args["intensity"].as_str().unwrap_or("normal");
-        let cmd = crate::pentest_executor::build_network_scan_command(target, intensity);
-        let result = self.run_command(json!({ "command": cmd })).await?;
-        Ok(json!({
-            "execution_mode": "live",
-            "tool": "network_scan",
-            "target": target,
-            "command": cmd,
-            "result": result,
-        }))
-    }
-
     pub(crate) async fn handle_exploit_lookup(&self, args: Value) -> Result<Value> {
         let query = args["query"].as_str().unwrap_or("").trim();
         if query.is_empty() {

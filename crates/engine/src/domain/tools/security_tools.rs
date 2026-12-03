@@ -891,37 +891,6 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
         })
     }
 
-    /// Agent tool: scan JS bundles/chunks for leaked secrets (url or local path).
-    pub(crate) async fn chunk_secret_scan(&self, args: Value) -> Result<Value> {
-        if let Some(url) = args.get("url").and_then(|v| v.as_str()) {
-            let summary = crate::chunk_secrets::scan_url(url, Self::security_http_client())
-                .await
-                .map_err(|e| anyhow!(e))?;
-            return serde_json::to_value(summary).map_err(|e| anyhow!(e));
-        }
-        let path_str = args.get("path").and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow!("Provide either 'url' or 'path'"))?;
-        let root = self.root_path.lock().await.clone();
-        let full_path = self.validate_path(&root, path_str)?;
-        let cap = args.get("max_files").and_then(|v| v.as_u64()).unwrap_or(2_000) as usize;
-        let summary = crate::chunk_secrets::scan_directory(&full_path, cap).map_err(|e| anyhow!(e))?;
-        serde_json::to_value(summary).map_err(|e| anyhow!(e))
-    }
-
-    /// Agent tool: combined bounty recon (chunk secrets + XSS probe) on a URL.
-    pub(crate) async fn bounty_scan(&self, args: Value) -> Result<Value> {
-        let url = args["url"].as_str().ok_or_else(|| anyhow!("Missing url"))?;
-        let include_xss = args.get("include_xss").and_then(|v| v.as_bool()).unwrap_or(true);
-        let summary = crate::security_native::bounty_scan_url(
-            url,
-            Self::security_http_client(),
-            include_xss,
-        )
-        .await
-        .map_err(|e| anyhow!(e))?;
-        serde_json::to_value(summary).map_err(|e| anyhow!(e))
-    }
-
     /// Agent tool: mint an OAST callback payload (auto-starts the server).
     pub(crate) async fn oast_payload(&self, _args: Value) -> Result<Value> {
         if !crate::oast::status().running {
