@@ -6796,6 +6796,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nuclei"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "num"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

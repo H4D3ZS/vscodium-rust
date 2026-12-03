@@ -1,0 +1,12 @@
+[package]
+name = "nuclei"
+version = "0.1.0"
+description = "Pure-Rust nuclei template engine (HTTP matchers/extractors) for scope-guarded scanning"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+regex = "1"
+
+[dev-dependencies]
+serde_json = "1.0.150"
