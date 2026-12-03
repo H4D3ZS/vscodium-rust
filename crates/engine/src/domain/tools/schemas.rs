@@ -673,7 +673,7 @@ impl AiTools {
             td("ag_list_tasks", "List all tasks.", obj_schema(&[], json!({}))),
         ];
         tools.extend(super::re_schemas::defs().into_iter().chain(super::kb_tools::defs()));
-        tools.extend(super::web_offense::defs());
+        tools.extend(super::web_offense::defs().into_iter().chain(super::proxy_tools::defs()));
         tools.extend(super::web_audit::defs());
         tools.extend(super::mobhunt_tools::defs().into_iter().chain(super::recon_tools::defs()));
         #[cfg(feature = "craft")] tools.extend(crate::domain::craft::tools::definitions());

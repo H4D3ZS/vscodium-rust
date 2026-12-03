@@ -6,18 +6,19 @@
 //! Capabilities:
 //! - **Plain HTTP**: full request/response capture (method, URL, headers, body
 //!   previews, status, timing, byte counts) with transparent forwarding.
-//! - **HTTPS (CONNECT)**: tunneled end-to-end with flow metadata (host, bytes,
-//!   duration). Payloads stay encrypted — TLS decryption (on-the-fly CA) is a
-//!   planned upgrade and intentionally not done here to avoid a trust-store UX.
+//! - **HTTPS (CONNECT)**: blind-tunneled with flow metadata by default; when
+//!   interception is enabled (`super::mitm`) an in-scope host is decrypted on the
+//!   fly under a local CA and its plaintext captured. Others stay encrypted.
 //! - In-memory ring buffer of flows, queryable + replayable from the UI/agent.
 //!
 //! Authorized testing only.
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 const MAX_FLOWS: usize = 2_000;
@@ -55,6 +56,8 @@ struct ProxyInner {
     running: AtomicBool,
     port: AtomicU64,
     next_id: AtomicU64,
+    /// Workspace the proxy serves, for resolving engagement scope on MITM.
+    workspace: Mutex<Option<PathBuf>>,
 }
 
 fn state() -> &'static ProxyInner {
@@ -64,6 +67,7 @@ fn state() -> &'static ProxyInner {
         running: AtomicBool::new(false),
         port: AtomicU64::new(0),
         next_id: AtomicU64::new(1),
+        workspace: Mutex::new(None),
     })
 }
 
@@ -81,14 +85,24 @@ fn upstream_client() -> &'static reqwest::Client {
     })
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
 
-fn record_flow(f: Flow) {
+/// Monotonic flow id for a newly observed request (shared with `super::mitm`).
+pub(super) fn next_flow_id() -> u64 {
+    state().next_id.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Workspace the proxy was started for, used to resolve engagement scope.
+pub(super) fn proxy_workspace() -> Option<PathBuf> {
+    state().workspace.lock().ok().and_then(|w| w.clone())
+}
+
+pub(super) fn record_flow(f: Flow) {
     let inner = state();
     if let Ok(mut q) = inner.flows.lock() {
         q.push_back(f);
@@ -169,7 +183,7 @@ pub async fn replay_flow(id: u64) -> Result<serde_json::Value, String> {
     }))
 }
 
-fn is_hop_by_hop(name: &str) -> bool {
+pub(super) fn is_hop_by_hop(name: &str) -> bool {
     let n = name.to_lowercase();
     matches!(
         n.as_str(),
@@ -186,7 +200,7 @@ fn is_hop_by_hop(name: &str) -> bool {
 
 /// Start the proxy on `port` (0 = OS-chosen). Spawns the accept loop and returns
 /// the bound port. Idempotent-ish: refuses to start if already running.
-pub async fn start_proxy(port: u16) -> Result<u16, String> {
+pub async fn start_proxy(port: u16, workspace: PathBuf) -> Result<u16, String> {
     let inner = state();
     if inner.running.load(Ordering::Relaxed) {
         return Err("proxy already running".into());
@@ -199,6 +213,9 @@ pub async fn start_proxy(port: u16) -> Result<u16, String> {
 
     inner.running.store(true, Ordering::Relaxed);
     inner.port.store(bound as u64, Ordering::Relaxed);
+    if let Ok(mut w) = inner.workspace.lock() {
+        *w = Some(workspace);
+    }
 
     tokio::spawn(async move {
         loop {
@@ -226,7 +243,9 @@ pub fn stop_proxy() {
 
 /// Read the request head (up to the blank line) plus whatever body bytes arrived
 /// with it. Returns (head_bytes, leftover_after_head).
-async fn read_head(stream: &mut TcpStream) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
+pub(super) async fn read_head<S: AsyncRead + Unpin>(
+    stream: &mut S,
+) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
     let mut buf = Vec::with_capacity(4096);
     let mut tmp = [0u8; 4096];
     loop {
@@ -271,6 +290,14 @@ async fn handle_conn(mut client: TcpStream) -> std::io::Result<()> {
 /// HTTPS: reply 200 then splice both directions, capturing byte counts only.
 async fn handle_connect(mut client: TcpStream, authority: &str) -> std::io::Result<()> {
     let host = authority.to_string();
+    // MITM in-scope hosts when interception is enabled; else blind-tunnel.
+    let host_only = authority.rsplit_once(':').map(|(h, _)| h).unwrap_or(authority);
+    if super::mitm::should_intercept(host_only) {
+        client
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await?;
+        return super::mitm::intercept(client, host_only).await;
+    }
     let mut upstream = match TcpStream::connect(authority).await {
         Ok(s) => s,
         Err(_) => {
@@ -402,7 +429,7 @@ async fn handle_http(
     Ok(())
 }
 
-async fn forward_http(
+pub(super) async fn forward_http(
     method: &str,
     url: &str,
     headers: &[(String, String)],
@@ -431,7 +458,7 @@ async fn forward_http(
     Ok((status, resp_headers, bytes))
 }
 
-fn preview_bytes(b: &[u8]) -> String {
+pub(super) fn preview_bytes(b: &[u8]) -> String {
     let take = b.len().min(BODY_PREVIEW_CAP);
     String::from_utf8_lossy(&b[..take]).to_string()
 }

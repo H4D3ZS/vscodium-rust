@@ -34,7 +34,8 @@ pub fn proxy_start(port: u16) {
                 return;
             }
         };
-        let bound = rt.block_on(intercept_proxy::start_proxy(port));
+        let workspace = std::env::current_dir().unwrap_or_default();
+        let bound = rt.block_on(intercept_proxy::start_proxy(port, workspace));
         match bound {
             Ok(p) => {
                 if let Ok(mut a) = get_apex_state().lock() {

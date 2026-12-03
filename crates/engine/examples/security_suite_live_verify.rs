@@ -67,7 +67,7 @@ async fn main() {
 
     println!("== 2. Intercept Proxy: real socket capture of a live request carrying that secret ==");
     let (_fixture_handle, fixture_port) = spawn_fixture_server();
-    let proxy_port = intercept_proxy::start_proxy(0)
+    let proxy_port = intercept_proxy::start_proxy(0, std::path::PathBuf::from("."))
         .await
         .expect("start_proxy should bind an ephemeral port");
     println!("  fixture target on 127.0.0.1:{fixture_port}, proxy on 127.0.0.1:{proxy_port}");

@@ -39,6 +39,11 @@ tokio-util = { version = "0.7.10", features = ["codec", "compat"] }
 axum = "0.7"
 anyhow = "1"
 reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
+# TLS-MITM intercepting proxy: rustls terminates the browser's TLS with a per-host
+# leaf cert minted by rcgen under a local CA (aws-lc-rs backend, already in-tree).
+rustls = "0.23"
+tokio-rustls = "0.26"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 sysinfo = "0.30"
 lz4_flex = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -107,8 +112,8 @@ ignored = ["half"]
 openvsx = { path = "../openvsx" }
 criterion = { version = "0.5", features = ["html_reports"] }
 rmp-serde = "1.3"
-# Self-signed HTTPS server for the web_fetch certificate-rejection test.
-tokio-rustls = "0.26"
+# tokio-rustls/rustls now in [dependencies] for the TLS-MITM proxy; the web_fetch
+# certificate-rejection test's self-signed HTTPS server reuses them from there.
 
 [[bench]]
 name = "ipc_bench"

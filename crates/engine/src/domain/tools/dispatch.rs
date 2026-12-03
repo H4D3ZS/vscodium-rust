@@ -234,6 +234,9 @@ impl AiTools {
             // Static reverse engineering; each call is scope-guarded per target.
             n if super::re_schemas::RE_TOOLS.contains(&n) => self.handle_re_tool(n, arguments).await,
             n if RECON_TOOLS.contains(&n) => self.handle_recon_tool(n, arguments).await,
+            n if super::proxy_tools::PROXY_TOOLS.contains(&n) => {
+                self.handle_proxy_tool(n, arguments).await
+            }
             // System & Multimedia
             "generate_image" => self.generate_image(arguments).await,
             "analyze_image" => self.analyze_image(arguments).await,
@@ -581,22 +584,6 @@ impl AiTools {
             }
             _ => Err(anyhow!("Unknown security generator tool: {}", name)),
         }
-    }
-
-    pub(crate) async fn handle_exploit_lookup(&self, args: Value) -> Result<Value> {
-        let query = args["query"].as_str().unwrap_or("").trim();
-        if query.is_empty() {
-            return Err(anyhow!("Missing query"));
-        }
-        let cmd = crate::pentest_executor::build_exploit_lookup_command(query);
-        let result = self.run_command(json!({ "command": cmd })).await?;
-        Ok(json!({
-            "execution_mode": "live",
-            "tool": "exploit_lookup",
-            "query": query,
-            "command": cmd,
-            "result": result,
-        }))
     }
 
     /// Live attack chain — real audits + shell probes. Replaces LLM-only "simulation".

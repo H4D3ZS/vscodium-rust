@@ -13,6 +13,7 @@ pub mod kb_tools;
 pub mod mobhunt_tools;
 pub mod offense_web;
 pub(crate) mod path_confine;
+pub mod proxy_tools;
 pub mod re_schemas;
 pub mod re_tools;
 pub mod recon_tools;

@@ -9,6 +9,7 @@ pub mod chunk_secrets;
 pub mod finding_ledger;
 pub mod hunter;
 pub mod intercept_proxy;
+pub mod mitm;
 pub mod intruder;
 pub mod oast;
 pub mod opencyber;

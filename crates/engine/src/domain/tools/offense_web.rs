@@ -1,7 +1,8 @@
-//! Live web-offense agent tools, extracted from `security_tools.rs` so each can
-//! be scope-guarded without pushing that (at-ceiling) file over its size limit.
-//! Every target is authorized against the engagement scope before any network
-//! I/O — the dispatch arms are unchanged (these are still methods on `AiTools`).
+//! Live offensive-security agent tools, extracted from `security_tools.rs` and
+//! `dispatch.rs` so each stays small and — where it touches the network — scope-
+//! guarded, without pushing those at-ceiling files over their size limit. Targets
+//! that reach the network are authorized against the engagement scope before any
+//! I/O; the dispatch arms are unchanged (these are still methods on `AiTools`).
 
 use super::registry::AiTools;
 use crate::domain::security::scope::{probe_target, scan_target, web_target};
@@ -159,6 +160,24 @@ impl AiTools {
             "execution_mode": "live",
             "tool": "network_scan",
             "target": target,
+            "command": cmd,
+            "result": result,
+        }))
+    }
+
+    /// Agent tool: look up public exploits for a query (searchsploit-style, local
+    /// DB). No network target, so no scope gate — it only queries a local corpus.
+    pub(crate) async fn handle_exploit_lookup(&self, args: Value) -> Result<Value> {
+        let query = args["query"].as_str().unwrap_or("").trim();
+        if query.is_empty() {
+            return Err(anyhow!("Missing query"));
+        }
+        let cmd = crate::pentest_executor::build_exploit_lookup_command(query);
+        let result = self.run_command(json!({ "command": cmd })).await?;
+        Ok(json!({
+            "execution_mode": "live",
+            "tool": "exploit_lookup",
+            "query": query,
             "command": cmd,
             "result": result,
         }))
