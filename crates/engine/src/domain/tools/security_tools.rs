@@ -914,25 +914,6 @@ Reply ONLY with a JSON array of CONFIRMED findings; each item: \
         })
     }
 
-    /// Agent tool: native Vega DAST scan of a live URL.
-    pub(crate) async fn vega_dast_scan(&self, args: Value) -> Result<Value> {
-        let url = args["url"].as_str().ok_or_else(|| anyhow!("Missing url"))?;
-        let opts = crate::vega::VegaScanOptions {
-            target_url: url.to_string(),
-            authorized: true,
-            max_pages: args.get("max_pages").and_then(|v| v.as_u64()).map(|n| n as usize),
-            max_depth: args.get("max_depth").and_then(|v| v.as_u64()).map(|n| n as u32),
-            injection_modules: None,
-            run_passive: Some(true),
-            ai_triage: args.get("ai_triage").and_then(|v| v.as_bool()),
-            ai_model: None,
-            inference_url: None,
-            session_cookie: args.get("session_cookie").and_then(|v| v.as_str()).map(String::from),
-        };
-        let result = crate::vega::run_campaign(opts).await.map_err(|e| anyhow!(e))?;
-        serde_json::to_value(result).map_err(|e| anyhow!(e))
-    }
-
     /// Agent tool: scan JS bundles/chunks for leaked secrets (url or local path).
     pub(crate) async fn chunk_secret_scan(&self, args: Value) -> Result<Value> {
         if let Some(url) = args.get("url").and_then(|v| v.as_str()) {

@@ -11,6 +11,7 @@ pub mod fs_tools;
 pub mod git_tools;
 pub mod kb_tools;
 pub mod mobhunt_tools;
+pub mod offense_web;
 pub(crate) mod path_confine;
 pub mod re_schemas;
 pub mod re_tools;
