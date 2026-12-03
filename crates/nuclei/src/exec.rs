@@ -72,6 +72,9 @@ fn client() -> reqwest::Client {
         .user_agent(USER_AGENT)
         .timeout(SCAN_TIMEOUT)
         .redirect(reqwest::redirect::Policy::limited(5))
+        // Authorized scanning: accept invalid/self-signed certs so in-scope
+        // hosts with broken TLS are still reachable (and flagged by templates).
+        .danger_accept_invalid_certs(true)
         .build()
         .unwrap_or_default()
 }

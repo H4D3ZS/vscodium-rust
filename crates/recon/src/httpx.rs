@@ -44,6 +44,9 @@ fn client() -> reqwest::Client {
         .user_agent(USER_AGENT)
         .timeout(PROBE_TIMEOUT)
         .redirect(reqwest::redirect::Policy::limited(10))
+        // Authorized recon: accept invalid/self-signed certs so misconfigured
+        // but live in-scope hosts are still surfaced (bad TLS is itself a finding).
+        .danger_accept_invalid_certs(true)
         .build()
         .unwrap_or_default()
 }
