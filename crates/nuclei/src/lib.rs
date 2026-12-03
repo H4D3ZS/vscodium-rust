@@ -15,6 +15,7 @@ pub mod exec;
 pub mod extract;
 pub mod loader;
 pub mod matcher;
+mod regex_cache;
 pub mod template;
 
 pub use exec::{scan, scan_all, Finding};

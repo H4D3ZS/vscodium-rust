@@ -3,7 +3,6 @@
 
 use crate::matcher::Response;
 use crate::template::Extractor;
-use regex::Regex;
 
 /// Run every extractor against a response, returning the extracted values in
 /// order with duplicates removed.
@@ -30,7 +29,9 @@ fn extract_one(ex: &Extractor, resp: &Response) -> Vec<String> {
 fn regex_extract(ex: &Extractor, hay: &str) -> Vec<String> {
     let mut out = Vec::new();
     for pat in &ex.regex {
-        let Ok(re) = Regex::new(pat) else { continue };
+        let Some(re) = crate::regex_cache::compiled(pat) else {
+            continue;
+        };
         for caps in re.captures_iter(hay) {
             if let Some(matched) = caps.get(ex.group).or_else(|| caps.get(0)) {
                 out.push(matched.as_str().to_string());

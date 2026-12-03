@@ -2,7 +2,6 @@
 //! [`Response`] with no I/O, so it is fully unit-tested offline.
 
 use crate::template::{Condition, Matcher};
-use regex::Regex;
 
 /// The part of an HTTP response a matcher or extractor reads.
 #[derive(Debug, Clone, Default)]
@@ -85,7 +84,11 @@ fn match_regex(m: &Matcher, hay: &str) -> bool {
     if m.regex.is_empty() {
         return false;
     }
-    let test = |pat: &String| Regex::new(pat).map(|re| re.is_match(hay)).unwrap_or(false);
+    let test = |pat: &String| {
+        crate::regex_cache::compiled(pat)
+            .map(|re| re.is_match(hay))
+            .unwrap_or(false)
+    };
     match m.condition {
         Condition::And => m.regex.iter().all(test),
         Condition::Or => m.regex.iter().any(test),
