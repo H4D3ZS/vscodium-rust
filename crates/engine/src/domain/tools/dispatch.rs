@@ -1,4 +1,5 @@
 //! execute_tool() dispatcher and the handle_* tool routers.
+use super::recon_tools::RECON_TOOLS;
 use super::registry::AiTools;
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
@@ -170,7 +171,6 @@ impl AiTools {
             | "sec_distro_inventory"
             | "deep_security_audit"
             | "web_security_audit"
-            | "recon_subdomains"
             | "ai_vuln_hunt"
             | "vega_dast_scan"
             | "chunk_secret_scan"
@@ -233,6 +233,7 @@ impl AiTools {
 
             // Static reverse engineering; each call is scope-guarded per target.
             n if super::re_schemas::RE_TOOLS.contains(&n) => self.handle_re_tool(n, arguments).await,
+            n if RECON_TOOLS.contains(&n) => self.handle_recon_tool(n, arguments).await,
             // System & Multimedia
             "generate_image" => self.generate_image(arguments).await,
             "analyze_image" => self.analyze_image(arguments).await,
@@ -1111,7 +1112,6 @@ impl AiTools {
             "sec_distro_inventory" => self.sec_distro_inventory(arguments).await,
             "deep_security_audit" => self.deep_security_audit(arguments).await,
             "web_security_audit" => self.web_security_audit(arguments).await,
-            "recon_subdomains" => self.handle_recon_subdomains(arguments).await,
             "http_intruder" => self.handle_http_intruder(arguments).await,
             "http_repeater" => self.handle_http_repeater(arguments).await,
             "mobhunt_scan" => self.handle_mobhunt_scan(arguments).await,

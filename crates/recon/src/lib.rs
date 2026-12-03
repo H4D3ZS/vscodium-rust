@@ -1,18 +1,22 @@
-//! Pure-Rust passive subdomain enumeration — a native, dependency-light
-//! `subfinder`. Fans out to keyless OSINT sources (certificate transparency,
-//! passive DNS, web archives); each is a small [`Source`] with a pure `parse`
-//! that is unit-tested offline, while the orchestrator does the HTTP fan-out.
+//! Pure-Rust recon primitives: passive subdomain enumeration (a native
+//! `subfinder`, [`enumerate`]) and active HTTP probing (a native `httpx`,
+//! [`probe`]). Enumeration fans out to keyless OSINT sources, each a small
+//! [`Source`] with a pure `parse` unit-tested offline; the orchestrators do the
+//! HTTP fan-out.
 //!
-//! Authorization is the caller's responsibility: [`enumerate`] must only be
-//! invoked for a domain already cleared by the engagement scope guard
-//! (`engine::domain::security::scope`). Output is bounded ([`MAX_SUBDOMAINS`])
-//! and each response body is capped, so a hostile source cannot exhaust memory.
+//! Authorization is the caller's responsibility: [`enumerate`] and [`probe`]
+//! must only be invoked for targets already cleared by the engagement scope
+//! guard (`engine::domain::security::scope`). Output is bounded
+//! ([`MAX_SUBDOMAINS`]) and each response body is capped, so a hostile source
+//! cannot exhaust memory.
 
 mod dedup;
+mod httpx;
 mod source;
 mod sources;
 
 pub use dedup::normalize;
+pub use httpx::{probe, Probe};
 pub use source::Source;
 
 use serde::Serialize;
@@ -23,10 +27,10 @@ use std::time::Duration;
 pub const MAX_SUBDOMAINS: usize = 10_000;
 /// Per-source HTTP timeout.
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(20);
-/// Max bytes read from any one response (caps memory per source).
-const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// Max bytes read from any one response (caps memory per source/probe).
+pub(crate) const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// Generic client identifier — never leaks operator identity.
-const USER_AGENT: &str = "vscodium-rust-recon";
+pub(crate) const USER_AGENT: &str = "vscodium-rust-recon";
 
 /// The result of a passive enumeration run.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -114,6 +118,6 @@ async fn fetch(
 }
 
 /// Keep error strings short and free of the full URL.
-fn short(s: &str) -> String {
+pub(crate) fn short(s: &str) -> String {
     s.chars().take(160).collect()
 }
