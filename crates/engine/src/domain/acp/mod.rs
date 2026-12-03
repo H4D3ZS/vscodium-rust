@@ -22,6 +22,7 @@ pub mod external;
 pub mod fs;
 pub mod handlers;
 pub mod harnesses;
+pub mod profiles;
 pub mod registry;
 pub mod server;
 pub mod target_guard;
@@ -35,6 +36,7 @@ mod tests;
 pub use backend::{AgentBackend, EventSink};
 pub use client::AcpBackend;
 pub use events::{AcpEvent, PermissionOption, PermissionPrompt, PlanItem, StopKind, ToolInfo};
+pub use profiles::{ClaudeProfile, ProfileAuth, ProfileStore};
 pub use registry::{AcpError, AgentSpec};
 
 #[cfg(test)]

@@ -15,7 +15,8 @@ use tokio::sync::mpsc::unbounded_channel;
 use ::engine::domain::acp::backend::run_turn;
 use ::engine::domain::acp::registry::{all_agents, config_path, presets};
 use ::engine::domain::acp::{
-    AcpBackend, AcpEvent, AgentBackend, AgentSpec, PermissionPrompt, PlanItem, StopKind,
+    profiles, AcpBackend, AcpEvent, AgentBackend, AgentSpec, PermissionPrompt, PlanItem,
+    ProfileStore, StopKind,
 };
 
 type TurnHandle = Arc<Mutex<crate::app_state::AiTurnState>>;
@@ -43,6 +44,8 @@ pub struct AcpChatState {
     pub picker_open: bool,
     /// Presets plus user agents, refreshed whenever the picker opens.
     pub agents: Vec<AgentSpec>,
+    /// Claude account profiles, reloaded from disk whenever a session spawns.
+    pub profiles: Arc<Mutex<ProfileStore>>,
     pub live: Arc<Mutex<AcpLive>>,
     session: Arc<Mutex<Option<Arc<AcpBackend>>>>,
     runtime: Arc<Mutex<Option<Arc<tokio::runtime::Runtime>>>>,
@@ -106,11 +109,54 @@ impl AcpChatState {
         if let Some(existing) = self.session.lock().ok().and_then(|s| s.clone()) {
             return Ok(existing);
         }
-        let backend = Arc::new(AcpBackend::spawn(spec, root).await.map_err(|e| e.to_string())?);
+        let spec = self.with_active_profile(spec);
+        let backend = Arc::new(AcpBackend::spawn(&spec, root).await.map_err(|e| e.to_string())?);
         if let Ok(mut s) = self.session.lock() {
             *s = Some(backend.clone());
         }
         Ok(backend)
+    }
+
+    /// For the Claude Code agent, merges the active account profile's
+    /// environment into a copy of `spec`; any other agent passes through
+    /// unchanged. Reloads the store from disk so a profile edited on disk takes
+    /// effect on the next session, and persists any fail-over rotation.
+    fn with_active_profile(&self, spec: &AgentSpec) -> AgentSpec {
+        let mut spec = spec.clone();
+        if spec.id != profiles::CLAUDE_CODE_ID {
+            return spec;
+        }
+        let path = profiles::store_path();
+        let mut store = ProfileStore::load(&path).unwrap_or_default();
+        store.apply(&mut spec, |v| std::env::var(v).ok(), std::time::SystemTime::now());
+        let _ = store.save(&path);
+        if let Ok(mut p) = self.profiles.lock() {
+            *p = store;
+        }
+        spec
+    }
+
+    /// Counts one turn against the active profile and persists it.
+    fn note_profile_turn(&self) {
+        if let Ok(mut store) = self.profiles.lock() {
+            store.note_turn();
+            let _ = store.save(&profiles::store_path());
+        }
+    }
+
+    /// On a usage-limit error, marks the active profile limited and drops the
+    /// session so the next turn can fail over (when `auto_switch_on_limit`).
+    fn note_profile_limit(&self, note: &str) {
+        if !profiles::is_usage_limit(note) {
+            return;
+        }
+        if let Ok(mut store) = self.profiles.lock() {
+            store.note_limit(std::time::SystemTime::now(), profiles::DEFAULT_COOLDOWN);
+            let _ = store.save(&profiles::store_path());
+        }
+        if let Ok(mut s) = self.session.lock() {
+            *s = None;
+        }
     }
 }
 
@@ -143,11 +189,18 @@ async fn drive_turn(acp: AcpChatState, spec: AgentSpec, root: PathBuf, text: Str
         Ok(b) => b,
         Err(e) => return finish(&turn, ChatMessage::assistant(format!("[{}] {e}", spec.name))),
     };
+    let is_claude = spec.id == profiles::CLAUDE_CODE_ID;
+    if is_claude {
+        acp.note_profile_turn();
+    }
     let (tx, mut rx) = unbounded_channel();
     tokio::spawn(async move { run_turn(&*backend, text, tx).await });
     let mut sink = TurnSink::new(&turn, &acp.live);
     while let Some(ev) = rx.recv().await {
         if let Some(end) = sink.apply(ev) {
+            if let Some(note) = end.as_deref().filter(|_| is_claude) {
+                acp.note_profile_limit(note);
+            }
             return finish(&turn, sink.final_message(end));
         }
     }
