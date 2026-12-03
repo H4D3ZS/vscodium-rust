@@ -192,6 +192,46 @@ fn write_global_scope_to(path: &Path, entries: &[String]) -> Result<(), String> 
     std::fs::write(path, &text).map_err(|e| e.to_string())
 }
 
+/// The in-scope entries of the global operator scope (empty if none/invalid).
+pub fn global_entries() -> Vec<String> {
+    let Some(path) = global_path() else {
+        return Vec::new();
+    };
+    load_path(&path, true)
+        .map(|l| l.engagement.in_scope)
+        .unwrap_or_default()
+}
+
+fn merge_programs(mut all: Vec<String>, new: &[String]) -> Vec<String> {
+    for entry in new {
+        let entry = entry.trim().to_string();
+        if !entry.is_empty() && !all.contains(&entry) {
+            all.push(entry);
+        }
+    }
+    all
+}
+
+/// Merges `new` programs into the global operator scope (de-duplicated,
+/// order-preserving), writes it, and returns the full in-scope list.
+pub fn add_global_programs(new: &[String]) -> Result<Vec<String>, String> {
+    let all = merge_programs(global_entries(), new);
+    write_global_scope(&all)?;
+    Ok(all)
+}
+
+/// Removes the global operator scope file, if present.
+pub fn clear_global_scope() -> Result<(), String> {
+    let Some(path) = global_path() else {
+        return Ok(());
+    };
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// Writes the template if no engagement file exists. Never overwrites.
 pub fn write_template(workspace: &Path) -> std::io::Result<PathBuf> {
     use std::io::Write;
@@ -266,6 +306,15 @@ mod tests {
         let ws = tempfile::tempdir().unwrap();
         let loaded = load_with_global(ws.path(), Some(path)).unwrap();
         assert!(loaded.trusted);
+    }
+
+    #[test]
+    fn merge_programs_dedups_trims_and_preserves_order() {
+        let got = merge_programs(
+            vec!["*.a.com".into(), "*.b.io".into()],
+            &["*.b.io".to_string(), " *.c.net ".to_string(), String::new()],
+        );
+        assert_eq!(got, vec!["*.a.com", "*.b.io", "*.c.net"]);
     }
 
     struct TestPolicy;

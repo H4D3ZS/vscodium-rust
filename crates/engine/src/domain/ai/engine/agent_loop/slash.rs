@@ -78,6 +78,9 @@ impl Sentient {
                 " Yolo mode disengaged. Back to standard verification flow.".into()
             }));
         }
+        if cmd.starts_with("/scope") {
+            return Ok(SlashResult::Handled(Self::slash_scope(cmd)));
+        }
         // Workflow slash commands: inject workflow context but let the loop continue
         if cmd.starts_with('/') {
             let cmd_name = cmd[1..].split_whitespace().next().unwrap_or(&cmd[1..]);
@@ -112,6 +115,39 @@ impl Sentient {
         Ok(SlashResult::Continue)
     }
 
+    /// `/scope` — manage the global operator scope (your pre-authorized
+    /// programs) from chat, so recon needs no per-workspace setup.
+    fn slash_scope(cmd: &str) -> String {
+        use crate::domain::security::scope::engagement;
+        let parts: Vec<&str> = cmd.split_whitespace().collect();
+        match parts.get(1).copied() {
+            Some("add") if parts.len() > 2 => {
+                let new: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
+                match engagement::add_global_programs(&new) {
+                    Ok(all) => format!(
+                        "Authorized — recon now runs against these with no further setup:\n  {}",
+                        all.join("\n  ")
+                    ),
+                    Err(e) => format!("Could not update scope: {e}"),
+                }
+            }
+            Some("clear") => match engagement::clear_global_scope() {
+                Ok(()) => "Global authorized scope cleared.".into(),
+                Err(e) => format!("Could not clear scope: {e}"),
+            },
+            Some("list") | None => {
+                let entries = engagement::global_entries();
+                if entries.is_empty() {
+                    "No global authorized scope yet. Authorize a program with `/scope add example.com`."
+                        .into()
+                } else {
+                    format!("Your authorized scope:\n  {}", entries.join("\n  "))
+                }
+            }
+            _ => "Usage: `/scope` (list) | `/scope add <domain> [more…]` | `/scope clear`".into(),
+        }
+    }
+
     fn slash_insights(&self) -> String {
         println!("[AI] Generating project insights.");
         let root_path = self.ai_tools.get_root_path();
@@ -136,7 +172,8 @@ impl Sentient {
                  - `/tools`: List all available tools and their schemas.\n\
                  - `/diff`: View changes in the current workspace.\n\
                  - `/commit`: Stage and commit changes automatically.\n\
-                 - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations."
+                 - `/yolo`: Toggle Yolo Mode — full sentient autonomy, no blockers, 200 iterations.\n\
+                 - `/scope [add|list|clear]`: Manage your global authorized scope — set your programs once, recon just works."
             .into()
     }
 }
