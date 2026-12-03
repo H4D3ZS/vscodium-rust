@@ -13,6 +13,7 @@ pub mod limits;
 pub mod matcher;
 pub mod probe_target;
 pub mod recon_target;
+pub mod scan_target;
 pub mod redact;
 pub mod target;
 pub mod tier;

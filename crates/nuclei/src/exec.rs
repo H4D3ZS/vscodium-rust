@@ -30,12 +30,15 @@ pub fn render_path(path: &str, base_url: &str) -> String {
 }
 
 /// Scan `base_url` with every template concurrently; returns all findings.
-pub async fn scan_all(base_url: &str, templates: &[Template]) -> Vec<Finding> {
+/// Takes owned data so the returned future borrows no caller locals, keeping it
+/// `Send` when awaited deep inside the agent loop.
+pub async fn scan_all(base_url: String, templates: Vec<Template>) -> Vec<Finding> {
     let client = client();
     futures::stream::iter(templates)
         .map(|tmpl| {
             let client = client.clone();
-            async move { scan(base_url, tmpl, &client).await }
+            let base = base_url.clone();
+            async move { scan(&base, &tmpl, &client).await }
         })
         .buffer_unordered(CONCURRENCY)
         .collect::<Vec<Option<Finding>>>()

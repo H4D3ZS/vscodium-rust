@@ -82,6 +82,7 @@ pub(crate) static DOMAIN_TOOL_MAP: &[(&[&str], &[&str])] = &[
             "audit_dependencies",
             "recon_subdomains",
             "recon_probe",
+            "nuclei_scan",
             "web_security_audit",
             "http_intruder",
             "http_repeater",

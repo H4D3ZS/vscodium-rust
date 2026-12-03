@@ -2828,6 +2828,7 @@ dependencies = [
  "mobhunt",
  "mobile-tools",
  "notify 6.1.1",
+ "nuclei",
  "openvsx",
  "portable-pty",
  "rand 0.8.6",

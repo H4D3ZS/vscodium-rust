@@ -6,15 +6,16 @@
 
 use super::registry::{AiTools, ToolDefinition};
 use super::schemas::{obj_schema, str_prop, td};
-use crate::domain::security::scope::{probe_target, recon_target};
+use crate::domain::security::scope::{probe_target, recon_target, scan_target};
 use anyhow::Result;
 use serde_json::{json, Value};
+use std::path::PathBuf;
 
 /// Soft cap on hosts probed in one `recon_probe` call (bounds work + memory).
 const MAX_PROBE_TARGETS: usize = 2000;
 
 /// Agent tool names routed to [`AiTools::handle_recon_tool`].
-pub const RECON_TOOLS: &[&str] = &["recon_subdomains", "recon_probe"];
+pub const RECON_TOOLS: &[&str] = &["recon_subdomains", "recon_probe", "nuclei_scan"];
 
 impl AiTools {
     /// Dispatch a recon tool by name (see [`RECON_TOOLS`]).
@@ -22,6 +23,7 @@ impl AiTools {
         match name {
             "recon_subdomains" => self.handle_recon_subdomains(args).await,
             "recon_probe" => self.handle_recon_probe(args).await,
+            "nuclei_scan" => self.handle_nuclei_scan(args).await,
             other => {
                 Ok(json!({ "status": "error", "error": format!("unknown recon tool '{other}'") }))
             }
@@ -84,6 +86,64 @@ impl AiTools {
             "results": results_json,
         }))
     }
+
+    /// Template-based vulnerability scan (native nuclei engine) against one
+    /// in-scope URL. Intrusive tier. Templates come from `templates_dir` or the
+    /// fetched corpus; an optional `tags` substring filters them.
+    async fn handle_nuclei_scan(&self, args: Value) -> Result<Value> {
+        let Some(target) = args.get("target").and_then(Value::as_str) else {
+            return Ok(
+                json!({ "status": "error", "error": "missing 'target' (a URL like https://host)" }),
+            );
+        };
+        let target = target.to_string();
+        let workspace = self.get_root_path();
+        let guard = &self.mcp_registry.guard;
+        if let Err(message) = scan_target::authorize_scan(guard, &workspace, "nuclei_scan", &target)
+        {
+            return Ok(json!({ "status": "denied", "message": message }));
+        }
+        let dir = args
+            .get("templates_dir")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .or_else(|| {
+                dirs::config_dir().map(|d| d.join("vscodium-rust").join("nuclei-templates"))
+            })
+            .filter(|d| d.is_dir());
+        let Some(dir) = dir else {
+            return Ok(json!({
+                "status": "error",
+                "error": "no nuclei templates found. Pass 'templates_dir' (a nuclei-templates \
+                          checkout), or fetch them with `cargo xtask setup --only nuclei-templates`."
+            }));
+        };
+        let tag = args.get("tags").and_then(Value::as_str).map(str::to_string);
+        let loaded = match tokio::task::spawn_blocking(move || {
+            nuclei::load_dir(&dir, tag.as_deref())
+        })
+        .await
+        {
+            Ok(l) => l,
+            Err(e) => {
+                return Ok(
+                    json!({ "status": "error", "error": format!("template load panicked: {e}") }),
+                )
+            }
+        };
+        let templates_loaded = loaded.templates.len();
+        let templates_skipped = loaded.skipped;
+        let findings = nuclei::scan_all(target.clone(), loaded.templates).await;
+        let findings_json = serde_json::to_value(&findings).unwrap_or_else(|_| json!([]));
+        Ok(json!({
+            "status": "success",
+            "target": target,
+            "templates_loaded": templates_loaded,
+            "templates_skipped": templates_skipped,
+            "finding_count": findings.len(),
+            "findings": findings_json,
+        }))
+    }
 }
 
 /// Pull probe targets from either `targets: [..]` or a single `target`.
@@ -129,6 +189,22 @@ pub fn defs() -> Vec<ToolDefinition> {
                         "items": { "type": "string" },
                         "description": "Hosts or URLs to probe (e.g. the subdomains from recon_subdomains)"
                     }
+                }),
+            ),
+        ),
+        td(
+            "nuclei_scan",
+            "Template-based vulnerability scan (native nuclei engine) of one in-scope URL against \
+             the nuclei YAML template corpus. Reports matched templates with severity and \
+             extracted data. Intrusive tier — sends template payloads; scope-guarded to an \
+             authorized host. Templates come from 'templates_dir' or the fetched corpus; 'tags' \
+             filters them (e.g. cve, exposure).",
+            obj_schema(
+                &["target"],
+                json!({
+                    "target": str_prop("Target URL to scan, e.g. https://host"),
+                    "templates_dir": str_prop("Optional path to a nuclei-templates checkout"),
+                    "tags": str_prop("Optional tag substring to filter templates (e.g. cve)")
                 }),
             ),
         ),
