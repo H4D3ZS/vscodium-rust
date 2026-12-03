@@ -2833,6 +2833,7 @@ dependencies = [
  "rand 0.8.6",
  "rayon",
  "re",
+ "recon",
  "regex",
  "reqwest 0.12.28",
  "rmp-serde",
@@ -8848,6 +8849,16 @@ name = "reborrow"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "03251193000f4bd3b042892be858ee50e8b3719f2b08e5833ac4353724632430"
+
+[[package]]
+name = "recon"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "redox_syscall"

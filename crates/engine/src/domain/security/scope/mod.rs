@@ -11,6 +11,7 @@ pub mod file_target;
 pub mod guard;
 pub mod limits;
 pub mod matcher;
+pub mod recon_target;
 pub mod redact;
 pub mod target;
 pub mod tier;

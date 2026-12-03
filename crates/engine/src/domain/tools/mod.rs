@@ -14,6 +14,7 @@ pub mod mobhunt_tools;
 pub(crate) mod path_confine;
 pub mod re_schemas;
 pub mod re_tools;
+pub mod recon_tools;
 pub mod registry;
 pub mod schemas;
 pub mod search_tools;

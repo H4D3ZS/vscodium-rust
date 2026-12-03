@@ -80,6 +80,7 @@ pub(crate) static DOMAIN_TOOL_MAP: &[(&[&str], &[&str])] = &[
             "csp_bypass_analyze",
             "security_scan",
             "audit_dependencies",
+            "recon_subdomains",
             "web_security_audit",
             "http_intruder",
             "http_repeater",

@@ -170,6 +170,7 @@ impl AiTools {
             | "sec_distro_inventory"
             | "deep_security_audit"
             | "web_security_audit"
+            | "recon_subdomains"
             | "ai_vuln_hunt"
             | "vega_dast_scan"
             | "chunk_secret_scan"
@@ -232,7 +233,6 @@ impl AiTools {
 
             // Static reverse engineering; each call is scope-guarded per target.
             n if super::re_schemas::RE_TOOLS.contains(&n) => self.handle_re_tool(n, arguments).await,
-
             // System & Multimedia
             "generate_image" => self.generate_image(arguments).await,
             "analyze_image" => self.analyze_image(arguments).await,
@@ -248,7 +248,6 @@ impl AiTools {
             "expand" => self.handle_expand(arguments).await,
             "recall" => self.handle_recall(arguments).await,
             "task" | "subagent" => self.handle_subagent_task(arguments).await,
-
             // Live offensive-security tools (real shell / file analysis)
             "generate_0day_exploit" => self.handle_live_exploit_scaffold(arguments).await,
             "reverse_engineer_firmware" | "advanced_reverse_engineering" => {
@@ -1112,6 +1111,7 @@ impl AiTools {
             "sec_distro_inventory" => self.sec_distro_inventory(arguments).await,
             "deep_security_audit" => self.deep_security_audit(arguments).await,
             "web_security_audit" => self.web_security_audit(arguments).await,
+            "recon_subdomains" => self.handle_recon_subdomains(arguments).await,
             "http_intruder" => self.handle_http_intruder(arguments).await,
             "http_repeater" => self.handle_http_repeater(arguments).await,
             "mobhunt_scan" => self.handle_mobhunt_scan(arguments).await,
