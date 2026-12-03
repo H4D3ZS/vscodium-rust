@@ -27,6 +27,7 @@ pub mod registry;
 pub mod server;
 pub mod target_guard;
 pub mod terminal;
+pub mod tool_bridge;
 
 pub mod builtin;
 

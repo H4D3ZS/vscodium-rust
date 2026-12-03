@@ -12,7 +12,7 @@ Pure-Rust gpui IDE: local-first AI (Lemonade, AMD-first), ACP agents, security t
 - Pure Rust. Non-Rust files only where listed in `scripts/rust-only-exceptions.txt`.
 - Files ≤500 lines (aim ≤300); functions ≤100 lines. Allowlists only ever shrink.
 - No unbounded buffers: use `core_kit` capped types.
-- Agents talk ACP. No new MCP servers: port tools natively as a small in-process tool set.
+- Agents talk ACP. No new MCP servers: port tools natively as a small in-process tool set. Exception: a single in-process MCP *bridge* may expose the already-native, scope-guarded security tools to an external ACP agent (e.g. Claude Code), which can only consume custom tools over MCP — see `domain/acp/tool_bridge`. It adds no new tool implementations and routes every call through `domain/security/scope`.
 - Security tools act only on in-scope, user-approved targets via `domain/security/scope`.
 - No hardcoded user paths; resolve tools via `core_kit` tool paths.
 - Never commit secrets, Apple firmware, or build output.
