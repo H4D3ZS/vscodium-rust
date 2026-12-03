@@ -4,7 +4,7 @@
 //! protocol is modeled; unsupported matcher/extractor `type`s deserialize into
 //! the flat structs below and evaluate to no-ops.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 
 /// A nuclei template (HTTP protocol subset).
@@ -29,7 +29,9 @@ pub struct Info {
     pub severity: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
+    /// nuclei `tags` may be a comma-string or a YAML sequence; folded to a
+    /// single comma-joined string.
+    #[serde(default, deserialize_with = "de_tags")]
     pub tags: String,
 }
 
@@ -111,6 +113,25 @@ pub struct Extractor {
     /// Header keys for `kval` extractors.
     #[serde(default)]
     pub kval: Vec<String>,
+}
+
+/// Deserialize nuclei `tags`, which may be a comma-string or a YAML sequence,
+/// into a single comma-joined string (missing/null becomes empty).
+fn de_tags<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum TagsRepr {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Option::<TagsRepr>::deserialize(deserializer)? {
+        Some(TagsRepr::One(s)) => s,
+        Some(TagsRepr::Many(v)) => v.join(","),
+        None => String::new(),
+    })
 }
 
 #[cfg(test)]
