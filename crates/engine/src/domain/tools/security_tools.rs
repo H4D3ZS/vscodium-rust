@@ -7,29 +7,6 @@ use super::registry::AiTools;
 use super::registry::{push_activity, extract_json_loose, model_size_hint, is_security_model};
 
 impl AiTools {
-    pub(crate) async fn network_port_scanner(&self, args: Value) -> Result<Value> {
-        let target = args["target"].as_str().ok_or_else(|| anyhow!("Missing target"))?;
-        let ports = args["ports"].as_array().ok_or_else(|| anyhow!("Missing ports array"))?;
-        
-        let mut open_ports = Vec::new();
-        for port_val in ports {
-            if let Some(port) = port_val.as_u64() {
-                let addr = format!("{}:{}", target, port);
-                // Perform a synchronous connection attempt with timeout
-                if std::net::TcpStream::connect_timeout(
-                    &addr.parse().map_err(|_| anyhow!("Invalid addr"))?,
-                    std::time::Duration::from_millis(100),
-                )
-                .is_ok()
-                {
-                    open_ports.push(port);
-                }
-            }
-        }
-        
-        Ok(json!({ "target": target, "open_ports": open_ports }))
-    }
-
     pub(crate) async fn binary_mach_o_scanner(&self, args: Value) -> Result<Value> {
         let path_str = args["path"].as_str().ok_or_else(|| anyhow!("Missing path"))?;
         let root = self.root_path.lock().await.clone();

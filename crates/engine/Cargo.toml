@@ -21,6 +21,8 @@ kortex-verify = { path = "../kortex-verify" }
 re = { path = "../re" }
 recon = { path = "../recon" }
 nuclei = { path = "../nuclei" }
+katana = { path = "../katana" }
+naabu = { path = "../naabu" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.150"

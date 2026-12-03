@@ -46,7 +46,7 @@ crates/terminal/src/vt.rs 1543
 crates/engine/src/domain/tools/dispatch.rs 1195
 crates/engine/src/domain/tools/fs_tools.rs 2111
 crates/engine/src/domain/tools/schemas.rs 695
-crates/engine/src/domain/tools/security_tools.rs 1621
+crates/engine/src/domain/tools/security_tools.rs 1579
 crates/engine/src/domain/tools/workflow_tools.rs 651
 crates/engine/src/domain/workspace/ide_shell.rs 521
 crates/engine/src/domain/workspace/specs_db.rs 567

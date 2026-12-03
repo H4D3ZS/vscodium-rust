@@ -1,0 +1,10 @@
+[package]
+name = "naabu"
+version = "0.1.0"
+description = "Pure-Rust native TCP connect port scanner (native naabu) for scope-guarded recon"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["net", "time", "rt-multi-thread", "macros"] }
+futures = "0.3.32"
+serde = { version = "1", features = ["derive"] }

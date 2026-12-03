@@ -6,7 +6,7 @@
 
 use super::registry::{AiTools, ToolDefinition};
 use super::schemas::{obj_schema, str_prop, td};
-use crate::domain::security::scope::{probe_target, recon_target, scan_target};
+use crate::domain::security::scope::{probe_target, recon_target, scan_target, web_target};
 use anyhow::Result;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -15,7 +15,12 @@ use std::path::PathBuf;
 const MAX_PROBE_TARGETS: usize = 2000;
 
 /// Agent tool names routed to [`AiTools::handle_recon_tool`].
-pub const RECON_TOOLS: &[&str] = &["recon_subdomains", "recon_probe", "nuclei_scan"];
+pub const RECON_TOOLS: &[&str] = &[
+    "recon_subdomains",
+    "recon_probe",
+    "nuclei_scan",
+    "recon_crawl",
+];
 
 impl AiTools {
     /// Dispatch a recon tool by name (see [`RECON_TOOLS`]).
@@ -24,6 +29,7 @@ impl AiTools {
             "recon_subdomains" => self.handle_recon_subdomains(args).await,
             "recon_probe" => self.handle_recon_probe(args).await,
             "nuclei_scan" => self.handle_nuclei_scan(args).await,
+            "recon_crawl" => self.handle_recon_crawl(args).await,
             other => {
                 Ok(json!({ "status": "error", "error": format!("unknown recon tool '{other}'") }))
             }
@@ -144,6 +150,38 @@ impl AiTools {
             "findings": findings_json,
         }))
     }
+
+    /// Same-host web crawl (native katana) of an in-scope base URL. Active tier.
+    /// Returns the discovered URLs and forms — the site map / attack surface.
+    async fn handle_recon_crawl(&self, args: Value) -> Result<Value> {
+        let Some(url) = args
+            .get("url")
+            .or_else(|| args.get("target"))
+            .and_then(Value::as_str)
+        else {
+            return Ok(
+                json!({ "status": "error", "error": "missing 'url' (a base URL like https://host)" }),
+            );
+        };
+        let workspace = self.get_root_path();
+        let guard = &self.mcp_registry.guard;
+        if let Err(message) = web_target::authorize_url(guard, &workspace, "recon_crawl", url) {
+            return Ok(json!({ "status": "denied", "message": message }));
+        }
+        let max_pages = args.get("max_pages").and_then(Value::as_u64).unwrap_or(200) as usize;
+        let max_depth = args.get("max_depth").and_then(Value::as_u64).unwrap_or(3) as usize;
+        let result = katana::crawl(url, max_pages, max_depth, 20).await;
+        let url_count = result.urls.len();
+        let form_count = result.forms.len();
+        let result_json = serde_json::to_value(&result).unwrap_or_else(|_| json!({}));
+        Ok(json!({
+            "status": "success",
+            "url": url,
+            "url_count": url_count,
+            "form_count": form_count,
+            "result": result_json,
+        }))
+    }
 }
 
 /// Pull probe targets from either `targets: [..]` or a single `target`.
@@ -205,6 +243,19 @@ pub fn defs() -> Vec<ToolDefinition> {
                     "target": str_prop("Target URL to scan, e.g. https://host"),
                     "templates_dir": str_prop("Optional path to a nuclei-templates checkout"),
                     "tags": str_prop("Optional tag substring to filter templates (e.g. cve)")
+                }),
+            ),
+        ),
+        td(
+            "recon_crawl",
+            "Same-host web crawl (native katana) of a base URL — maps the attack surface, \
+             returning discovered URLs and forms. Active tier, scope-guarded to the in-scope host.",
+            obj_schema(
+                &["url"],
+                json!({
+                    "url": str_prop("Base URL to crawl, e.g. https://host"),
+                    "max_pages": { "type": "integer", "description": "Optional page cap (default 200)" },
+                    "max_depth": { "type": "integer", "description": "Optional depth cap (default 3)" }
                 }),
             ),
         ),

@@ -1,0 +1,12 @@
+[package]
+name = "katana"
+version = "0.1.0"
+description = "Pure-Rust same-host web crawler (native katana) for scope-guarded recon"
+edition = "2021"
+
+[dependencies]
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+futures = "0.3.32"
+serde = { version = "1", features = ["derive"] }
+url = "2.5"
