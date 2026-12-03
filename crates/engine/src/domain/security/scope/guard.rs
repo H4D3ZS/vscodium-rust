@@ -125,7 +125,7 @@ impl Guard {
         }
         let harness = policy.id();
         let mut st = self.state();
-        if !st.approvals.is_approved(workspace, &loaded.digest) {
+        if !loaded.trusted && !st.approvals.is_approved(workspace, &loaded.digest) {
             return Err(
                 "the user has not approved this engagement file in the Hunting \
                         panel (any edit revokes approval)"
